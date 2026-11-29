@@ -161,11 +161,15 @@
     }
 
     // 【新】自动检测并合并相邻的分裂飞讯楼层（同时自动修复历史 system 遗留楼层）
-    async function mergeAdjacentFeixunFloors(scanAll = false) {
+    async function mergeAdjacentFeixunFloors(scanAll = false, isHideOverride = undefined) {
         try {
-            const lastMsgArr = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
-            const lastId = lastMsgArr?.[0]?.message_id;
-            if (lastId === undefined || lastId < 0) return false;
+            let lastId = -1;
+            try { lastId = getLastMessageId(); } catch (e) {}
+            if (lastId < 0) {
+                const lastMsgArr = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
+                lastId = lastMsgArr?.[0]?.message_id ?? -1;
+            }
+            if (lastId < 0) return false;
 
             const range = scanAll ? `0-${lastId}` : `${Math.max(0, lastId - 25)}-${lastId}`;
             const msgs = getChatMessages(range, { role: 'all', hide_state: 'all', include_swipes: false }) || [];
@@ -183,8 +187,9 @@
             }
             if (curRun.length > 0) runs.push(curRun);
 
-            const isHide = getFxGlobalConfig().hide_injected_text;
+            const isHide = typeof isHideOverride === 'boolean' ? isHideOverride : !!getFxGlobalConfig().hide_injected_text;
             let didChange = false;
+            let mergedCount = 0;
 
             // 从后往前处理，避免删除多余楼层导致前面楼层 message_id 偏移
             for (let rIdx = runs.length - 1; rIdx >= 0; rIdx--) {
@@ -199,7 +204,7 @@
                     fxMergeRecordsMaps(mergedMap, fxExtractRecordsMapFromFloor(floor));
                 });
                 const hasAnyRecord = Object.keys(mergedMap).length > 0;
-                if (!hasAnyRecord) continue;
+                if (!hasAnyRecord && !needMerge) continue;
 
                 const mergedData = Object.assign({}, first.data || {}, {
                     is_feixun_record: true,
@@ -213,9 +218,9 @@
                 const isAtTail = run[run.length - 1].message_id === lastId;
 
                 if (isAtTail && (first.role === 'system' || first.name === 'system')) {
-                    // 末尾旧 system 楼层（含相邻分裂层）：整体删除后重建为干净的 user 楼层
-                    await deleteChatMessages(run.map(m => m.message_id), { refresh: 'none' });
-                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end' });
+                    // 末尾旧 system 楼层（含相邻分裂层）：整体删除并刷新 DOM，再重建为干净的 user 楼层
+                    await deleteChatMessages(run.map(m => m.message_id), { refresh: 'affected' });
+                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end', refresh: 'affected' });
                 } else {
                     // 更新首层为干净 user 统合楼层，并删掉后面多余的分裂楼层
                     await setChatMessages([{
@@ -230,6 +235,10 @@
                     }
                 }
                 didChange = true;
+                mergedCount++;
+            }
+            if (mergedCount > 0) {
+                console.log(`[飞讯] 已自动合并/修复 ${mergedCount} 组飞讯楼层`);
             }
             return didChange;
         } catch (e) {
@@ -495,7 +504,7 @@
     async function toggleHideInjectedText(isHide) {
         try {
             // 先合并并升级全量相邻分裂/老 system/孤儿飞讯楼层，确保隐藏前数据已完整落入 data.fx_records_map
-            await mergeAdjacentFeixunFloors(true);
+            await mergeAdjacentFeixunFloors(true, isHide);
 
             // 获取正文全部楼层（必须传 role: 'all', hide_state: 'all'，否则可能漏掉老 system 楼层）
             const msgs = getChatMessages('0-{{lastMessageId}}', { role: 'all', hide_state: 'all', include_swipes: false }) || [];
