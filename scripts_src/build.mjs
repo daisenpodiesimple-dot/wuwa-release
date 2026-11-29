@@ -244,17 +244,29 @@ async function httpHead(url, retries = 3) {
   }
 }
 
+async function fetchRemoteManifestFromR2(cfg, manifestKey, retries = 3) {
+  for (let i = 1; i <= retries; i++) {
+    try {
+      const res = await r2Request(cfg, 'GET', manifestKey);
+      if (res.status === 404) return null;
+      if (res.status !== 200) throw new Error(`R2 GET ${manifestKey} HTTP ${res.status}`);
+      return JSON.parse(res.body);
+    } catch (e) {
+      if (i === retries) throw e;
+      await new Promise((r) => setTimeout(r, 700 * i));
+    }
+  }
+}
+
 async function deployBatchToR2(builtItems) {
   const cfg = loadR2Config();
   const manifestKey = 'scripts/manifest.json';
 
   let remoteManifest = { schema: 1, updatedAt: '', scripts: {} };
-  try {
-    const existing = await httpGetJson(`${cfg.publicDomain}/${manifestKey}?t=${Date.now()}`);
-    if (existing && typeof existing === 'object' && existing.scripts) {
-      remoteManifest = existing;
-    }
-  } catch (_) {}
+  const existing = await fetchRemoteManifestFromR2(cfg, manifestKey);
+  if (existing && typeof existing === 'object' && existing.scripts) {
+    remoteManifest = existing;
+  }
 
   console.log(`\n🚀 开始部署 ${builtItems.length} 个脚本到 R2 (${cfg.publicDomain})...`);
   const nowIso = new Date().toISOString();
