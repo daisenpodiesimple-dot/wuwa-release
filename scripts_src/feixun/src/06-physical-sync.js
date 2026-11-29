@@ -89,9 +89,9 @@
                     if ((msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record && msg.data.is_consolidated) {
                         // 按照当前最新的遮罩状态（此时 fxMaskedCharKey 应该是 null）重新生成预期文本
                         let expectedText = isHide ? "" : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-                        // 如果酒馆里的现存文本和预期文本不一致（或仍为旧 system 角色），强制刷新并升级为 user 楼层！
-                        if (msg.message !== expectedText || msg.role === 'system') {
-                            needsUpdate.push({ message_id: msg.message_id, role: 'user', data: msg.data, message: expectedText });
+                        // 如果酒馆里的现存文本和预期文本不一致，强制刷新（不直接改旧 system 的 role，避免残留 system 名字/分裂）
+                        if (msg.message !== expectedText) {
+                            needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
                         }
                     }
                 });
@@ -112,7 +112,7 @@
         try {
             await cleanDirtyFeixunData();
 
-            const allMsgs = getChatMessages(-1);
+            const allMsgs = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
             let lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
             const isHide = getFxGlobalConfig().hide_injected_text; // 【新增】读取隐藏配置
 
@@ -122,15 +122,29 @@
                 Object.keys(pendingMap).forEach(key => {
                     if (!currentMap[key]) currentMap[key] = [];
                     currentMap[key] = [...currentMap[key], ...pendingMap[key]];
-                    pendingMap[key].forEach(m => { m.isInjected = true; m.injectedFloorId = lastMsg.message_id; });
                 });
 
                 lastMsg.data.fx_records_map = currentMap;
                 // 【新增】如果开启隐藏，则直接写入空字符串，否则正常渲染
                 let newText = isHide ? "" : formatConsolidatedRecordsText(currentMap);
 
-                await setChatMessages([{ message_id: lastMsg.message_id, role: 'user', data: lastMsg.data, message: newText }], { refresh: 'affected' });
-                console.log(`[飞讯] 追加同步统合记录 ${pendingCount} 条`);
+                // 如果上一楼是历史遗留的 system 楼层或残留名字为 system，先删除再重建为干净的 user 楼层，彻底防止分裂与名字异常
+                if (lastMsg.role === 'system' || lastMsg.name === 'system') {
+                    const mergedData = JSON.parse(JSON.stringify(lastMsg.data));
+                    await deleteChatMessages([lastMsg.message_id], { refresh: 'none' });
+                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end' });
+                    const newFloorId = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false })[0]?.message_id ?? -999;
+                    Object.keys(pendingMap).forEach(key => {
+                        pendingMap[key].forEach(m => { m.isInjected = true; m.injectedFloorId = newFloorId; });
+                    });
+                    console.log(`[飞讯] 合并旧楼层并重建 user 统合楼层，同步记录 ${pendingCount} 条`);
+                } else {
+                    Object.keys(pendingMap).forEach(key => {
+                        pendingMap[key].forEach(m => { m.isInjected = true; m.injectedFloorId = lastMsg.message_id; });
+                    });
+                    await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }], { refresh: 'affected' });
+                    console.log(`[飞讯] 追加同步统合记录 ${pendingCount} 条`);
+                }
 
             } else {
                 let newData = { is_feixun_record: true, is_consolidated: true, fx_records_map: JSON.parse(JSON.stringify(pendingMap)) };
@@ -312,10 +326,10 @@
                             newText = formatConsolidatedRecordsText({ [msg.data.fx_char]: records });
                         }
                     }
-                    if ((msg.message || '') === newText && msg.role === 'user') return;
+                    if ((msg.message || '') === newText && msg.role === 'user' && msg.name !== 'system') return;
                     // 更新对象的 message 字段（隐藏时为 ""，显示时为正常文本），并将旧 system 升级为 user
                     msg.message = newText;
-                    updatedMsgs.push({ message_id: msg.message_id, role: 'user', data: msg.data, message: newText });
+                    updatedMsgs.push({ message_id: msg.message_id, role: 'user', name: getPlayerName(), data: msg.data, message: newText });
                 }
             });
 
@@ -508,6 +522,7 @@
         resolveGroupAvatar: fxResolveGroupAvatarByName,
         resolveEmoji: fxResolveEmojiForCard,
         getDefaultAvatar: getDefaultAvatarBase64,
+        getCurrentGameTime: getCurrentGameTime,
         getPhonePrefs: fxReadPhonePrefs,
         setPhonePrefs: fxWritePhonePrefs
     };
