@@ -1,0 +1,14 @@
+{
+  "name": "plot_logic",
+  "displayName": "剧情控制台",
+  "version": "3.5.0",
+  "verifyToken": "calculateStoryLogic",
+  "wrapper": "none",
+  "targetLocalPath": "tavern_sync/Character/WuWa Solaris-3 MVU Edition/脚本/剧情逻辑.js",
+  "modules": [
+    { "type": "js", "file": "src/00-core-logic.js" },
+    { "type": "js", "file": "src/01-ui-controls.js" },
+    { "type": "js", "file": "src/02-runtime-flow.js" },
+    { "type": "sentinel", "instanceId": "SL" }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "cg_gallery",
+  "displayName": "CG图鉴",
+  "version": "1.12.1",
+  "verifyToken": "EMBEDDED_CG_MAP",
+  "wrapper": "async-iife-tight",
+  "targetLocalPath": "tavern_sync/Character/WuWa Solaris-3 MVU Edition/脚本/CG图鉴.js",
+  "header": [
+    "/**",
+    " * @name CG 图鉴（鸣潮插图系统）",
+    " * @version 1.12.1",
+    " *",
+    " * 功能：",
+    " *   - 全局接口 openCGGallery(角色?) / recordCGUnlock / cgSwitchImg / openCGFull / cgImgOnLoad / matchCGCharacter",
+    " *   - 远程映射 cg_map.json 实时拉取（R2 + no-cache + ?t= 防缓存），更新同步写全局变量 cg_config；失败 fallback：全局变量旧版→内嵌",
+    " *   - 写 stat_data.插图系统 → 世界书 EJS 读取（加角色/形态/场景只需更新 cg_map.json）",
+    " *   - IndexedDB 图片缓存（仿飞讯 fxGetCachedImage/fxFetchAndCacheImage 三级：内存→IndexedDB→URL）",
+    " *   - 正则图卡缓存优先渲染（MutationObserver 扫描 .cg-card）",
+    " *   - 全屏手机壳图鉴 UI：参考创世回廊小手机 CG 画廊 + 飞讯交互 + 磨砂玻璃 + 白天/黑夜",
+    " *   - 两级解锁：真实收集(unlocked_cg，聊天变量) 与 满好感解锁(unlocked_cg_virtual，好感度≥100) 完全独立",
+    " *   - 扫描最新 AI 楼层：合法 <pic> 记录解锁；非法 <pic>（角色/形态/场景/编号不在 cg_map）整行删除原文（setChatMessages）",
+    " *   - 飞讯搜索栏注入入口（.fx-quick-btn 同款：蓝色图标+文字，运行时注入，飞讯.js 零修改）",
+    " */"
+  ],
+  "modules": [
+    { "type": "js", "file": "src/00-core-cache.js" },
+    { "type": "js", "file": "src/01-card-renderer.js" },
+    { "type": "js", "file": "src/02-viewer.js" },
+    { "type": "js", "file": "src/03-gallery-ui.js" },
+    {
+      "type": "css",
+      "varName": "CSS",
+      "indent": "  ",
+      "closeIndent": "",
+      "comment": "  // ===== 样式（参考小手机 CG 画廊 + 飞讯；网格不限高，shell 滚动）=====",
+      "file": "src/04-styles.css"
+    },
+    { "type": "js", "file": "src/05-bootstrap.js" }
+  ]
+}

@@ -1,0 +1,495 @@
+        <div id="fx-backdrop"></div>
+        <div id="fx-main-panel" data-theme="light">
+            <!-- 终端未授权：毛玻璃遮罩盖住整个面板（含 header），拦截一切点击；开场白式题注排版，配色随飞讯明暗主题 -->
+            <div id="fx-unauth-mask" style="display:none; position:absolute; inset:0; z-index:100; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;">
+                <div style="width:56px; height:56px; border-radius:50%; border:1.5px solid var(--fx-border); display:flex; align-items:center; justify-content:center; animation:fxLockBreath 2.6s ease-in-out infinite;">
+                    <i class="fa-solid fa-lock" style="font-size:20px; color:var(--fx-time);"></i>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; margin:16px 0 10px;">
+                    <span style="width:26px; height:1px; background:var(--fx-border);"></span>
+                    <span style="font-size:14px; font-weight:700; letter-spacing:0.3em; text-indent:0.3em; color:var(--fx-text);">终端未授权</span>
+                    <span style="width:26px; height:1px; background:var(--fx-border);"></span>
+                </div>
+                <div style="font-size:12.5px; color:var(--fx-time); line-height:1.9;">故事尚未开场，无法获取终端通讯信号<br>请在完成角色创建与开场剧情后再尝试访问</div>
+                <button type="button" id="fx-unauth-close-btn" style="margin-top:20px; padding:8px 34px; font-size:12.5px; letter-spacing:0.2em; text-indent:0.2em; color:var(--fx-text); background:transparent; border:1px solid var(--fx-border); border-radius:99px; cursor:pointer; transition:all 0.2s ease;">明白</button>
+            </div>
+            <div id="fx-img-progress" style="flex-shrink:0; display:none; align-items:center; gap:8px; height:26px; padding:0 12px; background:var(--fx-header-bg); border-bottom:1px solid var(--fx-border); font-size:11px; color:var(--fx-text);">
+                <span id="fx-img-progress-label" style="white-space:nowrap;">正在加载图片资源</span>
+                <div style="flex:1; height:4px; background:rgba(74,158,255,0.15); border-radius:2px; overflow:hidden;">
+                    <div id="fx-img-progress-bar" style="height:100%; width:0%; background:#4a9eff; border-radius:2px; transition:width 0.15s ease;"></div>
+                </div>
+                <span id="fx-img-progress-count" style="white-space:nowrap;">0/0</span>
+            </div>
+            <div class="fx-header">
+                <div class="fx-statusbar">
+                    <div id="fx-header-time" title="点击修改当前游戏时间">
+                        <span id="fx-current-time-text">加载中...</span>
+                        <i class="fa-solid fa-triangle-exclamation" id="fx-current-time-warn" style="display:none;" title="当前时间变量格式异常，点击修改"></i>
+                        <i class="fa-solid fa-pen fx-ctb-edit"></i>
+                    </div>
+                    <div class="fx-status-icons" aria-hidden="true">
+                        <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor" title="终端信号满格">
+                            <rect x="0.5" y="6.8" width="2.2" height="2.7" rx="0.6"/>
+                            <rect x="4" y="4.9" width="2.2" height="4.6" rx="0.6"/>
+                            <rect x="7.5" y="2.8" width="2.2" height="6.7" rx="0.6"/>
+                            <rect x="11" y="0.7" width="2.2" height="8.8" rx="0.6"/>
+                        </svg>
+                        <span class="fx-status-net">36G</span>
+                        <span class="fx-status-battery" id="fx-status-battery" title="终端电量 100%">
+                            <svg width="22" height="11" viewBox="0 0 22 11" fill="none">
+                                <rect x="0.75" y="1" width="18.2" height="9" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.88"/>
+                                <rect id="fx-battery-fill" x="2.1" y="2.35" width="15.5" height="6.3" rx="1.1" fill="currentColor"/>
+                                <path d="M20.2 3.8C20.9 3.8 21.3 4.3 21.3 5.5C21.3 6.7 20.9 7.2 20.2 7.2V3.8Z" fill="currentColor" opacity="0.75"/>
+                                <path id="fx-battery-bolt" d="M10.4 2.1L7.8 5.9H9.9L9.3 8.9L12.1 5.0H10.0L10.4 2.1Z" fill="#ffffff" stroke="rgba(0,0,0,0.35)" stroke-width="0.45" style="display:none;"/>
+                            </svg>
+                        </span>
+                    </div>
+                </div>
+                <div class="fx-header-main">
+                    <i class="fa-solid fa-chevron-left fx-back-btn" id="fx-back-btn"></i>
+                    <div style="display:flex; align-items:center; overflow:hidden; flex:1; margin-right:10px;">
+                        <div style="display:flex; flex-direction:column; overflow:hidden; flex:1;">
+                            <span class="fx-header-title" id="fx-header-title">通讯终端 二创自@游星</span>
+                            <div id="fx-header-sign"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:12px; flex-shrink:0;">
+                        <i class="fa-solid fa-book-open fx-close-btn" id="fx-summary-btn" title="记忆总结记录" style="display:none; color:#a0aec0;"></i>
+                        <i class="fa-solid fa-users-gear fx-close-btn" id="fx-group-mgr-btn" title="群聊管理" style="display:none; color:#a0aec0;"></i>
+                        <i class="fa-solid fa-gear fx-close-btn" id="fx-settings-btn" title="全局设置" style="color:#a0aec0;"></i>
+                        <i class="fa-solid fa-plug fx-close-btn" id="fx-api-btn" title="飞讯独立API设置" style="color:#a0aec0;"></i>
+                        <div class="fx-control-group" id="fx-theme-container">
+                            <i class="fa-solid fa-moon"></i>
+                            <label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label>
+                        </div>
+                        <i class="fa-solid fa-xmark fx-close-btn" id="fx-close-btn" style="margin-left: 5px;"></i>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="fx-global-status"></div>
+
+            <div class="fx-view active fx-anim-fade-up" id="fx-view-list">
+                <div class="fx-search-bar">
+                    <div class="fx-search-wrap">
+                        <input type="text" class="fx-search-input" id="fx-search-input" placeholder="搜索联系人...">
+                        <span class="fx-search-clear" id="fx-search-clear" style="display:none">✕</span>
+                    </div>
+                    <div class="fx-quick-btn" id="fx-show-create-group" title="发起群聊"><i class="fa-solid fa-users-viewfinder"></i><span>发起群聊</span></div>
+                    <div class="fx-quick-btn" id="fx-show-add-char" title="添加自定义角色"><i class="fa-solid fa-plus"></i><span>添加角色</span></div>
+                </div>
+                <div id="fx-contact-container"></div>
+            </div>
+
+            <div class="fx-view" id="fx-view-chat">
+                <div id="fx-chat-area"></div>
+                    <div id="fx-scroll-bottom-btn"><i class="fa-solid fa-arrow-down"></i></div>
+                <div id="fx-batch-bar" style="display:none; align-items:center; justify-content:space-between; padding:8px 12px; border-top:1px solid var(--fx-border); background:var(--fx-input-bg);">
+                    <span id="fx-batch-count" style="font-size:13px; color:var(--fx-text);">已选 0 条</span>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <button class="fx-btn" id="fx-batch-selectall" style="padding:5px 10px; font-size:12px;">全选</button>
+                        <button class="fx-btn" id="fx-batch-delete" style="padding:5px 10px; font-size:12px; color:#e53e3e; border-color:#e53e3e;">删除</button>
+                        <button class="fx-btn" id="fx-batch-cancel" style="padding:5px 10px; font-size:12px;">取消</button>
+                    </div>
+                </div>
+                <div id="fx-reply-bar" style="display:none;">
+                    <div class="fx-reply-bar-text" id="fx-reply-bar-text"></div>
+                    <i class="fa-solid fa-xmark fx-reply-bar-close" id="fx-reply-bar-close" title="取消引用"></i>
+                </div>
+                <div class="fx-input-area">
+                    <button class="fx-icon-btn" id="fx-emoji-toggle"><i class="fa-regular fa-face-smile"></i></button>
+                    <button class="fx-icon-btn" id="fx-mention-toggle" style="display:none;"><i class="fa-solid fa-at"></i></button>
+                    <div id="fx-emoji-panel"></div>
+                    <div id="fx-mention-panel"></div>
+                    <textarea class="fx-input" id="fx-input" placeholder="发送飞讯..." rows="1"></textarea>
+                    <button class="fx-icon-btn" id="fx-newline-btn" title="临时发送（仅发出消息，不触发回复；点右侧发送键时再触发回复）"><i class="fa-solid fa-comment-medical"></i></button>
+                    <button class="fx-icon-btn" id="fx-send-btn" title="发送并触发回复"><i class="fa-solid fa-paper-plane" id="fx-send-icon"></i></button>
+                </div>
+            </div>
+
+            <div class="fx-view" id="fx-view-add-char">
+                <div style="flex:1; overflow-y:auto; padding:20px 20px 10px;">
+                    <div style="font-size:15px; font-weight:bold; margin-bottom:15px;">添加自定义角色</div>
+
+                    <div style="font-size:12px; color:var(--fx-time); margin-bottom:6px;">选择头像</div>
+                    <div id="fx-addchar-avatar-placeholder" style="width:152px; height:152px; border-radius:50%; border:2px dashed var(--fx-border); display:flex; align-items:center; justify-content:center; cursor:pointer; overflow:hidden; background:var(--fx-input-bg); margin-bottom:4px;" title="点击选择头像">
+                        <img id="fx-addchar-avatar-preview" src="" style="width:100%; height:100%; object-fit:cover; border-radius:50%; display:none;">
+                        <i class="fa-solid fa-camera" style="font-size:30px; color:var(--fx-time);"></i>
+                    </div>
+                    <div style="font-size:10px; color:var(--fx-time);">推荐比例 1:1，非正方形图将裁取中心正方形区域</div>
+                    <input type="file" id="fx-addchar-avatar-input" accept="image/*" style="display:none;">
+
+                    <div style="font-size:12px; color:var(--fx-time); margin:18px 0 6px;">角色名字</div>
+                    <input type="text" id="fx-addchar-name" placeholder="请输入角色名" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
+                    <div style="font-size:12px; color:var(--fx-time); margin:13px 0 6px;">个性签名</div>
+                    <input type="text" id="fx-addchar-sig" placeholder="一句话个性签名（可选）" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
+
+                    <div style="font-size:11px; color:var(--fx-time); margin:18px 0 0; padding:10px; border-radius:8px; background:var(--fx-input-bg); line-height:1.6;">
+                        <i class="fa-solid fa-circle-info" style="color:#4a9eff; margin-right:4px;"></i>
+                        此自定义角色，请确保你已经在世界中，通过世界书或者其他方式注入了此自定义角色的资料，且可以通过其名字关键词触发。
+                    </div>
+                </div>
+                <div style="flex-shrink:0; display:flex; gap:10px; padding:12px 20px; border-top:1px solid var(--fx-border);">
+                    <button class="fx-btn" id="fx-addchar-cancel" style="flex:1;">取消</button>
+                    <button class="fx-btn fx-btn-primary" id="fx-addchar-confirm" style="flex:1;">创建角色</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="fx-panel-reset-pill" role="button" tabindex="0" title="将飞讯窗口恢复到屏幕正中"><i class="fa-solid fa-rotate-left"></i><span>恢复默认位置</span></div>
+        <div class="fx-modal fx-set-scope" id="fx-group-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>发起群聊</h3></div><span class="rule"></span></div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">群聊名称</span><span class="ln"></span></div>
+                        <div class="fx-set-card" style="padding: 10px 12px;"><input type="text" id="fx-group-name" class="fx-set-input" placeholder="请输入群聊名称（例如：干饭小分队）"></div>
+                    </div>
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">选择成员</span><span class="ln"></span></div>
+                        <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-group-members-list"></div></div>
+                    </div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot">
+                    <button type="button" class="fx-set-btn" id="fx-cancel-group">取消</button>
+                    <button type="button" class="fx-set-done" id="fx-confirm-group">确认创建</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="fx-modal fx-set-scope" id="fx-settings-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head">
+                    <span class="rule"></span>
+                    <div class="ttl">
+                        <h3>终端全局设置</h3>
+                    </div>
+                    <span class="rule"></span>
+                </div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">基础设置</span><span class="ln"></span></div>
+                        <div class="fx-set-cap">调节飞讯主界面的显示透明度与正文区域字体大小（不调节顶部标题栏字体）。</div>
+                        <div class="fx-set-card">
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">界面透明度<span class="s-hint">（%，100 为不透明）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-opacity" class="fx-num-edit" min="50" max="100" step="1" value="100"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-opacity">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-opacity">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-opacity" min="50" max="100" value="100">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">界面字体大小<span class="s-hint">（px，默认 13）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-fontsize" class="fx-num-edit" min="11" max="20" step="1" value="13"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-fontsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-fontsize">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-fontsize" min="11" max="20" value="13">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">记忆与生成</span><span class="ln"></span></div>
+                        <div class="fx-set-cap">通过滑动调整飞讯记忆机制的阈值。</div>
+                        <div class="fx-set-card">
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">保留最新的X条原文<span class="s-hint">（其余消息隐藏）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-retain" class="fx-num-edit" min="5" max="20" step="1" value="10"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-retain">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-retain">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-retain" min="5" max="20" value="10">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">保留X条消息不总结</span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-exclude" class="fx-num-edit" min="0" max="20" step="1" value="5"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-exclude">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-exclude">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-exclude" min="0" max="20" value="5">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">每批次总结X条消息</span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-chunk" class="fx-num-edit" min="5" max="20" step="1" value="10"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-chunk">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-chunk">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-chunk" min="5" max="20" value="10">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">连发消息上限<span class="s-hint">（私聊/群聊通用）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-msgmax" class="fx-num-edit" min="1" max="5" step="1" value="2"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-msgmax">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-msgmax">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-msgmax" min="1" max="5" value="2">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">连发消息下限<span class="s-hint">（私聊/群聊通用）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-msgmin" class="fx-num-edit" min="1" max="5" step="1" value="1"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-msgmin">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-msgmin">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-msgmin" min="1" max="5" value="1">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">群聊：并发响应人数上限</span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-grpresp" class="fx-num-edit" min="1" max="4" step="1" value="2"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-grpresp">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-grpresp">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-grpresp" min="1" max="4" value="2">
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>反机械化反数据</b><small>肘击AI让它写通俗易懂的感性表达</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-antimech"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>加强思考</b><small>关闭可减少飞讯生成时间，但可能降低生成质量</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-thinkenhance"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>自动修复异常时间</b><small>AI 输出时间格式错误时自动用最近有效时间替代</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-autofixtime"><span class="fx-slider"></span></label></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">记录注入</span><span class="ln"></span></div>
+                        <div class="fx-set-card">
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>选择记录注入方式</b><small>正文、世界书，或两者共存</small></div>
+                                <div class="ctl fx-seg" id="fx-seg-inject">
+                                    <input type="hidden" id="fx-cfg-injectmode" value="chat">
+                                    <button type="button" data-val="chat">正文</button>
+                                    <button type="button" data-val="wb">世界书</button>
+                                    <button type="button" data-val="both">共存</button>
+                                </div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>隐藏正文注入</b><small>将物理注入至正文的记录文本设为空</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-hideinject"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row" id="fx-injectdepth-row" style="display:none">
+                                <div class="lbl"><b>注入深度</b><small>数字越小，正文AI对聊天记录的注意力越强，但越可能导致记忆错乱</small></div>
+                                <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-cfg-injectdepth" class="fx-num-edit" min="0" max="20" step="1" value="4" style="width:52px"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-cfg-injectdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-cfg-injectdepth">▼</button></span></span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head pro"><span class="dot"></span><span class="t">主动消息</span><span class="ln"></span><button type="button" class="fx-set-btn acc" id="fx-cfg-proactive-trigger">手动触发一次</button></div>
+                        <div class="fx-set-pro">
+                            <div class="fx-set-monitor" id="fx-proactive-monitor"></div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>启用主动消息</b><small>AI 回复结束后按间隔与概率触发</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-proactive-enabled"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>好感度加权</b><small>关系越亲密越可能主动联系</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-proactive-aff"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>主动消息好感门槛</b><small>好感度低于此值或未登场的角色不会主动发信（白名单不受限），0 为关闭</small></div>
+                                <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-cfg-affmin" class="fx-num-edit" min="0" max="100" step="1" value="50"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-cfg-affmin">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-cfg-affmin">▼</button></span></span></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>连发抑制</b><small>同一角色连续两次后强制换人</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-proactive-streak"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>触发通知</b><small>主动消息触发时弹窗提示（默认开启）</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-proactive-notify"><span class="fx-slider"></span></label></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>触发模式</b><small>默认=按好感门槛自动选角；自定义=仅从白名单随机</small></div>
+                                <div class="ctl fx-seg" id="fx-seg-promode">
+                                    <input type="checkbox" id="fx-cfg-proactive-mode" style="display:none">
+                                    <button type="button" data-val="def">默认</button>
+                                    <button type="button" data-val="cus">自定义</button>
+                                </div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>白名单</b><small>勾选者无视好感门槛必可被随机到，两种模式都生效</small></div>
+                                <div class="ctl"><button type="button" class="fx-set-btn" id="fx-cfg-proactive-whitelist">管理白名单</button></div>
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>黑名单</b><small>禁止指定角色主动发信，仅默认模式生效，优先于白名单</small></div>
+                                <div class="ctl"><button type="button" class="fx-set-btn" id="fx-cfg-proactive-blacklist">管理黑名单</button></div>
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">触发间隔<span class="s-hint">（楼层数）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-profloor" class="fx-num-edit" min="2" max="20" step="1" value="6"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-profloor">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-profloor">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-profloor" min="2" max="20" value="6">
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">触发概率<span class="s-hint">（%）</span></span>
+                                    <span class="fx-num-wrap"><input type="number" id="val-proprob" class="fx-num-edit" min="5" max="100" step="1" value="30"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-proprob">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-proprob">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-cfg-proprob" min="5" max="100" value="30">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; flex:1; min-width:0;">
+                        <button type="button" class="fx-set-btn" id="fx-clear-img-cache">清除缓存并重新加载</button>
+                        <button type="button" class="fx-set-btn" id="fx-reset-panel-pos">重置窗口位置</button>
+                        <button type="button" class="fx-set-btn" id="fx-reset-default-settings">恢复默认设置</button>
+                    </div>
+                    <button type="button" class="fx-set-done" id="fx-close-settings">完成</button>
+                </div>
+            </div>
+        </div>
+        <div class="fx-modal fx-set-scope" id="fx-summary-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head">
+                    <span class="rule"></span>
+                    <div class="ttl">
+                        <h3>记忆归档日志</h3>
+                    </div>
+                    <span class="rule"></span>
+                </div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head">
+                            <span class="dot"></span><span class="t">归档条目</span><span class="ln"></span>
+                            <button type="button" class="fx-set-btn" id="fx-refresh-summary" title="重新扫描并强行触发归档"><i class="fa-solid fa-rotate-right" style="margin-right:5px;"></i>重新扫描</button>
+                            <button type="button" class="fx-set-btn" id="fx-reset-summaries" title="删除当前聊天全部归档，回退所有消息的总结状态并自动重新归档"><i class="fa-solid fa-trash-can" style="margin-right:5px;"></i>全部重置</button>
+                        </div>
+                        <div class="fx-set-cap">聊天记录达到阈值后会自动打包成归档摘要。点击条目正文可手动修改总结内容；删除归档会把原消息退回「未总结」状态。</div>
+                        <div id="fx-summary-list">
+                        </div>
+                    </div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
+                    <button type="button" class="fx-set-done" id="fx-close-summary">完成</button>
+                </div>
+            </div>
+        </div>
+        <div class="fx-modal fx-set-scope" id="fx-proactive-wl-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息白名单</h3></div><span class="rule"></span></div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-cap">勾选可主动给你发飞讯的角色（在场角色本次会被自动排除）。</div>
+                    <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-proactive-wl-list"></div></div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot" style="justify-content: flex-end;"><button type="button" class="fx-set-done" id="fx-proactive-wl-confirm">确认</button></div>
+            </div>
+        </div>
+        <div class="fx-modal fx-set-scope" id="fx-proactive-bl-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息黑名单</h3></div><span class="rule"></span></div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-cap">只列出当前可触发主动消息的角色（白名单成员不可拉黑）。勾选即禁止其主动发信。</div>
+                    <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-proactive-bl-list"></div></div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot" style="justify-content: flex-end;"><button type="button" class="fx-set-done" id="fx-proactive-bl-confirm">确认</button></div>
+            </div>
+        </div>
+		        <div class="fx-modal fx-set-scope" id="fx-api-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head">
+                    <span class="rule"></span>
+                    <div class="ttl">
+                        <h3>飞讯独立API设置</h3>
+                    </div>
+                    <span class="rule"></span>
+                </div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-card">
+                        <div class="fx-set-srow">
+                            <div class="s-head">
+                                <span class="s-lbl">预设方案</span>
+                                <span class="ctl"><button type="button" class="fx-set-btn" id="fx-api-preset-saveas">另存为</button><button type="button" class="fx-set-btn danger" id="fx-api-preset-del" style="margin-left:8px;">删除</button></span>
+                            </div>
+                            <select id="fx-api-preset" class="fx-set-input" style="margin-top:8px;"><option value="">— 未选预设 —</option></select>
+                        </div>
+                        <div class="fx-set-row">
+                            <div class="lbl"><b>启用自定义API</b><small>关闭则使用酒馆正文生成API。开启后飞讯所有生成走此API。</small></div>
+                            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-enable"><span class="fx-slider"></span></label></div>
+                        </div>
+                        <div id="fx-api-fields" style="display:none; flex-direction:column; gap:10px;">
+                            <div class="fx-set-field">
+                                <span class="f-lbl">API地址</span>
+                                <input type="text" id="fx-api-url" class="fx-set-input" placeholder="https://api.openai.com/v1">
+                            </div>
+                            <div class="fx-set-field">
+                                <span class="f-lbl">API密钥</span>
+                                <input type="password" id="fx-api-key" class="fx-set-input" placeholder="sk-...">
+                            </div>
+                            <div class="fx-set-field">
+                                <span class="f-lbl">模型名称</span>
+                                <input type="text" id="fx-api-model" class="fx-set-input" placeholder="gpt-4o">
+                            </div>
+                            <div class="fx-set-field">
+                                <span class="f-lbl">模型列表</span>
+                                <div class="f-inline">
+                                    <select id="fx-api-modelselect" class="fx-set-input"><option value="">点击右侧获取</option></select>
+                                    <button type="button" class="fx-set-btn" id="fx-api-fetchmodels">获取</button>
+                                </div>
+                            </div>
+                            <div class="fx-set-srow">
+                                <div class="s-head">
+                                    <span class="s-lbl">温度</span>
+                                    <span class="fx-num-wrap"><input type="number" id="fx-api-temp-val" class="fx-num-edit" min="0" max="2" step="0.1" value="1"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-api-temp-val">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-api-temp-val">▼</button></span></span>
+                                </div>
+                                <input type="range" class="fx-set-slider" id="fx-api-temp" min="0" max="2" step="0.1" value="1">
+                            </div>
+                            <div class="fx-set-row">
+                                <div class="lbl"><b>流式生成</b><small>仅改变后台生成方式，如频繁空回可尝试修改此设置</small></div>
+                                <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-stream"><span class="fx-slider"></span></label></div>
+                            </div>
+                        </div>
+                        <div class="fx-set-row" style="border-top:1px solid var(--s-line-soft);">
+                            <div class="lbl"><b>自动识别思维链模式</b></div>
+                            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-think-auto" checked><span class="fx-slider"></span></label></div>
+                        </div>
+                        <div id="fx-api-think-auto-info" class="fx-set-cap" style="margin:0 0 8px;">当前自动模式为：Gemini 2.5/3.0/3.1 Pro 预填充</div>
+                        <div id="fx-api-think-manual" style="display:none; flex-direction:column; gap:3px;">
+                            <span class="f-lbl">思维链模式</span>
+                            <select id="fx-api-think-select" class="fx-set-input">
+                                <option value="gemini">Gemini 2.5/3.0/3.1 Pro 预填充</option>
+                                <option value="gflash">Gemini 3.x/4.x 非预填充</option>
+                                <option value="glm">GLM</option>
+                                <option value="deepseek">DeepSeek</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
+                    <button type="button" class="fx-set-done" id="fx-api-close">完成</button>
+                </div>
+            </div>
+        </div>
+        <div class="fx-modal fx-set-scope" id="fx-group-mgr-modal">
+            <div class="fx-modal-content fx-set-shell">
+                <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>群聊管理</h3></div><span class="rule"></span></div>
+                <div class="fx-modal-body fx-set-body">
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">群名称</span><span class="ln"></span></div>
+                        <div class="fx-set-card" style="padding: 10px 12px; display: flex; gap: 8px; align-items: center;">
+                            <input type="text" id="fx-grm-name-input" class="fx-set-input" style="flex: 1;">
+                            <button type="button" class="fx-set-btn fx-btn-primary" id="fx-grm-name-save">保存</button>
+                        </div>
+                    </div>
+                    <div class="fx-set-sec">
+                        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">成员管理</span><span class="ln"></span></div>
+                        <div class="fx-set-card" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;">
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="fx-set-btn fx-btn-primary" id="fx-grm-tab-invite" style="flex: 1;">邀请新成员</button>
+                                <button type="button" class="fx-set-btn" id="fx-grm-tab-kick" style="flex: 1;">请出群成员</button>
+                            </div>
+                            <div id="fx-grm-invite-view" style="display: flex; flex-direction: column; gap: 8px;">
+                                <div class="fx-set-cap">选择要邀请进入群聊的联系人：</div>
+                                <div class="fx-set-list" id="fx-grm-invite-list"></div>
+                            </div>
+                            <div id="fx-grm-kick-view" style="display: none; flex-direction: column; gap: 8px;">
+                                <div class="fx-set-cap">选择要请出群聊的成员：</div>
+                                <div class="fx-set-list" id="fx-grm-kick-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="fx-modal-footer fx-set-foot">
+                    <button type="button" class="fx-set-btn" id="fx-grm-close">取消</button>
+                    <button type="button" class="fx-set-done" id="fx-grm-invite-confirm">确认邀请</button>
+                    <button type="button" class="fx-set-done" id="fx-grm-kick-confirm" style="display: none;">确认请出</button>
+                </div>
+            </div>
+        </div>
