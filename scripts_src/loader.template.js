@@ -12,7 +12,9 @@
     const VERIFY_TOKEN = '__VERIFY_TOKEN__';
     const DB_NAME = 'wuwaHotUpdateDB';
     const STORE_NAME = 'bundles';
-    const FETCH_TIMEOUT_MS = 8000;
+    const MANIFEST_TIMEOUT_MS = 15000;
+    const BUNDLE_TIMEOUT_MS = 30000;
+    const MAX_RETRIES = 2;
 
     function logInfo(...args) { console.log(`[${DISPLAY_NAME} Loader]`, ...args); }
     function logWarn(...args) { console.warn(`[${DISPLAY_NAME} Loader]`, ...args); }
@@ -72,9 +74,9 @@
         } catch (_) {}
     }
 
-    async function fetchWithTimeout(url, asJson) {
+    async function fetchWithTimeout(url, asJson, timeoutMs) {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
         try {
             const res = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -82,6 +84,42 @@
         } finally {
             if (timer) clearTimeout(timer);
         }
+    }
+
+    async function fetchWithRetry(url, asJson, timeoutMs, retries = MAX_RETRIES) {
+        let lastErr = null;
+        for (let attempt = 0; attempt <= retries; attempt++) {
+            try {
+                return await fetchWithTimeout(url, asJson, timeoutMs);
+            } catch (err) {
+                lastErr = err;
+                if (attempt < retries) {
+                    const delay = 800 * (attempt + 1);
+                    logWarn(`请求失败，${delay}ms 后进行第 ${attempt + 2} 次尝试:`, err && err.message ? err.message : err);
+                    await new Promise((r) => setTimeout(r, delay));
+                }
+            }
+        }
+        throw lastErr;
+    }
+
+    // 多个热更新脚本同时启动时共享同一份 manifest 请求（5 秒窗口去重），减少并发 TLS 抖动
+    async function fetchManifestShared() {
+        const pWin = window.parent || window;
+        const now = Date.now();
+        const shared = pWin.__wuwaManifestFetch;
+        if (shared && shared.promise && (now - shared.ts) < 5000) {
+            return await shared.promise;
+        }
+        const promise = fetchWithRetry(`${MANIFEST_URL}?t=${now}`, true, MANIFEST_TIMEOUT_MS, MAX_RETRIES)
+            .catch((err) => {
+                if (pWin.__wuwaManifestFetch && pWin.__wuwaManifestFetch.promise === promise) {
+                    delete pWin.__wuwaManifestFetch;
+                }
+                throw err;
+            });
+        pWin.__wuwaManifestFetch = { ts: now, promise };
+        return await promise;
     }
 
     async function verifyHash(code, expectedHash) {
@@ -102,7 +140,7 @@
     let loadMode = 'cache'; // 'cache' | 'updated' | 'initial' | 'fallback'
 
     try {
-        const manifest = await fetchWithTimeout(`${MANIFEST_URL}?t=${Date.now()}`, true);
+        const manifest = await fetchManifestShared();
         const entry = manifest && manifest.scripts && manifest.scripts[SCRIPT_KEY];
         if (!entry || !entry.file) throw new Error(`manifest 缺少 ${SCRIPT_KEY} 配置`);
 
@@ -112,7 +150,7 @@
             loadMode = 'cache';
             logInfo(`命中本地缓存 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
         } else {
-            const remoteCode = await fetchWithTimeout(`${BASE_URL}/${entry.file}`, false);
+            const remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
             const ok = await verifyHash(remoteCode, entry.hash);
             if (!ok) throw new Error('远端脚本完整性校验失败');
             codeToRun = remoteCode;
