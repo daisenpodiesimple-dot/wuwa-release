@@ -2,13 +2,14 @@
     // 2.5. 物理楼层批量安全注入机制 (统合增强版)
     // ========================================================================
     
-    // 【新】统合格式化渲染器
+    // 【新】统合格式化渲染器（固定标签格式：对 AI 清晰省 Token，供正则渲染为飞讯小手机）
     function formatConsolidatedRecordsText(recordsMap) {
         const userName = getPlayerName();
-        let text = `[系统提示：${userName}拿起了终端设备，以下是汇总的飞讯通讯记录：]\n---\n`;
+        const safeAttr = String(userName || '漂泊者').replace(/"/g, '&quot;');
+        const sections = [];
 
-        let privateText = "";
-        let groupText = "";
+        const privateSections = [];
+        const groupSections = [];
 
         Object.keys(recordsMap).forEach(charKey => {
             // 【新增遮罩拦截】：如果当前角色正在队列中生成回复，忽略其数据，使其在正文中“暂时隐身”
@@ -17,30 +18,38 @@
             const records = recordsMap[charKey];
             if (!records || records.length === 0) return;
 
-            let sectionText = "";
             const isGroup = charKey.startsWith('group_');
+            let header = '';
             if (isGroup) {
                 const groupInfo = getFeixunGroups()[charKey];
-                sectionText += `[群聊：${groupInfo ? groupInfo.name : '未知群聊'}]\n`;
+                const gName = (groupInfo && groupInfo.name) ? groupInfo.name : '未知群聊';
+                const members = (groupInfo && Array.isArray(groupInfo.members) && groupInfo.members.length > 0)
+                    ? `|成员:${groupInfo.members.map(m => getDisplayName(m)).join(',')}`
+                    : '';
+                header = `[群聊|${gName}${members}]`;
             } else {
-                sectionText += `[私聊：${getDisplayName(charKey)}]\n`;
+                header = `[私聊|${getDisplayName(charKey)}]`;
             }
 
+            const lines = [header];
             records.forEach(r => {
-                if (r.type === 'poke') sectionText += `[${r.gameTime || '未知'}] 系统: ${fxWashEmojiTags(r.content)}\n`;
-                else sectionText += `[${r.gameTime || '未知'}] ${getDisplayName(r.senderName)}${fxFormatQuoteForPrompt(r.replyTo)}: ${fxWashEmojiTags(r.content)}\n`;
+                const t = r.gameTime || '未知';
+                const body = fxWashEmojiTags(r.content);
+                if (r.type === 'poke') {
+                    lines.push(`[${t}] 系统: ${body}`);
+                } else {
+                    const sender = r.isUser ? userName : getDisplayName(r.senderName);
+                    lines.push(`[${t}] ${sender}${fxFormatQuoteForPrompt(r.replyTo)}: ${body}`);
+                }
             });
-            sectionText += "\n";
 
-            if (isGroup) groupText += sectionText;
-            else privateText += sectionText;
+            if (isGroup) groupSections.push(lines.join('\n'));
+            else privateSections.push(lines.join('\n'));
         });
 
-        if (privateText) text += `【💬 私聊频道】\n${privateText}`;
-        if (groupText) text += `【👥 群聊频道】\n${groupText}`;
-
-        text += `---\n[系统提示：飞讯通讯记录展示完毕。]`;
-        return text;
+        sections.push(...privateSections, ...groupSections);
+        if (sections.length === 0) return '';
+        return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
     }
 
     // 【新】聚合型物理楼层注入引擎
@@ -211,13 +220,7 @@
                         await deleteChatMessages([foundFloor.message_id], { refresh: 'affected' });
                     } else {
                         foundFloor.data.fx_records = newRecords;
-                        let text = "";
-                        if (!isHide) {
-                            const uName = getPlayerName();
-                            text = `[系统提示：${uName}拿起了终端设备查看飞讯APP，以下是实时的通讯记录：]\n---\n【私聊联系人：${getDisplayName(foundFloor.data.fx_char)}】\n`;
-                            newRecords.forEach(r => text += `[${r.gameTime || '未知'}] ${r.senderName}: ${fxWashEmojiTags(r.content)}\n`);
-                            text += `---\n[系统提示：飞讯通讯记录展示完毕。]`;
-                        }
+                        let text = isHide ? "" : formatConsolidatedRecordsText({ [foundFloor.data.fx_char]: newRecords });
                         await setChatMessages([{ message_id: foundFloor.message_id, data: foundFloor.data, message: text }], { refresh: 'affected' });
                     }
                 }
@@ -278,13 +281,7 @@
                         await deleteChatMessages([floor.message_id], { refresh: 'affected' });
                     } else {
                         floor.data.fx_records = newRecords;
-                        let text = "";
-                        if (!isHide) {
-                            const uName = getPlayerName();
-                            text = `[系统提示：${uName}拿起了终端设备查看飞讯APP，以下是实时的通讯记录：]\n---\n【私聊联系人：${getDisplayName(floor.data.fx_char)}】\n`;
-                            newRecords.forEach(r => text += `[${r.gameTime || '未知'}] ${r.senderName}: ${fxWashEmojiTags(r.content)}\n`);
-                            text += `---\n[系统提示：飞讯通讯记录展示完毕。]`;
-                        }
+                        let text = isHide ? "" : formatConsolidatedRecordsText({ [floor.data.fx_char]: newRecords });
                         await setChatMessages([{ message_id: floor.message_id, data: floor.data, message: text }], { refresh: 'affected' });
                     }
                 }
@@ -312,10 +309,7 @@
                         } else {
                             // 兼容早期非统合版本的格式还原
                             const records = msg.data.fx_records || [];
-                            const uName = getPlayerName();
-                            newText = `[系统提示：${uName}拿起了终端设备查看飞讯APP，以下是实时的通讯记录：]\n---\n【私聊联系人：${getDisplayName(msg.data.fx_char)}】\n`;
-                            records.forEach(r => newText += `[${r.gameTime || '未知'}] ${r.senderName}: ${fxWashEmojiTags(r.content)}\n`);
-                            newText += `---\n[系统提示：飞讯通讯记录展示完毕。]`;
+                            newText = formatConsolidatedRecordsText({ [msg.data.fx_char]: records });
                         }
                     }
                     if ((msg.message || '') === newText) return;
@@ -420,4 +414,105 @@
         });
         return canvas.toDataURL('image/png');
     }
+
+    // ========================================================================
+    // 【正则小手机资源与偏好桥接】供楼层内的 <feixun_log> 正则小手机零 Token 获取头像/表情与全局设置
+    // ========================================================================
+    const FX_PHONE_PREFS_KEY = 'fx_phone_card_prefs';
+    const FX_PHONE_PREFS_DEFAULT = { theme: 'dark', defaultCollapsed: false };
+
+    function fxReadPhonePrefs() {
+        let prefs = { ...FX_PHONE_PREFS_DEFAULT };
+        try {
+            const gv = getVariables({ type: 'global' })?.[FX_PHONE_PREFS_KEY];
+            if (gv && typeof gv === 'object') {
+                if (gv.theme === 'light' || gv.theme === 'dark') prefs.theme = gv.theme;
+                if (typeof gv.defaultCollapsed === 'boolean') prefs.defaultCollapsed = gv.defaultCollapsed;
+                return prefs;
+            }
+        } catch (e) {}
+        try {
+            const ls = pWindow.localStorage?.getItem(FX_PHONE_PREFS_KEY);
+            if (ls) {
+                const parsed = JSON.parse(ls);
+                if (parsed.theme === 'light' || parsed.theme === 'dark') prefs.theme = parsed.theme;
+                if (typeof parsed.defaultCollapsed === 'boolean') prefs.defaultCollapsed = parsed.defaultCollapsed;
+            }
+        } catch (e) {}
+        return prefs;
+    }
+
+    async function fxWritePhonePrefs(patch) {
+        const next = { ...fxReadPhonePrefs(), ...(patch || {}) };
+        next.theme = next.theme === 'light' ? 'light' : 'dark';
+        next.defaultCollapsed = !!next.defaultCollapsed;
+        try {
+            pWindow.localStorage?.setItem(FX_PHONE_PREFS_KEY, JSON.stringify(next));
+        } catch (e) {}
+        try {
+            await insertOrAssignVariables({ [FX_PHONE_PREFS_KEY]: next }, { type: 'global' });
+        } catch (e) {
+            console.warn('[飞讯] 写入小手机全局偏好失败', e);
+        }
+        try {
+            pWindow.dispatchEvent(new pWindow.CustomEvent('fx-phone-prefs-changed', { detail: next }));
+        } catch (e) {}
+        return next;
+    }
+
+    function fxResolveAvatarByAnyName(name) {
+        if (!name) return '';
+        const clean = String(name).trim();
+        let src = fxResolveAvatar(clean);
+        if (src) return src;
+        const keys = Object.keys(FEIXUN_DB.characters || {});
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (getDisplayName(k) === clean) {
+                src = fxResolveAvatar(k);
+                if (src) return src;
+            }
+        }
+        return '';
+    }
+
+    function fxResolveGroupAvatarByName(groupName) {
+        if (!groupName) return '';
+        const clean = String(groupName).trim();
+        const groups = getFeixunGroups() || {};
+        const keys = Object.keys(groups);
+        for (let i = 0; i < keys.length; i++) {
+            const g = groups[keys[i]];
+            if (g && g.name === clean && g.avatar) return g.avatar;
+        }
+        return '';
+    }
+
+    function fxResolveEmojiForCard(rawName) {
+        if (!rawName) return null;
+        try {
+            const matchedKey = fxMatchEmojiKey(rawName);
+            if (!matchedKey) return null;
+            const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
+            if (!origUrl) return null;
+            const renderSrc = fxResolveEmojiRenderSrc(origUrl);
+            return { key: matchedKey, url: renderSrc || origUrl, origUrl };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    pWindow.__FX_ASSETS__ = {
+        ready: true,
+        resolveAvatar: fxResolveAvatarByAnyName,
+        resolveGroupAvatar: fxResolveGroupAvatarByName,
+        resolveEmoji: fxResolveEmojiForCard,
+        getDefaultAvatar: getDefaultAvatarBase64,
+        getPhonePrefs: fxReadPhonePrefs,
+        setPhonePrefs: fxWritePhonePrefs
+    };
+    try {
+        pWindow.dispatchEvent(new pWindow.CustomEvent('fx-assets-ready'));
+    } catch (e) {}
+
 
