@@ -52,14 +52,18 @@
         return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
     }
 
-    // 【新】统一识别飞讯楼层（兼容新版 user、老版 system，以及 data 被旧版误清但正文仍在的孤儿飞讯楼层）
+    // 【新】统一识别飞讯楼层（兼容新版 user、老版 system、被酒馆归类为 assistant 且 name='system' 的旧楼层，以及孤儿飞讯楼层）
     function fxIsFeixunFloor(msg) {
-        if (!msg || (msg.role !== 'user' && msg.role !== 'system')) return false;
-        if (msg.data && msg.data.is_feixun_record) return true;
+        if (!msg) return false;
         const txt = String(msg.message || '').trim();
-        if (!txt) return false;
+        // 1. 强特征正文直接识别（无论 role 是 user / system / assistant）
         if (/^<feixun_log[\s>]/.test(txt) && txt.includes('</feixun_log>')) return true;
         if (txt.startsWith('[系统提示：') && txt.includes('飞讯通讯记录')) return true;
+        // 2. 元数据标记识别（防普通 AI 回复误继承脏数据：assistant 仅在空正文或 name=system 时认）
+        if (msg.data && msg.data.is_feixun_record) {
+            if (msg.role === 'user' || msg.role === 'system') return true;
+            if (msg.role === 'assistant' && (txt === '' || msg.name === 'system')) return true;
+        }
         return false;
     }
 
@@ -196,7 +200,7 @@
                 const run = runs[rIdx];
                 const first = run[0];
                 const needMerge = run.length >= 2;
-                const needUpgrade = first.role === 'system' || first.name === 'system' || !first.data?.is_feixun_record || !first.data?.is_consolidated;
+                const needUpgrade = first.role !== 'user' || first.name === 'system' || !first.data?.is_feixun_record || !first.data?.is_consolidated;
                 if (!needMerge && !needUpgrade) continue;
 
                 const mergedMap = {};
@@ -217,8 +221,8 @@
                 const newText = isHide ? "" : formatConsolidatedRecordsText(mergedMap);
                 const isAtTail = run[run.length - 1].message_id === lastId;
 
-                if (isAtTail && (first.role === 'system' || first.name === 'system')) {
-                    // 末尾旧 system 楼层（含相邻分裂层）：整体删除并刷新 DOM，再重建为干净的 user 楼层
+                if (isAtTail && (first.role !== 'user' || first.name === 'system')) {
+                    // 末尾旧 system/assistant 飞讯楼层（含相邻分裂层）：整体删除并刷新 DOM，再重建为干净的 user 楼层
                     await deleteChatMessages(run.map(m => m.message_id), { refresh: 'affected' });
                     await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end', refresh: 'affected' });
                 } else {
@@ -311,23 +315,27 @@
             let lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
             const isHide = getFxGlobalConfig().hide_injected_text; // 【新增】读取隐藏配置
 
-            if (lastMsg && (lastMsg.role === 'user' || lastMsg.role === 'system') && lastMsg.data && lastMsg.data.is_feixun_record && lastMsg.data.is_consolidated) {
-                let currentMap = lastMsg.data.fx_records_map || {};
+            if (lastMsg && fxIsFeixunFloor(lastMsg)) {
+                let currentMap = fxExtractRecordsMapFromFloor(lastMsg);
 
                 Object.keys(pendingMap).forEach(key => {
                     if (!currentMap[key]) currentMap[key] = [];
                     currentMap[key] = [...currentMap[key], ...pendingMap[key]];
                 });
 
-                lastMsg.data.fx_records_map = currentMap;
+                lastMsg.data = Object.assign({}, lastMsg.data || {}, {
+                    is_feixun_record: true,
+                    is_consolidated: true,
+                    fx_records_map: currentMap
+                });
                 // 【新增】如果开启隐藏，则直接写入空字符串，否则正常渲染
                 let newText = isHide ? "" : formatConsolidatedRecordsText(currentMap);
 
-                // 如果上一楼是历史遗留的 system 楼层或残留名字为 system，先删除再重建为干净的 user 楼层，彻底防止分裂与名字异常
-                if (lastMsg.role === 'system' || lastMsg.name === 'system') {
+                // 如果上一楼是历史遗留的 system/assistant 楼层或残留名字为 system，先删除再重建为干净的 user 楼层，彻底防止分裂与名字异常
+                if (lastMsg.role !== 'user' || lastMsg.name === 'system') {
                     const mergedData = JSON.parse(JSON.stringify(lastMsg.data));
-                    await deleteChatMessages([lastMsg.message_id], { refresh: 'none' });
-                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end' });
+                    await deleteChatMessages([lastMsg.message_id], { refresh: 'affected' });
+                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end', refresh: 'affected' });
                     const newFloorId = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false })[0]?.message_id ?? -999;
                     Object.keys(pendingMap).forEach(key => {
                         pendingMap[key].forEach(m => { m.isInjected = true; m.injectedFloorId = newFloorId; });
