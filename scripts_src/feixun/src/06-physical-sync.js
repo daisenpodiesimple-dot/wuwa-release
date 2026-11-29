@@ -52,9 +52,9 @@
         return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
     }
 
-    // 【安全判定】仅认带有明确 is_feixun_record 标记的非第 0 层飞讯楼层，绝不误伤开场白或普通对话楼层
+    // 【安全判定】仅认带有明确 is_feixun_record 标记的非第 0 层 user 飞讯楼层，彻底脱离历史 system 楼层，绝不误伤开场白或普通对话楼层
     function fxIsOwnedFeixunFloor(msg) {
-        return !!(msg && msg.message_id > 0 && (msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record);
+        return !!(msg && msg.message_id > 0 && msg.role === 'user' && msg.data && msg.data.is_feixun_record);
     }
 
     // 【新】聚合型物理楼层注入引擎
@@ -179,15 +179,14 @@
             let foundFloor = null;
             if (targetMsg.injectedFloorId && targetMsg.injectedFloorId !== -999) {
                 let checkMsgs = getChatMessages(targetMsg.injectedFloorId);
-                if (checkMsgs && checkMsgs.length > 0 && (checkMsgs[0].role === 'user' || checkMsgs[0].role === 'system') && checkMsgs[0].data?.is_feixun_record) foundFloor = checkMsgs[0];
+                if (checkMsgs && checkMsgs.length > 0 && fxIsOwnedFeixunFloor(checkMsgs[0])) foundFloor = checkMsgs[0];
             }
             if (!foundFloor) {
                 const lastId = getChatMessages(-1)[0]?.message_id || 0;
-                const startId = Math.max(0, lastId - 20);
-                let recentMsgs = getChatMessages(`${startId}-${lastId}`);
+                const startId = Math.max(1, lastId - 20);
+                let recentMsgs = lastId >= 1 ? getChatMessages(`${startId}-${lastId}`) : [];
                 foundFloor = recentMsgs.reverse().find(m => {
-                    if (m.role !== 'user' && m.role !== 'system') return false; 
-                    if (!m.data?.is_feixun_record) return false;
+                    if (!fxIsOwnedFeixunFloor(m)) return false;
                     if (m.data.is_consolidated) {
                         return m.data.fx_records_map?.[charKey]?.some(r => r.globalMsgId === targetMsg.globalMsgId);
                     } else { 
@@ -240,18 +239,18 @@
             for (const m of msgs) {
                 if (m.isInjected && m.injectedFloorId && m.injectedFloorId !== -999 && !floors.has(m.injectedFloorId)) {
                     let checkMsgs = getChatMessages(m.injectedFloorId);
-                    if (checkMsgs && checkMsgs.length > 0 && (checkMsgs[0].role === 'user' || checkMsgs[0].role === 'system') && checkMsgs[0].data?.is_feixun_record) {
+                    if (checkMsgs && checkMsgs.length > 0 && fxIsOwnedFeixunFloor(checkMsgs[0])) {
                         floors.set(m.injectedFloorId, checkMsgs[0]);
                     }
                 }
             }
             // 2. 扫描最近 20 条飞讯楼层兜底（聚合/旧格式按 globalMsgId 匹配）
             const lastId = getChatMessages(-1)[0]?.message_id || 0;
-            const startId = Math.max(0, lastId - 20);
-            let recentMsgs = getChatMessages(`${startId}-${lastId}`);
+            const startId = Math.max(1, lastId - 20);
+            let recentMsgs = lastId >= 1 ? getChatMessages(`${startId}-${lastId}`) : [];
             for (const floor of recentMsgs.reverse()) {
                 if (floors.has(floor.message_id)) continue;
-                if ((floor.role !== 'user' && floor.role !== 'system') || !floor.data?.is_feixun_record) continue;
+                if (!fxIsOwnedFeixunFloor(floor)) continue;
                 if (floor.data.is_consolidated) {
                     if ((floor.data.fx_records_map?.[charKey] || []).some(r => idSet.has(r.globalMsgId))) floors.set(floor.message_id, floor);
                 } else {
