@@ -52,13 +52,13 @@
         return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
     }
 
-    // 【新】统一识别飞讯楼层（兼容新版 user、老版 system、被酒馆归类为 assistant 且 name='system' 的旧楼层，以及孤儿飞讯楼层）
+    // 【新】统一识别飞讯楼层（兼容新版 user、老版 system、被外部脚本附加前缀的 user 楼层，以及孤儿飞讯楼层）
     function fxIsFeixunFloor(msg) {
         if (!msg) return false;
         const txt = String(msg.message || '').trim();
-        // 1. 强特征正文直接识别（无论 role 是 user / system / assistant）
-        if (/^<feixun_log[\s>]/.test(txt) && txt.includes('</feixun_log>')) return true;
-        if (txt.startsWith('[系统提示：') && txt.includes('飞讯通讯记录')) return true;
+        // 1. 强特征正文直接识别（不限定行首，兼容外部脚本在 user 楼层前插入前缀）
+        if (/<feixun_log[\s>]/.test(txt) && txt.includes('</feixun_log>')) return true;
+        if (txt.includes('[系统提示：') && txt.includes('飞讯通讯记录')) return true;
         // 2. 元数据标记识别（防普通 AI 回复误继承脏数据：assistant 仅在空正文或 name=system 时认）
         if (msg.data && msg.data.is_feixun_record) {
             if (msg.role === 'user' || msg.role === 'system') return true;
