@@ -92,18 +92,19 @@
             
             // 查看最新楼层是否是 is feixun record
             if (lastMsg && lastMsg.data && lastMsg.data.is_feixun_record) {
-                // 如果是，则检查是不是 system 楼层
-                if (lastMsg.role === 'system') {
-                    return; // 如果是 system 楼层，直接 return
+                // 兼容历史 system 飞讯楼层与新版 user 飞讯楼层（防普通对话楼层误继承脏数据）
+                const txt = String(lastMsg.message || '').trim();
+                const isValidUserFeixun = lastMsg.role === 'user' && (txt === '' || txt.startsWith('<feixun_log') || txt.startsWith('[系统提示：'));
+                if (lastMsg.role === 'system' || isValidUserFeixun) {
+                    return; // 合法飞讯楼层，直接 return
                 } else {
-                    // 如果不是 system 楼层，抹除所有记录，并把 is_feixun_record 改为 false
+                    // 非法继承的普通楼层，抹除所有记录，并把 is_feixun_record 改为 false
                     lastMsg.data.is_feixun_record = false;
                     delete lastMsg.data.is_consolidated;
                     delete lastMsg.data.fx_records_map;
                     delete lastMsg.data.fx_char;
                     delete lastMsg.data.fx_records;
                     await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
-                    // console.log(`[飞讯] 清理了一层被污染的非 System 楼层。`);
                 }
             }
         } catch (e) {}
