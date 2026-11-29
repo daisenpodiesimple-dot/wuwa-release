@@ -52,6 +52,192 @@
         return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
     }
 
+    // 【新】统一识别飞讯楼层（兼容新版 user、老版 system，以及 data 被旧版误清但正文仍在的孤儿飞讯楼层）
+    function fxIsFeixunFloor(msg) {
+        if (!msg || (msg.role !== 'user' && msg.role !== 'system')) return false;
+        if (msg.data && msg.data.is_feixun_record) return true;
+        const txt = String(msg.message || '').trim();
+        if (!txt) return false;
+        if (/^<feixun_log[\s>]/.test(txt) && txt.includes('</feixun_log>')) return true;
+        if (txt.startsWith('[系统提示：') && txt.includes('飞讯通讯记录')) return true;
+        return false;
+    }
+
+    // 【新】从单个飞讯楼层提取结构化 recordsMap（兼容统合版、早期单人版、以及孤儿 <feixun_log> 文本反解析）
+    function fxExtractRecordsMapFromFloor(msg) {
+        if (!msg) return {};
+        if (msg.data?.is_consolidated && msg.data.fx_records_map && typeof msg.data.fx_records_map === 'object') {
+            return JSON.parse(JSON.stringify(msg.data.fx_records_map));
+        }
+        if (msg.data?.fx_char && Array.isArray(msg.data.fx_records)) {
+            return { [msg.data.fx_char]: JSON.parse(JSON.stringify(msg.data.fx_records)) };
+        }
+        const txt = String(msg.message || '').trim();
+        const logMatch = txt.match(/<feixun_log(?:\s+player="([^"]*)")?>([\s\S]*?)<\/feixun_log>/);
+        if (!logMatch) return {};
+
+        const player = (logMatch[1] || getPlayerName() || '漂泊者').trim();
+        const body = logMatch[2] || '';
+        const lines = body.replace(/\r\n?/g, '\n').split('\n');
+        const map = {};
+        const groups = getFeixunGroups() || {};
+        const charKeys = Object.keys(FEIXUN_DB.characters || {});
+
+        const findCharKey = (displayName) => {
+            if (FEIXUN_DB.characters?.[displayName]) return displayName;
+            for (let i = 0; i < charKeys.length; i++) {
+                if (getDisplayName(charKeys[i]) === displayName) return charKeys[i];
+            }
+            return displayName;
+        };
+        const findGroupKey = (groupName) => {
+            const gKeys = Object.keys(groups);
+            for (let i = 0; i < gKeys.length; i++) {
+                if (groups[gKeys[i]]?.name === groupName) return gKeys[i];
+            }
+            return `group_${groupName}`;
+        };
+
+        let curKey = null;
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const chMatch = trimmed.match(/^\[(私聊|群聊)\|([^|\]]+)(?:\|成员:[^\]]*)?\]$/);
+            if (chMatch) {
+                curKey = chMatch[1] === '群聊' ? findGroupKey(chMatch[2].trim()) : findCharKey(chMatch[2].trim());
+                if (!map[curKey]) map[curKey] = [];
+                continue;
+            }
+            const mMatch = line.match(/^\[([^\]]+)\]\s+(.+?):\s(.*)$/);
+            if (mMatch && curKey) {
+                const gameTime = mMatch[1].trim();
+                let senderRaw = mMatch[2].trim();
+                const content = mMatch[3];
+                if (senderRaw === '系统') {
+                    map[curKey].push({ type: 'poke', gameTime, senderName: '系统', content, isUser: false, isInjected: true });
+                    continue;
+                }
+                let replyTo = null;
+                const qMatch = senderRaw.match(/^(.+?)\s+\(回复\s+(?:(#?\S+)\s+)?(.+?)「([\s\S]*?)」\)$/);
+                if (qMatch) {
+                    senderRaw = qMatch[1].trim();
+                    replyTo = { msgId: qMatch[2] || '', senderName: qMatch[3].trim(), content: qMatch[4] };
+                }
+                const isUser = senderRaw === player;
+                map[curKey].push({
+                    type: 'text',
+                    gameTime,
+                    senderName: isUser ? player : findCharKey(senderRaw),
+                    isUser,
+                    replyTo,
+                    content,
+                    isInjected: true
+                });
+            } else if (curKey && map[curKey] && map[curKey].length > 0) {
+                map[curKey][map[curKey].length - 1].content += '\n' + line;
+            }
+        }
+        return map;
+    }
+
+    function fxMergeRecordsMaps(targetMap, sourceMap) {
+        Object.keys(sourceMap || {}).forEach(key => {
+            const srcArr = sourceMap[key];
+            if (!Array.isArray(srcArr) || srcArr.length === 0) return;
+            if (!targetMap[key]) targetMap[key] = [];
+            const seenIds = new Set(targetMap[key].map(r => r.globalMsgId).filter(Boolean));
+            const seenSigs = new Set(targetMap[key].map(r => `${r.gameTime || ''}|${r.senderName || ''}|${r.content || ''}`));
+            srcArr.forEach(r => {
+                if (r.globalMsgId && seenIds.has(r.globalMsgId)) return;
+                const sig = `${r.gameTime || ''}|${r.senderName || ''}|${r.content || ''}`;
+                if (!r.globalMsgId && seenSigs.has(sig)) return;
+                if (r.globalMsgId) seenIds.add(r.globalMsgId);
+                seenSigs.add(sig);
+                targetMap[key].push(r);
+            });
+        });
+        return targetMap;
+    }
+
+    // 【新】自动检测并合并相邻的分裂飞讯楼层（同时自动修复历史 system 遗留楼层）
+    async function mergeAdjacentFeixunFloors(scanAll = false) {
+        try {
+            const lastMsgArr = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
+            const lastId = lastMsgArr?.[0]?.message_id;
+            if (lastId === undefined || lastId < 0) return false;
+
+            const range = scanAll ? `0-${lastId}` : `${Math.max(0, lastId - 25)}-${lastId}`;
+            const msgs = getChatMessages(range, { role: 'all', hide_state: 'all', include_swipes: false }) || [];
+            if (msgs.length === 0) return false;
+
+            // 按连续相邻分组
+            const runs = [];
+            let curRun = [];
+            for (let i = 0; i < msgs.length; i++) {
+                if (fxIsFeixunFloor(msgs[i])) {
+                    curRun.push(msgs[i]);
+                } else {
+                    if (curRun.length > 0) { runs.push(curRun); curRun = []; }
+                }
+            }
+            if (curRun.length > 0) runs.push(curRun);
+
+            const isHide = getFxGlobalConfig().hide_injected_text;
+            let didChange = false;
+
+            // 从后往前处理，避免删除多余楼层导致前面楼层 message_id 偏移
+            for (let rIdx = runs.length - 1; rIdx >= 0; rIdx--) {
+                const run = runs[rIdx];
+                const first = run[0];
+                const needMerge = run.length >= 2;
+                const needUpgrade = first.role === 'system' || first.name === 'system' || !first.data?.is_feixun_record || !first.data?.is_consolidated;
+                if (!needMerge && !needUpgrade) continue;
+
+                const mergedMap = {};
+                run.forEach(floor => {
+                    fxMergeRecordsMaps(mergedMap, fxExtractRecordsMapFromFloor(floor));
+                });
+                const hasAnyRecord = Object.keys(mergedMap).length > 0;
+                if (!hasAnyRecord) continue;
+
+                const mergedData = Object.assign({}, first.data || {}, {
+                    is_feixun_record: true,
+                    is_consolidated: true,
+                    fx_records_map: mergedMap
+                });
+                delete mergedData.fx_char;
+                delete mergedData.fx_records;
+
+                const newText = isHide ? "" : formatConsolidatedRecordsText(mergedMap);
+                const isAtTail = run[run.length - 1].message_id === lastId;
+
+                if (isAtTail && (first.role === 'system' || first.name === 'system')) {
+                    // 末尾旧 system 楼层（含相邻分裂层）：整体删除后重建为干净的 user 楼层
+                    await deleteChatMessages(run.map(m => m.message_id), { refresh: 'none' });
+                    await createChatMessages([{ role: 'user', message: newText, data: mergedData }], { insert_before: 'end' });
+                } else {
+                    // 更新首层为干净 user 统合楼层，并删掉后面多余的分裂楼层
+                    await setChatMessages([{
+                        message_id: first.message_id,
+                        role: 'user',
+                        name: getPlayerName(),
+                        data: mergedData,
+                        message: newText
+                    }], { refresh: 'affected' });
+                    if (run.length > 1) {
+                        await deleteChatMessages(run.slice(1).map(m => m.message_id), { refresh: 'affected' });
+                    }
+                }
+                didChange = true;
+            }
+            return didChange;
+        } catch (e) {
+            console.warn('[飞讯] 自动合并相邻飞讯楼层异常:', e);
+            return false;
+        }
+    }
+
     // 【新】聚合型物理楼层注入引擎
     // 【新】聚合型物理楼层注入引擎
     async function syncAllPendingFeixunRecords() {
@@ -75,22 +261,22 @@
             }
         });
 
-        // ===== 【替换原有逻辑】拦截无新消息时的隐身解除刷新 =====
+        // ===== 【替换原有逻辑】拦截无新消息时的隐身解除刷新 + 自动合并相邻分裂楼层 =====
         if (!hasPending) {
-            // 虽然没有新消息，但我们检查一下正文是否需要因为隐身锁的解除而重绘
+            // 虽然没有新消息，但我们检查一下是否有分裂楼层或隐身遗留需要刷新
             try {
+                await mergeAdjacentFeixunFloors(false);
                 const isHide = getFxGlobalConfig().hide_injected_text;
-                const lastId848 = getChatMessages(-1)[0]?.message_id || 0;
+                const lastId848 = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false })[0]?.message_id || 0;
                 const startId848 = Math.max(0, lastId848 - 20);
-                const msgs = getChatMessages(startId848 + '-' + lastId848);
+                const msgs = getChatMessages(startId848 + '-' + lastId848, { role: 'all', hide_state: 'all', include_swipes: false });
                 let needsUpdate = [];
                 
                 msgs.forEach(msg => {
-                    if ((msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record && msg.data.is_consolidated) {
+                    if (fxIsFeixunFloor(msg) && msg.data && msg.data.is_consolidated) {
                         // 按照当前最新的遮罩状态（此时 fxMaskedCharKey 应该是 null）重新生成预期文本
                         let expectedText = isHide ? "" : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-                        // 如果酒馆里的现存文本和预期文本不一致，强制刷新（不直接改旧 system 的 role，避免残留 system 名字/分裂）
-                        if (msg.message !== expectedText) {
+                        if ((msg.message || '') !== expectedText) {
                             needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
                         }
                     }
@@ -98,7 +284,6 @@
                 
                 if (needsUpdate.length > 0) {
                     await setChatMessages(needsUpdate, { refresh: 'affected' });
-                    // console.log("[飞讯] 触发防卡死重绘，释放隐身记录");
                 }
             } catch (e) {}
             return; 
@@ -111,6 +296,7 @@
 
         try {
             await cleanDirtyFeixunData();
+            await mergeAdjacentFeixunFloors(false);
 
             const allMsgs = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
             let lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
@@ -303,33 +489,41 @@
         } catch (e) { console.error("[飞讯] 批量物理楼层抹除失败", e); }
     }
 
-// ==========================================
-    // 【新增】实时切换隐藏/显示正文物理楼层引擎
+    // ==========================================
+    // 【新增】实时切换隐藏/显示正文物理楼层引擎（兼容老 system 与孤儿飞讯楼层）
     // ==========================================
     async function toggleHideInjectedText(isHide) {
         try {
-            // 获取正文全部楼层
-            const msgs = getChatMessages('0-{{lastMessageId}}');
+            // 先合并并升级全量相邻分裂/老 system/孤儿飞讯楼层，确保隐藏前数据已完整落入 data.fx_records_map
+            await mergeAdjacentFeixunFloors(true);
+
+            // 获取正文全部楼层（必须传 role: 'all', hide_state: 'all'，否则可能漏掉老 system 楼层）
+            const msgs = getChatMessages('0-{{lastMessageId}}', { role: 'all', hide_state: 'all', include_swipes: false }) || [];
             let updatedMsgs = [];
 
-            // 遍历寻找所有带有飞讯标记的楼层（兼容旧 system 楼层，重绘时顺便升级为 user 楼层以触发正则）
+            // 遍历寻找所有飞讯楼层（含新 user、老 system 与孤儿楼层）
             msgs.forEach(msg => {
-                if ((msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record) {
-                    let newText = "";
-                    // 如果是取消隐藏，我们需要把数据还原成文本
-                    if (!isHide) {
-                        if (msg.data.is_consolidated) {
-                            newText = formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-                        } else {
-                            // 兼容早期非统合版本的格式还原
-                            const records = msg.data.fx_records || [];
-                            newText = formatConsolidatedRecordsText({ [msg.data.fx_char]: records });
-                        }
-                    }
-                    if ((msg.message || '') === newText && msg.role === 'user' && msg.name !== 'system') return;
-                    // 更新对象的 message 字段（隐藏时为 ""，显示时为正常文本），并将旧 system 升级为 user
+                if (fxIsFeixunFloor(msg)) {
+                    const map = fxExtractRecordsMapFromFloor(msg);
+                    const nextData = Object.assign({}, msg.data || {}, {
+                        is_feixun_record: true,
+                        is_consolidated: true,
+                        fx_records_map: Object.keys(map).length > 0 ? map : (msg.data?.fx_records_map || {})
+                    });
+                    delete nextData.fx_char;
+                    delete nextData.fx_records;
+
+                    let newText = isHide ? "" : formatConsolidatedRecordsText(nextData.fx_records_map || {});
+                    if ((msg.message || '') === newText && msg.role === 'user' && msg.name !== 'system' && msg.data?.is_feixun_record) return;
+
                     msg.message = newText;
-                    updatedMsgs.push({ message_id: msg.message_id, role: 'user', name: getPlayerName(), data: msg.data, message: newText });
+                    updatedMsgs.push({
+                        message_id: msg.message_id,
+                        role: 'user',
+                        name: getPlayerName(),
+                        data: nextData,
+                        message: newText
+                    });
                 }
             });
 
@@ -346,7 +540,12 @@
             }
             
             // 弹出即时响应的提示
-            notify('success', isHide ? '已将正文中的飞讯通讯记录完全隐藏。' : '已恢复正文中的飞讯通讯记录显示。');
+            notify(
+                isHide ? 'warning' : 'success',
+                isHide
+                    ? '已将正文中的飞讯记录全部清空隐藏（注意：正文AI也将看不见这些飞讯聊天记录）。'
+                    : '已恢复正文中的飞讯通讯记录显示，并自动合并了相邻飞讯楼层。'
+            );
         } catch (e) {
             console.error("[飞讯] 切换隐藏状态失败", e);
         }
