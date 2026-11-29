@@ -86,12 +86,12 @@
                 let needsUpdate = [];
                 
                 msgs.forEach(msg => {
-                    if (msg.role === 'system' && msg.data && msg.data.is_feixun_record && msg.data.is_consolidated) {
+                    if ((msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record && msg.data.is_consolidated) {
                         // 按照当前最新的遮罩状态（此时 fxMaskedCharKey 应该是 null）重新生成预期文本
                         let expectedText = isHide ? "" : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-                        // 如果酒馆里的现存文本和预期文本不一致（说明被遗留隐身了），强制揪出来刷新！
-                        if (msg.message !== expectedText) {
-                            needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
+                        // 如果酒馆里的现存文本和预期文本不一致（或仍为旧 system 角色），强制刷新并升级为 user 楼层！
+                        if (msg.message !== expectedText || msg.role === 'system') {
+                            needsUpdate.push({ message_id: msg.message_id, role: 'user', data: msg.data, message: expectedText });
                         }
                     }
                 });
@@ -116,7 +116,7 @@
             let lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
             const isHide = getFxGlobalConfig().hide_injected_text; // 【新增】读取隐藏配置
 
-            if (lastMsg && lastMsg.role === 'system' && lastMsg.data && lastMsg.data.is_feixun_record && lastMsg.data.is_consolidated) {
+            if (lastMsg && (lastMsg.role === 'user' || lastMsg.role === 'system') && lastMsg.data && lastMsg.data.is_feixun_record && lastMsg.data.is_consolidated) {
                 let currentMap = lastMsg.data.fx_records_map || {};
 
                 Object.keys(pendingMap).forEach(key => {
@@ -129,14 +129,14 @@
                 // 【新增】如果开启隐藏，则直接写入空字符串，否则正常渲染
                 let newText = isHide ? "" : formatConsolidatedRecordsText(currentMap);
 
-                await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }], { refresh: 'affected' });
+                await setChatMessages([{ message_id: lastMsg.message_id, role: 'user', data: lastMsg.data, message: newText }], { refresh: 'affected' });
                 console.log(`[飞讯] 追加同步统合记录 ${pendingCount} 条`);
 
             } else {
                 let newData = { is_feixun_record: true, is_consolidated: true, fx_records_map: JSON.parse(JSON.stringify(pendingMap)) };
                 let newText = isHide ? "" : formatConsolidatedRecordsText(newData.fx_records_map);
 
-                await createChatMessages([{ role: 'system', message: newText, data: newData }], { insert_before: 'end' });
+                await createChatMessages([{ role: 'user', message: newText, data: newData }], { insert_before: 'end' });
 
                 const lastNewId = getChatMessages(-1)[0]?.message_id || 0;
                 const startNewId = Math.max(0, lastNewId - 20);
@@ -180,14 +180,14 @@
             let foundFloor = null;
             if (targetMsg.injectedFloorId && targetMsg.injectedFloorId !== -999) {
                 let checkMsgs = getChatMessages(targetMsg.injectedFloorId);
-                if (checkMsgs && checkMsgs.length > 0 && checkMsgs[0].role === 'system' && checkMsgs[0].data?.is_feixun_record) foundFloor = checkMsgs[0];
+                if (checkMsgs && checkMsgs.length > 0 && (checkMsgs[0].role === 'user' || checkMsgs[0].role === 'system') && checkMsgs[0].data?.is_feixun_record) foundFloor = checkMsgs[0];
             }
             if (!foundFloor) {
                 const lastId = getChatMessages(-1)[0]?.message_id || 0;
                 const startId = Math.max(0, lastId - 20);
                 let recentMsgs = getChatMessages(`${startId}-${lastId}`);
                 foundFloor = recentMsgs.reverse().find(m => {
-                    if (m.role !== 'system') return false; 
+                    if (m.role !== 'user' && m.role !== 'system') return false; 
                     if (!m.data?.is_feixun_record) return false;
                     if (m.data.is_consolidated) {
                         return m.data.fx_records_map?.[charKey]?.some(r => r.globalMsgId === targetMsg.globalMsgId);
@@ -241,18 +241,18 @@
             for (const m of msgs) {
                 if (m.isInjected && m.injectedFloorId && m.injectedFloorId !== -999 && !floors.has(m.injectedFloorId)) {
                     let checkMsgs = getChatMessages(m.injectedFloorId);
-                    if (checkMsgs && checkMsgs.length > 0 && checkMsgs[0].role === 'system' && checkMsgs[0].data?.is_feixun_record) {
+                    if (checkMsgs && checkMsgs.length > 0 && (checkMsgs[0].role === 'user' || checkMsgs[0].role === 'system') && checkMsgs[0].data?.is_feixun_record) {
                         floors.set(m.injectedFloorId, checkMsgs[0]);
                     }
                 }
             }
-            // 2. 扫描最近 20 条 system 楼层兜底（聚合/旧格式按 globalMsgId 匹配）
+            // 2. 扫描最近 20 条飞讯楼层兜底（聚合/旧格式按 globalMsgId 匹配）
             const lastId = getChatMessages(-1)[0]?.message_id || 0;
             const startId = Math.max(0, lastId - 20);
             let recentMsgs = getChatMessages(`${startId}-${lastId}`);
             for (const floor of recentMsgs.reverse()) {
                 if (floors.has(floor.message_id)) continue;
-                if (floor.role !== 'system' || !floor.data?.is_feixun_record) continue;
+                if ((floor.role !== 'user' && floor.role !== 'system') || !floor.data?.is_feixun_record) continue;
                 if (floor.data.is_consolidated) {
                     if ((floor.data.fx_records_map?.[charKey] || []).some(r => idSet.has(r.globalMsgId))) floors.set(floor.message_id, floor);
                 } else {
@@ -298,9 +298,9 @@
             const msgs = getChatMessages('0-{{lastMessageId}}');
             let updatedMsgs = [];
 
-            // 遍历寻找所有带有飞讯标记的系统楼层（仅收集内容真正发生变化的楼层，避免无意义重写）
+            // 遍历寻找所有带有飞讯标记的楼层（兼容旧 system 楼层，重绘时顺便升级为 user 楼层以触发正则）
             msgs.forEach(msg => {
-                if (msg.role === 'system' && msg.data && msg.data.is_feixun_record) {
+                if ((msg.role === 'user' || msg.role === 'system') && msg.data && msg.data.is_feixun_record) {
                     let newText = "";
                     // 如果是取消隐藏，我们需要把数据还原成文本
                     if (!isHide) {
@@ -312,10 +312,10 @@
                             newText = formatConsolidatedRecordsText({ [msg.data.fx_char]: records });
                         }
                     }
-                    if ((msg.message || '') === newText) return;
-                    // 更新对象的 message 字段（隐藏时为 ""，显示时为正常文本）
+                    if ((msg.message || '') === newText && msg.role === 'user') return;
+                    // 更新对象的 message 字段（隐藏时为 ""，显示时为正常文本），并将旧 system 升级为 user
                     msg.message = newText;
-                    updatedMsgs.push({ message_id: msg.message_id, data: msg.data, message: newText });
+                    updatedMsgs.push({ message_id: msg.message_id, role: 'user', data: msg.data, message: newText });
                 }
             });
 
