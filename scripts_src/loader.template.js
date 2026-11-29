@@ -12,9 +12,9 @@
     const VERIFY_TOKEN = '__VERIFY_TOKEN__';
     const DB_NAME = 'wuwaHotUpdateDB';
     const STORE_NAME = 'bundles';
-    const MANIFEST_TIMEOUT_MS = 15000;
-    const BUNDLE_TIMEOUT_MS = 30000;
-    const MAX_RETRIES = 2;
+    const MANIFEST_TIMEOUT_MS = 5000;
+    const BUNDLE_TIMEOUT_MS = 10000;
+    const MAX_RETRIES = 1;
 
     function logInfo(...args) { console.log(`[${DISPLAY_NAME} Loader]`, ...args); }
     function logWarn(...args) { console.warn(`[${DISPLAY_NAME} Loader]`, ...args); }
@@ -94,7 +94,7 @@
             } catch (err) {
                 lastErr = err;
                 if (attempt < retries) {
-                    const delay = 800 * (attempt + 1);
+                    const delay = 500 * (attempt + 1);
                     logWarn(`请求失败，${delay}ms 后进行第 ${attempt + 2} 次尝试:`, err && err.message ? err.message : err);
                     await new Promise((r) => setTimeout(r, delay));
                 }
