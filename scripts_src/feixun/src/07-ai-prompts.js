@@ -473,7 +473,7 @@ function updateGlobalBannerUI() {
         for (let id = lastId; id >= 0 && picked.length < 2; id--) {
             try {
                 const msg = getChatMessages(id, { role: 'all', hide_state: 'all', include_swipes: false })?.[0];
-                if (!msg || msg.role === 'system') continue;
+                if (!msg || msg.role === 'system' || msg.data?.is_feixun_record) continue;
                 picked.unshift(`[${msg.name || msg.role}] ${msg.message || ''}`);
             } catch (e) {}
         }
@@ -499,15 +499,15 @@ function updateGlobalBannerUI() {
             const lastId = getLastMessageId();
             if (lastId < 0) return injects;
             const lastMsg = getChatMessages(lastId, { role: 'all', hide_state: 'all', include_swipes: false })?.[0];
-            // 只有最新楼层是 system 时才需要补偿：它挤占了扫描名额
-            if (!lastMsg || lastMsg.role !== 'system') return injects;
-            // 往前找最新一条 user 楼层，把它 inject 回扫描池
-            // assistant 楼层不会丢，跳过；读不到 user 就不注入
+            // 只有最新楼层是 system 或飞讯注入楼层时才需要补偿：它挤占了扫描名额
+            if (!lastMsg || (lastMsg.role !== 'system' && !lastMsg.data?.is_feixun_record)) return injects;
+            // 往前找最新一条真正的玩家 user 楼层，把它 inject 回扫描池
+            // assistant 与飞讯楼层跳过；读不到 user 就不注入
             for (let id = lastId - 1; id >= 0; id--) {
                 const m = getChatMessages(id, { role: 'all', hide_state: 'all', include_swipes: false })?.[0];
                 if (!m) continue;
                 if (m.role === 'assistant') continue;
-                if (m.role !== 'user') continue;
+                if (m.role !== 'user' || m.data?.is_feixun_record) continue;
                 injects.push({
                     role: 'system',
                     content: `[${m.name || 'user'}] ${m.message || ''}`,
