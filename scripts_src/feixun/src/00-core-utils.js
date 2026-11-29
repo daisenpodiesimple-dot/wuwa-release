@@ -92,9 +92,9 @@
             
             // 查看最新楼层是否是 is feixun record
             if (lastMsg && lastMsg.data && lastMsg.data.is_feixun_record) {
-                // 兼容历史 system 飞讯楼层与新版 user 飞讯楼层（防普通对话楼层误继承脏数据）
+                // 兼容历史 system 飞讯楼层与新版 user 飞讯楼层（兼容楼层前被外部脚本附加前缀，不再要求行首匹配）
                 const txt = String(lastMsg.message || '').trim();
-                const isValidUserFeixun = lastMsg.role === 'user' && (txt === '' || txt.startsWith('<feixun_log') || txt.startsWith('[系统提示：'));
+                const isValidUserFeixun = lastMsg.role === 'user' && (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录'));
                 if (lastMsg.role === 'system' || isValidUserFeixun) {
                     return; // 合法飞讯楼层，直接 return
                 } else {
