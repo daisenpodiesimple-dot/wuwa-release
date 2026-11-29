@@ -108,7 +108,7 @@
         pWindow.fxIsSyncing = true; // 上锁
 
         try {
-            await cleanDirtyFeixunData();
+            await cleanDirtyFeixunData(true);
 
             const allMsgs = getChatMessages(-1, { role: 'all', hide_state: 'all', include_swipes: false });
             let lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
@@ -124,13 +124,15 @@
                 });
 
                 lastMsg.data.fx_records_map = currentMap;
+                lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
                 let newText = isHide ? "" : formatConsolidatedRecordsText(currentMap);
 
                 await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }], { refresh: 'affected' });
                 console.log(`[飞讯] 追加同步统合记录 ${pendingCount} 条`);
 
             } else {
-                let newData = { is_feixun_record: true, is_consolidated: true, fx_records_map: JSON.parse(JSON.stringify(pendingMap)) };
+                const expectedFloorId = (lastMsg ? lastMsg.message_id : 0) + 1;
+                let newData = { is_feixun_record: true, is_consolidated: true, fx_owner_floor_id: expectedFloorId, fx_records_map: JSON.parse(JSON.stringify(pendingMap)) };
                 let newText = isHide ? "" : formatConsolidatedRecordsText(newData.fx_records_map);
 
                 await createChatMessages([{ role: 'user', message: newText, data: newData }], { insert_before: 'end' });
@@ -140,6 +142,10 @@
                 let createdMsg = lastNewId >= 1
                     ? (getChatMessages(startNewId + '-' + lastNewId, { role: 'all', hide_state: 'all', include_swipes: false }) || []).reverse().find(m => fxIsOwnedFeixunFloor(m) && m.data.is_consolidated)
                     : null;
+                if (createdMsg && createdMsg.data.fx_owner_floor_id !== createdMsg.message_id) {
+                    createdMsg.data.fx_owner_floor_id = createdMsg.message_id;
+                    await setChatMessages([{ message_id: createdMsg.message_id, data: createdMsg.data }], { refresh: 'none' });
+                }
                 Object.keys(pendingMap).forEach(key => {
                     pendingMap[key].forEach(m => {
                         m.isInjected = true;
