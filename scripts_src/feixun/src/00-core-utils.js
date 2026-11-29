@@ -84,29 +84,53 @@
     })();
 
 // 【完全按你要求新增：脏数据自动清洗引擎】
-    async function cleanDirtyFeixunData() {
+    async function cleanDirtyFeixunData(fromSync = false) {
         try {
+            // AI 生成遮罩期间，或心跳撞上正在同步时，绝不清洗楼层，防止误杀本尊楼层
+            if (pWindow.fxMaskedCharKey) return;
+            if (!fromSync && pWindow.fxIsSyncing) return;
+
             const msgs = getChatMessages(-1);
             if (!msgs || msgs.length === 0) return;
             let lastMsg = msgs[0];
             if (!lastMsg || lastMsg.message_id === 0) return;
             
-            // 查看最新楼层是否是 is feixun record
+            // 查看最新楼层是否是 is_feixun_record
             if (lastMsg.data && lastMsg.data.is_feixun_record) {
-                // 兼容历史 system 飞讯楼层与新版 user 飞讯楼层（兼容楼层前被外部脚本附加前缀）
-                const txt = String(lastMsg.message || '').trim();
-                const isValidUserFeixun = lastMsg.role === 'user' && (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录'));
-                if (lastMsg.role === 'system' || isValidUserFeixun) {
-                    return; // 合法飞讯楼层，直接 return
-                } else {
-                    // 非法继承的普通楼层，抹除所有记录，并把 is_feixun_record 改为 false
-                    lastMsg.data.is_feixun_record = false;
-                    delete lastMsg.data.is_consolidated;
-                    delete lastMsg.data.fx_records_map;
-                    delete lastMsg.data.fx_char;
-                    delete lastMsg.data.fx_records;
-                    await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+                // 彻底不碰历史 system 楼层
+                if (lastMsg.role === 'system') return;
+
+                if (lastMsg.role === 'user') {
+                    const ownerId = lastMsg.data.fx_owner_floor_id;
+                    if (typeof ownerId === 'number') {
+                        // 本尊楼层：ID 匹配，无论正文是否被遮罩清空或被外部前缀改写，都绝不误杀
+                        if (ownerId === lastMsg.message_id) return;
+                        // 前序楼层被用户手动删除导致 ID 前移：同步更新 ownerId 后放行
+                        if (lastMsg.message_id < ownerId) {
+                            lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
+                            await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+                            return;
+                        }
+                        // lastMsg.message_id > ownerId：明确是新发楼层继承了旧楼层的 data，走下方清洗
+                    } else {
+                        // 兼容无 fx_owner_floor_id 的存量 user 飞讯楼层：命中则补签 ownerId 后放行
+                        const txt = String(lastMsg.message || '').trim();
+                        if (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录')) {
+                            lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
+                            await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+                            return;
+                        }
+                    }
                 }
+
+                // 非法继承的普通楼层，抹除所有飞讯记录标记
+                lastMsg.data.is_feixun_record = false;
+                delete lastMsg.data.is_consolidated;
+                delete lastMsg.data.fx_owner_floor_id;
+                delete lastMsg.data.fx_records_map;
+                delete lastMsg.data.fx_char;
+                delete lastMsg.data.fx_records;
+                await setChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
             }
         } catch (e) {}
     }
