@@ -4,30 +4,26 @@
       <div class="fx-set-group-hdr"><span>界面与显示</span></div>
       <div class="fx-set-card">
         <div class="fx-set-row">
-          <div class="lbl"><b>深色模式</b><small>切换终端界面的浅色与深色外观</small></div>
-          <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label></div>
-        </div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>去除背景遮罩（悬浮窗模式）</b><small>隐藏终端外侧暗色背景遮罩，开启后右上角常驻关闭按钮</small></div>
+          <div class="lbl"><b>悬浮窗模式</b><small>隐藏终端外侧暗色背景遮罩，开启后右上角常驻关闭按钮</small></div>
           <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-hidebackdrop"><span class="fx-slider"></span></label></div>
         </div>
         <div class="fx-set-srow">
           <div class="s-head">
-            <span class="s-lbl">纵向高度占比<span class="s-hint">（%，最高 100 铺满网页高度）</span></span>
+            <span class="s-lbl">纵向高度占比</span>
             <span class="fx-num-wrap"><input type="number" id="val-heightvh" class="fx-num-edit" min="55" max="100" step="1" value="90"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-heightvh">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-heightvh">▼</button></span></span>
           </div>
           <input type="range" class="fx-set-slider" id="fx-cfg-heightvh" min="55" max="100" value="90">
         </div>
         <div class="fx-set-srow">
           <div class="s-head">
-            <span class="s-lbl">界面透明度<span class="s-hint">（%，100 为不透明）</span></span>
+            <span class="s-lbl">界面透明度</span>
             <span class="fx-num-wrap"><input type="number" id="val-opacity" class="fx-num-edit" min="50" max="100" step="1" value="100"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-opacity">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-opacity">▼</button></span></span>
           </div>
           <input type="range" class="fx-set-slider" id="fx-cfg-opacity" min="50" max="100" value="100">
         </div>
         <div class="fx-set-srow">
           <div class="s-head">
-            <span class="s-lbl">界面字体大小<span class="s-hint">（px，默认 13）</span></span>
+            <span class="s-lbl">界面字体大小</span>
             <span class="fx-num-wrap"><input type="number" id="val-fontsize" class="fx-num-edit" min="11" max="20" step="1" value="13"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-fontsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-fontsize">▼</button></span></span>
           </div>
           <input type="range" class="fx-set-slider" id="fx-cfg-fontsize" min="11" max="20" value="13">
@@ -41,24 +37,24 @@
 
     <div class="fx-set-sec">
       <div class="fx-set-group-hdr"><span>终端图标</span></div>
-      <div class="fx-icon-preview-card">
-        <div class="fx-icon-preview-stage">
-          <div class="fx-ball-inner fx-icon-preview-ball">
-            <img id="fx-icon-preview-img" class="fx-ball-icon-img" src="" alt="">
+      <div class="fx-set-card">
+        <div class="fx-icon-preview-row">
+          <div class="fx-icon-preview-stage">
+            <div class="fx-ball-inner fx-icon-preview-ball">
+              <img id="fx-icon-preview-img" class="fx-ball-icon-img" src="" alt="">
+            </div>
+          </div>
+          <div class="fx-icon-preview-meta">
+            <b id="fx-icon-preview-name">漂泊者</b>
+            <span id="fx-icon-preview-angle">当前角度：0°</span>
           </div>
         </div>
-        <div class="fx-icon-preview-meta">
-          <b id="fx-icon-preview-name">漂泊者</b>
-          <span id="fx-icon-preview-angle">当前角度：0°（不倾斜）</span>
+        <div class="fx-icon-grid-row">
+          <div class="fx-icon-grid" id="fx-icon-grid"></div>
         </div>
-      </div>
-      <div class="fx-set-card" style="padding:12px;">
-        <div class="fx-icon-grid" id="fx-icon-grid"></div>
-      </div>
-      <div class="fx-set-card">
         <div class="fx-set-srow">
           <div class="s-head">
-            <span class="s-lbl">旋转角度<span class="s-hint">（°，默认 0 不倾斜）</span></span>
+            <span class="s-lbl">旋转角度</span>
             <div style="display:inline-flex; align-items:center; gap:6px;">
               <button type="button" class="fx-set-btn" id="fx-reset-icon-angle" style="padding:3px 10px; font-size:11px;">归零</button>
               <span class="fx-num-wrap"><input type="number" id="val-iconangle" class="fx-num-edit" min="-180" max="180" step="1" value="0" style="width:38px;"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-iconangle">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-iconangle">▼</button></span></span>
@@ -84,7 +80,7 @@
     </div>
 
     <div class="fx-set-card fx-set-reset-card">
-      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-me-reset-defaults">
+      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-general-defaults">
         <span class="fx-me-label">恢复默认设置</span>
       </button>
     </div>
@@ -181,7 +177,7 @@
         <span>主动消息</span>
         <button type="button" class="fx-set-btn acc" id="fx-cfg-proactive-trigger" style="padding:3px 11px; font-size:11px;">手动触发一次</button>
       </div>
-      <div class="fx-set-pro" style="margin-top:0;">
+      <div class="fx-set-card">
         <div class="fx-set-monitor" id="fx-proactive-monitor"></div>
         <div class="fx-set-row">
           <div class="lbl"><b>启用主动消息</b><small>AI 回复结束后按间隔与概率触发</small></div>
@@ -234,6 +230,12 @@
           <input type="range" class="fx-set-slider" id="fx-cfg-proprob" min="5" max="100" value="30">
         </div>
       </div>
+    </div>
+
+    <div class="fx-set-card fx-set-reset-card">
+      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-feixun-defaults">
+        <span class="fx-me-label">恢复默认设置</span>
+      </button>
     </div>
   </div>
 </div>

@@ -63,7 +63,8 @@ export function bindNumEdit(sliderId, numId, min, max, isFloat) {
 
 let initSettingsUIFn = () => {};
 let clearFxCacheFn = async () => {};
-let resetDefaultSettingsFn = async () => {};
+let resetGeneralFn = async () => {};
+let resetFeixunFn = async () => {};
 
 export function openGeneralSettingsView() {
   const p$ = getJQ();
@@ -87,13 +88,9 @@ export function openFeixunSettingsView() {
   fxPaintSliders();
 }
 
-export async function runClearFxImageCache() {
-  await clearFxCacheFn();
-}
-
-export async function runResetDefaultSettings() {
-  await resetDefaultSettingsFn();
-}
+export async function runClearFxImageCache() { await clearFxCacheFn(); }
+export async function runResetGeneralSettings() { await resetGeneralFn(); }
+export async function runResetFeixunSettings() { await resetFeixunFn(); }
 
 function ensureIconGridRendered(p$, selectedId) {
   const $grid = p$('#fx-icon-grid');
@@ -196,18 +193,14 @@ export function bindSettingsModalsEvents() {
     if (uiState.activeRootTab === 'me') uiHooks.renderMeTab();
   };
 
-  bindNumEdit('fx-cfg-heightvh', 'val-heightvh', 55, 100, false);
-  bindNumEdit('fx-cfg-opacity', 'val-opacity', 50, 100, false);
-  bindNumEdit('fx-cfg-fontsize', 'val-fontsize', 11, 20, false);
-  bindNumEdit('fx-cfg-iconangle', 'val-iconangle', -180, 180, false);
-  bindNumEdit('fx-cfg-retain', 'val-retain', 5, 20, false);
-  bindNumEdit('fx-cfg-exclude', 'val-exclude', 0, 20, false);
-  bindNumEdit('fx-cfg-chunk', 'val-chunk', 5, 20, false);
-  bindNumEdit('fx-cfg-msgmax', 'val-msgmax', 1, 5, false);
-  bindNumEdit('fx-cfg-msgmin', 'val-msgmin', 1, 5, false);
-  bindNumEdit('fx-cfg-grpresp', 'val-grpresp', 1, 4, false);
-  bindNumEdit('fx-cfg-profloor', 'val-profloor', 2, 20, false);
-  bindNumEdit('fx-cfg-proprob', 'val-proprob', 5, 100, false);
+  [
+    ['fx-cfg-heightvh', 'val-heightvh', 55, 100], ['fx-cfg-opacity', 'val-opacity', 50, 100],
+    ['fx-cfg-fontsize', 'val-fontsize', 11, 20], ['fx-cfg-iconangle', 'val-iconangle', -180, 180],
+    ['fx-cfg-retain', 'val-retain', 5, 20], ['fx-cfg-exclude', 'val-exclude', 0, 20],
+    ['fx-cfg-chunk', 'val-chunk', 5, 20], ['fx-cfg-msgmax', 'val-msgmax', 1, 5],
+    ['fx-cfg-msgmin', 'val-msgmin', 1, 5], ['fx-cfg-grpresp', 'val-grpresp', 1, 4],
+    ['fx-cfg-profloor', 'val-profloor', 2, 20], ['fx-cfg-proprob', 'val-proprob', 5, 100],
+  ].forEach(([s, n, mn, mx]) => bindNumEdit(s, n, mn, mx, false));
 
   p$('#fx-cfg-heightvh, #fx-cfg-opacity, #fx-cfg-fontsize').on('input', function () {
     fxPaintSlider(this);
@@ -220,25 +213,20 @@ export function bindSettingsModalsEvents() {
 
   p$('#fx-cfg-iconangle').on('input', function () {
     fxPaintSlider(this);
-    const angle = parseInt(p$(this).val(), 10) || 0;
-    fxApplyTerminalIcon({ terminal_icon_angle: angle });
+    fxApplyTerminalIcon({ terminal_icon_angle: parseInt(p$(this).val(), 10) || 0 });
   });
 
   p$('#fx-reset-icon-angle').on('click', () => {
-    p$('#fx-cfg-iconangle').val(0);
-    p$('#val-iconangle').val(0);
+    p$('#fx-cfg-iconangle, #val-iconangle').val(0);
     fxPaintSlider(p$('#fx-cfg-iconangle')[0]);
     saveSettings({ terminal_icon_angle: 0 });
   });
 
   p$('#fx-icon-grid').on('click', '.fx-icon-opt', function () {
-    const iconId = resolveTerminalIconItem(p$(this).attr('data-icon-id')).id;
-    saveSettings({ terminal_icon: iconId });
+    saveSettings({ terminal_icon: resolveTerminalIconItem(p$(this).attr('data-icon-id')).id });
   });
 
-  p$('#fx-cfg-hidebackdrop').on('change', () => {
-    saveSettings({ hide_backdrop: p$('#fx-cfg-hidebackdrop').is(':checked') });
-  });
+  p$('#fx-cfg-hidebackdrop').on('change', () => saveSettings({ hide_backdrop: p$('#fx-cfg-hidebackdrop').is(':checked') }));
 
   p$('#fx-view-set-general input[type="range"], #fx-view-set-feixun input[type="range"]').on('input change', function (ev) {
     const mn = parseInt(this.min, 10);
@@ -340,29 +328,56 @@ export function bindSettingsModalsEvents() {
   });
 
   bindProactiveModalsEvents(fxSyncSeg);
-
   p$('#fx-reset-panel-pos').on('click', (e) => {
     e.stopPropagation();
     fxResetPanelPosition(true);
     notify('info', '窗口位置已恢复居中');
   });
-
   p$('#fx-set-clear-cg-cache').on('click', (e) => {
     e.stopPropagation();
     clearCgImgCache();
   });
 
-  resetDefaultSettingsFn = async () => {
-    if (!hostConfirm('确定要将终端全局设置恢复为默认值吗？\n\n将会重置界面与显示、终端图标、消息与记忆、记录注入与主动消息设置（不会清除独立 API 密钥与预设）。')) return;
+  resetGeneralFn = async () => {
+    if (!hostConfirm('确定要恢复通用设置的默认设置吗？')) return;
+    const cur = getFxGlobalConfig();
+    const def = createDefaultGlobalConfig();
+    const nextCfg = {
+      ...cur,
+      panel_height_vh: def.panel_height_vh,
+      hide_backdrop: def.hide_backdrop,
+      panel_opacity: def.panel_opacity,
+      ui_font_size: def.ui_font_size,
+      terminal_icon: def.terminal_icon,
+      terminal_icon_angle: def.terminal_icon_angle,
+    };
+    await saveFxGlobalConfig(nextCfg);
+    fxResetPanelPosition(false);
+    initSettingsUI();
+    notify('success', '已恢复默认设置');
+  };
+
+  resetFeixunFn = async () => {
+    if (!hostConfirm('确定要恢复飞讯设置的默认设置吗？')) return;
     const cur = getFxGlobalConfig();
     const wasUsingWb = cur.inject_mode === 'worldbook' || cur.inject_mode === 'both';
     const wasHidingInject = Boolean(cur.hide_injected_text);
     const def = createDefaultGlobalConfig();
-    def.fx_custom_api = cur.fx_custom_api || def.fx_custom_api;
-    def.fx_custom_api_presets = cur.fx_custom_api_presets || {};
-    def.proactive = { enabled: true, mode: 'default', whitelist: [], blacklist: [], affinity_threshold: 50, floor_gap: 6, probability: 30, affinity_weight: true, suppress_streak: true };
-    await saveFxGlobalConfig(def);
-    await saveProactiveConfig({ ...getProactiveConfig(), ...def.proactive });
+    const defProactive = { enabled: true, mode: 'default', whitelist: [], blacklist: [], affinity_threshold: 50, floor_gap: 6, probability: 30, affinity_weight: true, suppress_streak: true };
+    const nextCfg = {
+      ...def,
+      panel_height_vh: cur.panel_height_vh,
+      hide_backdrop: cur.hide_backdrop,
+      panel_opacity: cur.panel_opacity,
+      ui_font_size: cur.ui_font_size,
+      terminal_icon: cur.terminal_icon,
+      terminal_icon_angle: cur.terminal_icon_angle,
+      fx_custom_api: cur.fx_custom_api || def.fx_custom_api,
+      fx_custom_api_presets: cur.fx_custom_api_presets || {},
+      proactive: defProactive,
+    };
+    await saveFxGlobalConfig(nextCfg);
+    await saveProactiveConfig({ ...getProactiveConfig(), ...defProactive });
     if (wasHidingInject) await toggleHideInjectedText(false);
     if (wasUsingWb) { await removeFeixunWorldbook(); await syncAllPendingFeixunRecords(); }
     initSettingsUI();

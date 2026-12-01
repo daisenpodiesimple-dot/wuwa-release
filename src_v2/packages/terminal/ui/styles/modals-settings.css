@@ -172,7 +172,11 @@
 .fx-set-scope .fx-set-slider::-moz-range-thumb { pointer-events: auto; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--s-acc); }
 .fx-set-scope .fx-set-slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--s-track); }
 .fx-set-scope .fx-set-slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--s-acc); }
+#fx-main-panel .fx-set-scope .fx-slider,
+#fx-main-panel[data-theme="dark"] .fx-set-scope .fx-slider,
 .fx-set-scope .fx-slider { background-color: var(--s-toggle); }
+#fx-main-panel .fx-set-scope .fx-toggle input:checked + .fx-slider,
+#fx-main-panel[data-theme="dark"] .fx-set-scope .fx-toggle input:checked + .fx-slider,
 .fx-set-scope .fx-toggle input:checked + .fx-slider { background-color: var(--s-acc); }
 .fx-set-scope .fx-seg { display: inline-flex; gap: 3px; padding: 3px; background: var(--s-seg-bg); border: 1px solid var(--s-line); border-radius: 9px; }
 .fx-set-scope .fx-seg button { border: none; cursor: pointer; user-select: none; white-space: nowrap; padding: 5px 13px; border-radius: 6px; font-family: inherit; font-size: 12px; letter-spacing: 0.06em; color: var(--s-sub); background: transparent; transition: color 0.18s ease, background 0.18s ease; }

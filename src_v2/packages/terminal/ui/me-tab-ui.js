@@ -9,21 +9,19 @@ import {
   notify,
   getPlayerName,
 } from '../core/host-env.js';
-import { uiState, uiHooks } from '../core/state.js';
+import { uiHooks } from '../core/state.js';
 import { cgState } from '../core/cg-store.js';
-import { resolveTerminalIconItem } from '../data/terminal-icons.js';
 import {
-  getFxGlobalConfig,
   getFxUserProfile,
   saveFxUserProfile,
 } from '../core/storage-config.js';
 import { notifyFeixunUserAvatarChanged } from '../core/group-assets-bridge.js';
-import { getProactiveConfig } from '../core/proactive-engine.js';
 import {
   openGeneralSettingsView,
   openFeixunSettingsView,
   runClearFxImageCache,
-  runResetDefaultSettings,
+  runResetGeneralSettings,
+  runResetFeixunSettings,
 } from './settings-modals-ui.js';
 import { openApiSettingsView } from './api-summary-modals-ui.js';
 import {
@@ -55,15 +53,7 @@ export function renderMeTab() {
 
   const sig = profile.signature;
   p$('#fx-me-sig-text').text(sig ? `个性签名：${sig}` : '添加个性签名');
-
-  const cfg = getFxGlobalConfig();
-  const isDark = p$('#fx-main-panel').attr('data-theme') === 'dark';
-  const iconItem = resolveTerminalIconItem(cfg.terminal_icon);
-  const injectLabel =
-    cfg.inject_mode === 'worldbook' ? '世界书' : cfg.inject_mode === 'both' ? '共存' : '正文';
-  p$('#fx-me-val-general').text(`${isDark ? '深色' : '浅色'} · ${iconItem.name}`);
-  p$('#fx-me-val-feixun').text(`${injectLabel} · 主动${getProactiveConfig().enabled ? '开' : '关'}`);
-  p$('#fx-me-val-api').text(cfg.fx_custom_api?.enabled ? '自定义' : '默认');
+  p$('#fx-theme-switch').prop('checked', p$('#fx-main-panel').attr('data-theme') === 'dark');
 }
 
 export function bindMeTabEvents(disposables) {
@@ -216,16 +206,19 @@ export function bindMeTabEvents(disposables) {
     notify('success', nextSig ? '个性签名已保存' : '个性签名已清空');
   });
 
+  p$('#fx-me-theme-row').on('click', (e) => {
+    if (p$(e.target).closest('.fx-toggle').length) return;
+    p$('#fx-theme-switch').trigger('click');
+  });
+
   p$('#fx-me-open-general').on('click', () => openGeneralSettingsView());
   p$('#fx-me-open-feixun').on('click', () => openFeixunSettingsView());
   p$('#fx-main-panel').on('click', '[data-open-fx-settings]', () => openFeixunSettingsView());
   p$('#fx-main-panel').on('click', '[data-open-fx-api]', () => openApiSettingsView());
 
   p$('#fx-me-clear-fx-cache').on('click', () => runClearFxImageCache());
-  p$('#fx-me-reset-defaults').on('click', async () => {
-    await runResetDefaultSettings();
-    renderMeTab();
-  });
+  p$('#fx-reset-general-defaults').on('click', async () => { await runResetGeneralSettings(); });
+  p$('#fx-reset-feixun-defaults').on('click', async () => { await runResetFeixunSettings(); });
 
   // 为内嵌设置页面与添加角色页提供触屏右滑返回
   let sx = 0;

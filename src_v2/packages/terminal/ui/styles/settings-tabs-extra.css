@@ -17,9 +17,11 @@
 }
 #fx-main-panel .fx-wx-danger-cell .fx-me-label { flex: none; text-align: center; }
 
-/* 终端图标预览与 3x2 网格选择 */
-.fx-icon-preview-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--fx-list-item-bg); border: 1px solid var(--fx-border); border-radius: 12px; }
-.fx-icon-preview-stage { width: 56px; height: 56px; border-radius: 14px; background: var(--fx-bg); border: 1px dashed var(--fx-border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* 终端图标预览与 3x2 网格选择（与同卡片内旋转角度合并为一个完整卡片） */
+.fx-icon-preview-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.fx-icon-grid-row { padding: 12px 0; border-top: 1px solid var(--s-line-soft); }
+.fx-icon-grid-row + .fx-set-srow { border-top: 1px solid var(--s-line-soft); }
+.fx-icon-preview-stage { width: 54px; height: 54px; border-radius: 13px; background: var(--fx-bg); border: 1px dashed var(--fx-border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fx-icon-preview-ball:hover { transform: none; }
 .fx-icon-preview-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fx-icon-preview-meta b { font-size: 14.5px; color: var(--fx-text); }

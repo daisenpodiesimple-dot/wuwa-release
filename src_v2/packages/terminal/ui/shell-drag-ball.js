@@ -66,7 +66,7 @@ export function fxApplyTerminalIcon(override) {
     }
     p$('#fx-icon-preview-name').text(item.name);
     p$('#fx-icon-preview-angle').text(
-      angle === 0 ? '当前角度：0°（不倾斜）' : `当前角度：${angle > 0 ? '+' : ''}${angle}°`
+      angle === 0 ? '当前角度：0°' : `当前角度：${angle > 0 ? '+' : ''}${angle}°`
     );
     p$('#fx-icon-grid .fx-icon-opt').each(function () {
       p$(this).toggleClass('is-selected', p$(this).attr('data-icon-id') === item.id);
