@@ -188,11 +188,13 @@
     const pWindow = window.parent || window;
     pWindow.__wuwaHotUpdateMeta = pWindow.__wuwaHotUpdateMeta || {};
     pWindow.__wuwaHotUpdateMeta[SCRIPT_KEY] = {
+      displayName: DISPLAY_NAME,
       version: activeMeta.version,
       hash: activeMeta.hash,
       shortHash: activeMeta.shortHash,
       updatedAt: activeMeta.updatedAt,
       loadMode,
+      autoNotified: false,
     };
 
     pWindow.__wuwaHotUpdateCheckers = pWindow.__wuwaHotUpdateCheckers || {};
@@ -224,11 +226,13 @@
       };
       await writeCache(activeMeta);
       pWindow.__wuwaHotUpdateMeta[SCRIPT_KEY] = {
+        displayName: DISPLAY_NAME,
         version: activeMeta.version,
         hash: activeMeta.hash,
         shortHash: activeMeta.shortHash,
         updatedAt: activeMeta.updatedAt,
         loadMode: 'updated',
+        autoNotified: true,
       };
       eval(remoteCode + `\n//# sourceURL=wuwa-v2-${SCRIPT_KEY}-remote.js`);
       logInfo(`手动检查已热更新至 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);

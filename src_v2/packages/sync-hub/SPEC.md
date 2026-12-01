@@ -27,8 +27,8 @@
 2. **全量官方正则静默同步（`core/regex-var-sync.js`）**：
    - 先调用 `isCharacterTavernRegexesEnabled()` 检查当前角色卡局部正则是否启用；
    - 拉取 `v2-beta/regex/regex-manifest.json`，校验 `schema === 'wuwa-regex-sync/v2'`；
-   - 调用 `updateTavernRegexesWith(updater, { scope: 'character' })` 按官方固定 UUID（及 `scriptName` 兜底）更新规则与界面模板；
-   - **硬铁律**：**100% 强制保留玩家本地已有的 `disabled` 开关状态**（如 CG 图卡默认展开/收起二选一、杀八股开关等），且 **100% 原样保留非官方 UUID 的玩家自建正则**。
+   - 调用 `updateTavernRegexesWith(updater, { scope: 'character' })` 按官方固定 UUID（及 `scriptName` 兜底）增量更新或新增官方正则，并精准清理命中 `removed`（源自 `src_v2/tools/removed-regexes.json`）的已废弃官方正则；
+   - **硬铁律**：**100% 强制保留玩家本地已有的 `disabled` 开关状态**（如 CG 图卡默认展开/收起二选一、杀八股开关等），且 **100% 原样保留未列入 `removed` 的玩家自建正则**。
 3. **变量结构脚本静默同步（`core/regex-var-sync.js`）**：
    - 当 `release-manifest.json` 中 `varSchema.hash` 变更时，拉取云端 `var_schema.<shortHash>.js` 并校验 SHA-256，调用 `updateScriptTreesWith` 更新卡内 `变量结构` 脚本（保留 `enabled` 状态）。
 4. **主世界书版本判定、更新公告弹窗与整本替换（`core/worldbook-sync.js`）**：

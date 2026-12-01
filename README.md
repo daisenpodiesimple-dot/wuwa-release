@@ -113,8 +113,8 @@ npm run bundle        # 打包生成单文件角色卡 PNG
 
 ### 场景 2：新增或修改世界书条目（角色 / 剧情 / 设定）并推送云端世界书更新
 1. 在 `tavern_sync/Character/WuWa Solaris-3 MVU Edition/世界书/` 与 `index.yaml` 编辑条目（新增剧情条目须遵循 `✍️v{X.Y} P{N}：{章节标题}` 命名规范）。
-2. **递增世界书构建号**：修改 `index.yaml` 顶部 `版本:`（如 `丨v1201`）以及首个条目 `🔧[系统]世界书版本印章` 的 `build` 数字（如 `2026120101` → `2026120102`）。
-3. **填写更新日志**：在 `WorldInfoWriter/UPDATE_NOTE.md` 写明本次世界书改动要点（纯平实中文说明）。
+2. **递增世界书构建号**：修改 `index.yaml` 顶部 `版本:`（如 `v1201`）以及首个条目 `🔧[系统]世界书版本印章` 的 `build` 数字（如 `2026120101` → `2026120102`）。
+3. **填写更新日志**：按天合并记录在根目录 `changelog.md` 顶部（只写玩家关心的修复与功能变化，不写代码实现细节）。
 4. 停止 `watch` → 运行 `npm run v2:deploy:beta` → 对生成的 PNG 运行 `node .zcode/ejs_check4.mjs` 确认 `0 errors` → 重启 `watch`。
 
 ### 场景 3：新增头像 / 立绘 / 表情包 / BGM（GitHub 静态素材）或 CG 插图（R2 图包）

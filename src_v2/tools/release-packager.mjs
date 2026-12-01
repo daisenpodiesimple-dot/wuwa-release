@@ -143,6 +143,33 @@ function encodeWorldbookXorBase64(jsonString) {
   return cipherBuf.toString('base64');
 }
 
+function loadRemovedRegexList(workspaceRoot, activeItems) {
+  const removedConfigPath = path.join(workspaceRoot, 'src_v2', 'tools', 'removed-regexes.json');
+  if (!fs.existsSync(removedConfigPath)) return [];
+
+  const parsed = JSON.parse(fs.readFileSync(removedConfigPath, 'utf8'));
+  const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.removed) ? parsed.removed : [];
+
+  const activeIds = new Set(activeItems.map((x) => x.id).filter(Boolean));
+  const activeNames = new Set(activeItems.map((x) => x.script_name).filter(Boolean));
+  const seen = new Set();
+  const result = [];
+
+  for (const entry of rawList) {
+    const id = typeof entry === 'string' ? entry.trim() : String(entry?.id || '').trim();
+    const scriptName = typeof entry === 'string' ? '' : String(entry?.script_name || entry?.scriptName || '').trim();
+    if (!id && !scriptName) continue;
+    // 防呆：当前仍在使用的官方正则绝不放进废弃名单
+    if ((id && activeIds.has(id)) || (scriptName && activeNames.has(scriptName))) continue;
+    const dedupKey = `${id}::${scriptName}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    result.push({ id, script_name: scriptName });
+  }
+
+  return result;
+}
+
 /**
  * 执行 `tavern_sync bundle` 并导出全量正则清单、世界书编码包与 `release-manifest.json`
  */
@@ -163,11 +190,13 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
   // 1. 全量官方正则清单（包含 4 个 V2 编译正则 + 20 个卡片内联/小型正则 = 全部受管官方正则）
   const rawRegexes = cardData.extensions?.regex_scripts || [];
   const regexItems = rawRegexes.map(mapCcv3RegexToTavernRegex).filter((x) => x.id && x.script_name);
+  const removedRegexes = loadRemovedRegexList(workspaceRoot, regexItems);
   const regexManifest = {
     schema: 'wuwa-regex-sync/v2',
     channel: channelPrefix,
     updatedAt: nowIso,
     items: regexItems,
+    removed: removedRegexes,
   };
   const regexDir = path.join(r2ChannelDir, 'regex');
   fs.mkdirSync(regexDir, { recursive: true });
@@ -180,12 +209,12 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
   const wbEntries = rawEntries.map(mapCcv3EntryToTavernHelper);
   const stampEntry = wbEntries.find((e) => e.name === WB_META_ENTRY_NAME);
   let wbBuild = 2026120101;
-  let wbVersionLabel = cardData.character_version || '丨v1201';
+  let wbVersionLabel = String(cardData.character_version || 'v1201').replace(/^丨+/, '');
   if (stampEntry) {
     try {
       const parsedStamp = JSON.parse(stampEntry.content);
       if (Number.isFinite(Number(parsedStamp.build))) wbBuild = Number(parsedStamp.build);
-      if (parsedStamp.versionLabel) wbVersionLabel = String(parsedStamp.versionLabel);
+      if (parsedStamp.versionLabel) wbVersionLabel = String(parsedStamp.versionLabel).replace(/^丨+/, '');
     } catch {
       // ignore
     }
@@ -204,15 +233,16 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
   }
   fs.writeFileSync(path.join(wbDir, wbFileName), wbEncodedText, 'utf8');
 
-  const notePath = path.join(workspaceRoot, 'WorldInfoWriter', 'UPDATE_NOTE.md');
-  const changelog = fs.existsSync(notePath)
-    ? fs.readFileSync(notePath, 'utf8').trim()
-    : '常规世界书设定与剧情章节同步更新';
+  const changelogPath = path.join(workspaceRoot, 'changelog.md');
+  const changelog = fs.existsSync(changelogPath)
+    ? fs.readFileSync(changelogPath, 'utf8').trim()
+    : '';
 
   const releaseManifest = {
     schema: 'wuwa-release-sync/v2',
     channel: channelPrefix,
     updatedAt: nowIso,
+    changelog,
     regex: {
       count: regexItems.length,
       hash: regexManifestHash,

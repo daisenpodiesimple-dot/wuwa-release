@@ -46,6 +46,8 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   }
 
   const manual = Boolean(options.manual);
+  const updatedItems = Array.isArray(options.updatedItems) ? options.updatedItems : [];
+  const fullChangelog = String(options.changelog || wbMeta.changelog || '').trim();
   const cloudBuild = Number(wbMeta.build);
   const cloudVerLabel = String(wbMeta.versionLabel || `build-${cloudBuild}`);
 
@@ -70,6 +72,7 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   if (isUpToDate) {
     return {
       status: 'up-to-date',
+      popupShown: false,
       localBuild,
       cloudBuild,
       versionLabel: localVerLabel || cloudVerLabel,
@@ -79,7 +82,7 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   if (!manual) {
     const declinedBuild = readSyncStorage(STORAGE_KEYS.DECLINED_WB_BUILD);
     if (declinedBuild === String(cloudBuild)) {
-      return { status: 'declined', localBuild, cloudBuild, versionLabel: cloudVerLabel };
+      return { status: 'declined', popupShown: false, localBuild, cloudBuild, versionLabel: cloudVerLabel };
     }
   }
 
@@ -88,7 +91,8 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
     localVersionLabel: bookExists ? localVerLabel : '未导入/未绑定',
     cloudVersionLabel: cloudVerLabel,
     entryCount: wbMeta.entryCount || 0,
-    changelog: wbMeta.changelog || '',
+    changelog: fullChangelog,
+    updatedItems,
     isReinstall: isUpToDate,
   });
 
@@ -102,7 +106,7 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
       writeSyncStorage(STORAGE_KEYS.DECLINED_WB_BUILD, String(cloudBuild));
       toast('info', `已暂缓 ${cloudVerLabel} 世界书更新，需要时可点击「🔄 检查云端更新」手动更新`);
     }
-    return { status: 'cancelled', localBuild, cloudBuild };
+    return { status: 'cancelled', popupShown: true, localBuild, cloudBuild };
   }
 
   // 防切卡锁（前置记录）
@@ -121,7 +125,7 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   const afterChar = getCurrentCharIdentity();
   if (beforeChar.charId && afterChar.charId && beforeChar.charId !== afterChar.charId) {
     toast('warning', '检测到下载期间切换了角色卡，已安全中止世界书写入');
-    return { status: 'aborted-char-switch', localBuild, cloudBuild };
+    return { status: 'aborted-char-switch', popupShown: true, localBuild, cloudBuild };
   }
 
   await replaceFullWorldbook(targetBook, cloudEntries);
@@ -141,5 +145,5 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   });
 
   toast('success', `主世界书《${targetBook}》已更新至 ${cloudVerLabel}（共 ${cloudEntries.length} 条）！`);
-  return { status: 'updated', localBuild, cloudBuild };
+  return { status: 'updated', popupShown: true, localBuild, cloudBuild };
 }

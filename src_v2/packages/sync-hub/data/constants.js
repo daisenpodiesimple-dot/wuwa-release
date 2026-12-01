@@ -24,6 +24,9 @@ export const STORAGE_KEYS = Object.freeze({
   REGEX_HASH: 'wuwa_v2_sync_regex_hash',
   VAR_SCHEMA_HASH: 'wuwa_v2_sync_var_schema_hash',
   DECLINED_WB_BUILD: 'wuwa_v2_declined_wb_build',
+  SILENT_AUTO_CHANGELOG: 'wuwa_v2_silent_auto_changelog',
+  CACHED_CHANGELOG: 'wuwa_v2_cached_changelog',
+  CACHED_VERSION_LABEL: 'wuwa_v2_cached_version_label',
 });
 
 export const MANIFEST_TIMEOUT_MS = 8000;

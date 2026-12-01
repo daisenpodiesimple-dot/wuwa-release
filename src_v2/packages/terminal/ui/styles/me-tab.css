@@ -205,3 +205,87 @@
   opacity: 0.7;
   flex-shrink: 0;
 }
+
+/* ===== 「发现」页占位与「关于角色卡」大厂风格二级页 ===== */
+
+.fx-discover-empty {
+  height: 100%;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--fx-time);
+  text-align: center;
+  user-select: none;
+}
+.fx-discover-empty-ico {
+  font-size: 28px;
+  opacity: 0.45;
+}
+.fx-discover-empty-text {
+  font-size: calc(13px * var(--fx-font-scale, 1));
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+.fx-about-scroll {
+  padding-bottom: 24px;
+}
+.fx-about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 20px 26px;
+  text-align: center;
+}
+.fx-about-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: var(--fx-header-bg);
+  border: 1px solid var(--fx-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+}
+.fx-about-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+#fx-main-panel[data-theme="dark"] .fx-about-logo img {
+  filter: invert(1) brightness(1.08);
+}
+.fx-about-name {
+  font-size: calc(17px * var(--fx-font-scale, 1));
+  font-weight: 700;
+  color: var(--fx-text);
+  line-height: 1.35;
+}
+.fx-about-ver {
+  margin-top: 4px;
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+  color: var(--fx-time);
+  min-height: 16px;
+}
+.fx-about-toggle-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fx-about-toggle-desc {
+  font-size: calc(11.5px * var(--fx-font-scale, 1));
+  font-weight: 400;
+  color: var(--fx-time);
+  line-height: 1.4;
+}

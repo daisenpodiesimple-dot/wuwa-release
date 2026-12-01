@@ -222,6 +222,66 @@ export async function showSyncConfirmPopup(htmlContent, plainFallbackText, btnLa
   return typeof confirmFn === 'function' ? Boolean(confirmFn(plainFallbackText)) : false;
 }
 
+/**
+ * 调用酒馆原生信息弹窗展示更新日志（支持可选「以后不再自动弹出」勾选回调）
+ * @param {string} htmlContent
+ * @param {string} plainFallbackText
+ * @param {{ okText?: string, muteCheckboxId?: string, onMuteChange?: (muted: boolean) => void }} [opts]
+ */
+export async function showChangelogPopup(htmlContent, plainFallbackText, opts = {}) {
+  const hostWin = getHostWin();
+  const hostDoc = hostWin?.document || (typeof document !== 'undefined' ? document : null);
+  const okButton = opts.okText || '知道了';
+  const muteId = opts.muteCheckboxId || '';
+  const onMuteChange = typeof opts.onMuteChange === 'function' ? opts.onMuteChange : null;
+
+  const changeHandler = (ev) => {
+    const target = ev?.target;
+    if (muteId && target && target.id === muteId && onMuteChange) {
+      onMuteChange(Boolean(target.checked));
+    }
+  };
+
+  if (hostDoc && muteId && onMuteChange) {
+    hostDoc.addEventListener('change', changeHandler, true);
+  }
+
+  try {
+    const ctx = hostWin?.SillyTavern?.getContext?.();
+    const popupFn = ctx?.callGenericPopup || hostWin?.callGenericPopup;
+    const textType = ctx?.POPUP_TYPE?.TEXT ?? hostWin?.POPUP_TYPE?.TEXT ?? 1;
+    if (typeof popupFn === 'function') {
+      await popupFn(htmlContent, textType, '', {
+        okButton,
+        wide: true,
+        large: false,
+      });
+      return;
+    }
+  } catch (err) {
+    console.warn('[WuWa SyncHub] callGenericPopup 展示更新日志异常，回退 alert:', err);
+  } finally {
+    if (hostDoc && muteId && onMuteChange) {
+      hostDoc.removeEventListener('change', changeHandler, true);
+    }
+  }
+
+  const alertFn = typeof alert === 'function' ? alert : hostWin?.alert;
+  if (typeof alertFn === 'function') alertFn(plainFallbackText);
+}
+
+export function dispatchSyncPrefsChangedEvent(detail) {
+  try {
+    const hostWin = getHostWin();
+    const CustomEv = hostWin?.CustomEvent || (typeof CustomEvent !== 'undefined' ? CustomEvent : null);
+    if (hostWin && typeof hostWin.dispatchEvent === 'function' && CustomEv) {
+      hostWin.dispatchEvent(new CustomEv('wuwa:sync-prefs-changed', { detail }));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function dispatchWorldbookSyncedEvent(detail) {
   try {
     const hostWin = getHostWin();

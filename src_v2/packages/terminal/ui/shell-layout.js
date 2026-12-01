@@ -140,6 +140,9 @@ export function syncHeaderAndViews() {
     } else if (uiState.activeOverlayView === 'api') {
       p$('#fx-header-title').text('独立 API 设置');
       p$('#fx-view-api').addClass('active fx-anim-fade-up');
+    } else if (uiState.activeOverlayView === 'about') {
+      p$('#fx-header-title').text('关于角色卡');
+      p$('#fx-view-about').addClass('active fx-anim-fade-up');
     }
     return;
   }

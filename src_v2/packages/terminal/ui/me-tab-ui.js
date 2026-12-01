@@ -3,19 +3,25 @@
  * @description 终端「我」页签与一级「设置」列表、本人头像/个性签名、右上角气泡菜单与顶部搜索条控制
  */
 
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import {
   getHostDoc,
+  getHostWin,
   getJQ,
   notify,
   getPlayerName,
+  safeLocalStorage,
 } from '../core/host-env.js';
-import { uiHooks } from '../core/state.js';
+import { uiHooks, uiState } from '../core/state.js';
 import { cgState } from '../core/cg-store.js';
 import {
   getFxUserProfile,
   saveFxUserProfile,
 } from '../core/storage-config.js';
 import { notifyFeixunUserAvatarChanged } from '../core/group-assets-bridge.js';
+import { resolveTerminalIconItem } from '../data/terminal-icons.js';
+import { fxResolveEmojiRenderSrc } from '../core/emoji-loader.js';
+import { syncHeaderAndViews } from './shell-layout.js';
 import {
   openGeneralSettingsView,
   openFeixunSettingsView,
@@ -29,6 +35,83 @@ import {
   closeHdrPopover,
   closeAllHdrPopovers,
 } from './drag-tabs-helper.js';
+
+const SILENT_AUTO_CHANGELOG_KEY = 'wuwa_v2_silent_auto_changelog';
+const CACHED_VERSION_LABEL_KEY = 'wuwa_v2_cached_version_label';
+
+function getSyncHubHandle() {
+  const hostWin = getHostWin();
+  return (
+    (hostWin && hostWin[ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB]) ||
+    globalThis[ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB] ||
+    null
+  );
+}
+
+function readAutoChangelogEnabled() {
+  const hub = getSyncHubHandle();
+  if (hub && typeof hub.isAutoChangelogEnabled === 'function') {
+    return Boolean(hub.isAutoChangelogEnabled());
+  }
+  try {
+    return safeLocalStorage()?.getItem(SILENT_AUTO_CHANGELOG_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+function writeAutoChangelogEnabled(enabled) {
+  const hub = getSyncHubHandle();
+  if (hub && typeof hub.setAutoChangelogEnabled === 'function') {
+    hub.setAutoChangelogEnabled(Boolean(enabled));
+    return;
+  }
+  try {
+    const ls = safeLocalStorage();
+    if (!ls) return;
+    if (enabled) ls.removeItem(SILENT_AUTO_CHANGELOG_KEY);
+    else ls.setItem(SILENT_AUTO_CHANGELOG_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+function readCardVersionLabel() {
+  const hub = getSyncHubHandle();
+  if (hub && typeof hub.getLatestVersionInfo === 'function') {
+    const info = hub.getLatestVersionInfo();
+    if (info && info.versionLabel) return String(info.versionLabel).replace(/^丨+/, '');
+  }
+  try {
+    return (safeLocalStorage()?.getItem(CACHED_VERSION_LABEL_KEY) || '').replace(/^丨+/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function renderAboutCardView() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const logoItem = resolveTerminalIconItem('rover');
+  const logoSrc = fxResolveEmojiRenderSrc(logoItem.url);
+  const $logo = p$('#fx-about-logo-img');
+  if ($logo.length && logoSrc && $logo.attr('src') !== logoSrc) {
+    $logo.attr('src', logoSrc);
+  }
+  const ver = readCardVersionLabel();
+  p$('#fx-about-version').text(ver);
+  p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled());
+}
+
+export function openAboutCardView() {
+  const p$ = getJQ();
+  if (!p$) return;
+  uiState.activeOverlayView = 'about';
+  renderAboutCardView();
+  const scrollEl = p$('#fx-view-about .fx-set-sub-scroll')[0];
+  if (scrollEl) scrollEl.scrollTop = 0;
+  syncHeaderAndViews();
+}
 
 export function renderMeTab() {
   const p$ = getJQ();
@@ -54,6 +137,7 @@ export function renderMeTab() {
   const sig = profile.signature;
   p$('#fx-me-sig-text').text(sig ? `个性签名：${sig}` : '添加个性签名');
   p$('#fx-theme-switch').prop('checked', p$('#fx-main-panel').attr('data-theme') === 'dark');
+  p$('#fx-me-about-ver').text(readCardVersionLabel());
 }
 
 export function bindMeTabEvents(disposables) {
@@ -213,17 +297,53 @@ export function bindMeTabEvents(disposables) {
 
   p$('#fx-me-open-general').on('click', () => openGeneralSettingsView());
   p$('#fx-me-open-feixun').on('click', () => openFeixunSettingsView());
+  p$('#fx-me-open-about').on('click', () => openAboutCardView());
   p$('#fx-main-panel').on('click', '[data-open-fx-settings]', () => openFeixunSettingsView());
   p$('#fx-main-panel').on('click', '[data-open-fx-api]', () => openApiSettingsView());
+
+  p$('#fx-about-check-update').on('click', async () => {
+    const hub = getSyncHubHandle();
+    if (!hub || typeof hub.runSyncCheck !== 'function') {
+      notify('warning', '云端同步模块尚未就绪，请稍后再试');
+      return;
+    }
+    await hub.runSyncCheck({ manual: true });
+    renderAboutCardView();
+  });
+
+  p$('#fx-about-changelog').on('click', async () => {
+    const hub = getSyncHubHandle();
+    if (!hub || typeof hub.openChangelogViewer !== 'function') {
+      notify('warning', '云端同步模块尚未就绪，请稍后再试');
+      return;
+    }
+    await hub.openChangelogViewer();
+  });
+
+  p$('#fx-about-auto-changelog').on('change', function () {
+    writeAutoChangelogEnabled(Boolean(this.checked));
+  });
+
+  const hostWin = getHostWin();
+  if (hostWin && disposables) {
+    disposables.listen(hostWin, 'wuwa:sync-prefs-changed', () => {
+      p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled());
+    });
+    disposables.listen(hostWin, 'wuwa:worldbook-synced', () => {
+      const ver = readCardVersionLabel();
+      p$('#fx-me-about-ver').text(ver);
+      p$('#fx-about-version').text(ver);
+    });
+  }
 
   p$('#fx-me-clear-fx-cache').on('click', () => runClearFxImageCache());
   p$('#fx-reset-general-defaults').on('click', async () => { await runResetGeneralSettings(); });
   p$('#fx-reset-feixun-defaults').on('click', async () => { await runResetFeixunSettings(); });
 
-  // 为内嵌设置页面与添加角色页提供触屏右滑返回
+  // 为内嵌设置页面、关于页与添加角色页提供触屏右滑返回
   let sx = 0;
   let sy = 0;
-  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-api, #fx-view-add-char')
+  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-api, #fx-view-about, #fx-view-add-char')
     .on('touchstart', (e) => {
       if (p$(e.target).is('input[type="range"]')) { sx = 99999; return; }
       sx = e.changedTouches[0].screenX;

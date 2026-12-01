@@ -63,6 +63,31 @@ function normalizeManifestRegexItem(item) {
   };
 }
 
+function normalizeRemovedRegexItem(entry) {
+  if (typeof entry === 'string') {
+    const id = entry.trim();
+    return id ? { id, script_name: '' } : null;
+  }
+  if (!entry || typeof entry !== 'object') return null;
+  const id = String(entry.id || entry.managedId || '').trim();
+  const script_name = String(entry.script_name || entry.scriptName || '').trim();
+  if (!id && !script_name) return null;
+  return { id, script_name };
+}
+
+function isMatchedRemovedRegex(existing, removedList, activeIds, activeNames) {
+  if (!existing || !removedList.length) return false;
+  const exId = String(existing.id || '').trim();
+  const exName = String(existing.script_name || '').trim();
+  // 防呆：属于当前仍在使用的官方正则绝不删除
+  if ((exId && activeIds.has(exId)) || (exName && activeNames.has(exName))) {
+    return false;
+  }
+  return removedList.some(
+    (rule) => (rule.id && exId && rule.id === exId) || (rule.script_name && exName && rule.script_name === exName)
+  );
+}
+
 function isSameRegexCore(existing, target) {
   if (!existing) return false;
   return (
@@ -113,8 +138,13 @@ export async function syncManagedRegexes(regexMeta, options = {}) {
   }
 
   const normalizedItems = manifest.items.map(normalizeManifestRegexItem).filter((x) => x.id && x.script_name);
+  const removedList = (Array.isArray(manifest.removed) ? manifest.removed : [])
+    .map(normalizeRemovedRegexItem)
+    .filter(Boolean);
+  const activeIds = new Set(normalizedItems.map((x) => x.id));
+  const activeNames = new Set(normalizedItems.map((x) => x.script_name));
 
-  // 先做内存脏检查：若当前角色卡内全部官方正则已 100% 一致（例如刚导入最新 PNG），免调更新避免刷新楼层
+  // 先做内存脏检查：若当前角色卡内全部官方正则已 100% 一致且无待清理的废弃正则，免调更新避免刷新楼层
   let preDiffCount = 0;
   for (const target of normalizedItems) {
     const match =
@@ -124,15 +154,28 @@ export async function syncManagedRegexes(regexMeta, options = {}) {
       preDiffCount++;
     }
   }
+  const preRemoveCount = currentSnapshot.filter((r) =>
+    isMatchedRemovedRegex(r, removedList, activeIds, activeNames)
+  ).length;
 
-  if (preDiffCount === 0) {
+  if (preDiffCount === 0 && preRemoveCount === 0) {
     if (regexMeta.hash) writeSyncStorage(STORAGE_KEYS.REGEX_HASH, regexMeta.hash);
     return { updated: false, changedCount: 0, skippedReason: 'already-identical' };
   }
 
   let appliedCount = 0;
+  let removedCount = 0;
   await updateCharRegexes((regexList) => {
-    const nextList = Array.isArray(regexList) ? [...regexList] : [];
+    const sourceList = Array.isArray(regexList) ? regexList : [];
+    const nextList = [];
+
+    for (const item of sourceList) {
+      if (isMatchedRemovedRegex(item, removedList, activeIds, activeNames)) {
+        removedCount++;
+        continue;
+      }
+      nextList.push(item);
+    }
 
     for (const target of normalizedItems) {
       const idx = nextList.findIndex(
@@ -174,13 +217,20 @@ export async function syncManagedRegexes(regexMeta, options = {}) {
     return nextList;
   });
 
+  const totalChanged = appliedCount + removedCount;
   if (regexMeta.hash) {
     writeSyncStorage(STORAGE_KEYS.REGEX_HASH, regexMeta.hash);
   }
-  if (options.manual && appliedCount > 0) {
-    toast('success', `已更新 ${appliedCount} 条正则`);
+  if (options.manual && totalChanged > 0) {
+    if (appliedCount > 0 && removedCount > 0) {
+      toast('success', `已更新 ${appliedCount} 条正则，清理 ${removedCount} 条废弃正则`);
+    } else if (removedCount > 0) {
+      toast('success', `已清理 ${removedCount} 条废弃正则`);
+    } else {
+      toast('success', `已更新 ${appliedCount} 条正则`);
+    }
   }
-  return { updated: appliedCount > 0, changedCount: appliedCount };
+  return { updated: totalChanged > 0, changedCount: totalChanged };
 }
 
 /**
