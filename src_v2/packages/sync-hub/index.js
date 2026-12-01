@@ -75,13 +75,19 @@ async function bootSyncHub() {
       const wbRes = await checkAndSyncWorldbook(manifest.worldbook, { manual });
 
       const selfUpdated = manual ? await scriptRes.reloadSelfIfNeeded() : false;
-      const totalUpdatedScripts = scriptRes.updatedNames.length + (selfUpdated ? 1 : 0);
+      const updatedScripts = [...scriptRes.updatedNames];
+      if (selfUpdated) updatedScripts.push('云端同步');
 
-      if (manual && wbRes.status === 'up-to-date') {
-        if (totalUpdatedScripts === 0 && !regexRes.updated && !varChanged) {
+      if (manual) {
+        const parts = [];
+        if (updatedScripts.length > 0) parts.push(`已更新并重载：${updatedScripts.join('、')}`);
+        if (regexRes.updated) parts.push('正则已同步');
+        if (varChanged) parts.push('变量结构已同步');
+
+        if (parts.length > 0) {
+          toast('success', parts.join('；'));
+        } else if (wbRes.status === 'up-to-date') {
           toast('success', '当前已是最新版本');
-        } else {
-          toast('success', '更新完成');
         }
       }
 
