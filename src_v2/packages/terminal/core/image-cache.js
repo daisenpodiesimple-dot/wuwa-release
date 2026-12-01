@@ -4,6 +4,7 @@
  */
 
 import { FEIXUN_DB, FX_YY_NEW_AVATAR } from '../data/feixun-db.js';
+import { TERMINAL_ICONS } from '../data/terminal-icons.js';
 import { getIndexedDB, getJQ } from './host-env.js';
 import { uiState, uiHooks } from './state.js';
 
@@ -38,7 +39,13 @@ export function snapshotOrigUrls() {
   Object.entries(FEIXUN_DB.emojis).forEach(([k, v]) => {
     if (v) fxOrigEmojiUrls[k] = v;
   });
-  fxAllImageUrls = [...new Set([...Object.values(fxOrigAvatarUrls), FX_YY_NEW_AVATAR])];
+  fxAllImageUrls = [
+    ...new Set([
+      ...Object.values(fxOrigAvatarUrls),
+      FX_YY_NEW_AVATAR,
+      ...TERMINAL_ICONS.map((item) => item.url),
+    ]),
+  ];
 }
 snapshotOrigUrls();
 

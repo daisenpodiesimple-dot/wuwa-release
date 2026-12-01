@@ -30,14 +30,19 @@
 .fx-poke-shake { animation: fxPokeShake 0.4s ease-in-out; }
 
 #fx-floating-ball { position: fixed; z-index: 9999; width: 52px; height: 52px; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: center; }
-.fx-ball-inner { position: relative; width: 48px; height: 48px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(200, 200, 200, 0.6); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); transition: all 0.3s ease; z-index: 2; }
+.fx-ball-inner { position: relative; width: 48px; height: 48px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(200, 200, 200, 0.65); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1); transition: transform 0.25s ease, background 0.3s ease, border-color 0.3s ease; z-index: 2; --fx-ball-angle: 0deg; }
 .fx-ball-inner i { font-size: 20px; color: #4a9eff; }
-.fx-ball-inner:hover { transform: scale(1.05); }
-#fx-floating-ball[data-theme="dark"] .fx-ball-inner { background: rgba(30, 32, 38, 0.85); border-color: rgba(255, 255, 255, 0.1); }
-.fx-ball-inner.fx-generating i { animation: fx-pulse-opacity 1.2s ease-in-out infinite; }
+.fx-ball-icon-img { width: 34px; height: 34px; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; transform: rotate(var(--fx-ball-angle, 0deg)); filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22)); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; }
+.fx-ball-inner:hover { transform: scale(1.06); }
+#fx-floating-ball[data-theme="dark"] .fx-ball-inner,
+#fx-main-panel[data-theme="dark"] .fx-icon-preview-ball { background: rgba(30, 32, 38, 0.88); border-color: rgba(255, 255, 255, 0.14); }
+#fx-floating-ball[data-theme="dark"] .fx-ball-icon-img,
+#fx-main-panel[data-theme="dark"] .fx-ball-icon-img { filter: drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.24)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+.fx-ball-inner.fx-generating i,
+.fx-ball-inner.fx-generating .fx-ball-icon-img { animation: fx-pulse-opacity 1.2s ease-in-out infinite; }
 @keyframes fx-pulse-opacity { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
-#fx-main-panel { position: fixed; top: max(5vh, calc(50vh - 500px)); left: 0; right: 0; margin: 0 auto; transform: none; width: 400px; max-width: 95vw; height: 90vh; max-height: 1000px; background: var(--fx-bg); border: 1px solid var(--fx-border); border-radius: 16px; box-shadow: var(--fx-panel-shadow); display: none; flex-direction: column; z-index: 10000; overflow: hidden; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--fx-text); transition: background 0.3s ease, color 0.3s ease; --fx-font-size: 13px; --fx-font-scale: 1; }
+#fx-main-panel { position: fixed; top: max(5vh, calc(50vh - 500px)); left: 0; right: 0; margin: 0 auto; transform: none; width: 400px; max-width: 95vw; height: var(--fx-panel-vh, 90vh); max-height: var(--fx-panel-max-h, min(90vh, 1000px)); background: var(--fx-bg); border: 1px solid var(--fx-border); border-radius: 16px; box-shadow: var(--fx-panel-shadow); display: none; flex-direction: column; z-index: 10000; overflow: hidden; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--fx-text); transition: background 0.3s ease, color 0.3s ease; --fx-font-size: 13px; --fx-font-scale: 1; }
 #fx-global-status { font-size: calc(12px * var(--fx-font-scale, 1)); }
 #fx-view-list .fx-search-input { font-size: calc(13px * var(--fx-font-scale, 1)); }
 #fx-view-list .fx-contact-name { font-size: calc(15px * var(--fx-font-scale, 1)); }
@@ -274,103 +279,3 @@
 #fx-scroll-bottom-btn { position: absolute; bottom: 72px; right: 20px; width: 36px; height: 36px; border-radius: 50%; background: var(--fx-input-field); border: 1px solid var(--fx-border); display: none; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 90; color: var(--fx-text); transition: opacity 0.2s; }
 #fx-scroll-bottom-btn:hover { color: #4a9eff; }
 .fx-msg-hidden-tag { font-size: 9px !important; opacity: 0.4; margin-left: 5px; color: var(--fx-time); cursor: help; }
-
-/* 终端底部一级双 Tab 导航栏（微信/QQ 手机版极简扁平风格，仅一级页面显示） */
-#fx-bottom-tabs {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  height: 54px;
-  background: var(--fx-header-bg);
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-  padding: 4px 0 5px;
-  z-index: 20;
-  user-select: none;
-}
-#fx-main-panel[data-theme="dark"] #fx-bottom-tabs {
-  border-top-color: rgba(255, 255, 255, 0.07);
-}
-.fx-bottom-tab {
-  flex: 1;
-  height: 100%;
-  border: none;
-  background: transparent !important;
-  color: #7f8792;
-  padding: 0;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  position: relative;
-  font-family: inherit;
-  -webkit-tap-highlight-color: transparent;
-  transition: color 0.16s ease;
-}
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab {
-  color: #8590a2;
-}
-.fx-bottom-tab:hover {
-  color: #4f5865;
-}
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab:hover {
-  color: #b4bfcf;
-}
-.fx-bottom-tab.active {
-  color: #4a9eff;
-}
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active {
-  color: #5ca8ff;
-}
-.fx-bottom-tab-icon-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  transition: transform 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.fx-bottom-tab:active .fx-bottom-tab-icon-wrap {
-  transform: scale(0.91);
-}
-.fx-tab-ico {
-  width: 23px;
-  height: 23px;
-  display: block;
-}
-.fx-tab-ico-solid {
-  display: none;
-}
-.fx-bottom-tab.active .fx-tab-ico-outline {
-  display: none;
-}
-.fx-bottom-tab.active .fx-tab-ico-solid {
-  display: block;
-}
-.fx-bottom-tab-label {
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: 0;
-}
-#fx-tab-unread-badge {
-  position: absolute;
-  top: -3px;
-  right: -9px;
-  background: #fa5151;
-  color: #fff;
-  border-radius: 999px;
-  min-width: 16px;
-  height: 16px;
-  line-height: 13px;
-  padding: 0 4px;
-  font-size: 9.5px;
-  font-weight: 600;
-  text-align: center;
-  border: 1.5px solid var(--fx-header-bg);
-  box-sizing: border-box;
-  pointer-events: none;
-}

@@ -5,6 +5,7 @@
 
 import {
   registerFeixunAssets,
+  FX_EVENT_ASSETS_READY,
   FX_EVENT_PHONE_PREFS_CHANGED,
   FX_PHONE_PREFS_LS_KEY,
 } from '../../../shared/contracts/feixun-assets.js';
@@ -17,7 +18,7 @@ import {
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from './host-env.js';
-import { getFeixunGroups } from './storage-config.js';
+import { getFeixunGroups, getFxUserProfile } from './storage-config.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from './image-cache.js';
 import { fxResolveEmojiRenderSrc } from './emoji-loader.js';
 import {
@@ -164,6 +165,15 @@ async function fxWritePhonePrefs(patch) {
   return next;
 }
 
+export function notifyFeixunUserAvatarChanged() {
+  try {
+    const hw = getHostWin();
+    hw.dispatchEvent(new hw.CustomEvent(FX_EVENT_ASSETS_READY));
+  } catch {
+    // ignore
+  }
+}
+
 export function registerTerminalFeixunAssets() {
   registerFeixunAssets({
     resolveAvatar: (name) => {
@@ -189,6 +199,7 @@ export function registerTerminalFeixunAssets() {
       }
       return '';
     },
+    resolveUserAvatar: () => String(getFxUserProfile().avatar || ''),
     resolveEmoji: (rawName) => {
       if (!rawName) return null;
       const matchedKey = fxMatchEmojiKey(rawName);

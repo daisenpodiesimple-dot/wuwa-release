@@ -12,6 +12,7 @@ import {
   getUnreadCounts,
   saveUnreadCounts,
   getFxGlobalConfig,
+  getFxUserProfile,
 } from '../core/storage-config.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from '../core/image-cache.js';
 import {
@@ -143,6 +144,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
   $area.toggleClass('fx-batch-mode', bm);
 
   const userName = getPlayerName();
+  const userAvatar = getFxUserProfile().avatar;
   const isGroup = charKey.startsWith('group_');
   if (!uiState.loadedCount[charKey]) uiState.loadedCount[charKey] = uiState.pageSize;
   const showCount = Math.min(uiState.loadedCount[charKey], logs.length);
@@ -212,7 +214,11 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     });
 
     const targetAvatar = isGroup ? fxResolveAvatar(msg.senderName) : fxResolveAvatar(charKey);
-    const avatarHtml = !isMine ? `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">` : '';
+    const avatarHtml = isMine
+      ? userAvatar
+        ? `<img src="${escHtml(userAvatar)}" class="fx-msg-avatar fx-msg-avatar-mine" alt="">`
+        : ''
+      : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">`;
     const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="撤回并重新编辑"></i>` : '';
     const replyBtnHtml = !bm ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
     const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
@@ -339,7 +345,6 @@ export function bindChatViewEvents(disposables) {
       if (e.changedTouches[0].screenX - touchStartX > 60 && Math.abs(e.changedTouches[0].screenY - touchStartY) < 40) p$('#fx-back-btn').trigger('click');
     });
 
-  p$('#fx-back-btn').on('click', () => { uiState.currentChatChar = null; renderContactList(); });
   p$('#fx-input').on('input', function () {
     this.style.height = 'auto';
     this.style.height = Math.min(this.scrollHeight + 2, 120) + 'px';
@@ -363,7 +368,7 @@ export function bindChatViewEvents(disposables) {
     else { $ep.hide(); $mp.css('display', 'flex').show(); }
   });
   disposables.listen(doc, 'click', (e) => {
-    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle').length) p$('#fx-emoji-panel').fadeOut(150);
+    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal').length) p$('#fx-emoji-panel').fadeOut(150);
     if (!p$(e.target).closest('#fx-mention-panel, #fx-mention-toggle').length) p$('#fx-mention-panel').fadeOut(150);
   });
 

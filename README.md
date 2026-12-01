@@ -16,7 +16,7 @@
 | `scripts_src/` | V1 历史外置脚本源码（过渡期保留备查） | 历史正式卡兼容维护 |
 | `package.json` | 统一工程脚本命令入口（构建、质检、部署、同步、打包） | 本地 Node 工具链 |
 | `ARCHITECTURE_V2.md` | V2 模块化架构宪章、包分层规范与防呆卡点说明 | 开发者 / AI 必读规范 |
-| `Avatars/` `StandingIllus/` `Abby/` `Bozai/` `CharacterEmojis/` `GuguHetun/` `OpeningLogos/` `opening-music/` | 头像、立绘、表情包、开场 Logo、开场配乐等静态素材 | 卡片通过 jsDelivr (`wuwa-release@main/...`) 远程加载 |
+| `TerminalIcons/` `Avatars/` `StandingIllus/` `Abby/` `Bozai/` `CharacterEmojis/` `GuguHetun/` `OpeningLogos/` `opening-music/` | 终端 UI 图标、头像、立绘、表情包、开场 Logo、开场配乐等非 NSFW 静态素材 | 卡片通过 jsDelivr (`wuwa-release@main/...`) 远程加载 |
 
 ### 通道 B：Cloudflare R2 云端热更新产物（`dist_r2/`，`.gitignore` 排除，专供上传 R2）
 

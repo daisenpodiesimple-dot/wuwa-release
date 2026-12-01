@@ -10,7 +10,7 @@ import {
   parseGameTime,
   shouldShowTimeDivider,
 } from '../core/time-parser.js';
-import { renderAvatarHtml, renderMessageContent } from './avatar-emoji.js';
+import { renderAvatarHtml, renderMessageContent, renderUserAvatarHtml } from './avatar-emoji.js';
 
 /**
  * 渲染当前激活频道的所有消息气泡与时间分隔条
@@ -66,7 +66,7 @@ export function renderChannelMessages(chatEl, channel) {
       }
 
       const side = m.isMine ? 'mine' : 'other';
-      const avHtml = m.isMine ? '' : renderAvatarHtml(m.sender, false, 34, 'fxp-msg-av');
+      const avHtml = m.isMine ? renderUserAvatarHtml('fxp-msg-av') : renderAvatarHtml(m.sender, false, 34, 'fxp-msg-av');
       const rendered = renderMessageContent(m.content);
       const quoteHtml =
         m.quote && m.quote.content

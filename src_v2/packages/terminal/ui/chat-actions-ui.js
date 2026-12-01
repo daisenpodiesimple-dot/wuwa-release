@@ -176,7 +176,7 @@ export async function fxEditTime(charKey, msgId) {
   if (!msg) return;
   const modalId = 'fx-edit-time-modal';
   p$('#' + modalId).remove();
-  p$('body').append(`
+  p$('#fx-main-panel').append(`
     <div class="fx-modal fx-set-scope" id="${modalId}" style="display:flex;" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
       <div class="fx-modal-content fx-set-shell">
         <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>编辑消息时间</h3></div><span class="rule"></span></div>

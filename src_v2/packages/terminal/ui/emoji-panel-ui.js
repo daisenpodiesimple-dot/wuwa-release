@@ -1,6 +1,6 @@
 /**
  * @file emoji-panel-ui.js
- * @description 飞讯表情包面板 UI（最近使用、全局收藏夹、动态分组与分帧懒挂载）
+ * @description 飞讯表情包面板 UI（最近使用、全局收藏夹、全局解锁搜索、底部横向拖拽与向上展开抽屉）
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -9,25 +9,12 @@ import { getHostWin, getHostDoc, getJQ, notify } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { fxOrigEmojiUrls, fxNormalizeEmojiName } from '../core/image-cache.js';
 import {
-  getFxEmojiMap,
-  fxEmojiFullUrl,
-  fxGetRecentEmojis,
-  fxRecordRecentEmoji,
-  fxGetFavoriteEmojis,
-  fxToggleFavoriteEmoji,
-  fxFindEmojiMeta,
-  fxGetManualEmojiGroups,
-  fxSyncEmojiMap,
-  fxGetActiveEmojiGroups,
-  fxLazyCacheQueue,
-  fxResolveEmojiRenderSrc,
-  fxEmojiManualRetry,
+  getFxEmojiMap, fxEmojiFullUrl, fxGetRecentEmojis, fxRecordRecentEmoji,
+  fxGetFavoriteEmojis, fxToggleFavoriteEmoji, fxFindEmojiMeta, fxGetManualEmojiGroups,
+  fxSyncEmojiMap, fxGetActiveEmojiGroups, fxLazyCacheQueue, fxResolveEmojiRenderSrc, fxEmojiManualRetry,
 } from '../core/emoji-system.js';
-import {
-  bindEmojiImgEvents,
-  fxConfirmForceUnlockEmojiGroup,
-  renderEmojiManagerBody,
-} from './emoji-mgr-ui.js';
+import { bindEmojiImgEvents, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
+import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
 
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -40,6 +27,38 @@ export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
     p$(this).toggleClass('is-fav', Boolean(isFav)).attr('title', isFav ? '取消收藏' : '加入收藏');
     p$(this).find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
   });
+}
+
+function buildSearchResults(allGroups, activeIds, rawQuery) {
+  const q = fxNormalizeEmojiName(rawQuery).toLowerCase();
+  if (!q) return [];
+  const unlocked = [];
+  const locked = [];
+  allGroups.forEach((g) => {
+    const gMatch =
+      fxNormalizeEmojiName(g.name).toLowerCase().includes(q) ||
+      (g.triggers || []).some((t) => fxNormalizeEmojiName(t).toLowerCase().includes(q));
+    const isLocked = !activeIds.has(g.id);
+    (g.items || []).forEach((it) => {
+      const fk = `${g.name}-${it.name}`;
+      const itMatch =
+        gMatch ||
+        fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ||
+        fxNormalizeEmojiName(fk).toLowerCase().includes(q);
+      if (!itMatch) return;
+      const entry = {
+        fullKey: fk,
+        shortName: gMatch && !fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ? it.name : `${g.name}·${it.name}`,
+        origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file),
+        isLocked,
+        groupId: g.id,
+        groupName: g.name,
+      };
+      if (isLocked) locked.push(entry);
+      else unlocked.push(entry);
+    });
+  });
+  return unlocked.concat(locked);
 }
 
 export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMgrState = null) {
@@ -66,58 +85,137 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
   const renderSeq = ++uiState.emojiRenderSeq;
   fxLazyCacheQueue.length = 0;
 
+  const selectGroupTab = (gid) => {
+    uiState.emojiManageMode = false;
+    uiState.emojiTabsExpanded = false;
+    if (uiState.emojiSearchOpen && uiState.emojiSearchQuery) {
+      uiState.emojiSearchQuery = '';
+      $panel.find('#fx-emoji-search-input').val('');
+      $panel.find('#fx-emoji-search-clear').hide();
+    }
+    uiState.activeEmojiTabId = gid;
+    fxRenderEmojiPanel(chatKey, false);
+  };
+
   const populateTabsBar = ($tabsEl, listToRender) => {
     $tabsEl.empty();
-    const addTab = (gid, title, innerHtml) => {
-      const $tab = p$(`<button type="button" class="fx-emoji-tab" data-gid="${escHtml(gid)}" title="${escHtml(title)}">${innerHtml}</button>`);
+    const $upDrawer = $panel.find('#fx-emoji-up-drawer').empty();
+
+    const addTabAndChip = (gid, title, tabInnerHtml, chipInnerHtml) => {
+      const $tab = p$(`<button type="button" class="fx-emoji-tab" data-gid="${escHtml(gid)}" title="${escHtml(title)}" draggable="false">${tabInnerHtml}</button>`);
       $tab.find('img[data-orig-src]').each(function () { bindEmojiImgEvents(this); });
       $tab.on('click', (ev) => {
         ev.stopPropagation();
-        if (!uiState.emojiManageMode && uiState.activeEmojiTabId === gid) return;
-        uiState.emojiManageMode = false;
-        uiState.activeEmojiTabId = gid;
-        fxRenderEmojiPanel(chatKey, false);
+        if (!uiState.emojiManageMode && !uiState.emojiTabsExpanded && !uiState.emojiSearchQuery && uiState.activeEmojiTabId === gid) return;
+        selectGroupTab(gid);
       });
       $tabsEl.append($tab);
+
+      if ($upDrawer.length) {
+        const $chip = p$(`<button type="button" class="fx-emoji-up-chip" data-gid="${escHtml(gid)}">${chipInnerHtml}<span>${escHtml(title)}</span></button>`);
+        $chip.find('img[data-orig-src]').each(function () { bindEmojiImgEvents(this); });
+        $chip.on('click', (ev) => {
+          ev.stopPropagation();
+          selectGroupTab(gid);
+        });
+        $upDrawer.append($chip);
+      }
     };
 
-    addTab('__recent__', '最近使用', '<i class="fa-regular fa-clock"></i>');
-    addTab('__fav__', '收藏夹', '<i class="fa-solid fa-star"></i>');
+    addTabAndChip('__recent__', '最近使用', '<i class="fa-regular fa-clock"></i>', '<i class="fa-regular fa-clock"></i>');
+    addTabAndChip('__fav__', '收藏夹', '<i class="fa-solid fa-star"></i>', '<i class="fa-solid fa-star"></i>');
     listToRender.forEach(({ group }) => {
       const iconOrig = fxEmojiFullUrl(group.icon);
       const iconSrc = fxResolveEmojiRenderSrc(iconOrig);
-      addTab(group.id, group.name, `<img src="${escHtml(iconSrc)}" data-orig-src="${escHtml(iconOrig)}" loading="lazy" decoding="async">`);
+      const imgHtml = `<img src="${escHtml(iconSrc)}" data-orig-src="${escHtml(iconOrig)}" loading="lazy" decoding="async">`;
+      addTabAndChip(group.id, group.name, imgHtml, imgHtml);
     });
-
-    const $addBtn = p$('<button type="button" id="fx-emoji-tab-add" class="fx-emoji-tab-add" title="手动解锁/管理其他表情包分组"><i class="fa-solid fa-plus"></i></button>');
-    $addBtn.on('click', (ev) => {
-      ev.stopPropagation();
-      uiState.emojiManageMode = !uiState.emojiManageMode;
-      fxRenderEmojiPanel(chatKey, false);
-    });
-    $tabsEl.append($addBtn);
-    $tabsEl.find('.fx-emoji-tab').each(function () {
-      p$(this).toggleClass('active', !uiState.emojiManageMode && p$(this).attr('data-gid') === uiState.activeEmojiTabId);
-    });
-    $addBtn.toggleClass('active', uiState.emojiManageMode);
   };
 
   if (forceRebuildTabs || $panel.attr('data-tabs-sig') !== tabsSignature || !$panel.find('.fx-emoji-tabs').length) {
     $panel.empty().attr('data-tabs-sig', tabsSignature);
     const $preview = p$('<div id="fx-emoji-preview" class="fx-emoji-preview"><img src="" alt=""><div class="fx-emoji-preview-name"></div></div>');
     const $inner = p$('<div class="fx-emoji-inner"></div>');
-    const $header = p$(`<div class="fx-emoji-header"><span id="fx-emoji-hdr-title"></span><div class="fx-emoji-header-right"><span id="fx-emoji-hdr-tag" class="fx-emoji-header-tag"></span><button type="button" id="fx-emoji-refresh-btn" class="fx-emoji-refresh-btn" title="检查并更新表情包（当前 ${escHtml((fxEmojiMap && fxEmojiMap.version) || '-')}）"><i class="fa-solid fa-arrows-rotate"></i></button></div></div>`);
-    $header.find('#fx-emoji-refresh-btn').on('click', (ev) => { ev.stopPropagation(); fxSyncEmojiMap(true); });
-
+    const $header = p$(
+      `<div class="fx-emoji-header">` +
+      `<span id="fx-emoji-hdr-title"></span>` +
+      `<div class="fx-emoji-header-right">` +
+      `<span id="fx-emoji-hdr-tag" class="fx-emoji-header-tag"></span>` +
+      `<button type="button" id="fx-emoji-search-btn" class="fx-emoji-refresh-btn" title="搜索表情组或表情名"><i class="fa-solid fa-magnifying-glass"></i></button>` +
+      `<button type="button" id="fx-emoji-refresh-btn" class="fx-emoji-refresh-btn" title="检查并更新表情包（当前 ${escHtml((fxEmojiMap && fxEmojiMap.version) || '-')}）"><i class="fa-solid fa-arrows-rotate"></i></button>` +
+      `</div></div>`
+    );
+    const $searchWrap = p$(
+      `<div id="fx-emoji-search-wrap" class="fx-emoji-search-wrap">` +
+      `<div class="fx-emoji-search-inner"><div class="fx-emoji-search-box">` +
+      `<i class="fa-solid fa-magnifying-glass"></i>` +
+      `<input type="text" id="fx-emoji-search-input" class="fx-emoji-search-input" placeholder="搜索表情组或表情名称...">` +
+      `<span id="fx-emoji-search-clear" class="fx-emoji-search-clear" style="display:none">✕</span>` +
+      `</div></div></div>`
+    );
     const $body = p$('<div id="fx-emoji-body" style="flex:1;display:flex;flex-direction:column;overflow:hidden;"></div>');
-    const $tabs = p$('<div class="fx-emoji-tabs"></div>');
-    $tabs[0].addEventListener('wheel', function (e) {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); this.scrollLeft += e.deltaY; }
-    }, { passive: false });
+    const $upDrawer = p$('<div id="fx-emoji-up-drawer" class="fx-emoji-up-drawer"></div>');
+    const $footer = p$(
+      `<div class="fx-emoji-footer">` +
+      `<div class="fx-emoji-tabs" title="按住左右拖动或滚轮切换"></div>` +
+      `<div class="fx-emoji-footer-ops">` +
+      `<button type="button" id="fx-emoji-tab-add" class="fx-emoji-tab-add" title="手动解锁/管理其他表情包分组"><i class="fa-solid fa-plus"></i></button>` +
+      `<button type="button" id="fx-emoji-expand-btn" class="fx-emoji-expand-btn" title="展开全部可用分组"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></button>` +
+      `</div></div>`
+    );
 
-    populateTabsBar($tabs, activeList);
-    $inner.append($header, $body, $tabs);
+    $header.find('#fx-emoji-refresh-btn').on('click', (ev) => { ev.stopPropagation(); fxSyncEmojiMap(true); });
+    $header.find('#fx-emoji-search-btn').on('click', (ev) => {
+      ev.stopPropagation();
+      uiState.emojiManageMode = false;
+      uiState.emojiTabsExpanded = false;
+      uiState.emojiSearchOpen = !uiState.emojiSearchOpen;
+      if (!uiState.emojiSearchOpen && uiState.emojiSearchQuery) {
+        uiState.emojiSearchQuery = '';
+        $searchWrap.find('#fx-emoji-search-input').val('');
+        $searchWrap.find('#fx-emoji-search-clear').hide();
+      }
+      fxRenderEmojiPanel(chatKey, false);
+      if (uiState.emojiSearchOpen) {
+        setTimeout(() => { try { $searchWrap.find('#fx-emoji-search-input')[0]?.focus(); } catch { /* ignore */ } }, 35);
+      }
+    });
+
+    $searchWrap.on('click', (ev) => ev.stopPropagation());
+    $searchWrap.find('#fx-emoji-search-input').on('input', function () {
+      uiState.emojiSearchQuery = String(this.value || '').trim();
+      $searchWrap.find('#fx-emoji-search-clear').toggle(Boolean(this.value));
+      fxRenderEmojiPanel(chatKey, false);
+    });
+    $searchWrap.find('#fx-emoji-search-clear').on('click', (ev) => {
+      ev.stopPropagation();
+      uiState.emojiSearchQuery = '';
+      $searchWrap.find('#fx-emoji-search-input').val('');
+      $searchWrap.find('#fx-emoji-search-clear').hide();
+      fxRenderEmojiPanel(chatKey, false);
+      try { $searchWrap.find('#fx-emoji-search-input')[0]?.focus(); } catch { /* ignore */ }
+    });
+
+    $footer.find('#fx-emoji-tab-add').on('click', (ev) => {
+      ev.stopPropagation();
+      uiState.emojiTabsExpanded = false;
+      uiState.emojiManageMode = !uiState.emojiManageMode;
+      fxRenderEmojiPanel(chatKey, false);
+    });
+    $footer.find('#fx-emoji-expand-btn').on('click', (ev) => {
+      ev.stopPropagation();
+      uiState.emojiManageMode = false;
+      uiState.emojiTabsExpanded = !uiState.emojiTabsExpanded;
+      $upDrawer.toggleClass('is-open', uiState.emojiTabsExpanded);
+      $footer.find('#fx-emoji-expand-btn').toggleClass('is-open', uiState.emojiTabsExpanded);
+    });
+
+    $inner.append($header, $searchWrap, $body, $upDrawer, $footer);
     $panel.append($preview, $inner);
+
+    const $tabs = $footer.find('.fx-emoji-tabs');
+    bindHorizontalDragScroll($tabs[0]);
+    populateTabsBar($tabs, activeList);
   }
 
   const $preview = $panel.find('#fx-emoji-preview').hide();
@@ -130,10 +228,21 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
   };
   const hidePreview = () => $preview.hide();
 
-  $panel.find('.fx-emoji-tab').each(function () {
-    const isAct = !uiState.emojiManageMode && p$(this).attr('data-gid') === uiState.activeEmojiTabId;
+  const isSearching = !uiState.emojiManageMode && uiState.emojiSearchOpen && Boolean(uiState.emojiSearchQuery);
+  $panel.find('#fx-emoji-search-btn').toggleClass('is-active', !uiState.emojiManageMode && uiState.emojiSearchOpen);
+  $panel.find('#fx-emoji-search-wrap').toggleClass('is-open', !uiState.emojiManageMode && uiState.emojiSearchOpen);
+  if (uiState.emojiSearchQuery && $panel.find('#fx-emoji-search-input').val() !== uiState.emojiSearchQuery) {
+    $panel.find('#fx-emoji-search-input').val(uiState.emojiSearchQuery);
+    $panel.find('#fx-emoji-search-clear').show();
+  }
+
+  $panel.find('#fx-emoji-up-drawer').toggleClass('is-open', !uiState.emojiManageMode && uiState.emojiTabsExpanded);
+  $panel.find('#fx-emoji-expand-btn').toggleClass('is-open', !uiState.emojiManageMode && uiState.emojiTabsExpanded);
+
+  $panel.find('.fx-emoji-tab, .fx-emoji-up-chip').each(function () {
+    const isAct = !uiState.emojiManageMode && !isSearching && p$(this).attr('data-gid') === uiState.activeEmojiTabId;
     p$(this).toggleClass('active', isAct);
-    if (isAct && typeof this.scrollIntoView === 'function') {
+    if (isAct && p$(this).hasClass('fx-emoji-tab') && typeof this.scrollIntoView === 'function') {
       try { this.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); } catch { /* ignore */ }
     }
   });
@@ -147,7 +256,12 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
   }
 
   let itemsToRender = [];
-  if (uiState.activeEmojiTabId === '__recent__') {
+  if (isSearching) {
+    itemsToRender = buildSearchResults(allGroups, activeIds, uiState.emojiSearchQuery);
+    const lockedCnt = itemsToRender.filter((x) => x.isLocked).length;
+    $panel.find('#fx-emoji-hdr-title').text(`搜索结果 (${itemsToRender.length})`);
+    $panel.find('#fx-emoji-hdr-tag').text(lockedCnt > 0 ? `含 ${lockedCnt} 个未解锁` : '全部可用');
+  } else if (uiState.activeEmojiTabId === '__recent__') {
     const unlockedMap = new Map();
     activeList.forEach(({ group }) => {
       group.items.forEach((it) => {
@@ -186,16 +300,18 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
   $body.append($grid);
 
   if (itemsToRender.length === 0) {
-    const emptyText = uiState.activeEmojiTabId === '__recent__'
-      ? '还没有最近使用过的表情，先去挑一个发送吧~'
-      : uiState.activeEmojiTabId === '__fav__'
-        ? '还没有收藏的表情，点击聊天中表情旁的 ★ 即可收藏~'
-        : '当前分组暂无表情';
+    const emptyText = isSearching
+      ? '没有匹配的表情，试试其他关键词'
+      : uiState.activeEmojiTabId === '__recent__'
+        ? '还没有最近使用过的表情，先去挑一个发送吧~'
+        : uiState.activeEmojiTabId === '__fav__'
+          ? '还没有收藏的表情，点击聊天中表情旁的 ★ 即可收藏~'
+          : '当前分组暂无表情';
     $grid.append(`<div class="fx-emoji-empty">${emptyText}</div>`);
     return;
   }
 
-  const BATCH_SIZE = 8;
+  const BATCH_SIZE = 10;
   let offset = 0;
   const panelFavSet = new Set(fxGetFavoriteEmojis());
   const mountNextBatch = () => {
@@ -235,7 +351,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
         else panelFavSet.delete(it.fullKey);
         fxSyncChatEmojiFavButtons(it.fullKey, res.added);
         notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${it.fullKey}」` : `已取消收藏「${it.fullKey}」`);
-        if (uiState.activeEmojiTabId === '__fav__') {
+        if (uiState.activeEmojiTabId === '__fav__' && !isSearching) {
           hidePreview();
           fxRenderEmojiPanel(chatKey, false);
         } else {

@@ -28,7 +28,7 @@ export function fxConfirmForceUnlockEmojiGroup(chatKey, groupId, groupName, rere
   const modalId = 'fx-emoji-unlock-modal';
   p$('#' + modalId).remove();
   const safeName = escHtml(groupName || groupId);
-  p$('body').append(`
+  p$('#fx-main-panel').append(`
     <div class="fx-modal fx-set-scope" id="${modalId}" style="display:flex;" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
       <div class="fx-modal-content fx-set-shell" style="max-width:340px;">
         <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>强制解锁表情组</h3></div><span class="rule"></span></div>

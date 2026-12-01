@@ -7,24 +7,26 @@
 
 ---
 
-## 1. 整合架构与交互设计（「终端」双 Tab 体系）
+## 1. 整合架构与交互设计（「终端」类微信极简四 Tab 体系）
 
 1. **统一外壳（`#fx-main-panel` 声骸终端）**：
-   - 保留 `400px × 90vh (max-height: 1000px)` 手机壳形态、可拖拽悬浮球 `#fx-floating-ball`（含未读红点徽章与生成呼吸脉冲）、面板顶部拖拽移动 + 双击复位 + 底部 `#fx-panel-reset-pill` 独立复位胶囊、未开局 `#fx-unauth-mask`「终端未授权」毛玻璃遮罩。
+   - 保留 `400px × 90vh (max-height: 1000px)` 手机壳形态、可拖拽悬浮球 `#fx-floating-ball`（含未读红点徽章与生成呼吸脉冲）、面板顶部拖拽移动 + 双击复位 + 底部 `#fx-panel-reset-pill` 独立复位胶囊、点击面板外侧 `#fx-backdrop` 关闭终端、未开局 `#fx-unauth-mask`「终端未授权」毛玻璃遮罩。
    - 顶部状态栏 `.fx-statusbar` 全局常驻：左侧当前游戏时间 `#fx-header-time`（含格式校验警告与点击修改 MVU `当前时间`），右侧 `36G` 信号与实时电量 `#fx-status-battery`。
-   - 全局后台任务横幅 `#fx-global-status` 常驻在 `.fx-header` 下方：即使切换到 CG 图鉴页，飞讯后台回复队列与记忆归档进度仍实时显示并可随时一键终止；同时满足 `[开场白]鸣潮开场` 对 `#fx-global-status` 的环境自检。
-2. **底部双 Tab 导航栏（`#fx-bottom-tabs`，微信/QQ 手机版极简风）**：
-   - 固定于 `#fx-main-panel` 底部（`flex-shrink: 0`），**仅在一级页面（飞讯联系人列表 `#fx-view-list`、CG图鉴 `#fx-view-cg`）显示**；点进二级聊天会话 `#fx-view-chat` 或添加自定义角色 `#fx-view-add-char` 时自动隐藏底栏，让聊天输入区干净贴底。
-   - 采用微信/QQ 手机版无底框扁平排版（未选中为圆润线性矢量图标 + 浅灰小字，选中切换为实心高亮矢量图标 + 天蓝色文字）：
+   - 全局后台任务横幅 `#fx-global-status` 常驻在 `.fx-header` 下方：即使切换其他页面，飞讯后台回复队列与记忆归档进度仍实时显示并可随时一键终止；同时满足 `[开场白]鸣潮开场` 对 `#fx-global-status` 的环境自检。
+2. **类微信居中顶栏与底部四 Tab 导航栏（`#fx-bottom-tabs`）**：
+   - 固定于 `#fx-main-panel` 底部（`flex-shrink: 0`），仅在一级页面（`飞讯`、`CG图鉴`、`发现`、`我`）显示；点进二级聊天会话 `#fx-view-chat` 或添加角色 `#fx-view-add-char` 时自动隐藏底栏。
+   - 彻底隔离酒馆全局 `button:active/:focus` 泛白样式，采用四页签扁平排版：
      1. **飞讯** (`data-root-tab="feixun"`)：气泡图标 + 文字「飞讯」+ 右上角镂空描边红点角标 `#fx-tab-unread-badge`。
      2. **CG图鉴** (`data-root-tab="cg"`)：画框图标 + 文字「CG图鉴」；切换时展示 `#fx-view-cg`，自动刷新角色好感度并渲染图鉴网格。
-   - 顶部日夜开关 100% 保留原版飞讯「常驻 `fa-moon` 月亮图标 + iOS 胶囊滑块」造型，不替换为太阳图标。
-   - 顶部栏 `.fx-header-main` 按当前一级 Tab 动态切换上下文标题与工具按钮：
-     - **飞讯列表态**：标题「终端 · 飞讯」，右侧显示「全局设置 (`#fx-settings-btn`)」「独立API设置 (`#fx-api-btn`)」「日夜切换 (`#fx-theme-container`)」「关闭 (`#fx-close-btn`)」。
-     - **飞讯会话态**：左侧返回按钮 `#fx-back-btn`，标题为角色/群聊名 + 跑马灯个性签名/群成员 `#fx-header-sign`，右侧显示「记忆总结 (`#fx-summary-btn`)」「群聊管理 (`#fx-group-mgr-btn`)」「全局设置」「独立API」「关闭」。
-     - **CG图鉴态**：标题「终端 · CG图鉴」，右侧显示「检查更新 (`#cg-check-update`)」「清除CG缓存 (`#cg-clear-cache`)」「日夜切换 (`#fx-theme-container`)」「关闭 (`#fx-close-btn`)」。
-   - **统一明暗主题**：切换顶部日夜开关同步更新 `#fx-main-panel`、`.fx-set-scope`、`#fx-floating-ball`，同时持久化到 `fx_theme_mode`（全局变量）、`cg_gallery_theme`（localStorage）与 `cg_config.theme`（全局变量）。
-   - **外部联动无缝接管**：正文插图卡上的「图鉴」按钮或外部调用 `openCGGallery(角色?)` 时，直接打开「终端」主面板并自动切至底部 **「CG图鉴」** Tab、定位到对应角色，彻底取代原独立 `#cg-phone` 弹窗与原 `.fx-search-bar` 内的旧跳转按钮。
+     3. **发现** (`data-root-tab="discover"`)：指南针图标 + 文字「发现」；预留扩展容器 `#fx-view-discover`。
+     4. **我** (`data-root-tab="me"`)：人像图标 + 文字「我」；展示本局用户资料卡片（支持自定义 152×152 头像与一键移除头像、自定义飞讯个性签名并注入飞讯 AI 用户身份设定）与两个一级入口：`设置`（点开进入类微信极简一级设置列表，下设 `界面与显示`、`终端图标`、`存储空间`、`消息与记忆`、`记录注入方式`、`主动消息` 六个内嵌二级页面与底部 `恢复默认设置`）和 `独立 API 设置`（独立二级页面）。
+   - 顶部栏 `.fx-header-main` 居中显示当前视图名称（去除「终端 · 」前缀）：
+     - **飞讯列表态**：居中标题「飞讯」，右侧搜索按钮 `#fx-header-search-btn` 与加号按钮 `#fx-header-plus-btn`（动态箭头对齐 + 展开/收起动画气泡菜单：发起群聊 / 添加角色）。
+     - **飞讯会话态**：左侧返回按钮 `#fx-back-btn`，居中显示角色/群聊名 + 个性签名/群成员 `#fx-header-sign`，右侧 `···` 按钮 `#fx-chat-more-btn`（记忆归档日志 / 群聊管理）。
+     - **CG图鉴态**：居中标题「CG图鉴」，右侧搜索按钮 `#cg-header-search-btn`（与飞讯统一搜索框展开动画）与加号按钮 `#cg-header-plus-btn`（检查图鉴更新 / 清除图鉴缓存）；角色切换栏支持鼠标按住拖动 + 右侧 `▾` 向下展开动画抽屉（点选自动收起）。
+     - **发现 / 我 / 内嵌设置与独立 API**：居中对应标题，二级页左侧提供 `<` 返回；当开启「去除背景遮罩（悬浮窗模式）」时，所有视图右上角常驻关闭按钮 `#fx-float-close-btn`；所有弹窗内嵌于 `#fx-main-panel` 跟随终端窗口位置移动。
+   - **终端悬浮球图标系统**：静态 UI 图标存放在 GitHub `TerminalIcons/` 并经 jsDelivr 多源加载缓存，按固定顺序提供 `漂泊者`（默认）、`瑝珑`、`黎那汐塔`、`拉海洛`、`新联邦`、`残星会` 6 款二维扁平图标，支持自由调节旋转倾斜角度（默认 `0°` 不倾斜）。
+   - **本人头像同步机制**：`fx_user_profile` 按当前聊天存档（`chat`）独立保存；默认无头像时终端会话与正文楼层 `[美化]飞讯记录小手机` 均不显示本人头像，设置后双端同步展示本人头像，移除后立即恢复不显示。
 
 ---
 

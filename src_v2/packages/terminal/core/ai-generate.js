@@ -15,8 +15,13 @@ import {
 import { sharedQueue } from './state.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
 import {
-  getDisplayName, getUserIdentityInfo, fxFormatQuoteForPrompt, fxWashEmojiTags,
+  getDisplayName,
+  fxFormatQuoteForPrompt,
+  fxWashEmojiTags,
+  buildFeixunUserIdentityBlock,
 } from './time-quote.js';
+
+export { buildFeixunUserIdentityBlock };
 
 export function fxCurrentTavernModel() {
   try {
@@ -177,18 +182,6 @@ export function stripThinkTags(text) {
     .replace(/好的，我将进行符合需求的创作：/g, '')
     .replace(/Responding budget exceeded\./gi, '')
     .trim();
-}
-
-export function buildFeixunIdentitySuffix(userName) {
-  try {
-    const identityText = getUserIdentityInfo() || '';
-    if (identityText.includes('漂泊者') && !String(userName || '').includes('漂泊者')) {
-      return `\n【称呼约束】“漂泊者”仅为称号，并非${userName}的真实姓名。除特殊情况尽量不要称呼${userName}为“漂泊者”，应以“${userName}”作为其真实姓名进行称呼。若角色对${userName}有特殊称呼，可酌情适当使用。\n`;
-    }
-  } catch {
-    // ignore
-  }
-  return '';
 }
 
 export async function getFeixunProEntry(charKey) {

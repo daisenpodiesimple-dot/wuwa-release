@@ -78,6 +78,24 @@ export function renderAvatarHtml(name, isGroup, sizePx, extraClass) {
 }
 
 /**
+ * 渲染本人自定义头像 HTML（默认未设置时返回空串，不展示任何头像或首字圆标）
+ * @param {string} [extraClass]
+ * @returns {string}
+ */
+export function renderUserAvatarHtml(extraClass) {
+  const assets = getFeixunAssets();
+  let src = '';
+  try {
+    src = assets?.resolveUserAvatar?.() || '';
+  } catch {
+    src = '';
+  }
+  if (!src) return '';
+  const cls = extraClass || 'fxp-msg-av';
+  return `<img src="${escHtml(src)}" class="${escHtml(cls)}" alt="" loading="lazy" decoding="async" data-user-av="1">`;
+}
+
+/**
  * 渲染单条聊天文本与内嵌/纯表情包标签
  * @param {string} rawContent
  * @returns {{ html: string, isEmojiOnly: boolean }}
@@ -138,6 +156,11 @@ export function bindImageFallbackGuard(disposables, root) {
     (event) => {
       const target = event.target;
       if (!(target instanceof HTMLImageElement)) return;
+
+      if (target.getAttribute('data-user-av') === '1') {
+        target.remove();
+        return;
+      }
 
       if (target.getAttribute('data-av-fallback') === '1') {
         const cls = target.getAttribute('data-av-cls') || 'fxp-msg-av';

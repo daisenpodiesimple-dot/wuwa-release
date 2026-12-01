@@ -18,6 +18,7 @@ import {
   getFeixunLogs,
   getFeixunGroups,
   getFxGlobalConfig,
+  getFxUserProfile,
 } from './storage-config.js';
 import { fxImgMemCache } from './image-cache.js';
 
@@ -264,4 +265,30 @@ export function getUserIdentityInfo() {
     // ignore
   }
   return null;
+}
+
+export function buildFeixunIdentitySuffix(userName) {
+  try {
+    const identityText = getUserIdentityInfo() || '';
+    if (identityText.includes('漂泊者') && !String(userName || '').includes('漂泊者')) {
+      return `\n【称呼约束】“漂泊者”仅为称号，并非${userName}的真实姓名。除特殊情况尽量不要称呼${userName}为“漂泊者”，应以“${userName}”作为其真实姓名进行称呼。若角色对${userName}有特殊称呼，可酌情适当使用。\n`;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+export function buildFeixunUserIdentityBlock(userName) {
+  try {
+    const rawIdentity = String(getUserIdentityInfo() || '').trim();
+    const userSig = String(getFxUserProfile().signature || '').trim();
+    if (!rawIdentity && !userSig) return '';
+    const lines = [];
+    if (rawIdentity) lines.push(rawIdentity);
+    if (userSig) lines.push(`${userName}的飞讯个性签名：${userSig}`);
+    return `\n【关于 ${userName} 的当前身份设定】：\n${lines.join('\n')}${buildFeixunIdentitySuffix(userName)}\n`;
+  } catch {
+    return '';
+  }
 }

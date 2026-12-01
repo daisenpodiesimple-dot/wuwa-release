@@ -1,12 +1,12 @@
 /**
  * @file cg-tab-ui.js
- * @description 终端内置「CG图鉴」底部页签 UI：三级解锁、科乐美秘籍、好感度降序、贡献人、多形态与 SFW/NSFW 三列网格
+ * @description 终端内置「CG图鉴」页签 UI：三级解锁、科乐美秘籍、好感度降序、角色横向拖拽+向下展开抽屉与三列网格
  */
 
 import { escHtml, isImgElement } from '../../../shared/utils/dom.js';
 import { AFF_THRESHOLD } from '../data/cg-embedded-map.js';
 import { getHostDoc, getJQ, notify } from '../core/host-env.js';
-import { uiHooks } from '../core/state.js';
+import { uiState, uiHooks } from '../core/state.js';
 import {
   cgState,
   imgUrl,
@@ -24,6 +24,7 @@ import {
   checkCgUpdates,
 } from '../core/cg-store.js';
 import { openTerminalPanel } from './shell-layout.js';
+import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
 
 async function hydrateGridThumbnails() {
   const doc = getHostDoc();
@@ -64,7 +65,10 @@ export function renderCgTab() {
 
   if (!chars.includes(cgState.curChar)) cgState.curChar = chars.length ? chars[0] : null;
 
+  const tabsShell = doc.getElementById('cg-char-tabs-shell');
   const tabsEl = doc.getElementById('cg-char-tabs');
+  const drawerGrid = doc.getElementById('cg-char-drawer-grid');
+  const expandBtn = doc.getElementById('cg-char-tabs-expand');
   const contribEl = doc.getElementById('cg-contrib');
   const ft = doc.getElementById('cg-form-tabs');
   const panel = doc.getElementById('cg-mode-panel');
@@ -73,6 +77,9 @@ export function renderCgTab() {
 
   if (!cgState.curChar) {
     tabsEl.innerHTML = '';
+    if (drawerGrid) drawerGrid.innerHTML = '';
+    if (expandBtn) expandBtn.style.display = 'none';
+    if (tabsShell) tabsShell.classList.remove('is-expanded');
     if (contribEl) { contribEl.style.display = 'none'; contribEl.innerHTML = ''; }
     ft.innerHTML = '';
     ft.style.display = 'none';
@@ -124,7 +131,17 @@ export function renderCgTab() {
   const listAfter = panel.querySelector('.cg-char-list');
   if (listAfter && listScroll) listAfter.scrollTop = listScroll;
 
-  tabsEl.innerHTML = chars.map((c) => `<button type="button" class="cg-chip${c === cgState.curChar ? ' active' : ''}" data-char="${escHtml(c)}">${escHtml(c)}</button>`).join('');
+  const chipsHtml = chars
+    .map((c) => `<button type="button" class="cg-chip${c === cgState.curChar ? ' active' : ''}" data-char="${escHtml(c)}" draggable="false">${escHtml(c)}</button>`)
+    .join('');
+  tabsEl.innerHTML = chipsHtml;
+  if (drawerGrid) drawerGrid.innerHTML = chipsHtml;
+  if (expandBtn) {
+    expandBtn.style.display = chars.length > 3 ? 'inline-flex' : 'none';
+    expandBtn.title = uiState.cgCharTabsExpanded ? '收起角色列表' : `展开全部角色（共 ${chars.length} 位）`;
+  }
+  if (tabsShell) tabsShell.classList.toggle('is-expanded', Boolean(uiState.cgCharTabsExpanded && chars.length > 3));
+
   let activeChip = null;
   tabsEl.querySelectorAll('.cg-chip').forEach((el) => {
     if (/** @type {HTMLElement} */ (el).dataset.char === cgState.curChar) activeChip = el;
@@ -132,7 +149,7 @@ export function renderCgTab() {
   if (activeChip) {
     const tr = activeChip.getBoundingClientRect();
     const vr = tabsEl.getBoundingClientRect();
-    if (tr.left < vr.left || tr.right > vr.right) {
+    if (vr.width > 0 && (tr.left < vr.left || tr.right > vr.right)) {
       try { activeChip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch { activeChip.scrollIntoView(true); }
     }
   }
@@ -151,7 +168,7 @@ export function renderCgTab() {
 
   const forms = info.形态 || ['默认'];
   ft.style.display = forms.length > 1 ? '' : 'none';
-  ft.innerHTML = forms.map((f) => `<button type="button" class="cg-chip${f === cgState.curForm ? ' active' : ''}" data-form="${escHtml(f)}">${escHtml(f)}</button>`).join('');
+  ft.innerHTML = forms.map((f) => `<button type="button" class="cg-chip${f === cgState.curForm ? ' active' : ''}" data-form="${escHtml(f)}" draggable="false">${escHtml(f)}</button>`).join('');
 
   const max = cgState.cgMap.编号上限 || 2;
   const sepHtml = (tag) => `<div class="cg-sep"><span class="cg-sep-line"></span><span class="cg-sep-tag">${tag}</span><span class="cg-sep-line"></span></div>`;
@@ -262,18 +279,37 @@ export function bindCgTabEvents(disposables) {
     renderCgTab();
   });
 
-  p$('#cg-char-tabs').on('click', '.cg-chip', function () {
-    const c = p$(this).attr('data-char');
-    if (c && cgState.cgMap.角色[c]) {
-      cgState.curChar = c;
-      cgState.curForm = (cgState.cgMap.角色[c].形态 || ['默认'])[0];
-      renderCgTab();
+  p$('#cg-char-tabs-expand').on('click', (e) => {
+    e.stopPropagation();
+    uiState.cgCharTabsExpanded = !uiState.cgCharTabsExpanded;
+    p$('#cg-char-tabs-shell').toggleClass('is-expanded', uiState.cgCharTabsExpanded);
+    p$('#cg-char-tabs-expand').attr('title', uiState.cgCharTabsExpanded ? '收起角色列表' : '展开全部角色');
+  });
+
+  const selectCgCharAndAutoCollapse = (c) => {
+    if (!c || !cgState.cgMap.角色[c]) return;
+    cgState.curChar = c;
+    cgState.curForm = (cgState.cgMap.角色[c].形态 || ['默认'])[0];
+    if (uiState.cgCharTabsExpanded) {
+      uiState.cgCharTabsExpanded = false;
+      p$('#cg-char-tabs-shell').removeClass('is-expanded');
     }
+    renderCgTab();
+  };
+
+  p$('#cg-char-tabs').on('click', '.cg-chip', function () {
+    selectCgCharAndAutoCollapse(p$(this).attr('data-char'));
+  });
+  p$('#cg-char-drawer-grid').on('click', '.cg-chip', function () {
+    selectCgCharAndAutoCollapse(p$(this).attr('data-char'));
   });
   p$('#cg-form-tabs').on('click', '.cg-chip', function () {
     cgState.curForm = p$(this).attr('data-form') || '默认';
     renderCgTab();
   });
+
+  bindHorizontalDragScroll(doc.getElementById('cg-char-tabs'), disposables);
+  bindHorizontalDragScroll(doc.getElementById('cg-form-tabs'), disposables);
 
   const gridEl = doc.getElementById('cg-grid');
   if (gridEl) {

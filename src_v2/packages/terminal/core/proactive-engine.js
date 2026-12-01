@@ -33,11 +33,10 @@ import {
   getCurrentGameTime,
   getDisplayName,
   fxResolveSignature,
-  getUserIdentityInfo,
 } from './time-quote.js';
 import {
   stripThinkTags,
-  buildFeixunIdentitySuffix,
+  buildFeixunUserIdentityBlock,
   safeGenerate,
   buildFeixunContext,
   getAntiMechPrompt,
@@ -182,10 +181,7 @@ export async function processProactiveTask(task) {
   uiHooks.updateGlobalBannerUI();
   if (uiState.currentChatChar === charKey) uiHooks.renderChatMessages(charKey, true);
 
-  const userIdentity = getUserIdentityInfo();
-  const identityText = userIdentity
-    ? `\n【关于 ${userName} 的当前身份设定】：\n${userIdentity}${buildFeixunIdentitySuffix(userName)}\n`
-    : '';
+  const identityText = buildFeixunUserIdentityBlock(userName);
   const historyText = buildFeixunContext(charKey, getFeixunLogs()[charKey] || []);
 
   const aff = getCharAffinity(charKey);

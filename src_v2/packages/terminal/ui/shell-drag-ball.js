@@ -11,8 +11,68 @@ import {
   apiInsertOrAssignVariables,
 } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
-import { getUnreadCounts } from '../core/storage-config.js';
+import { getFxGlobalConfig, getUnreadCounts } from '../core/storage-config.js';
 import { cgState } from '../core/cg-store.js';
+import { resolveTerminalIconItem } from '../data/terminal-icons.js';
+import {
+  fxResolveEmojiRenderSrc,
+  fxEmojiImgLoadHandler,
+  fxEmojiImgErrorHandler,
+} from '../core/emoji-loader.js';
+
+export function fxApplyTerminalIcon(override) {
+  const p$ = getJQ();
+  const cfg = getFxGlobalConfig();
+  const iconId = override?.terminal_icon ?? cfg.terminal_icon;
+  const rawAngle =
+    typeof override?.terminal_icon_angle === 'number'
+      ? override.terminal_icon_angle
+      : cfg.terminal_icon_angle;
+  const angle = Math.max(-180, Math.min(180, Math.round(Number(rawAngle) || 0)));
+  const item = resolveTerminalIconItem(iconId);
+  const resolvedSrc = fxResolveEmojiRenderSrc(item.url);
+
+  const syncImgEl = (imgEl) => {
+    if (!imgEl) return;
+    if (!imgEl.dataset.fxIconBound) {
+      imgEl.dataset.fxIconBound = '1';
+      imgEl.addEventListener('load', () => fxEmojiImgLoadHandler(imgEl));
+      imgEl.addEventListener('error', () => fxEmojiImgErrorHandler(imgEl));
+    }
+    if (imgEl.dataset.origSrc !== item.url) {
+      imgEl.dataset.fxRetry = '0';
+      imgEl.dataset.fxBroken = '0';
+      imgEl.dataset.origSrc = item.url;
+      imgEl.src = resolvedSrc;
+    } else if (resolvedSrc && resolvedSrc !== item.url && imgEl.src !== resolvedSrc) {
+      imgEl.src = resolvedSrc;
+    }
+    imgEl.alt = item.name;
+  };
+
+  if (uiState.floatingBall) {
+    const $inner = uiState.floatingBall.find('.fx-ball-inner');
+    if ($inner.length) {
+      $inner[0].style.setProperty('--fx-ball-angle', `${angle}deg`);
+      syncImgEl($inner.find('.fx-ball-icon-img')[0]);
+    }
+  }
+
+  if (p$) {
+    const $prevBall = p$('.fx-icon-preview-ball');
+    if ($prevBall.length) {
+      $prevBall[0].style.setProperty('--fx-ball-angle', `${angle}deg`);
+      syncImgEl(p$('#fx-icon-preview-img')[0]);
+    }
+    p$('#fx-icon-preview-name').text(item.name);
+    p$('#fx-icon-preview-angle').text(
+      angle === 0 ? '当前角度：0°（不倾斜）' : `当前角度：${angle > 0 ? '+' : ''}${angle}°`
+    );
+    p$('#fx-icon-grid .fx-icon-opt').each(function () {
+      p$(this).toggleClass('is-selected', p$(this).attr('data-icon-id') === item.id);
+    });
+  }
+}
 
 export function updateFloatingBallBadge() {
   const p$ = getJQ();
@@ -82,15 +142,16 @@ function fxSavePanelPos(pos) {
 
 function fxGetPanelSize($panel) {
   const vp = fxBallViewport();
+  const vhPct = Math.max(55, Math.min(100, getFxGlobalConfig().panel_height_vh || 90)) / 100;
   const w = $panel && $panel.is(':visible') && $panel.outerWidth() > 0 ? Math.round($panel.outerWidth()) : Math.min(400, Math.round(vp.w * 0.95));
-  const h = $panel && $panel.is(':visible') && $panel.outerHeight() > 0 ? Math.round($panel.outerHeight()) : Math.min(1000, Math.round(vp.h * 0.9));
+  const h = $panel && $panel.is(':visible') && $panel.outerHeight() > 0 ? Math.round($panel.outerHeight()) : Math.round(vp.h * vhPct);
   return { w, h, vp };
 }
 
 function fxGetDefaultPanelPos($panel) {
   const { w, h, vp } = fxGetPanelSize($panel);
   const left = Math.max(0, Math.round((vp.w - w) / 2));
-  const top = Math.max(0, Math.min(Math.max(0, vp.h - 48), Math.max(Math.round(vp.h * 0.05), Math.round((vp.h - h) / 2))));
+  const top = Math.max(0, Math.min(Math.max(0, vp.h - 48), Math.round((vp.h - h) / 2)));
   return { left, top };
 }
 
@@ -175,7 +236,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
   const $panel = p$('#fx-main-panel');
   const $header = $panel.find('.fx-header');
   const isInteractive = (target) =>
-    Boolean(target && p$(target).closest('button, input, label, a, select, textarea, #fx-header-time, .fx-close-btn, .fx-back-btn, .fx-control-group, .fx-toggle, .fx-slider').length);
+    Boolean(target && p$(target).closest('button, input, label, a, select, textarea, #fx-header-time, .fx-hdr-popover, .fx-close-btn, .fx-back-btn, .fx-control-group, .fx-toggle, .fx-slider').length);
   let lastTapTime = 0;
 
   $header.on('mousedown.fxPanelDrag touchstart.fxPanelDrag', (ev) => {
@@ -234,7 +295,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
     const $ball = p$('<div>')
       .attr('id', 'fx-floating-ball')
       .html(`
-        <div class="fx-ball-inner"><i class="fa-solid fa-comment-dots"></i></div>
+        <div class="fx-ball-inner"><img class="fx-ball-icon-img" src="" alt="终端"></div>
         <div class="ball-ring" style="position:absolute; width:52px; height:52px; border-radius:50%; border:2px solid #718096; opacity:0.4; transition:all 0.3s ease; z-index:1;"></div>
         <div class="fx-unread-badge fx-ball-badge" style="display:none;"></div>
       `)

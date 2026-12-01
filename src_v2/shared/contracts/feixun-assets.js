@@ -37,6 +37,7 @@ export const FX_PHONE_PREFS_LS_KEY = 'fx_phone_card_prefs';
  * @typedef {Object} FeixunAssetsContract
  * @property {(characterName: string) => string} [resolveAvatar] - 解析单聊角色头像 URL
  * @property {(groupName: string) => string} [resolveGroupAvatar] - 解析群聊头像 URL
+ * @property {() => string} [resolveUserAvatar] - 解析当前聊天存档下用户自定义的本人头像（未设置时返回空串）
  * @property {(rawEmojiName: string) => (ResolvedEmojiInfo | null)} [resolveEmoji] - 解析表情标签图片信息
  * @property {() => string} [getCurrentGameTime] - 获取当前索拉里斯游戏内时间文本
  * @property {() => FeixunPhonePrefs} [getPhonePrefs] - 读取飞讯全局变量中的小手机偏好
@@ -67,6 +68,7 @@ export function registerFeixunAssets(implementation) {
     ready: true,
     resolveAvatar: (name) => String(implementation?.resolveAvatar?.(name) || ''),
     resolveGroupAvatar: (name) => String(implementation?.resolveGroupAvatar?.(name) || ''),
+    resolveUserAvatar: () => String(implementation?.resolveUserAvatar?.() || ''),
     resolveEmoji: (rawName) => implementation?.resolveEmoji?.(rawName) || null,
     getDefaultAvatar: () => String(implementation?.getDefaultAvatar?.() || ''),
     getCurrentGameTime: () => String(implementation?.getCurrentGameTime?.() || ''),

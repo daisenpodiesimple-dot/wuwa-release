@@ -75,10 +75,14 @@ export async function withStoreLock(fn) {
 
 /** 本实例 UI 与会话瞬态状态 */
 export const uiState = {
-  /** 底部一级页签：'feixun' | 'cg' */
+  /** 底部一级页签：'feixun' | 'cg' | 'discover' | 'me' */
   activeRootTab: 'feixun',
   /** 飞讯内部子视图：'list' | 'chat' | 'add-char' */
   activeSubView: 'list',
+  /** 「我」内部子视图：null | 'settings' | 'settings-sub' | 'api' */
+  activeMeSubView: null,
+  /** 当前二级设置分组：'appearance' | 'icon' | 'storage' | 'memory' | 'inject' | 'proactive' */
+  activeSettingsSec: 'appearance',
   currentChatChar: null,
   pageSize: 20,
   loadedCount: {},
@@ -88,6 +92,10 @@ export const uiState = {
   pendingReply: null,
   activeEmojiTabId: null,
   emojiManageMode: false,
+  emojiSearchOpen: false,
+  emojiSearchQuery: '',
+  emojiTabsExpanded: false,
+  cgCharTabsExpanded: false,
   emojiRenderSeq: 0,
   proactiveSkippedByAffinity: 0,
   floatingBall: null,
@@ -114,6 +122,7 @@ export const uiHooks = {
   renderEmojiPanel: () => {},
   applyLiveAvatarSrc: () => {},
   renderCgTab: () => {},
+  renderMeTab: () => {},
   openCGGallery: () => {},
   showCgViewer: () => {},
   isPanelVisible: () => false,

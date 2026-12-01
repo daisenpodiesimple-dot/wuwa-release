@@ -5,6 +5,10 @@
 
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
+  DEFAULT_TERMINAL_ICON_ID,
+  resolveTerminalIconItem,
+} from '../data/terminal-icons.js';
+import {
   getPlayerName,
   apiGetVariables,
   apiInsertOrAssignVariables,
@@ -168,6 +172,10 @@ export function createDefaultGlobalConfig() {
     proactive: {},
     panel_opacity: 100,
     ui_font_size: 13,
+    panel_height_vh: 90,
+    hide_backdrop: false,
+    terminal_icon: DEFAULT_TERMINAL_ICON_ID,
+    terminal_icon_angle: 0,
   };
 }
 
@@ -209,6 +217,14 @@ export function getFxGlobalConfig() {
       config.panel_opacity = Math.max(50, Math.min(100, Math.round(config.panel_opacity)));
       if (typeof config.ui_font_size !== 'number' || Number.isNaN(config.ui_font_size)) config.ui_font_size = 13;
       config.ui_font_size = Math.max(11, Math.min(20, Math.round(config.ui_font_size)));
+      if (typeof config.panel_height_vh !== 'number' || Number.isNaN(config.panel_height_vh)) config.panel_height_vh = 90;
+      config.panel_height_vh = Math.max(55, Math.min(100, Math.round(config.panel_height_vh)));
+      config.hide_backdrop = Boolean(config.hide_backdrop);
+      config.terminal_icon = resolveTerminalIconItem(config.terminal_icon).id;
+      if (typeof config.terminal_icon_angle !== 'number' || Number.isNaN(config.terminal_icon_angle)) {
+        config.terminal_icon_angle = 0;
+      }
+      config.terminal_icon_angle = Math.max(-180, Math.min(180, Math.round(config.terminal_icon_angle)));
       return config;
     }
   } catch {
@@ -244,6 +260,31 @@ export function getFxSummaries() {
 
 export async function saveFxSummaries(summariesDict) {
   await apiInsertOrAssignVariables({ fx_summaries: summariesDict }, { type: 'chat' });
+}
+
+export function getFxUserProfile() {
+  try {
+    const raw = apiGetVariables({ type: 'chat' })?.fx_user_profile;
+    if (raw && typeof raw === 'object') {
+      return {
+        avatar: typeof raw.avatar === 'string' ? raw.avatar : '',
+        signature: typeof raw.signature === 'string' ? raw.signature.trim() : '',
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { avatar: '', signature: '' };
+}
+
+export async function saveFxUserProfile(patch) {
+  const cur = getFxUserProfile();
+  const next = {
+    avatar: typeof patch?.avatar === 'string' ? patch.avatar : cur.avatar,
+    signature: typeof patch?.signature === 'string' ? patch.signature.trim() : cur.signature,
+  };
+  await apiInsertOrAssignVariables({ fx_user_profile: next }, { type: 'chat' });
+  return next;
 }
 
 export function loadCustomCharsIntoDB() {

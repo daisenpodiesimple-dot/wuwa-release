@@ -14,7 +14,7 @@ import {
   hostConfirm,
   hostPrompt,
 } from '../core/host-env.js';
-import { uiState, withStoreLock } from '../core/state.js';
+import { uiState, uiHooks, withStoreLock } from '../core/state.js';
 import {
   fxEncodeKey,
   fxDecodeKey,
@@ -35,6 +35,7 @@ import {
   fxPaintSlider,
   fxPaintSliders,
 } from './settings-modals-ui.js';
+import { syncHeaderAndViews } from './shell-layout.js';
 
 export function bindApiAndSummaryModalsEvents(disposables) {
   const p$ = getJQ();
@@ -118,12 +119,15 @@ export function bindApiAndSummaryModalsEvents(disposables) {
   });
 
   p$('#fx-api-btn').on('click', () => {
+    uiState.activeRootTab = 'me';
+    uiState.activeMeSubView = 'api';
     initApiUI();
-    p$('#fx-api-modal').css('display', 'flex');
+    const scrollEl = p$('#fx-view-api .fx-set-sub-scroll')[0];
+    if (scrollEl) scrollEl.scrollTop = 0;
+    syncHeaderAndViews();
     stopThinkPolling();
     uiState.thinkPollTimer = setInterval(() => { try { updateThinkUI(); } catch { /* ignore */ } }, 2000);
   });
-  p$('#fx-api-close').on('click', () => { p$('#fx-api-modal').hide(); stopThinkPolling(); });
 
   p$('#fx-api-preset').on('change', async function () {
     const name = p$(this).val();

@@ -22,11 +22,10 @@ import {
   getCurrentGameTime,
   fxResolveAiExtractedTime,
   getDisplayName,
-  getUserIdentityInfo,
 } from './time-quote.js';
 import {
   stripThinkTags,
-  buildFeixunIdentitySuffix,
+  buildFeixunUserIdentityBlock,
   safeGenerate,
   buildFeixunContext,
   getAntiMechPrompt,
@@ -39,10 +38,7 @@ export async function processPokeTask(task) {
   uiHooks.updateGlobalBannerUI();
   uiHooks.syncTypingBubbleUI(charKey, true);
 
-  const userIdentity = getUserIdentityInfo();
-  const identityText = userIdentity
-    ? `\n【关于 ${userName} 的当前身份设定】：\n${userIdentity}${buildFeixunIdentitySuffix(userName)}\n`
-    : '';
+  const identityText = buildFeixunUserIdentityBlock(userName);
   const historyText = buildFeixunContext(charKey, getFeixunLogs()[charKey] || []);
 
   const prompt = `

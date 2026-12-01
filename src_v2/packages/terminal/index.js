@@ -13,9 +13,13 @@ import { DisposableStore } from '../../shared/utils/dom.js';
 import { publishCgGalleryGlobals } from '../../shared/contracts/cg-gallery-api.js';
 import { FEIXUN_DB } from './data/feixun-db.js';
 import shellChatCss from './ui/styles/shell-chat.css';
+import wechatNavCss from './ui/styles/wechat-nav.css';
+import meTabCss from './ui/styles/me-tab.css';
 import modalsSettingsCss from './ui/styles/modals-settings.css';
+import settingsTabsExtraCss from './ui/styles/settings-tabs-extra.css';
 import cgGalleryCss from './ui/styles/cg-gallery.css';
 import panelHtml from './ui/templates/panel.html';
+import settingsViewsHtml from './ui/templates/settings-views.html';
 import modalsHtml from './ui/templates/modals.html';
 
 import {
@@ -86,6 +90,10 @@ import {
   bindCgTabEvents,
 } from './ui/cg-tab-ui.js';
 import {
+  renderMeTab,
+  bindMeTabEvents,
+} from './ui/me-tab-ui.js';
+import {
   showCgViewer,
   destroyCgViewer,
 } from './ui/cg-viewer-ui.js';
@@ -108,6 +116,7 @@ registerTerminalUiHooks({
   renderEmojiPanel: fxRenderEmojiPanel,
   applyLiveAvatarSrc,
   renderCgTab,
+  renderMeTab,
   openCGGallery,
   showCgViewer,
   isPanelVisible,
@@ -214,7 +223,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${modalsSettingsCss}\n${cgGalleryCss}`;
+  styleEl.textContent = `${shellChatCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -225,8 +234,10 @@ async function bootTerminalRuntime() {
     (doc.head || doc.body).appendChild(cardStyle);
   }
 
-  // 挂载终端手机面板与全部设置弹窗
-  p$('body').append(panelHtml).append(modalsHtml);
+  // 挂载终端手机面板，并将二级设置视图与全部弹窗内嵌在主面板内跟随窗口移动
+  p$('body').append(panelHtml);
+  p$('#fx-bottom-tabs').before(settingsViewsHtml);
+  p$('#fx-main-panel').append(modalsHtml);
 
   loadCustomCharsIntoDB();
   let initialTheme = cgState.theme || 'light';
@@ -244,7 +255,25 @@ async function bootTerminalRuntime() {
   bindSettingsModalsEvents();
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
+  bindMeTabEvents(disposables);
   initCgHostObservers(disposables);
+
+  const chatChangedEvent =
+    (typeof tavern_events !== 'undefined' && tavern_events.CHAT_CHANGED) || 'chat_id_changed';
+  registerHostEvent(
+    chatChangedEvent,
+    () => {
+      if (uiState.disposed) return;
+      loadCustomCharsIntoDB();
+      updateCurrentTimeBarUI();
+      updateFloatingBallBadge();
+      if (isPanelVisible()) {
+        if (uiState.activeRootTab === 'me') renderMeTab();
+        else if (uiState.activeRootTab === 'feixun') renderContactList();
+      }
+    },
+    disposables
+  );
 
   // 1 秒心跳：异 UID 世界书清理 + 共享队列长度同步 + 非法继承飞讯楼层自净
   uiState.heartbeatTimer = setInterval(() => {
