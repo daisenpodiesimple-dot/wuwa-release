@@ -154,6 +154,7 @@
 #fx-main-panel .fx-popover-item:hover,
 #fx-main-panel .fx-popover-item:active,
 #fx-main-panel .fx-popover-item:focus {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -168,16 +169,26 @@
   font-size: 13px;
   font-weight: 500;
   font-family: inherit;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
-#fx-main-panel .fx-popover-item + .fx-popover-item {
-  border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+#fx-main-panel .fx-popover-item + .fx-popover-item::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+#fx-main-panel .fx-popover-item:hover::after,
+#fx-main-panel .fx-popover-item:hover + .fx-popover-item::after {
+  opacity: 0;
 }
 #fx-main-panel .fx-popover-item:hover,
 #fx-main-panel .fx-popover-item:active {
@@ -235,7 +246,7 @@
   border: 1px solid var(--fx-border) !important;
   background-color: var(--fx-input-field) !important;
   color: var(--fx-text) !important;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
   outline: none !important;
   box-shadow: none !important;
   box-sizing: border-box;

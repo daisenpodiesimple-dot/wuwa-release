@@ -72,7 +72,7 @@
   gap: 8px;
 }
 .fx-me-name {
-  font-size: 18px;
+  font-size: calc(18px * var(--fx-font-scale, 1));
   font-weight: 700;
   color: var(--fx-text);
   white-space: nowrap;
@@ -89,7 +89,7 @@
   border: 1px solid rgba(229, 62, 62, 0.35) !important;
   background: rgba(229, 62, 62, 0.08) !important;
   color: #e53e3e !important;
-  font-size: 11px;
+  font-size: calc(11px * var(--fx-font-scale, 1));
   font-family: inherit;
   cursor: pointer;
   outline: none !important;
@@ -112,7 +112,7 @@
   box-shadow: none !important;
   background: transparent !important;
   color: var(--fx-time) !important;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
   font-family: inherit;
   cursor: pointer;
   text-align: left;
@@ -149,7 +149,7 @@
   box-shadow: none !important;
   background: transparent !important;
   color: var(--fx-text) !important;
-  font-size: 14px;
+  font-size: calc(14px * var(--fx-font-scale, 1));
   font-weight: 500;
   font-family: inherit;
   text-align: left;
@@ -191,7 +191,7 @@
   white-space: nowrap;
 }
 .fx-me-val {
-  font-size: 12px;
+  font-size: calc(12px * var(--fx-font-scale, 1));
   font-weight: 400;
   color: var(--fx-time);
   max-width: 120px;
