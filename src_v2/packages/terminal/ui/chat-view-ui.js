@@ -1,0 +1,376 @@
+/**
+ * @file chat-view-ui.js
+ * @description 飞讯聊天会话视图：消息列表渲染、表情与引用渲染、委托事件绑定与批量操作栏
+ */
+
+import { escHtml, isImgElement } from '../../../shared/utils/dom.js';
+import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
+import { getHostWin, getHostDoc, getJQ, notify, getPlayerName } from '../core/host-env.js';
+import { sharedQueue, uiState } from '../core/state.js';
+import {
+  getFeixunLogs,
+  getUnreadCounts,
+  saveUnreadCounts,
+  getFxGlobalConfig,
+} from '../core/storage-config.js';
+import { fxOrigEmojiUrls, fxMatchEmojiKey } from '../core/image-cache.js';
+import {
+  getCurrentGameTime,
+  fxParseGameTime,
+  fxFormatShortGameTime,
+  fxShouldShowTimeDivider,
+  fxWashEmojiTags,
+  getDisplayName,
+  fxResolveAvatar,
+  fxResolveSignature,
+} from '../core/time-quote.js';
+import {
+  fxGetFavoriteEmojis,
+  fxToggleFavoriteEmoji,
+  fxResolveEmojiRenderSrc,
+  fxEmojiImgLoadHandler,
+  fxEmojiImgErrorHandler,
+  fxEmojiManualRetry,
+} from '../core/emoji-system.js';
+import { handlePokeAction } from '../core/poke-runner.js';
+import {
+  updateBatchBarUI,
+  fxEnterBatchMode,
+  fxExitBatchMode,
+  fxEditMessage,
+} from '../core/send-delete.js';
+import { switchSubView, updateFloatingBallBadge, updateCurrentTimeBarUI } from './shell-layout.js';
+import { renderContactList } from './contact-list-ui.js';
+import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons } from './emoji-panel-ui.js';
+import { refreshGroupHeaderUI } from './group-modals-ui.js';
+import {
+  doForceScroll,
+  triggerPokeShake,
+  updateSendButtonIcon,
+  fxClearPendingReply,
+  fxSetPendingReply,
+  fxJumpToQuotedMessage,
+  fxFixTime,
+  fxEditTime,
+  bindChatSendAndBatchBar,
+} from './chat-actions-ui.js';
+
+export { doForceScroll, triggerPokeShake, updateSendButtonIcon };
+
+function buildTypingRowHtml(charKey, animateLast) {
+  if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return '';
+  const activeTask = sharedQueue.generationQueue[0];
+  if (!activeTask || activeTask.charKey !== charKey) return '';
+  let tName = '系统';
+  let tAvatar = getDefaultAvatarBase64();
+  if (activeTask.type === 'private' || activeTask.type === 'proactive') {
+    tName = getDisplayName(charKey);
+    tAvatar = fxResolveAvatar(charKey) || getDefaultAvatarBase64();
+  } else if (activeTask.type === 'group') {
+    tName = activeTask.payload.currentSpeaker;
+    tAvatar = fxResolveAvatar(tName) || getDefaultAvatarBase64();
+  } else if (activeTask.type === 'poke') {
+    tName = activeTask.payload.targetName;
+    tAvatar = fxResolveAvatar(tName) || getDefaultAvatarBase64();
+  }
+  const anim = animateLast ? 'fx-anim-fade-up-delayed' : 'fx-anim-fade-up';
+  return `<div class="fx-msg-row other fx-typing-row ${anim}"><img src="${escHtml(tAvatar)}" class="fx-msg-avatar"><div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span>${escHtml(getDisplayName(tName))}</span></div><div class="fx-msg-bubble" style="display:flex;align-items:center;height:34px;"><div class="fx-typing-indicator"><div class="fx-dot"></div><div class="fx-dot"></div><div class="fx-dot"></div></div></div></div></div>`;
+}
+
+export function fxSyncTypingBubbleUI(charKey, animateLast = true) {
+  if (uiState.currentChatChar !== charKey) return;
+  const p$ = getJQ();
+  if (!p$) return;
+  const $area = p$('#fx-chat-area');
+  if (!$area.length) return;
+  $area.find('.fx-typing-row').remove();
+  const html = buildTypingRowHtml(charKey, animateLast);
+  if (!html) return;
+  $area.append(html);
+  if ($area[0]) $area[0].scrollTop = $area[0].scrollHeight;
+}
+
+export async function openChat(charKey) {
+  const p$ = getJQ();
+  if (!p$) return;
+  uiState.currentChatChar = charKey;
+  uiState.loadedCount[charKey] = uiState.pageSize;
+  const isGroup = charKey.startsWith('group_');
+
+  const unreads = getUnreadCounts();
+  if (unreads[charKey]) {
+    unreads[charKey] = 0;
+    await saveUnreadCounts(unreads);
+    updateFloatingBallBadge();
+  }
+
+  switchSubView('chat');
+  const $signContainer = p$('#fx-header-sign');
+  if (isGroup) {
+    p$('#fx-mention-toggle').show();
+    refreshGroupHeaderUI(charKey);
+  } else {
+    const signText = fxResolveSignature(charKey) || '';
+    p$('#fx-mention-toggle, #fx-mention-panel').hide();
+    $signContainer.text(signText).show().removeClass('fx-marquee');
+    setTimeout(() => {
+      const domNode = $signContainer[0];
+      if (domNode && domNode.scrollWidth > domNode.clientWidth + 2) {
+        $signContainer.html(`<div class="fx-marquee-content"><span>${escHtml(signText)}</span><span style="padding-left:30px;">${escHtml(signText)}</span></div>`).addClass('fx-marquee');
+      }
+    }, 400);
+  }
+
+  uiState.activeEmojiTabId = null;
+  uiState.emojiManageMode = false;
+  p$('#fx-emoji-panel').empty().hide();
+  updateSendButtonIcon();
+  renderChatMessages(charKey, false);
+}
+
+export function renderChatMessages(charKey, animateLast = false, animateCount = 1, autoScroll = true) {
+  const p$ = getJQ();
+  if (!p$) return;
+  if (uiState.batchMode && uiState.batchCharKey !== charKey) fxExitBatchMode();
+  if (uiState.pendingReply && uiState.pendingReply.charKey !== charKey) fxClearPendingReply();
+  updateCurrentTimeBarUI();
+
+  const logs = getFeixunLogs()[charKey] || [];
+  const $area = p$('#fx-chat-area').empty();
+  const fxRetainCount = Math.max(0, parseInt(getFxGlobalConfig().retain_raw_count, 10) || 0);
+  const fxHiddenFromIdx = logs.length - fxRetainCount;
+  const bm = Boolean(uiState.batchMode && uiState.batchCharKey === charKey);
+  $area.toggleClass('fx-batch-mode', bm);
+
+  const userName = getPlayerName();
+  const isGroup = charKey.startsWith('group_');
+  if (!uiState.loadedCount[charKey]) uiState.loadedCount[charKey] = uiState.pageSize;
+  const showCount = Math.min(uiState.loadedCount[charKey], logs.length);
+  const startIdx = logs.length - showCount;
+
+  if (logs.length === 0) {
+    $area.append(`<div style="text-align:center; font-size:11px; color:var(--fx-time); margin-top:20px;">${isGroup ? '群聊创建成功，开始聊天吧！' : '我们已经是好友了，快来打个招呼吧！'}</div>`);
+  }
+
+  let lastUserIndex = -1;
+  for (let i = logs.length - 1; i >= 0; i--) {
+    if (logs[i].isUser && logs[i].type !== 'poke') { lastUserIndex = i; break; }
+  }
+
+  const safeAnimateCount = Math.max(1, parseInt(String(animateCount), 10) || 1);
+  const animateFromIndex = animateLast ? Math.max(startIdx, logs.length - safeAnimateCount) : -1;
+  if (startIdx > 0) {
+    $area.append('<div class="fx-load-more" id="fx-load-more"><i class="fa-solid fa-chevron-up"></i> 上拉加载更多</div>');
+  }
+
+  const nowGameParsed = fxParseGameTime(getCurrentGameTime());
+  const favEmojiSet = new Set(fxGetFavoriteEmojis());
+  let lastValidTimeParsed = null;
+  let lastShownDividerParsed = null;
+  let msgsSinceLastDivider = 0;
+
+  for (let i = startIdx; i < logs.length; i++) {
+    const msg = logs[i];
+    const isMine = msg.isUser;
+    const displaySender = escHtml(isMine ? userName : getDisplayName(msg.senderName));
+    const animClass = animateFromIndex >= 0 && i >= animateFromIndex ? 'fx-anim-fade-up' : '';
+    const curTimeParsed = fxParseGameTime(msg.gameTime);
+    const isTimeValid = Boolean(curTimeParsed);
+
+    if (isTimeValid && fxShouldShowTimeDivider(lastShownDividerParsed, lastValidTimeParsed, curTimeParsed, msgsSinceLastDivider)) {
+      const shortTime = fxFormatShortGameTime(curTimeParsed, nowGameParsed);
+      $area.append(`<div class="fx-time-divider"><span class="fx-time-divider-pill" data-short="${escHtml(shortTime)}" data-full="${escHtml(curTimeParsed.raw)}" data-expanded="0" title="点击切换完整时间">${escHtml(shortTime)}</span></div>`);
+      lastShownDividerParsed = curTimeParsed;
+      msgsSinceLastDivider = 0;
+    }
+    if (isTimeValid) lastValidTimeParsed = curTimeParsed;
+    msgsSinceLastDivider++;
+
+    if (msg.type === 'poke') {
+      const pSel = bm && uiState.batchSelected.has(msg.msgId);
+      const pHiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
+      $area.append(`<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span>${escHtml(msg.content)}${pHiddenIcon}</span>${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : `<i class="fa-solid fa-trash-can fx-poke-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`}</div>`);
+      continue;
+    }
+
+    const rawContent = String(msg.content || '').replace(/<\/?emoji>/g, '').trim();
+    const isStandaloneEmoji = /^(\[表情[：:].*?\])+$/.test(rawContent);
+    const bubbleClass = isStandaloneEmoji ? 'fx-msg-bubble fx-msg-bubble-transparent' : 'fx-msg-bubble';
+    const displayContent = escHtml(rawContent).replace(/\[表情[：:]\s*(.*?)\]/g, (fullMatch, eNameEsc) => {
+      const eName = eNameEsc.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      const matchedKey = fxMatchEmojiKey(eName);
+      if (!matchedKey) return fullMatch;
+      const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
+      const renderSrc = fxResolveEmojiRenderSrc(origUrl);
+      const escKey = escHtml(matchedKey);
+      const isFav = favEmojiSet.has(matchedKey);
+      const starBtnHtml = !bm ? `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>` : '';
+      const imgHtml = `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji" title="${escKey}">`;
+      return isStandaloneEmoji
+        ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}<span class="fx-emoji-hover-tip">${escKey}</span></span>${starBtnHtml}</span>`
+        : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}${starBtnHtml}</span>`;
+    });
+
+    const targetAvatar = isGroup ? fxResolveAvatar(msg.senderName) : fxResolveAvatar(charKey);
+    const avatarHtml = !isMine ? `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">` : '';
+    const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="撤回并重新编辑"></i>` : '';
+    const replyBtnHtml = !bm ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
+    const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
+    const hiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
+    const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" style="cursor:pointer;" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${escHtml(msg.gameTime || '未知时间')}${hiddenIcon}${!isTimeValid ? ` <i class="fa-solid fa-triangle-exclamation fx-time-fix" style="color:#e53e3e; cursor:pointer;" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i>` : ''}</span>`;
+    const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? timeHtml : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? timeHtml : ''}</div>`;
+    const quoteHtml = msg.replyTo && msg.replyTo.content ? `<div class="fx-msg-quote" data-char="${escHtml(charKey)}" data-target-msgid="${escHtml(msg.replyTo.msgId || '')}" title="点击定位原消息"><span class="fx-msg-quote-sender">${escHtml(getDisplayName(msg.replyTo.senderName || '未知'))}:</span>${escHtml(fxWashEmojiTags(msg.replyTo.content))}</div>` : '';
+    const isSel = bm && uiState.batchSelected.has(msg.msgId);
+
+    $area.append(`<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}${avatarHtml}<div class="fx-msg-wrapper ${isMine ? 'mine' : 'other'}">${headerHtml}<div class="${bubbleClass}">${displayContent}</div>${quoteHtml}</div>${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}</div>`);
+  }
+
+  const typingHtml = buildTypingRowHtml(charKey, animateLast);
+  if (typingHtml) $area.append(typingHtml);
+
+  let fxScrollLoading = false;
+  $area.off('scroll.fxpag').on('scroll.fxpag', function () {
+    const area = this;
+    if (area.scrollTop < 50 && startIdx > 0 && !fxScrollLoading) {
+      fxScrollLoading = true;
+      p$('#fx-load-more').html('<i class="fa-solid fa-spinner fa-spin"></i>');
+      const prevHeight = area.scrollHeight;
+      setTimeout(() => {
+        uiState.loadedCount[charKey] = (uiState.loadedCount[charKey] || uiState.pageSize) + uiState.pageSize;
+        renderChatMessages(charKey, false, 1, false);
+        const newArea = p$('#fx-chat-area')[0];
+        if (newArea) newArea.scrollTop = newArea.scrollHeight - prevHeight;
+        fxScrollLoading = false;
+      }, 100);
+    }
+    const distFromBottom = area.scrollHeight - area.scrollTop - area.clientHeight;
+    p$('#fx-scroll-bottom-btn').css('display', distFromBottom > 200 ? 'flex' : 'none');
+  });
+
+  if (autoScroll && !bm) doForceScroll();
+}
+
+export function bindChatViewEvents(disposables) {
+  const p$ = getJQ();
+  const doc = getHostDoc();
+  const hw = getHostWin();
+  if (!p$ || !doc) return;
+
+  const panelEl = doc.getElementById('fx-main-panel');
+  if (panelEl) {
+    disposables.listen(panelEl, 'load', (e) => { if (isImgElement(e.target) && e.target.dataset.origSrc) fxEmojiImgLoadHandler(e.target); }, true);
+    disposables.listen(panelEl, 'error', (e) => { if (isImgElement(e.target) && e.target.dataset.origSrc) fxEmojiImgErrorHandler(e.target); }, true);
+  }
+
+  const $area = p$('#fx-chat-area');
+  $area.on('click', '[data-action]', function (e) {
+    e.stopPropagation();
+    const act = p$(this).attr('data-action');
+    const ck = p$(this).attr('data-char');
+    const mid = p$(this).attr('data-msgid');
+    if (act === 'delete-msg') fxEnterBatchMode(ck, mid);
+    else if (act === 'edit-msg') fxEditMessage(ck, mid);
+    else if (act === 'reply-msg') fxSetPendingReply(ck, mid);
+  });
+  $area.on('click', 'img.feixun-emoji', function (e) { if (fxEmojiManualRetry(this)) e.stopPropagation(); });
+  $area.on('click', '.fx-emoji-fav-btn', async function (e) {
+    e.stopPropagation();
+    const fullKey = p$(this).attr('data-emoji-key');
+    if (!fullKey) return;
+    const res = await fxToggleFavoriteEmoji(fullKey);
+    fxSyncChatEmojiFavButtons(fullKey, res.added);
+    notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`);
+    if (p$('#fx-emoji-panel').is(':visible') && !uiState.emojiManageMode && uiState.activeEmojiTabId === '__fav__' && uiState.currentChatChar) fxRenderEmojiPanel(uiState.currentChatChar, false);
+  });
+  $area.on('click', '.fx-msg-quote', function (e) { e.stopPropagation(); fxJumpToQuotedMessage(p$(this).attr('data-char'), p$(this).attr('data-target-msgid')); });
+  $area.on('click', '.fx-time-divider-pill', function (e) {
+    e.stopPropagation();
+    const $el = p$(this);
+    const expanded = $el.attr('data-expanded') === '1';
+    $el.text(expanded ? $el.attr('data-short') : $el.attr('data-full')).attr('data-expanded', expanded ? '0' : '1');
+  });
+  $area.on('click', '.fx-msg-time', function (e) {
+    if (p$(e.target).hasClass('fx-time-fix')) { e.stopPropagation(); fxFixTime(p$(this).attr('data-char'), p$(this).attr('data-msgid')); }
+    else fxEditTime(p$(this).attr('data-char'), p$(this).attr('data-msgid'));
+  });
+  $area.on('click', '.fx-batch-row-mask', function (e) {
+    e.stopPropagation();
+    if (!uiState.batchMode) return;
+    const msgId = p$(this).attr('data-msgid');
+    if (!msgId) return;
+    if (uiState.batchSelected.has(msgId)) uiState.batchSelected.delete(msgId);
+    else uiState.batchSelected.add(msgId);
+    p$(this).closest('.fx-msg-row, .fx-msg-poke-wrapper').toggleClass('fx-batch-selected', uiState.batchSelected.has(msgId));
+    updateBatchBarUI();
+  });
+  $area.on('mouseenter', '.fx-msg-row', function () {
+    if (uiState.batchMode) return;
+    const el = this;
+    p$('#fx-chat-area .fx-msg-row.fx-time-revealed').each(function () {
+      if (this !== el) { if (this._fxTimeHideTimer) { clearTimeout(this._fxTimeHideTimer); this._fxTimeHideTimer = null; } p$(this).removeClass('fx-time-revealed'); }
+    });
+    if (el._fxTimeHideTimer) { clearTimeout(el._fxTimeHideTimer); el._fxTimeHideTimer = null; }
+    p$(el).addClass('fx-time-revealed');
+  }).on('mouseleave', '.fx-msg-row', function () {
+    const el = this;
+    if (el._fxTimeHideTimer) clearTimeout(el._fxTimeHideTimer);
+    el._fxTimeHideTimer = setTimeout(() => { el._fxTimeHideTimer = null; p$(el).removeClass('fx-time-revealed'); }, 120);
+  });
+
+  let lastAvatarClickTime = 0;
+  let lastAvatarClickTarget = null;
+  $area.on('click', '.fx-msg-avatar', function () {
+    if (sharedQueue.isQueueRunning) { notify('warning', '后台任务处理中，请稍后再戳。'); return; }
+    const now = Date.now();
+    if (now - lastAvatarClickTime < 300 && lastAvatarClickTarget === this) {
+      const targetName = p$(this).attr('data-sender');
+      if (targetName && uiState.currentChatChar) handlePokeAction(uiState.currentChatChar, targetName);
+    }
+    lastAvatarClickTime = now;
+    lastAvatarClickTarget = this;
+  });
+
+  p$('#fx-scroll-bottom-btn').on('click', () => { $area.animate({ scrollTop: $area[0].scrollHeight }, 200); p$('#fx-scroll-bottom-btn').css('display', 'none'); });
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  p$('#fx-view-chat').on('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; })
+    .on('touchend', (e) => {
+      if (e.changedTouches[0].screenX - touchStartX > 60 && Math.abs(e.changedTouches[0].screenY - touchStartY) < 40) p$('#fx-back-btn').trigger('click');
+    });
+
+  p$('#fx-back-btn').on('click', () => { uiState.currentChatChar = null; renderContactList(); });
+  p$('#fx-input').on('input', function () {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight + 2, 120) + 'px';
+    this.style.overflowY = this.scrollHeight > 118 ? 'auto' : 'hidden';
+    doForceScroll();
+    updateSendButtonIcon();
+  }).on('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); p$('#fx-send-btn').trigger('click'); } });
+
+  p$('#fx-emoji-toggle').on('click', (e) => {
+    e.stopPropagation();
+    const $ep = p$('#fx-emoji-panel');
+    const $mp = p$('#fx-mention-panel');
+    if ($ep.is(':visible')) $ep.hide();
+    else { $mp.hide(); uiState.emojiManageMode = false; fxRenderEmojiPanel(uiState.currentChatChar); $ep.css('display', 'flex').show(); }
+  });
+  p$('#fx-mention-toggle').on('click', (e) => {
+    e.stopPropagation();
+    const $mp = p$('#fx-mention-panel');
+    const $ep = p$('#fx-emoji-panel');
+    if ($mp.is(':visible')) $mp.hide();
+    else { $ep.hide(); $mp.css('display', 'flex').show(); }
+  });
+  disposables.listen(doc, 'click', (e) => {
+    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle').length) p$('#fx-emoji-panel').fadeOut(150);
+    if (!p$(e.target).closest('#fx-mention-panel, #fx-mention-toggle').length) p$('#fx-mention-panel').fadeOut(150);
+  });
+
+  bindChatSendAndBatchBar(doc, p$);
+
+  if (hw.visualViewport) {
+    const scrollNear = () => { const a = doc.getElementById('fx-chat-area'); if (a && a.scrollHeight - a.scrollTop - a.clientHeight < 80) doForceScroll(); };
+    disposables.listen(hw.visualViewport, 'resize', () => { scrollNear(); setTimeout(scrollNear, 150); });
+  }
+}

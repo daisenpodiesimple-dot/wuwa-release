@@ -1,0 +1,258 @@
+/* ============================================================
+   鸣潮开场白 · 多页面重构版
+   设计语言：黑金青（索拉里斯终端风）· 思源宋体 标题 · 步骤条导航
+   ============================================================ */
+/* ===== 主题颜色变量注册：使切换主题时颜色可平滑插值（不支持 @property 的旧浏览器自动降级为直接切换） ===== */
+@property --bg0 { syntax: '<color>'; inherits: true; initial-value: #07090f; }
+@property --bg1 { syntax: '<color>'; inherits: true; initial-value: #0c1220; }
+@property --bg2 { syntax: '<color>'; inherits: true; initial-value: #141b2e; }
+@property --bg-deep { syntax: '<color>'; inherits: true; initial-value: #060810; }
+@property --acc { syntax: '<color>'; inherits: true; initial-value: #7ec8d8; }
+@property --acc2 { syntax: '<color>'; inherits: true; initial-value: #d4a574; }
+@property --acc3 { syntax: '<color>'; inherits: true; initial-value: #4890a4; }
+@property --gold { syntax: '<color>'; inherits: true; initial-value: #7ec8d8; }
+@property --gold2 { syntax: '<color>'; inherits: true; initial-value: #4890a4; }
+@property --gold3 { syntax: '<color>'; inherits: true; initial-value: #c8ecf4; }
+@property --gold-lo { syntax: '<color>'; inherits: true; initial-value: #a5dde9; }
+@property --cyan { syntax: '<color>'; inherits: true; initial-value: #c8ecf4; }
+@property --purple { syntax: '<color>'; inherits: true; initial-value: #4890a4; }
+@property --green { syntax: '<color>'; inherits: true; initial-value: #7ec8d8; }
+@property --btn-text { syntax: '<color>'; inherits: true; initial-value: #062430; }
+@property --text { syntax: '<color>'; inherits: true; initial-value: #e8edf4; }
+@property --sub { syntax: '<color>'; inherits: true; initial-value: #8a96b4; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #67718f; }
+@property --dot-idle { syntax: '<color>'; inherits: true; initial-value: #555c6e; }
+@property --card { syntax: '<color>'; inherits: true; initial-value: rgba(10, 15, 26, 0.78); }
+@property --card2 { syntax: '<color>'; inherits: true; initial-value: rgba(15, 21, 36, 0.66); }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #6fb4c0; }
+@property --line-soft { syntax: '<color>'; inherits: true; initial-value: #37596b; }
+@property --scan { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0.011); }
+@property --step-idle { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0.07); }
+@property --grain-o { syntax: '<number>'; inherits: true; initial-value: 0.05; }
+
+:root {
+    /* 统一动画体系：交互反馈用 fast，展开/页面切换用 med/page，全部共用同一缓动曲线 */
+    --ww-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ww-t-fast: 0.22s;
+    --ww-t-med: 0.4s;
+    --ww-t-page: 0.5s;
+    /* ===== 主题系统：默认 = V3.5 此隙玄方 =====
+       --acc 系列为主色/副色/深色，配合 color-mix(in srgb, var(--acc) N%, transparent) 实现任意透明度；
+       8 套主题在下方 .ww-app[data-theme] 覆盖块中整体换肤，切换时由 @property 注册值平滑过渡 */
+    --acc: #7ec8d8;
+    --acc2: #d4a574;
+    --acc3: #4890a4;
+    --bg0: #07090f;
+    --bg1: #0c1220;
+    --bg2: #141b2e;
+    --bg-deep: #060810;
+    --card: rgba(10, 15, 26, 0.78);
+    --card2: rgba(15, 21, 36, 0.66);
+    --gold: #7ec8d8;
+    --gold2: #4890a4;
+    --gold3: #c8ecf4;
+    --gold-lo: #a5dde9;
+    --cyan: #c8ecf4;
+    --purple: #4890a4;
+    --red: #ff4b60;
+    --green: #7ec8d8;
+    --btn-text: #062430;
+    --dot-idle: #555c6e;
+    --text: #e8edf4;
+    --sub: #8a96b4;
+    --muted: #67718f;
+    --line: color-mix(in srgb, var(--acc) 30%, transparent);
+    --line-soft: color-mix(in srgb, var(--acc) 14%, transparent);
+    --glow-gold: 0 0 26px color-mix(in srgb, var(--acc) 15%, transparent);
+    --glow-cyan: 0 0 28px color-mix(in srgb, var(--acc2) 14%, transparent);
+    /* 流光扫过带强度：黑夜主题用默认 5%，白天主题在各自覆盖块调高，白底上 5% 几乎不可见 */
+    --sweep: color-mix(in srgb, var(--acc) 5%, transparent);
+    --shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+    --scan: rgba(255, 255, 255, 0.011);
+    --step-idle: rgba(255, 255, 255, 0.07);
+    --serif: "Noto Serif SC", "Source Han Serif SC", Georgia, "SimSun", serif;
+    --sans: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+}
+
+/* ===== 9 套主题（.ww-app[data-theme]）=====
+   版本·黑夜 ×4：初醒今州 / 狂欢咏夜 / 星炬不熄 / 此隙玄方(默认)
+   角色·白天 ×4：青汐龙吟·今汐 / 潮岸守望·守岸人 / 雨霁桂香·卡提希娅 / 甜心雪绒·爱弥斯
+   彩蛋·黑夜 ×1：雪融见春·爱弥斯(告别)——连点甜心雪绒5次解锁，解锁状态记 localStorage 永久点亮 */
+.ww-app[data-theme="v10"] {
+    --acc: #8fb3c0; --acc2: #d9bd8a; --acc3: #5f8ba0;
+    --bg0: #0d1218; --bg1: #141b23; --bg2: #1c2631; --bg-deep: #0a0e13;
+    --card: rgba(16, 23, 31, 0.78); --card2: rgba(22, 30, 39, 0.66);
+    --gold: #8fb3c0; --gold2: #5f8ba0; --gold3: #c9dde5; --gold-lo: #a8c6d1;
+    --cyan: #c9dde5; --purple: #5f8ba0; --green: #8fb3c0; --btn-text: #0e1a22;
+    --text: #e9eef3; --sub: #8d9caa; --muted: #67788a;
+    --grain-o: .05; --grain-blend: overlay;
+}
+.ww-app[data-theme="v20"] {
+    --acc: #a79ade; --acc2: #cf7080; --acc3: #6f5fae;
+    --bg0: #120e1c; --bg1: #191431; --bg2: #241b40; --bg-deep: #0d0a16;
+    --card: rgba(26, 20, 45, 0.78); --card2: rgba(33, 26, 56, 0.66);
+    --gold: #a79ade; --gold2: #6f5fae; --gold3: #d4ccf2; --gold-lo: #c0b3ea;
+    --cyan: #d4ccf2; --purple: #6f5fae; --green: #a79ade; --btn-text: #191228;
+    --text: #efebf7; --sub: #9b93b6; --muted: #726a8f;
+    --grain-o: .05; --grain-blend: overlay;
+}
+.ww-app[data-theme="v30"] {
+    --acc: #c6dfa4; --acc2: #a7cede; --acc3: #93b46e;
+    --bg0: #0a0e0c; --bg1: #101712; --bg2: #18231a; --bg-deep: #070a08;
+    --card: rgba(16, 24, 18, 0.78); --card2: rgba(22, 31, 24, 0.66);
+    --gold: #c6dfa4; --gold2: #93b46e; --gold3: #e8f3d8; --gold-lo: #d8ebbd;
+    --cyan: #e8f3d8; --purple: #93b46e; --green: #c6dfa4; --btn-text: #1c2a12;
+    --text: #eef3ea; --sub: #94a58c; --muted: #6e7d67;
+    --grain-o: .05; --grain-blend: overlay;
+}
+.ww-app[data-theme="v35"] {
+    --acc: #7ec8d8; --acc2: #d4a574; --acc3: #4890a4;
+    --grain-o: .05; --grain-blend: overlay;
+}
+.ww-app[data-theme="jinhsi"] {
+    --acc: #3e8e8a; --acc2: #c98f8d; --acc3: #2b6a67;
+    --bg0: #eef5f2; --bg1: #f4f9f7; --bg2: #fdfefd; --bg-deep: #e6efec;
+    --card: rgba(255, 255, 255, 0.82); --card2: rgba(238, 246, 244, 0.88);
+    --gold: #3e8e8a; --gold2: #2b6a67; --gold3: #17706c; --gold-lo: #6fb5b0;
+    --cyan: #17706c; --purple: #2b6a67; --green: #3e8e8a; --btn-text: #ffffff;
+    --dot-idle: #b6bfca;
+    --text: #21403b; --sub: #53706b; --muted: #6f8a86;
+    --shadow: 0 18px 50px rgba(26, 64, 60, 0.16);
+    --scan: transparent; --step-idle: rgba(0, 0, 0, 0.07);
+    --logo-f: drop-shadow(0 2px 12px rgba(30, 62, 58, 0.30)) drop-shadow(0 1px 2px rgba(30, 62, 58, 0.22));
+    --sweep: color-mix(in srgb, var(--acc) 12%, transparent);
+    --grain-o: .07; --grain-blend: soft-light;
+}
+.ww-app[data-theme="shouanren"] {
+    --acc: #3a6db5; --acc2: #b99a5f; --acc3: #244695;
+    --bg0: #eaf2fa; --bg1: #eff5fb; --bg2: #f8fbfe; --bg-deep: #e0ebf6;
+    --card: rgba(255, 255, 255, 0.85); --card2: rgba(240, 246, 252, 0.88);
+    --gold: #3a6db5; --gold2: #244695; --gold3: #1d4c92; --gold-lo: #7fa9dd;
+    --cyan: #1d4c92; --purple: #244695; --green: #3a6db5; --btn-text: #ffffff;
+    --dot-idle: #b6bfca;
+    --text: #16324f; --sub: #4c6883; --muted: #6a83a0;
+    --shadow: 0 18px 50px rgba(30, 60, 110, 0.15);
+    --scan: transparent; --step-idle: rgba(0, 0, 0, 0.07);
+    --logo-f: drop-shadow(0 2px 12px rgba(22, 50, 80, 0.30)) drop-shadow(0 1px 2px rgba(22, 50, 80, 0.22));
+    --sweep: color-mix(in srgb, var(--acc) 12%, transparent);
+    --grain-o: .07; --grain-blend: soft-light;
+}
+.ww-app[data-theme="katixiya"] {
+    --acc: #c9a05a; --acc2: #7fb0dd; --acc3: #a87e3c;
+    --bg0: #f8f4ea; --bg1: #fbf8f1; --bg2: #fefcf7; --bg-deep: #f2ecdd;
+    --card: rgba(255, 255, 253, 0.85); --card2: rgba(245, 241, 231, 0.88);
+    --gold: #c9a05a; --gold2: #a87e3c; --gold3: #8a6425; --gold-lo: #dcbf85;
+    --cyan: #8a6425; --purple: #a87e3c; --green: #c9a05a; --btn-text: #ffffff;
+    --dot-idle: #b6bfca;
+    --text: #4a3a24; --sub: #8a7351; --muted: #93805f;
+    --shadow: 0 18px 50px rgba(120, 92, 40, 0.15);
+    --scan: transparent; --step-idle: rgba(0, 0, 0, 0.07);
+    --logo-f: drop-shadow(0 2px 12px rgba(94, 72, 30, 0.32)) drop-shadow(0 1px 2px rgba(94, 72, 30, 0.24));
+    --sweep: color-mix(in srgb, var(--acc) 12%, transparent);
+    --grain-o: .07; --grain-blend: soft-light;
+}
+.ww-app[data-theme="aimisi"] {
+    --acc: #e87fb0; --acc2: #364b78; --acc3: #d6558e;
+    --bg0: #fbeff5; --bg1: #fdf5f9; --bg2: #fffdfe; --bg-deep: #f6e6ef;
+    --card: rgba(255, 255, 255, 0.84); --card2: rgba(252, 238, 245, 0.88);
+    --gold: #e87fb0; --gold2: #d6558e; --gold3: #c04a80; --gold-lo: #f2a9cd;
+    --cyan: #c04a80; --purple: #d6558e; --green: #e87fb0; --btn-text: #ffffff;
+    --dot-idle: #b6bfca;
+    --text: #472231; --sub: #936270; --muted: #9a7484;
+    --shadow: 0 18px 50px rgba(120, 40, 80, 0.14);
+    --scan: transparent; --step-idle: rgba(0, 0, 0, 0.07);
+    --logo-f: drop-shadow(0 2px 12px rgba(96, 36, 58, 0.28)) drop-shadow(0 1px 2px rgba(96, 36, 58, 0.20));
+    --sweep: color-mix(in srgb, var(--acc) 12%, transparent);
+    --grain-o: .07; --grain-blend: soft-light;
+}
+/* 彩蛋主题·雪融见春：甜心雪绒的夜间镜像（3.1 告别时刻），黑底粉调 */
+.ww-app[data-theme="aimisi_ghost"] {
+    --acc: #e87fb0; --acc2: #5d7ab8; --acc3: #d6558e;
+    --bg0: #140d13; --bg1: #1b111d; --bg2: #241527; --bg-deep: #0d080c;
+    --card: rgba(23, 14, 24, 0.78); --card2: rgba(30, 19, 32, 0.66);
+    --gold: #e87fb0; --gold2: #d6558e; --gold3: #f2a9cd; --gold-lo: #c04a80;
+    --cyan: #f2a9cd; --purple: #d6558e; --green: #e87fb0; --btn-text: #2a1020;
+    --text: #f2e6ee; --sub: #b08ca0; --muted: #8a6a7c;
+    --grain-o: .05; --grain-blend: overlay;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+img { max-width: 100%; height: auto; }
+html, body {
+    overflow: hidden !important;
+    height: auto !important;
+    min-height: 0 !important;
+}
+body {
+    background: transparent;
+    font-family: var(--sans);
+    color: var(--text);
+    line-height: 1.7;
+    padding: 4px;
+}
+
+/* ---------- 主容器：四角径向渐变压角 + 扫描线 ---------- */
+.ww-app {
+    position: relative;
+    max-width: 860px;
+    margin: 14px auto;
+    padding: 22px 22px 16px;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 6% 0%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 30%),
+        radial-gradient(circle at 94% 3%, color-mix(in srgb, var(--acc2) 12%, transparent), transparent 32%),
+        radial-gradient(circle at 50% 106%, color-mix(in srgb, var(--acc3) 10%, transparent), transparent 38%),
+        linear-gradient(150deg, var(--bg0), var(--bg2) 52%, var(--bg-deep));
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow), var(--glow-cyan), inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+    /* 主题切换：全部注册颜色变量线性渐变过渡 */
+    transition: --bg0 0.8s var(--ww-ease), --bg1 0.8s var(--ww-ease), --bg2 0.8s var(--ww-ease),
+        --bg-deep 0.8s var(--ww-ease), --acc 0.8s var(--ww-ease), --acc2 0.8s var(--ww-ease),
+        --acc3 0.8s var(--ww-ease), --gold 0.8s var(--ww-ease), --gold2 0.8s var(--ww-ease),
+        --gold3 0.8s var(--ww-ease), --gold-lo 0.8s var(--ww-ease), --cyan 0.8s var(--ww-ease),
+        --purple 0.8s var(--ww-ease), --green 0.8s var(--ww-ease), --btn-text 0.8s var(--ww-ease),
+        --text 0.8s var(--ww-ease), --sub 0.8s var(--ww-ease), --muted 0.8s var(--ww-ease),
+        --dot-idle 0.8s var(--ww-ease), --card 0.8s var(--ww-ease), --card2 0.8s var(--ww-ease),
+        --line 0.8s var(--ww-ease), --line-soft 0.8s var(--ww-ease), --scan 0.8s var(--ww-ease),
+        --step-idle 0.8s var(--ww-ease), --grain-o 0.8s var(--ww-ease);
+}
+.ww-app::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 5px, var(--scan) 5px 6px);
+    border-radius: 22px;
+}
+/* 流光带独立成 .sweep 装饰层走 GPU transform 位移（零重绘），周期/渐变与原 background-position 版完全一致；::before 只留静态扫描线 */
+.ww-app > .sweep {
+    position: absolute;
+    top: 0; bottom: 0; left: -640px; right: -640px;
+    pointer-events: none;
+    background-image: linear-gradient(105deg, transparent 40%, var(--sweep) 50%, transparent 60%);
+    background-size: 640px 100%;
+    background-repeat: repeat;
+    animation: wwSweepMove 9s linear infinite;
+    will-change: transform;
+}
+@keyframes wwSweepMove { from { transform: translateX(-320px); } to { transform: translateX(320px); } }
+/* 视口外休眠：卡片滚出屏幕时暂停全部动画（含伪元素层），滚回来自动续播；由引导脚本的 IntersectionObserver 切换 .ww-off */
+.ww-app.ww-off::before, .ww-app.ww-off::after,
+.ww-app.ww-off *, .ww-app.ww-off *::before, .ww-app.ww-off *::after {
+    animation-play-state: paused !important;
+}
+.ww-app::after {
+    content: "WUTHERING WAVES · SOLARIS-3";
+    position: absolute;
+    top: 10px;
+    right: 16px;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.22em;
+    color: color-mix(in srgb, var(--acc) 20%, transparent);
+    font-family: Georgia, serif;
+    pointer-events: none;
+}
+
+@keyframes wwPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+

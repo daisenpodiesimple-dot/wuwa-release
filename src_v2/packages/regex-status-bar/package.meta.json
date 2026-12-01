@@ -1,0 +1,26 @@
+{
+  "name": "regex-status-bar",
+  "enabled": true,
+  "kind": "regex",
+  "version": "2.0.0-beta.1",
+  "managedId": "0f33cb9a-3ae9-4c82-8e70-76d63c872058",
+  "scriptName": "[状态栏]MVU浪潮状态栏",
+  "outputFileName": "[状态栏]MVU浪潮状态栏.txt",
+  "template": "ui/template.html",
+  "styleEntry": "ui/styles/main.css",
+  "entry": "index.js",
+  "wrapMarkdownHtmlFence": true,
+  "fenceLang": "",
+  "preserveUserDisabled": true,
+  "findRegex": "<StatusPlaceHolderImpl\\/>",
+  "placement": [2],
+  "defaultDisabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "minDepth": null,
+  "maxDepth": 2,
+  "allowLargeDataFiles": [
+    "data/portraits.js"
+  ]
+}

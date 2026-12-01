@@ -1,0 +1,22 @@
+{
+  "name": "regex-feixun-phone",
+  "kind": "regex",
+  "version": "2.0.0-beta.1",
+  "managedId": "9f4e2a81-6c3b-4d19-8a5e-7f2c9d1b4e60",
+  "scriptName": "[美化]飞讯记录小手机",
+  "outputFileName": "[美化]飞讯记录小手机.txt",
+  "template": "ui/template.html",
+  "styleEntry": "ui/styles/main.css",
+  "entry": "index.js",
+  "wrapMarkdownHtmlFence": true,
+  "fenceLang": "",
+  "preserveUserDisabled": true,
+  "findRegex": "/<feixun_log(?:\\s+player=\"([^\"]*)\")?>([\\s\\S]*?)<\\/feixun_log>/g",
+  "placement": [1, 2],
+  "defaultDisabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "minDepth": null,
+  "maxDepth": 5
+}

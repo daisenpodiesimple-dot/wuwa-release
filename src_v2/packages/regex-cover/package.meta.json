@@ -1,0 +1,23 @@
+{
+  "name": "regex-cover",
+  "enabled": true,
+  "kind": "regex",
+  "version": "2.0.0",
+  "managedId": "e8a41c20-9b31-4f88-a612-301c9f01b201",
+  "scriptName": "[封面]鸣潮封面",
+  "outputFileName": "[封面]鸣潮封面.txt",
+  "template": "ui/template.html",
+  "styleEntry": "ui/styles/main.css",
+  "entry": "index.js",
+  "wrapMarkdownHtmlFence": true,
+  "fenceLang": "html",
+  "preserveUserDisabled": true,
+  "findRegex": "/^\\s*【鸣潮封面】[\\s\\S]*/",
+  "placement": [1, 2],
+  "defaultDisabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "minDepth": null,
+  "maxDepth": 1
+}

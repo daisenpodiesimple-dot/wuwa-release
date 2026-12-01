@@ -1,0 +1,247 @@
+/**
+ * @file release-packager.mjs
+ * @description 从 `tavern_sync` 打包产物提取全量 24 条官方 `TavernRegex`、构建 `wuwa-b64-xor-v1` 编码世界书包与总控 `release-manifest.json`
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+
+const CODEC_SCHEME = 'wuwa-b64-xor-v1';
+const CODEC_XOR_KEY = 'WuWaSolaris3V2SyncKey2026';
+const WB_META_ENTRY_NAME = '🔧[系统]世界书版本印章';
+
+const sha256hex = (bufOrStr) => crypto.createHash('sha256').update(bufOrStr).digest('hex');
+
+const POS_TYPE_MAP = [
+  'before_character_definition',
+  'after_character_definition',
+  'before_author_note',
+  'after_author_note',
+  'at_depth',
+  'before_example_messages',
+  'after_example_messages',
+  'outlet',
+];
+
+const SELECTIVE_LOGIC_MAP = ['and_any', 'not_all', 'not_any', 'and_all'];
+const ROLE_MAP = ['system', 'user', 'assistant'];
+
+function extractCharaJsonFromPng(pngPath) {
+  const buf = fs.readFileSync(pngPath);
+  let off = 8;
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString('ascii', off + 4, off + 8);
+    if (type === 'tEXt') {
+      const data = buf.subarray(off + 8, off + 8 + len);
+      const nul = data.indexOf(0);
+      const kw = data.toString('latin1', 0, nul);
+      if (kw === 'chara' || kw === 'ccv3') {
+        const rawJson = Buffer.from(data.subarray(nul + 1).toString('latin1'), 'base64').toString('utf8');
+        const parsed = JSON.parse(rawJson);
+        return parsed.data || parsed;
+      }
+    }
+    off += 12 + len;
+  }
+  throw new Error(`未能从 ${pngPath} 提取 chara/ccv3 元数据`);
+}
+
+function mapCcv3EntryToTavernHelper(e, idx) {
+  const ext = e.extensions || {};
+  const strategyType = e.constant ? 'constant' : ext.vectorized ? 'vectorized' : 'selective';
+  const secLogic = SELECTIVE_LOGIC_MAP[ext.selectiveLogic ?? 0] || 'and_any';
+  const posType = POS_TYPE_MAP[ext.position ?? 0] || 'before_character_definition';
+  const role = ROLE_MAP[ext.role ?? 0] || 'system';
+  const delayUntil =
+    typeof ext.delay_until_recursion === 'number'
+      ? ext.delay_until_recursion
+      : ext.delay_until_recursion
+        ? 1
+        : null;
+
+  const out = {
+    uid: typeof e.id === 'number' ? e.id : idx,
+    name: String(e.comment || e.name || ''),
+    enabled: Boolean(e.enabled),
+    strategy: {
+      type: strategyType,
+      keys: Array.isArray(e.keys) ? e.keys : [],
+      keys_secondary: {
+        logic: secLogic,
+        keys: Array.isArray(e.secondary_keys) ? e.secondary_keys : [],
+      },
+      scan_depth: typeof ext.scan_depth === 'number' ? ext.scan_depth : 'same_as_global',
+    },
+    position: {
+      type: posType,
+      role,
+      depth: typeof ext.depth === 'number' ? ext.depth : 4,
+      order: typeof e.insertion_order === 'number' ? e.insertion_order : 100,
+    },
+    content: String(e.content || ''),
+    probability: typeof ext.probability === 'number' ? ext.probability : 100,
+    recursion: {
+      prevent_incoming: Boolean(ext.exclude_recursion),
+      prevent_outgoing: Boolean(ext.prevent_recursion),
+      delay_until: delayUntil,
+    },
+    effect: {
+      sticky: ext.sticky ?? null,
+      cooldown: ext.cooldown ?? null,
+      delay: ext.delay ?? null,
+    },
+  };
+
+  if (out.name === WB_META_ENTRY_NAME) {
+    try {
+      const meta = JSON.parse(out.content);
+      out.extra = { wuwa_wb_meta: meta };
+    } catch {
+      // ignore
+    }
+  }
+
+  return out;
+}
+
+function mapCcv3RegexToTavernRegex(r) {
+  const placement = Array.isArray(r.placement) ? r.placement : [2];
+  return {
+    id: String(r.id || ''),
+    script_name: String(r.scriptName || ''),
+    enabled: !Boolean(r.disabled),
+    find_regex: String(r.findRegex || ''),
+    replace_string: String(r.replaceString || ''),
+    trim_strings: Array.isArray(r.trimStrings) ? r.trimStrings : [],
+    source: {
+      user_input: placement.includes(1),
+      ai_output: placement.includes(2),
+      slash_command: placement.includes(3),
+      world_info: placement.includes(5),
+    },
+    destination: {
+      display: Boolean(r.markdownOnly),
+      prompt: Boolean(r.promptOnly),
+    },
+    run_on_edit: Boolean(r.runOnEdit),
+    min_depth: r.minDepth ?? null,
+    max_depth: r.maxDepth ?? null,
+    preserveUserToggle: true,
+  };
+}
+
+function encodeWorldbookXorBase64(jsonString) {
+  const plainBuf = Buffer.from(jsonString, 'utf8');
+  const keyBuf = Buffer.from(CODEC_XOR_KEY, 'utf8');
+  const cipherBuf = Buffer.allocUnsafe(plainBuf.length);
+  for (let i = 0; i < plainBuf.length; i++) {
+    cipherBuf[i] = plainBuf[i] ^ keyBuf[i % keyBuf.length];
+  }
+  return cipherBuf.toString('base64');
+}
+
+/**
+ * 执行 `tavern_sync bundle` 并导出全量正则清单、世界书编码包与 `release-manifest.json`
+ */
+export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDir, channelPrefix = 'v2-beta' }) {
+  const syncScript = path.join(workspaceRoot, 'tavern_sync', 'tavern_sync.mjs');
+  const bundleRes = spawnSync(process.execPath, [syncScript, 'bundle', 'WuWa_MVU'], {
+    cwd: workspaceRoot,
+    encoding: 'utf8',
+  });
+  if (bundleRes.status !== 0) {
+    throw new Error(`tavern_sync bundle 失败:\n${bundleRes.stdout}\n${bundleRes.stderr}`);
+  }
+
+  const cardPngPath = path.join(cardSyncDir, 'WuWa Solaris-3 MVU Edition.png');
+  const cardData = extractCharaJsonFromPng(cardPngPath);
+  const nowIso = new Date().toISOString();
+
+  // 1. 全量官方正则清单（包含 4 个 V2 编译正则 + 20 个卡片内联/小型正则 = 全部受管官方正则）
+  const rawRegexes = cardData.extensions?.regex_scripts || [];
+  const regexItems = rawRegexes.map(mapCcv3RegexToTavernRegex).filter((x) => x.id && x.script_name);
+  const regexManifest = {
+    schema: 'wuwa-regex-sync/v2',
+    channel: channelPrefix,
+    updatedAt: nowIso,
+    items: regexItems,
+  };
+  const regexDir = path.join(r2ChannelDir, 'regex');
+  fs.mkdirSync(regexDir, { recursive: true });
+  const regexManifestText = JSON.stringify(regexManifest, null, 2) + '\n';
+  fs.writeFileSync(path.join(regexDir, 'regex-manifest.json'), regexManifestText, 'utf8');
+  const regexManifestHash = sha256hex(Buffer.from(regexManifestText, 'utf8'));
+
+  // 2. 主世界书转换、版本印章提取与混淆编码
+  const rawEntries = cardData.character_book?.entries || [];
+  const wbEntries = rawEntries.map(mapCcv3EntryToTavernHelper);
+  const stampEntry = wbEntries.find((e) => e.name === WB_META_ENTRY_NAME);
+  let wbBuild = 2026120101;
+  let wbVersionLabel = cardData.character_version || '丨v1201';
+  if (stampEntry) {
+    try {
+      const parsedStamp = JSON.parse(stampEntry.content);
+      if (Number.isFinite(Number(parsedStamp.build))) wbBuild = Number(parsedStamp.build);
+      if (parsedStamp.versionLabel) wbVersionLabel = String(parsedStamp.versionLabel);
+    } catch {
+      // ignore
+    }
+  }
+
+  const wbJsonText = JSON.stringify(wbEntries);
+  const wbPlainHash = sha256hex(Buffer.from(wbJsonText, 'utf8'));
+  const wbEncodedText = encodeWorldbookXorBase64(wbJsonText);
+  const wbFileName = `wuwa-worldbook.${wbBuild}.bin`;
+  const wbDir = path.join(r2ChannelDir, 'worldbook');
+  fs.mkdirSync(wbDir, { recursive: true });
+  for (const old of fs.readdirSync(wbDir)) {
+    if (old.startsWith('wuwa-worldbook.') && old !== wbFileName) {
+      fs.unlinkSync(path.join(wbDir, old));
+    }
+  }
+  fs.writeFileSync(path.join(wbDir, wbFileName), wbEncodedText, 'utf8');
+
+  const notePath = path.join(workspaceRoot, 'WorldInfoWriter', 'UPDATE_NOTE.md');
+  const changelog = fs.existsSync(notePath)
+    ? fs.readFileSync(notePath, 'utf8').trim()
+    : '常规世界书设定与剧情章节同步更新';
+
+  const releaseManifest = {
+    schema: 'wuwa-release-sync/v2',
+    channel: channelPrefix,
+    updatedAt: nowIso,
+    regex: {
+      count: regexItems.length,
+      hash: regexManifestHash,
+      url: `${channelPrefix}/regex/regex-manifest.json`,
+    },
+    worldbook: {
+      bookName: cardData.character_book?.name || 'WuWa World Info MVU',
+      versionLabel: wbVersionLabel,
+      build: wbBuild,
+      entryCount: wbEntries.length,
+      size: Buffer.byteLength(wbEncodedText, 'utf8'),
+      sha256: wbPlainHash,
+      encoding: CODEC_SCHEME,
+      file: wbFileName,
+      url: `${channelPrefix}/worldbook/${wbFileName}`,
+      changelog,
+    },
+  };
+
+  fs.writeFileSync(path.join(r2ChannelDir, 'release-manifest.json'), JSON.stringify(releaseManifest, null, 2) + '\n', 'utf8');
+  console.log(
+    `📚 [release] 已打包全量清单: 正则 ${regexItems.length} 条 | 世界书 ${wbEntries.length} 条 (${wbVersionLabel}, build ${wbBuild})`
+  );
+
+  return {
+    cardPngPath,
+    regexManifestText,
+    wbEncodedText,
+    wbFileName,
+    releaseManifest,
+  };
+}

@@ -46,7 +46,9 @@
     const FX_EMOJI_GV_KEY = 'fx_emoji_map_cache';
     const FX_EMOJI_MANUAL_KEY = 'fx_manual_emoji_groups';
     const FX_EMOJI_RECENT_KEY = 'fx_recent_emojis';
+    const FX_EMOJI_FAV_KEY = 'fx_favorite_emojis';
     let fxRecentEmojisCache = null;
+    let fxFavoriteEmojisCache = null;
 
     function fxGetRecentEmojis() {
         try {
@@ -68,6 +70,65 @@
             fxRecentEmojisCache = next;
             await insertOrAssignVariables({ [FX_EMOJI_RECENT_KEY]: next }, { type: 'global' });
         } catch (e) {}
+    }
+
+    function fxGetFavoriteEmojis() {
+        try {
+            const gv = getVariables({ type: 'global' })?.[FX_EMOJI_FAV_KEY];
+            if (Array.isArray(gv)) {
+                fxFavoriteEmojisCache = gv.filter(k => typeof k === 'string' && k);
+                return fxFavoriteEmojisCache.slice();
+            }
+        } catch (e) {}
+        if (Array.isArray(fxFavoriteEmojisCache)) return fxFavoriteEmojisCache.slice();
+        return [];
+    }
+    function fxIsFavoriteEmoji(fullKey) {
+        if (!fullKey) return false;
+        return fxGetFavoriteEmojis().includes(fullKey);
+    }
+    async function fxToggleFavoriteEmoji(fullKey) {
+        if (!fullKey) return { added: false, list: fxGetFavoriteEmojis() };
+        const cur = fxGetFavoriteEmojis();
+        const exists = cur.includes(fullKey);
+        const next = exists ? cur.filter(k => k !== fullKey) : [fullKey, ...cur];
+        fxFavoriteEmojisCache = next;
+        try {
+            await insertOrAssignVariables({ [FX_EMOJI_FAV_KEY]: next }, { type: 'global' });
+        } catch (e) { console.warn('[飞讯] 保存收藏表情失败', e); }
+        return { added: !exists, list: next };
+    }
+    function fxFindEmojiMeta(fullKey) {
+        if (!fullKey) return null;
+        const groups = (fxEmojiMap && Array.isArray(fxEmojiMap.groups)) ? fxEmojiMap.groups : FX_EMBEDDED_EMOJI_MAP.groups;
+        for (const g of groups) {
+            if (!g || !Array.isArray(g.items)) continue;
+            for (const it of g.items) {
+                if (!it || !it.name || !it.file) continue;
+                const fk = `${g.name}-${it.name}`;
+                if (fk === fullKey) {
+                    return {
+                        fullKey: fk,
+                        shortName: it.name,
+                        groupId: g.id,
+                        groupName: g.name,
+                        origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file)
+                    };
+                }
+            }
+        }
+        const fallbackUrl = fxOrigEmojiUrls[fullKey] || FEIXUN_DB.emojis[fullKey];
+        if (fallbackUrl) {
+            const dashIdx = fullKey.indexOf('-');
+            return {
+                fullKey,
+                shortName: dashIdx > 0 ? fullKey.slice(dashIdx + 1) : fullKey,
+                groupId: null,
+                groupName: dashIdx > 0 ? fullKey.slice(0, dashIdx) : '',
+                origUrl: fallbackUrl
+            };
+        }
+        return null;
     }
     const FX_EMBEDDED_EMOJI_MAP = {
         version: 'embedded_v1',

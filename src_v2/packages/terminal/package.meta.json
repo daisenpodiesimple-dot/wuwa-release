@@ -1,0 +1,16 @@
+{
+  "name": "feixun",
+  "displayName": "终端",
+  "kind": "script",
+  "enabled": true,
+  "version": "4.0.0-v2.2",
+  "entry": "index.js",
+  "verifyToken": "FEIXUN_DB",
+  "localCardScriptFile": "飞讯.js",
+  "sentinelInstanceId": "FX",
+  "allowLargeDataFiles": [
+    "data/feixun-db.js",
+    "data/ai-prompts-data.js",
+    "data/cg-embedded-map.js"
+  ]
+}

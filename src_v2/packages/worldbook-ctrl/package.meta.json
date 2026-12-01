@@ -1,0 +1,11 @@
+{
+  "name": "worldbook_ctrl",
+  "displayName": "世界书控制",
+  "kind": "script",
+  "enabled": true,
+  "version": "4.0.3-v2.1",
+  "entry": "index.js",
+  "verifyToken": "SWITCHER_CONFIG",
+  "localCardScriptFile": "世界书控制.js",
+  "sentinelInstanceId": "WC"
+}

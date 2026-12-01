@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .ww-shell-box {
+    box-sizing: border-box;
+    max-width: 420px;
+    margin: 8px auto;
+    padding: 14px 18px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #131620;
+    color: #d1d5db;
+    text-align: center;
+  }
+  .ww-shell-title {
+    font-size: 13px;
+  }
+  .ww-shell-retry {
+    display: none;
+    margin-top: 10px;
+    padding: 5px 16px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f3f4f6;
+    font-size: 12px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="ww-shell-box" id="ww-shell-box">
+  <div class="ww-shell-title" id="ww-shell-title">正在加载...</div>
+  <button type="button" class="ww-shell-retry" id="ww-shell-retry">重试</button>
+</div>
+<script>
+(function () {
+  var BASE_URL = 'https://wuwaimages.dpdns.org/v2-beta/opening';
+  var MANIFEST_URL = BASE_URL + '/opening-manifest.json';
+  var DB_NAME = 'wuwaOpeningHallV2DB';
+  var STORE_NAME = 'hall';
+  var CACHE_KEY = 'active_hall';
+
+  function fitShellHeight() {
+    try {
+      var box = document.getElementById('ww-shell-box');
+      var fe = window.frameElement;
+      if (!box || !fe) return;
+      fe.setAttribute('scrolling', 'no');
+      fe.style.overflow = 'hidden';
+      fe.style.maxHeight = 'none';
+      if (box.style.display === 'none') {
+        fe.style.minHeight = '0px';
+        fe.style.height = '0px';
+        return;
+      }
+      fe.style.minHeight = '0px';
+      fe.style.height = Math.max(46, Math.ceil(box.getBoundingClientRect().height + 20)) + 'px';
+    } catch (e) {}
+  }
+
+  function getLastFloorId() {
+    try {
+      if (typeof getLastMessageId === 'function') return getLastMessageId();
+      var p = window.parent;
+      if (p && typeof p.getLastMessageId === 'function') return p.getLastMessageId();
+      if (p && p.TavernHelper && typeof p.TavernHelper.getLastMessageId === 'function') {
+        return p.TavernHelper.getLastMessageId();
+      }
+    } catch (e) {}
+    return 0;
+  }
+
+  function openDb() {
+    return new Promise(function (resolve) {
+      try {
+        var idb = window.indexedDB || (window.parent && window.parent.indexedDB);
+        if (!idb) return resolve(null);
+        var req = idb.open(DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  function readCachedHall() {
+    return openDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        var tx = db.transaction(STORE_NAME, 'readonly');
+        var req = tx.objectStore(STORE_NAME).get(CACHE_KEY);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { resolve(null); };
+      });
+    });
+  }
+
+  function writeCachedHall(record) {
+    return openDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        var tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(record, CACHE_KEY);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      });
+    });
+  }
+
+  function fetchWithTimeout(url, asJson, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
+    return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return asJson ? res.json() : res.text();
+      })
+      .finally(function () {
+        if (timer) clearTimeout(timer);
+      });
+  }
+
+  function injectAutoHeight(html) {
+    var helper = [
+      '<script>',
+      '(function(){',
+      '  var raf = 0;',
+      '  var lastH = 0;',
+      '  function applyH(){',
+      '    raf = 0;',
+      '    try {',
+      '      var app = document.getElementById("ww-app") || document.body;',
+      '      var fe = window.frameElement;',
+      '      if (!app || !fe) return;',
+      '      fe.setAttribute("scrolling", "no");',
+      '      fe.style.overflow = "hidden";',
+      '      fe.style.maxHeight = "none";',
+      '      fe.style.minHeight = "0px";',
+      '      var topGap = typeof app.offsetTop === "number" ? app.offsetTop : 18;',
+      '      var h = Math.max(120, Math.ceil(topGap + (app.offsetHeight || 0) + 24));',
+      '      if (h !== lastH) {',
+      '        lastH = h;',
+      '        fe.style.height = h + "px";',
+      '      }',
+      '    } catch(e){}',
+      '  }',
+      '  function queue(){ if (!raf) raf = requestAnimationFrame(applyH); }',
+      '  function boot(){',
+      '    var app = document.getElementById("ww-app") || document.body;',
+      '    if (window.ResizeObserver && app) new ResizeObserver(queue).observe(app);',
+      '    if (window.MutationObserver && app) new MutationObserver(queue).observe(app, { childList: true, subtree: true, attributes: true });',
+      '    document.addEventListener("load", queue, true);',
+      '    document.addEventListener("transitionend", queue, true);',
+      '    document.addEventListener("animationend", queue, true);',
+      '    window.addEventListener("resize", queue);',
+      '    queue();',
+      '    setTimeout(queue, 80); setTimeout(queue, 400); setTimeout(queue, 1200);',
+      '  }',
+      '  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });',
+      '  else boot();',
+      '})();',
+      '<\/script>'
+    ].join('\n');
+
+    if (html.indexOf('</body>') !== -1) {
+      return html.replace('</body>', helper + '\n</body>');
+    }
+    return html + helper;
+  }
+
+  async function mountOpeningHall() {
+    var boxEl = document.getElementById('ww-shell-box');
+    var titleEl = document.getElementById('ww-shell-title');
+    var retryBtn = document.getElementById('ww-shell-retry');
+    if (retryBtn) retryBtn.style.display = 'none';
+    if (titleEl) titleEl.textContent = '正在加载...';
+
+    if (getLastFloorId() > 0) {
+      if (boxEl) boxEl.style.display = 'none';
+      fitShellHeight();
+      return;
+    }
+
+    fitShellHeight();
+    var cached = await readCachedHall();
+    var htmlToRender = null;
+
+    try {
+      var manifest = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), true, 6000);
+      if (cached && cached.hash === manifest.hash && cached.html) {
+        htmlToRender = cached.html;
+      } else {
+        var remoteHtml = await fetchWithTimeout(BASE_URL + '/' + manifest.file, false, 15000);
+        if (!remoteHtml || remoteHtml.indexOf('ww-app') === -1) {
+          throw new Error('加载内容校验失败');
+        }
+        htmlToRender = remoteHtml;
+        await writeCachedHall({ hash: manifest.hash, html: remoteHtml, savedAt: Date.now() });
+      }
+    } catch (err) {
+      if (cached && cached.html) {
+        htmlToRender = cached.html;
+      } else {
+        if (titleEl) titleEl.textContent = '加载失败，请检查网络后重试';
+        if (retryBtn) retryBtn.style.display = 'inline-block';
+        fitShellHeight();
+        return;
+      }
+    }
+
+    var finalDoc = injectAutoHeight(htmlToRender);
+    document.open();
+    document.write(finalDoc);
+    document.close();
+  }
+
+  var btn = document.getElementById('ww-shell-retry');
+  if (btn) btn.addEventListener('click', mountOpeningHall);
+  mountOpeningHall();
+})();
+</script>
+</body>
+</html>

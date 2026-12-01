@@ -1,0 +1,102 @@
+/* === 底部导航与滚动条 === */
+.tide-nav { height: 44px; display: flex; background: transparent; border-top: none; transition: background 0.4s ease; }
+.nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: var(--text-sub); font-size: 10px; gap: 2px; transition: 0.3s; border-top: 3px solid transparent; }
+.nav-btn:hover { color: var(--text-main); background: var(--overlay); }
+.nav-btn.active { color: var(--accent-color); background: linear-gradient(to top, var(--accent-dim), transparent); border-top-color: var(--accent-color); }
+.nav-icon { font-size: 16px; }
+
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--overlay-mid); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-color); }
+
+/* === 好感度态度标签 === */
+.attitude-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 1px 7px;
+    border-radius: 4px;
+    margin-right: 6px;
+    letter-spacing: 1px;
+    vertical-align: middle;
+    line-height: 1.4;
+    border: 1px solid;
+    text-shadow: 0 0 4px var(--shadow);
+}
+.att-hostile  { background: rgba(127, 29, 29, 0.55);   color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
+.att-distant  { background: rgba(51, 65, 85, 0.55);    color: #cbd5e1; border-color: rgba(148, 163, 184, 0.5); }
+.att-neutral     { background: rgba(75, 85, 99, 0.55);    color: #e5e7eb; border-color: rgba(156, 163, 175, 0.5); }
+.att-acquainted  { background: rgba(31, 87, 56, 0.55);    color: #d1fae5; border-color: rgba(110, 231, 183, 0.45); }
+.att-familiar    { background: rgba(15, 118, 110, 0.55);  color: #99f6e4; border-color: rgba(45, 212, 191, 0.5); }
+.att-fond        { background: rgba(180, 83, 9, 0.6);      color: #fef3c7; border-color: rgba(251, 191, 36, 0.6); }
+.att-mindful     { background: rgba(154, 52, 18, 0.62);    color: #fed7aa; border-color: rgba(251, 146, 60, 0.6); }
+.att-crush       { background: rgba(219, 39, 119, 0.45);   color: #fbcfe8; border-color: rgba(236, 72, 153, 0.55); }
+.att-close       { background: rgba(190, 24, 93, 0.55);    color: #fbcfe8; border-color: rgba(244, 114, 182, 0.5); }
+.att-attached    { background: rgba(157, 23, 77, 0.62);    color: #fbcfe8; border-color: rgba(217, 70, 239, 0.55); }
+.att-devoted  { background: rgba(136, 19, 55, 0.72);    color: #ffe4e6; border-color: rgba(251, 113, 133, 0.65); }
+
+/* === 角色名旁的极简工具图标（重置/删除）=== */
+.char-tool-icons {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    opacity: 0.85;
+    transition: opacity 0.3s ease;
+}
+.char-hero-header:hover .char-tool-icons {
+    opacity: 1;
+}
+.char-tool-btn {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-sub);
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--overlay);
+    border: 1px solid var(--border-mid);
+    transition: all 0.2s ease;
+    line-height: 1;
+}
+.char-tool-btn:hover {
+    background: var(--overlay-strong);
+    color: var(--accent-bright);
+    border-color: var(--accent-color);
+    transform: scale(1.1);
+}
+.char-tool-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.5);
+}
+
+/* === 个人档案编辑弹窗 === */
+#profile-edit-overlay { position:fixed; inset:0; z-index:3999; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.65); backdrop-filter:blur(3px); }
+#profile-edit-overlay.show { display:flex; }
+.pf-card { width:min(560px, 94%); max-height:88vh; overflow-y:auto; background:linear-gradient(160deg,#111827,#0b101c); border:1px solid rgba(56,189,248,0.35); border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,0.6); padding:16px 18px; font-size:12px; }
+.pf-card::-webkit-scrollbar { width:5px; }
+.pf-card::-webkit-scrollbar-thumb { background:rgba(56,189,248,0.3); border-radius:3px; }
+.pf-title { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+.pf-title b { color:#7dd3fc; letter-spacing:0.1em; font-size:13px; }
+.pf-close { background:none; border:none; color:#94a3b8; font-size:15px; cursor:pointer; }
+.pf-sec { margin:10px 0 4px; color:#e2e8f0; font-weight:bold; font-size:11px; letter-spacing:0.15em; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:3px; }
+.pf-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; }
+.pf-field label { display:block; font-size:10px; color:#94a3b8; margin-bottom:2px; }
+.pf-input { width:100%; padding:6px 8px; font-size:12px; color:#e2e8f0; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:6px; outline:none; }
+.pf-input:focus { border-color:#38bdf8; }
+.pf-input option { background:#111827; }
+textarea.pf-input { resize:vertical; min-height:44px; }
+.pf-full { grid-column:1/-1; }
+.pf-attr-row { display:grid; grid-template-columns:96px 1fr 26px; gap:6px; margin-bottom:6px; }
+.pf-attr-del { border:1px solid rgba(248,113,113,0.4); background:none; color:#f87171; border-radius:6px; cursor:pointer; }
+.pf-btn-row { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
+.pf-btn { padding:7px 22px; font-size:12px; border-radius:7px; cursor:pointer; border:1px solid rgba(255,255,255,0.18); background:none; color:#cbd5e1; }
+.pf-btn.primary { background:linear-gradient(135deg,#38bdf8,#0ea5e9); border:none; color:#04121d; font-weight:bold; }
+.pf-keep-row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+.pf-scheme-pill { padding:8px 10px; text-align:center; font-size:11.5px; color:#cbd5e1; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:8px; cursor:pointer; transition:all .2s ease; }
+.pf-scheme-pill:hover { border-color:#38bdf8; }
+.pf-scheme-pill.selected { border-color:#38bdf8; color:#7dd3fc; background:rgba(56,189,248,0.1); }
+.pf-add-btn { margin-top:4px; padding:4px 14px; font-size:11px; color:#7dd3fc; background:none; border:1px dashed rgba(56,189,248,0.4); border-radius:99px; cursor:pointer; }

@@ -1,0 +1,341 @@
+/**
+ * @file emoji-system.js
+ * @description 表情包远程热更新清单、最近使用与收藏夹、按剧情与角色动态激活分组
+ */
+
+import { FEIXUN_DB, FX_EMBEDDED_EMOJI_MAP } from '../data/feixun-db.js';
+import {
+  getJQ,
+  notify,
+  getPlayerName,
+  apiGetVariables,
+  apiInsertOrAssignVariables,
+} from './host-env.js';
+import { uiState, uiHooks } from './state.js';
+import { getFeixunGroups } from './storage-config.js';
+import { fxOrigEmojiUrls, fxNormalizeEmojiName } from './image-cache.js';
+import { getCurrentPlotWeight, getDisplayName } from './time-quote.js';
+import {
+  fxBuildEmojiMirrorUrls,
+  fxLazyCacheQueue,
+  fxQueueLazyEmojiCache,
+  fxResolveEmojiRenderSrc,
+  fxEmojiImgLoadHandler,
+  fxEmojiImgErrorHandler,
+  fxEmojiManualRetry,
+} from './emoji-loader.js';
+
+export {
+  fxBuildEmojiMirrorUrls,
+  fxLazyCacheQueue,
+  fxQueueLazyEmojiCache,
+  fxResolveEmojiRenderSrc,
+  fxEmojiImgLoadHandler,
+  fxEmojiImgErrorHandler,
+  fxEmojiManualRetry,
+};
+
+export const FX_EMOJI_META_URL = 'https://wuwaimages.dpdns.org/emoji_map.json';
+export const FX_EMOJI_GV_KEY = 'fx_emoji_map_cache';
+export const FX_EMOJI_MANUAL_KEY = 'fx_manual_emoji_groups';
+export const FX_EMOJI_RECENT_KEY = 'fx_recent_emojis';
+export const FX_EMOJI_FAV_KEY = 'fx_favorite_emojis';
+
+let fxRecentEmojisCache = null;
+let fxFavoriteEmojisCache = null;
+let fxEmojiMap = (() => {
+  try {
+    const cached = apiGetVariables({ type: 'global' })?.[FX_EMOJI_GV_KEY];
+    if (cached && Array.isArray(cached.groups) && cached.groups.length > 0) return cached;
+  } catch {
+    // ignore
+  }
+  return FX_EMBEDDED_EMOJI_MAP;
+})();
+
+export function getFxEmojiMap() {
+  return fxEmojiMap;
+}
+
+export function fxEmojiFullUrl(relPath) {
+  if (!relPath) return '';
+  if (/^https?:\/\//i.test(relPath)) return relPath;
+  const base = (fxEmojiMap && fxEmojiMap.baseUrl) || FX_EMBEDDED_EMOJI_MAP.baseUrl;
+  return base + String(relPath).replace(/^\/+/, '');
+}
+
+export function fxRebuildEmojiIndex() {
+  const groups =
+    fxEmojiMap && Array.isArray(fxEmojiMap.groups)
+      ? fxEmojiMap.groups
+      : FX_EMBEDDED_EMOJI_MAP.groups;
+  groups.forEach((g) => {
+    if (!g || !Array.isArray(g.items)) return;
+    g.items.forEach((it) => {
+      if (!it || !it.name || !it.file) return;
+      const fullKey = `${g.name}-${it.name}`;
+      const url = fxEmojiFullUrl(it.file);
+      FEIXUN_DB.emojis[fullKey] = url;
+      fxOrigEmojiUrls[fullKey] = url;
+    });
+  });
+}
+fxRebuildEmojiIndex();
+
+export function fxGetRecentEmojis() {
+  try {
+    const gv = apiGetVariables({ type: 'global' })?.[FX_EMOJI_RECENT_KEY];
+    if (Array.isArray(gv)) {
+      fxRecentEmojisCache = gv.filter((k) => typeof k === 'string' && k);
+      return fxRecentEmojisCache.slice();
+    }
+  } catch {
+    // ignore
+  }
+  return Array.isArray(fxRecentEmojisCache) ? fxRecentEmojisCache.slice() : [];
+}
+
+export async function fxRecordRecentEmoji(fullKey) {
+  if (!fullKey) return;
+  try {
+    const list = fxGetRecentEmojis().filter((k) => k !== fullKey);
+    list.unshift(fullKey);
+    const next = list.slice(0, 20);
+    fxRecentEmojisCache = next;
+    await apiInsertOrAssignVariables({ [FX_EMOJI_RECENT_KEY]: next }, { type: 'global' });
+  } catch {
+    // ignore
+  }
+}
+
+export function fxGetFavoriteEmojis() {
+  try {
+    const gv = apiGetVariables({ type: 'global' })?.[FX_EMOJI_FAV_KEY];
+    if (Array.isArray(gv)) {
+      fxFavoriteEmojisCache = gv.filter((k) => typeof k === 'string' && k);
+      return fxFavoriteEmojisCache.slice();
+    }
+  } catch {
+    // ignore
+  }
+  return Array.isArray(fxFavoriteEmojisCache) ? fxFavoriteEmojisCache.slice() : [];
+}
+
+export async function fxToggleFavoriteEmoji(fullKey) {
+  if (!fullKey) return { added: false, list: fxGetFavoriteEmojis() };
+  const cur = fxGetFavoriteEmojis();
+  const exists = cur.includes(fullKey);
+  const next = exists ? cur.filter((k) => k !== fullKey) : [fullKey, ...cur];
+  fxFavoriteEmojisCache = next;
+  try {
+    await apiInsertOrAssignVariables({ [FX_EMOJI_FAV_KEY]: next }, { type: 'global' });
+  } catch (e) {
+    console.warn('[终端] 保存收藏表情失败', e);
+  }
+  return { added: !exists, list: next };
+}
+
+export function fxFindEmojiMeta(fullKey) {
+  if (!fullKey) return null;
+  const groups =
+    fxEmojiMap && Array.isArray(fxEmojiMap.groups)
+      ? fxEmojiMap.groups
+      : FX_EMBEDDED_EMOJI_MAP.groups;
+  for (const g of groups) {
+    if (!g || !Array.isArray(g.items)) continue;
+    for (const it of g.items) {
+      if (!it || !it.name || !it.file) continue;
+      const fk = `${g.name}-${it.name}`;
+      if (fk === fullKey) {
+        return {
+          fullKey: fk,
+          shortName: it.name,
+          groupId: g.id,
+          groupName: g.name,
+          origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file),
+        };
+      }
+    }
+  }
+  const fallbackUrl = fxOrigEmojiUrls[fullKey] || FEIXUN_DB.emojis[fullKey];
+  if (fallbackUrl) {
+    const dashIdx = fullKey.indexOf('-');
+    return {
+      fullKey,
+      shortName: dashIdx > 0 ? fullKey.slice(dashIdx + 1) : fullKey,
+      groupId: null,
+      groupName: dashIdx > 0 ? fullKey.slice(0, dashIdx) : '',
+      origUrl: fallbackUrl,
+    };
+  }
+  return null;
+}
+
+export function fxGetManualEmojiGroups() {
+  try {
+    const arr = apiGetVariables({ type: 'chat' })?.[FX_EMOJI_MANUAL_KEY];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fxSaveManualEmojiGroups(ids) {
+  try {
+    const uniq = [...new Set((ids || []).filter(Boolean))];
+    await apiInsertOrAssignVariables({ [FX_EMOJI_MANUAL_KEY]: uniq }, { type: 'chat' });
+  } catch (e) {
+    console.warn('[终端] 保存手动解锁表情包失败', e);
+  }
+}
+
+export async function fxSyncEmojiMap(manual = false) {
+  const p$ = getJQ();
+  const $btn = manual && p$ ? p$('#fx-emoji-refresh-btn i') : null;
+  if ($btn && $btn.length) $btn.addClass('fa-spin');
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    let resp;
+    try {
+      resp = await fetch(`${FX_EMOJI_META_URL}?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    if (!data || !Array.isArray(data.groups) || data.groups.length === 0) throw new Error('bad data');
+    const changed =
+      !fxEmojiMap ||
+      fxEmojiMap.version !== data.version ||
+      JSON.stringify(fxEmojiMap.groups) !== JSON.stringify(data.groups);
+    if (!changed) {
+      if (manual) notify('info', `表情包已是最新（${fxEmojiMap.version || '-'}）`);
+      return;
+    }
+    const oldV = (fxEmojiMap && fxEmojiMap.version) || '-';
+    fxEmojiMap = data;
+    fxRebuildEmojiIndex();
+    try {
+      await apiInsertOrAssignVariables({ [FX_EMOJI_GV_KEY]: data }, { type: 'global' });
+    } catch {
+      // ignore
+    }
+    notify(
+      'success',
+      manual
+        ? `检测到表情包更新，已同步 ${oldV} → ${data.version || '-'}`
+        : `表情包配置已自动更新：${oldV} → ${data.version || '-'}`
+    );
+    if (p$ && p$('#fx-emoji-panel').is(':visible') && uiState.currentChatChar) {
+      uiHooks.renderEmojiPanel(uiState.currentChatChar);
+    }
+  } catch (e) {
+    console.warn('[终端] 远程表情包清单拉取失败，使用本地缓存/内嵌版', e.message || e);
+    if (manual) notify('error', '无法连接表情包更新服务器，请稍后重试');
+  } finally {
+    if ($btn && $btn.length) $btn.removeClass('fa-spin');
+  }
+}
+
+function fxGetRoverPresence(gender) {
+  try {
+    const sd = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data;
+    if (!sd) return { isPlayer: false, isNpc: false };
+    const player = sd['主角信息'];
+    const npc = sd['NPC漂泊者'];
+    return {
+      isPlayer: Boolean(player && player['是否是漂泊者'] === true && player['性别'] === gender),
+      isNpc: Boolean(npc && npc['是否存在'] === true && npc['性别'] === gender),
+    };
+  } catch {
+    return { isPlayer: false, isNpc: false };
+  }
+}
+
+function fxMatchGroupTrigger(group, activeCharNames) {
+  if (!group || !Array.isArray(group.triggers) || group.triggers.length === 0) return false;
+  return group.triggers.some((t) =>
+    activeCharNames.some((c) => c === t || (c && t && (c.includes(t) || t.includes(c))))
+  );
+}
+
+export function fxGetActiveEmojiGroups(chatKey, explicitMembers = null) {
+  const groups =
+    fxEmojiMap && Array.isArray(fxEmojiMap.groups)
+      ? fxEmojiMap.groups
+      : FX_EMBEDDED_EMOJI_MAP.groups;
+  const weight = Number(getCurrentPlotWeight() || 0);
+  const manualSet = new Set(fxGetManualEmojiGroups());
+  const isGroup = Boolean(chatKey && String(chatKey).startsWith('group_'));
+  const rawMembers = isGroup
+    ? (Array.isArray(explicitMembers)
+        ? explicitMembers
+        : getFeixunGroups()[chatKey]?.members || []
+      ).filter((m) => m && m !== getPlayerName())
+    : chatKey
+      ? [chatKey]
+      : [];
+  const activeNames = [];
+  rawMembers.forEach((m) => {
+    activeNames.push(m);
+    const dn = getDisplayName(m);
+    if (dn && dn !== m) activeNames.push(dn);
+  });
+
+  const commonUnlocked = [];
+  const playerMatched = [];
+  const charMatched = [];
+  const manualExtra = [];
+
+  groups.forEach((g) => {
+    if (!g || !Array.isArray(g.items) || g.items.length === 0) return;
+    const isManual = manualSet.has(g.id);
+    const weightOk = weight >= (Number(g.minWeight) || 0);
+
+    if (g.roverGender) {
+      const { isPlayer, isNpc } = fxGetRoverPresence(g.roverGender);
+      const npcInChat = isNpc && rawMembers.some((m) => (g.triggers || []).includes(m));
+      if (weightOk && isPlayer) playerMatched.push({ group: g, reason: '主角漂泊者' });
+      else if (weightOk && npcInChat) charMatched.push({ group: g, reason: '当前角色' });
+      else if (isManual) manualExtra.push({ group: g, reason: '手动解锁' });
+      return;
+    }
+
+    if (g.type === 'character' || g.type === 'special') {
+      if (fxMatchGroupTrigger(g, activeNames) && weightOk) {
+        charMatched.push({ group: g, reason: g.type === 'special' ? '限定联动' : '当前角色' });
+      } else if (isManual) {
+        manualExtra.push({ group: g, reason: '手动解锁' });
+      }
+    } else if (weightOk) {
+      commonUnlocked.push({ group: g, reason: '通用' });
+    } else if (isManual) {
+      manualExtra.push({ group: g, reason: '手动解锁' });
+    }
+  });
+
+  return [...commonUnlocked, ...playerMatched, ...charMatched, ...manualExtra];
+}
+
+export function fxBuildEmojiPromptBlock(chatKey, explicitMembers = null) {
+  const active = fxGetActiveEmojiGroups(chatKey, explicitMembers);
+  if (active.length === 0) return '';
+  const lines = [
+    '<AVAILABLE_EMOJIS>',
+    '说明：以下飞讯表情包均为对应角色或小动物、声骸、吉祥物的Q版形象，由先行公约制作并发行。',
+    '选图原则：角色不必局限于使用自己专属的表情包，应根据当下情绪与语境挑选最贴合的一张；尤其可以优先或自然选用其他声骸、小动物或吉祥物类表情包。',
+    '本次飞讯回复仅允许使用以下已解锁的表情包（格式为 <emoji>[表情: 名称]</emoji>，严禁自造未列出的表情包）：',
+  ];
+  active.forEach(({ group }) => {
+    const listStr = group.items
+      .map((it) => `[表情: ${fxNormalizeEmojiName(`${group.name}-${it.name}`)}]`)
+      .join('、');
+    lines.push(`- 【${group.name}】：${listStr}`);
+  });
+  lines.push('</AVAILABLE_EMOJIS>');
+  return lines.join('\n');
+}

@@ -1,0 +1,262 @@
+/**
+ * @file storage-config.js
+ * @description 飞讯聊天记录、乐观待落盘队列、群聊、未读数、全局配置与记忆摘要存储读写
+ */
+
+import { FEIXUN_DB } from '../data/feixun-db.js';
+import {
+  getPlayerName,
+  apiGetVariables,
+  apiInsertOrAssignVariables,
+} from './host-env.js';
+import { sharedQueue, withStoreLock } from './state.js';
+
+export function getFeixunLogs() {
+  const stored = apiGetVariables({ type: 'chat' })?.feixun_logs || {};
+  const pendingMap = sharedQueue.pendingLogs;
+  if (!pendingMap) return stored;
+  const pendingKeys = Object.keys(pendingMap).filter(
+    (k) => Array.isArray(pendingMap[k]) && pendingMap[k].length > 0
+  );
+  if (pendingKeys.length === 0) return stored;
+
+  const merged = { ...stored };
+  for (const k of pendingKeys) {
+    const base = Array.isArray(stored[k]) ? stored[k] : [];
+    const seen = new Set(base.map((m) => m && m.globalMsgId).filter(Boolean));
+    const extras = pendingMap[k].filter(
+      (m) => m && (!m.globalMsgId || !seen.has(m.globalMsgId))
+    );
+    merged[k] = extras.length > 0 ? base.concat(extras) : base;
+  }
+  return merged;
+}
+
+export async function saveFeixunLogs(logsDict) {
+  await apiInsertOrAssignVariables({ feixun_logs: logsDict }, { type: 'chat' });
+}
+
+/**
+ * 0ms 乐观缓冲写入并串行持久化
+ */
+export function fxAppendLogsOptimistic(charKey, entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+  if (!Array.isArray(sharedQueue.pendingLogs[charKey])) {
+    sharedQueue.pendingLogs[charKey] = [];
+  }
+  sharedQueue.pendingLogs[charKey].push(...entries);
+  const batchGids = new Set(entries.map((e) => e.globalMsgId).filter(Boolean));
+
+  withStoreLock(async () => {
+    const pendingArr = sharedQueue.pendingLogs?.[charKey] || [];
+    const toPersist = entries.filter((e) =>
+      pendingArr.some((p) => p.globalMsgId === e.globalMsgId)
+    );
+    if (toPersist.length === 0) return;
+
+    const stored = apiGetVariables({ type: 'chat' })?.feixun_logs || {};
+    const nextLogs = { ...stored };
+    const curArr = Array.isArray(nextLogs[charKey]) ? nextLogs[charKey].slice() : [];
+    const seen = new Set(curArr.map((m) => m && m.globalMsgId).filter(Boolean));
+    let changed = false;
+    for (const item of toPersist) {
+      if (!item.globalMsgId || !seen.has(item.globalMsgId)) {
+        curArr.push(item);
+        if (item.globalMsgId) seen.add(item.globalMsgId);
+        changed = true;
+      }
+    }
+    if (changed) {
+      nextLogs[charKey] = curArr;
+      await saveFeixunLogs(nextLogs);
+    }
+    if (Array.isArray(sharedQueue.pendingLogs?.[charKey])) {
+      sharedQueue.pendingLogs[charKey] = sharedQueue.pendingLogs[charKey].filter(
+        (m) => !batchGids.has(m.globalMsgId)
+      );
+    }
+  }).catch((err) => console.error('[终端] 乐观消息后台落盘失败:', err));
+}
+
+export function fxPurgePendingLogs(charKey, removedMsgIdSet) {
+  if (!Array.isArray(sharedQueue.pendingLogs?.[charKey])) return;
+  sharedQueue.pendingLogs[charKey] = sharedQueue.pendingLogs[charKey].filter(
+    (m) => !removedMsgIdSet.has(m.msgId)
+  );
+}
+
+export function getFeixunGroups() {
+  return apiGetVariables({ type: 'chat' })?.fx_groups || {};
+}
+
+export async function saveFeixunGroups(groupsDict) {
+  await apiInsertOrAssignVariables({ fx_groups: groupsDict }, { type: 'chat' });
+}
+
+export function sanitizeMembers(members) {
+  if (!Array.isArray(members)) return members;
+  const player = getPlayerName();
+  return members.filter((m) => m === player || FEIXUN_DB.characters[m]);
+}
+
+export async function sanitizeGroup(groupId) {
+  const all = getFeixunGroups();
+  const g = all[groupId];
+  if (!g || !Array.isArray(g.members)) return g;
+  const before = g.members.length;
+  g.members = sanitizeMembers(g.members);
+  if (g.members.length !== before) {
+    all[groupId] = g;
+    await saveFeixunGroups(all);
+    console.log(`[终端] 群【${g.name || groupId}】已清理无效成员 ${before - g.members.length} 个`);
+  }
+  return g;
+}
+
+export function getUnreadCounts() {
+  return apiGetVariables({ type: 'chat' })?.fx_unread || {};
+}
+
+export async function saveUnreadCounts(dict) {
+  await apiInsertOrAssignVariables({ fx_unread: dict }, { type: 'chat' });
+}
+
+export function fxEncodeKey(key) {
+  try {
+    return btoa(unescape(encodeURIComponent(key || '')));
+  } catch {
+    return '';
+  }
+}
+
+export function fxDecodeKey(encoded) {
+  try {
+    return decodeURIComponent(escape(atob(encoded || '')));
+  } catch {
+    return '';
+  }
+}
+
+export function createDefaultGlobalConfig() {
+  return {
+    retain_raw_count: 10,
+    exclude_summary_count: 0,
+    summary_chunk_size: 10,
+    anti_mechanical: true,
+    hide_injected_text: false,
+    inject_mode: 'chat',
+    inject_depth: 4,
+    private_msg_count_max: 2,
+    group_msg_count_max: 2,
+    group_responder_max: 2,
+    msg_count_min: 1,
+    fx_custom_api: {
+      enabled: false,
+      apiurl: '',
+      key_enc: '',
+      model: '',
+      source: 'openai',
+      temperature: 1,
+      thinking_mode: 'gemini',
+      thinking_mode_auto: true,
+      should_stream: false,
+    },
+    fx_custom_api_presets: {},
+    proactive_notify: true,
+    auto_fix_time: false,
+    think_enhance: true,
+    proactive: {},
+    panel_opacity: 100,
+    ui_font_size: 13,
+  };
+}
+
+export function getFxGlobalConfig() {
+  try {
+    const config = apiGetVariables({ type: 'global' })?.fx_global_config;
+    if (config && typeof config === 'object') {
+      if (typeof config.hide_injected_text === 'undefined') config.hide_injected_text = false;
+      if (typeof config.private_msg_count_max === 'undefined') config.private_msg_count_max = 2;
+      if (typeof config.group_msg_count_max === 'undefined') config.group_msg_count_max = 2;
+      if (typeof config.msg_count_min === 'undefined') config.msg_count_min = 1;
+      if (config.msg_count_min > config.private_msg_count_max) config.msg_count_min = config.private_msg_count_max;
+      if (config.msg_count_min > config.group_msg_count_max) config.msg_count_min = config.group_msg_count_max;
+      if (typeof config.group_responder_max === 'undefined') config.group_responder_max = 2;
+      if (typeof config.inject_mode === 'undefined') config.inject_mode = 'chat';
+      if (typeof config.fx_custom_api === 'undefined') {
+        config.fx_custom_api = createDefaultGlobalConfig().fx_custom_api;
+      }
+      if (typeof config.fx_custom_api_presets === 'undefined') config.fx_custom_api_presets = {};
+      if (config.fx_custom_api && typeof config.fx_custom_api.thinking_mode === 'undefined') {
+        config.fx_custom_api.thinking_mode = 'gemini';
+      }
+      if (config.fx_custom_api && typeof config.fx_custom_api.thinking_mode_auto === 'undefined') {
+        config.fx_custom_api.thinking_mode_auto = true;
+      }
+      if (config.fx_custom_api && typeof config.fx_custom_api.should_stream === 'undefined') {
+        config.fx_custom_api.should_stream = false;
+      }
+      if (config.fx_custom_api) {
+        delete config.fx_custom_api.deepseek_boost;
+        delete config.fx_custom_api.gemini_flash_stall;
+      }
+      if (typeof config.proactive_notify !== 'boolean') config.proactive_notify = true;
+      if (typeof config.think_enhance !== 'boolean') config.think_enhance = true;
+      if (typeof config.auto_fix_time !== 'boolean') config.auto_fix_time = false;
+      if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
+      if (typeof config.inject_depth !== 'number') config.inject_depth = 4;
+      if (typeof config.panel_opacity !== 'number' || Number.isNaN(config.panel_opacity)) config.panel_opacity = 100;
+      config.panel_opacity = Math.max(50, Math.min(100, Math.round(config.panel_opacity)));
+      if (typeof config.ui_font_size !== 'number' || Number.isNaN(config.ui_font_size)) config.ui_font_size = 13;
+      config.ui_font_size = Math.max(11, Math.min(20, Math.round(config.ui_font_size)));
+      return config;
+    }
+  } catch {
+    // ignore
+  }
+  return createDefaultGlobalConfig();
+}
+
+export async function saveFxGlobalConfig(config) {
+  await apiInsertOrAssignVariables({ fx_global_config: config }, { type: 'global' });
+}
+
+export function calcMsgCount(config, isGroup) {
+  let max = isGroup ? config.group_msg_count_max : config.private_msg_count_max;
+  let min = config.msg_count_min;
+  if (typeof max !== 'number' || Number.isNaN(max) || max < 1) max = 2;
+  if (typeof min !== 'number' || Number.isNaN(min) || min < 1) min = 1;
+  if (min > max) min = max;
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+export function buildMsgCountLine(name) {
+  return `1. 以${name}的口吻，根据剧情连贯性回复。`;
+}
+
+export function buildMsgCountLimit(count, seq) {
+  return `${seq}. 本次任务你一共只能输出 ${count} 条消息：你的整个回复中，<sms></sms> 标签必须恰好出现 ${count} 对（一条消息严格对应一对标签）。`;
+}
+
+export function getFxSummaries() {
+  return apiGetVariables({ type: 'chat' })?.fx_summaries || {};
+}
+
+export async function saveFxSummaries(summariesDict) {
+  await apiInsertOrAssignVariables({ fx_summaries: summariesDict }, { type: 'chat' });
+}
+
+export function loadCustomCharsIntoDB() {
+  try {
+    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars;
+    const cCustom = apiGetVariables({ type: 'chat' })?.fx_custom_chars;
+    const merged = { ...(gCustom || {}), ...(cCustom || {}) };
+    Object.entries(merged).forEach(([k, v]) => {
+      if (v && v.name && !FEIXUN_DB.characters[k]) {
+        FEIXUN_DB.characters[k] = v;
+      }
+    });
+  } catch (e) {
+    console.warn('[终端] 回灌自定义角色失败', e);
+  }
+}

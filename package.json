@@ -1,0 +1,29 @@
+{
+  "name": "wuwa-solaris3-mvu-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WuWa Solaris-3 MVU Edition character card scripts build and sync toolchain",
+  "scripts": {
+    "build": "node scripts_src/build.mjs --all",
+    "build:feixun": "node scripts_src/build.mjs feixun",
+    "deploy:feixun": "node scripts_src/build.mjs feixun --deploy",
+    "deploy:worldbook": "node scripts_src/build.mjs worldbook_ctrl --deploy",
+    "deploy:plot": "node scripts_src/build.mjs plot_logic --deploy",
+    "deploy:cg": "node scripts_src/build.mjs cg_gallery --deploy",
+    "deploy:all": "node scripts_src/build.mjs --all --deploy",
+    "check:html": "node .zcode/check-html.mjs \"tavern_sync/Character/WuWa Solaris-3 MVU Edition/正则\"",
+    "v2:verify": "node src_v2/tools/verify.mjs",
+    "v2:build": "node src_v2/tools/build.mjs",
+    "v2:sync": "node src_v2/tools/build.mjs --sync-local",
+    "v2:loader": "node src_v2/tools/build.mjs --install-loader",
+    "v2:package": "node src_v2/tools/build.mjs --install-loader --package-release",
+    "v2:deploy:beta": "node src_v2/tools/build.mjs --install-loader --deploy-beta",
+    "github:push": "node .zcode/push-github.mjs",
+    "push": "node tavern_sync/tavern_sync.mjs push WuWa_MVU",
+    "pull": "node tavern_sync/tavern_sync.mjs pull WuWa_MVU",
+    "bundle": "node tavern_sync/tavern_sync.mjs bundle WuWa_MVU"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

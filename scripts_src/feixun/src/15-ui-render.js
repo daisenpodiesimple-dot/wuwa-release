@@ -272,6 +272,61 @@
         renderChatMessages(charKey, false);
     }
 
+    function fxSyncChatEmojiFavButtons(fullKey, isFav) {
+        if (!fullKey) return;
+        p$('#fx-chat-area .fx-emoji-fav-btn').each(function () {
+            if (p$(this).attr('data-emoji-key') !== fullKey) return;
+            p$(this).toggleClass('is-fav', !!isFav).attr('title', isFav ? '取消收藏' : '加入收藏');
+            p$(this).find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
+        });
+    }
+
+    function fxConfirmForceUnlockEmojiGroup(chatKey, groupId, groupName) {
+        if (!groupId) return;
+        const modalId = 'fx-emoji-unlock-modal';
+        if (p$('#' + modalId).length) p$('#' + modalId).remove();
+        const safeName = fxEscapeHtml(groupName || groupId);
+        p$('body').append(`
+            <div class="fx-modal fx-set-scope" id="${modalId}" style="display:flex;" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
+                <div class="fx-modal-content fx-set-shell" style="max-width:340px;">
+                    <div class="fx-set-head">
+                        <span class="rule"></span>
+                        <div class="ttl"><h3>强制解锁表情组</h3></div>
+                        <span class="rule"></span>
+                    </div>
+                    <div class="fx-modal-body fx-set-body">
+                        <div class="fx-set-card" style="padding: 12px 14px; font-size: 13px; line-height: 1.6;">
+                            表情组 <b>【${safeName}】</b> 在当前聊天中尚未解锁。<br>
+                            是否强制解锁此组表情？确认后，该组全部表情将在当前聊天中立即可用。
+                        </div>
+                    </div>
+                    <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end; gap:8px;">
+                        <button type="button" class="fx-set-btn fx-eu-cancel">取消</button>
+                        <button type="button" class="fx-set-done fx-eu-confirm">强制解锁</button>
+                    </div>
+                </div>
+            </div>
+        `);
+        const $m = p$('#' + modalId);
+        $m.on('click', (ev) => {
+            ev.stopPropagation();
+            if (ev.target === $m[0]) $m.remove();
+        });
+        $m.find('.fx-eu-cancel').on('click', (ev) => {
+            ev.stopPropagation();
+            $m.remove();
+        });
+        $m.find('.fx-eu-confirm').on('click', async (ev) => {
+            ev.stopPropagation();
+            const next = new Set(fxGetManualEmojiGroups());
+            next.add(groupId);
+            await fxSaveManualEmojiGroups([...next]);
+            $m.remove();
+            if (typeof notify === 'function') notify('success', `已强制解锁【${groupName || groupId}】组表情包`);
+            fxRenderEmojiPanel(chatKey, true);
+        });
+    }
+
     function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMgrState = null) {
         const $panel = p$('#fx-emoji-panel');
         const activeList = fxGetActiveEmojiGroups(chatKey);
@@ -280,7 +335,7 @@
         const activeIds = new Set(activeList.map(x => x.group.id));
         const tabsSignature = activeList.map(x => x.group.id).join('|') + '@' + ((fxEmojiMap && fxEmojiMap.version) || '');
 
-        if (!fxActiveEmojiTabId || (fxActiveEmojiTabId !== '__recent__' && !activeIds.has(fxActiveEmojiTabId))) {
+        if (!fxActiveEmojiTabId || (fxActiveEmojiTabId !== '__recent__' && fxActiveEmojiTabId !== '__fav__' && !activeIds.has(fxActiveEmojiTabId))) {
             fxActiveEmojiTabId = activeList.length > 0 ? activeList[0].group.id : '__recent__';
         }
 
@@ -300,6 +355,17 @@
                 fxRenderEmojiPanel(chatKey, false);
             });
             $tabsEl.append($recentTab);
+
+            // 紧随最近使用之后：收藏夹 Tab
+            const $favTab = p$('<button type="button" class="fx-emoji-tab" data-gid="__fav__" title="收藏夹"><i class="fa-solid fa-star"></i></button>');
+            $favTab.on('click', (ev) => {
+                ev.stopPropagation();
+                if (!fxEmojiManageMode && fxActiveEmojiTabId === '__fav__') return;
+                fxEmojiManageMode = false;
+                fxActiveEmojiTabId = '__fav__';
+                fxRenderEmojiPanel(chatKey, false);
+            });
+            $tabsEl.append($favTab);
 
             listToRender.forEach(({ group }) => {
                 const iconOrig = fxEmojiFullUrl(group.icon);
@@ -351,10 +417,16 @@
             $panel.append($preview, $inner);
         }
 
+        const LOCK_SVG = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
         const $preview = $panel.find('#fx-emoji-preview').hide();
-        const showPreview = (src, fullName) => {
+        const showPreview = (src, fullName, isLocked = false) => {
             $preview.find('img').attr('src', src);
-            $preview.find('.fx-emoji-preview-name').text(fullName);
+            const $nameEl = $preview.find('.fx-emoji-preview-name');
+            if (isLocked) {
+                $nameEl.html(`<span class="fx-emoji-preview-lock">${LOCK_SVG}</span>${fxEscapeHtml(fullName)}`);
+            } else {
+                $nameEl.text(fullName);
+            }
             $preview.css('display', 'flex');
         };
         const hidePreview = () => { $preview.hide(); };
@@ -386,6 +458,18 @@
                 itemsToRender = fxGetRecentEmojis().map(fk => unlockedMap.get(fk)).filter(Boolean);
                 $panel.find('#fx-emoji-hdr-title').text(`最近使用 (${itemsToRender.length})`);
                 $panel.find('#fx-emoji-hdr-tag').text('快捷');
+            } else if (fxActiveEmojiTabId === '__fav__') {
+                const favKeys = fxGetFavoriteEmojis();
+                itemsToRender = favKeys.map(fk => {
+                    const meta = fxFindEmojiMeta(fk);
+                    if (!meta) return null;
+                    return Object.assign({}, meta, {
+                        isLocked: !!(meta.groupId && !activeIds.has(meta.groupId))
+                    });
+                }).filter(Boolean);
+                const lockedCnt = itemsToRender.filter(x => x.isLocked).length;
+                $panel.find('#fx-emoji-hdr-title').text(`收藏夹 (${itemsToRender.length})`);
+                $panel.find('#fx-emoji-hdr-tag').text(lockedCnt > 0 ? `含 ${lockedCnt} 个未解锁` : '全局收藏');
             } else {
                 const curEntry = activeList.find(x => x.group.id === fxActiveEmojiTabId) || activeList[0];
                 const curGroup = curEntry ? curEntry.group : null;
@@ -404,11 +488,15 @@
             $body.append($grid);
 
             if (itemsToRender.length === 0) {
-                $grid.append(`<div class="fx-emoji-empty">${fxActiveEmojiTabId === '__recent__' ? '还没有最近使用过的表情，先去挑一个发送吧~' : '当前分组暂无表情'}</div>`);
+                const emptyText = fxActiveEmojiTabId === '__recent__'
+                    ? '还没有最近使用过的表情，先去挑一个发送吧~'
+                    : (fxActiveEmojiTabId === '__fav__' ? '还没有收藏的表情，点击聊天中表情旁的 ★ 即可收藏~' : '当前分组暂无表情');
+                $grid.append(`<div class="fx-emoji-empty">${emptyText}</div>`);
             } else {
                 const BATCH_SIZE = 4;
                 let offset = 0;
                 const docObj = pWindow.document || document;
+                const panelFavSet = new Set(fxGetFavoriteEmojis());
                 const mountNextBatch = () => {
                     if (renderSeq !== fxEmojiRenderSeq || !$grid[0] || !$grid[0].isConnected) return;
                     const frag = docObj.createDocumentFragment();
@@ -417,7 +505,7 @@
                         const it = itemsToRender[i];
                         const renderSrc = fxResolveEmojiRenderSrc(it.origUrl);
                         const card = docObj.createElement('div');
-                        card.className = 'fx-emoji-card';
+                        card.className = 'fx-emoji-card' + (it.isLocked ? ' is-locked' : '');
                         const slot = docObj.createElement('div');
                         slot.className = 'fx-emoji-slot';
                         const img = docObj.createElement('img');
@@ -432,15 +520,53 @@
                         label.className = 'fx-emoji-label';
                         label.textContent = it.shortName;
                         slot.appendChild(img);
+                        if (it.isLocked) {
+                            const lockBadge = docObj.createElement('span');
+                            lockBadge.className = 'fx-emoji-lock-badge';
+                            lockBadge.innerHTML = LOCK_SVG;
+                            slot.appendChild(lockBadge);
+                        }
+                        const isCardFav = panelFavSet.has(it.fullKey);
+                        const favBtn = docObj.createElement('button');
+                        favBtn.type = 'button';
+                        favBtn.className = 'fx-emoji-card-fav' + (isCardFav ? ' is-fav' : '');
+                        favBtn.title = isCardFav ? '取消收藏' : '加入收藏';
+                        favBtn.innerHTML = `<i class="${isCardFav ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
+                        favBtn.onclick = async function (ev) {
+                            ev.stopPropagation();
+                            const res = await fxToggleFavoriteEmoji(it.fullKey);
+                            if (res.added) panelFavSet.add(it.fullKey);
+                            else panelFavSet.delete(it.fullKey);
+                            fxSyncChatEmojiFavButtons(it.fullKey, res.added);
+                            if (typeof notify === 'function') {
+                                notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${it.fullKey}」` : `已取消收藏「${it.fullKey}」`);
+                            }
+                            if (fxActiveEmojiTabId === '__fav__') {
+                                hidePreview();
+                                fxRenderEmojiPanel(chatKey, false);
+                            } else {
+                                favBtn.classList.toggle('is-fav', res.added);
+                                favBtn.title = res.added ? '取消收藏' : '加入收藏';
+                                favBtn.innerHTML = `<i class="${res.added ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
+                            }
+                        };
+                        slot.appendChild(favBtn);
                         card.appendChild(slot);
                         card.appendChild(label);
                         card.onmouseenter = function () {
-                            if (img.dataset.fxBroken !== '1') showPreview(img.currentSrc || img.src, it.fullKey);
+                            if (img.dataset.fxBroken !== '1') {
+                                showPreview(img.currentSrc || img.src, it.fullKey, !!it.isLocked);
+                            }
                         };
                         card.onmouseleave = hidePreview;
                         card.onclick = function (ev) {
                             ev.stopPropagation();
                             if (fxEmojiManualRetry(img)) return;
+                            if (it.isLocked) {
+                                hidePreview();
+                                fxConfirmForceUnlockEmojiGroup(chatKey, it.groupId, it.groupName);
+                                return;
+                            }
                             hidePreview();
                             fxRecordRecentEmoji(it.fullKey);
                             const $input = p$('#fx-input');
@@ -595,6 +721,7 @@
             $area.append('<div class="fx-load-more" id="fx-load-more"><i class="fa-solid fa-chevron-up"></i> 上拉加载更多</div>');
         }
         const nowGameParsed = fxParseGameTime(getCurrentGameTime());
+        const favEmojiSet = new Set(fxGetFavoriteEmojis());
         let lastValidTimeParsed = null;
         let lastShownDividerParsed = null;
         let msgsSinceLastDivider = 0;
@@ -637,17 +764,22 @@
             const isStandaloneEmoji = /^(\[表情[：:].*?\])+$/.test(rawContent);
             const bubbleClass = isStandaloneEmoji ? "fx-msg-bubble fx-msg-bubble-transparent" : "fx-msg-bubble";
 
-            let displayContent = rawContent;
-            const emojiRegex = /\[表情[：:]\s*(.*?)\]/g; let match;
-            while ((match = emojiRegex.exec(displayContent)) !== null) {
-                const eName = match[1];
+            const displayContent = rawContent.replace(/\[表情[：:]\s*(.*?)\]/g, (fullMatch, eName) => {
                 const matchedKey = fxMatchEmojiKey(eName);
-                if (matchedKey) {
-                    const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
-                    const renderSrc = fxResolveEmojiRenderSrc(origUrl);
-                    displayContent = displayContent.replace(match[0], `<img src="${renderSrc}" data-orig-src="${origUrl}" class="feixun-emoji" onload="window.fxEmojiImgLoad&&window.fxEmojiImgLoad(this)" onerror="window.fxEmojiImgError&&window.fxEmojiImgError(this)" onclick="window.fxEmojiManualRetry&&window.fxEmojiManualRetry(this)">`);
+                if (!matchedKey) return fullMatch;
+                const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
+                const renderSrc = fxResolveEmojiRenderSrc(origUrl);
+                const escKey = fxEscapeHtml(matchedKey);
+                const isFav = favEmojiSet.has(matchedKey);
+                const starBtnHtml = !bm
+                    ? `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>`
+                    : '';
+                const imgHtml = `<img src="${renderSrc}" data-orig-src="${origUrl}" class="feixun-emoji" title="${escKey}" onload="window.fxEmojiImgLoad&&window.fxEmojiImgLoad(this)" onerror="window.fxEmojiImgError&&window.fxEmojiImgError(this)" onclick="window.fxEmojiManualRetry&&window.fxEmojiManualRetry(this)">`;
+                if (isStandaloneEmoji) {
+                    return `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}<span class="fx-emoji-hover-tip">${escKey}</span></span>${starBtnHtml}</span>`;
                 }
-            }
+                return `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}${starBtnHtml}</span>`;
+            });
 
             const targetAvatar = isGroup ? fxResolveAvatar(msg.senderName) : fxResolveAvatar(charKey);
             const avatarHtml = !isMine ? `<img src="${targetAvatar || getDefaultAvatarBase64()}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${msg.senderName}">` : ``;
@@ -725,6 +857,20 @@
             }
         }
 
+        // 【新增】点击表情旁五角星：收藏 / 取消收藏表情（存入全局变量）
+        p$('#fx-chat-area .fx-emoji-fav-btn').off('click').on('click', async function(e) {
+            e.stopPropagation();
+            const fullKey = p$(this).attr('data-emoji-key');
+            if (!fullKey) return;
+            const res = await fxToggleFavoriteEmoji(fullKey);
+            fxSyncChatEmojiFavButtons(fullKey, res.added);
+            if (typeof notify === 'function') {
+                notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`);
+            }
+            if (p$('#fx-emoji-panel').is(':visible') && !fxEmojiManageMode && fxActiveEmojiTabId === '__fav__' && currentChatChar) {
+                fxRenderEmojiPanel(currentChatChar, false);
+            }
+        });
         // 【新增】点击气泡下方引用条：定位原消息
         p$('#fx-chat-area .fx-msg-quote').off('click').on('click', function(e) {
             e.stopPropagation();

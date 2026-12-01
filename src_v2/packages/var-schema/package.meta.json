@@ -1,0 +1,11 @@
+{
+  "name": "var_schema",
+  "displayName": "变量结构",
+  "kind": "script",
+  "enabled": true,
+  "version": "2.0.0",
+  "entry": "index.js",
+  "verifyToken": "__wuwa_varstruct_loaded__",
+  "localCardScriptFile": "变量结构.js",
+  "sentinelInstanceId": "SV"
+}

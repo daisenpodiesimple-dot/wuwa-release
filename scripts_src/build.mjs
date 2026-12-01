@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * scripts_src/build.mjs — 鸣潮角色卡脚本统一模块化打包、校验与 R2 热更新发布工具（零依赖）
+ * scripts_src/build.mjs — 鸣潮角色卡脚本统一模块化打包、校验、安全压缩与 R2 热更新发布工具
  *
  * 支持目标：feixun | worldbook_ctrl | plot_logic | cg_gallery | --all
  *
  * 常用命令：
- *   node scripts_src/build.mjs feixun                      # 仅打包并校验飞讯
- *   node scripts_src/build.mjs feixun --deploy             # 打包 + 校验 + 上传 R2 并更新 manifest.json
- *   node scripts_src/build.mjs --all --deploy              # 全量打包 + 校验 + 上传 R2
+ *   node scripts_src/build.mjs feixun                      # 打包 + esbuild 安全压缩 + 校验飞讯
+ *   node scripts_src/build.mjs feixun --deploy             # 打包 + 压缩 + 校验 + 上传 R2 并更新 manifest.json
+ *   node scripts_src/build.mjs --all --deploy              # 全量打包 + 压缩 + 校验 + 上传 R2
+ *   node scripts_src/build.mjs feixun --no-minify          # 跳过压缩，直接输出/部署可读源码版
  *   node scripts_src/build.mjs --all --install-loader      # 将所有轻量 Loader 写入 tavern_sync/.../脚本/
  *   node scripts_src/build.mjs feixun --local              # 切回离线完整单文件写入 tavern_sync/.../脚本/
  *   node scripts_src/build.mjs feixun --verify-exact <备份路径>  # 验证与原文件逐字等价
@@ -57,7 +58,27 @@ function escapeTemplateLiteral(str) {
   return str.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 }
 
-function assembleBundle(targetDir, manifest) {
+let cachedEsbuild;
+async function loadEsbuild() {
+  if (cachedEsbuild !== undefined) return cachedEsbuild;
+  try {
+    cachedEsbuild = await import('esbuild');
+  } catch {
+    cachedEsbuild = null;
+  }
+  return cachedEsbuild;
+}
+
+function compactHtmlSafe(html) {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function assembleBundle(targetDir, manifest, { compactAssets = false, esbuildMod = null } = {}) {
   const parts = [];
   if (manifest.header && manifest.header.length) {
     parts.push(manifest.header.join('\n'));
@@ -76,7 +97,11 @@ function assembleBundle(targetDir, manifest) {
       const content = fs.readFileSync(path.join(targetDir, mod.file), 'utf8').replace(/\r\n/g, '\n');
       parts.push(content);
     } else if (mod.type === 'css') {
-      const css = fs.readFileSync(path.join(targetDir, mod.file), 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+      let css = fs.readFileSync(path.join(targetDir, mod.file), 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+      if (compactAssets && esbuildMod) {
+        const minCss = await esbuildMod.transform(css, { loader: 'css', minify: true, legalComments: 'none' });
+        css = minCss.code.trim();
+      }
       const indent = mod.indent ?? '    ';
       const comment = mod.comment ? `${mod.comment}\n` : '';
       const closeIndent = mod.closeIndent ?? indent;
@@ -86,7 +111,10 @@ function assembleBundle(targetDir, manifest) {
         `\n${closeIndent}\`;\n`
       );
     } else if (mod.type === 'html') {
-      const html = fs.readFileSync(path.join(targetDir, mod.file), 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+      let html = fs.readFileSync(path.join(targetDir, mod.file), 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+      if (compactAssets) {
+        html = compactHtmlSafe(html);
+      }
       const indent = mod.indent ?? '    ';
       const closeIndent = mod.closeIndent ?? indent;
       parts.push(
@@ -346,17 +374,57 @@ function normalizeForExactDiff(code) {
 
 async function runTargets(targets) {
   const builtItems = [];
+  const skipMinify = hasFlag('--no-minify');
+  const esbuildMod = skipMinify ? null : await loadEsbuild();
+  if (!skipMinify && !esbuildMod) {
+    console.warn('⚠️  未检测到 esbuild，回退为未压缩模式（可运行 npm install 启用自动压缩）');
+  }
+
   for (const name of targets) {
     const { dir, manifest } = readManifest(name);
-    const bundleCode = assembleBundle(dir, manifest);
+    const bundleCode = await assembleBundle(dir, manifest);
     const distPath = path.join(dir, 'dist', `${manifest.name}.bundle.js`);
     fs.mkdirSync(path.dirname(distPath), { recursive: true });
     fs.writeFileSync(distPath, bundleCode, 'utf8');
-    console.log(`📦 [${name}] 已打包: scripts_src/${name}/dist/${manifest.name}.bundle.js (${(Buffer.byteLength(bundleCode, 'utf8') / 1024).toFixed(1)} KB, ${bundleCode.split('\n').length} 行)`);
+    const rawBytes = Buffer.byteLength(bundleCode, 'utf8');
+    console.log(`📦 [${name}] 已打包: scripts_src/${name}/dist/${manifest.name}.bundle.js (${(rawBytes / 1024).toFixed(1)} KB, ${bundleCode.split('\n').length} 行)`);
 
     if (!runChecks(dir, manifest, distPath)) {
       process.exitCode = 1;
       return false;
+    }
+
+    let publishCode = bundleCode;
+    if (esbuildMod) {
+      const compactSource = await assembleBundle(dir, manifest, { compactAssets: true, esbuildMod });
+      // 安全压缩：去空白/注释 + 语法精简，保留标识符名（确保内联 onclick 与 Loader verifyToken 100% 不受影响）
+      const minRes = await esbuildMod.transform(compactSource, {
+        loader: 'js',
+        minifyWhitespace: true,
+        minifySyntax: true,
+        minifyIdentifiers: false,
+        legalComments: 'none',
+        target: 'es2020',
+      });
+      const minCode = minRes.code;
+      const minPath = path.join(dir, 'dist', `${manifest.name}.min.js`);
+      fs.writeFileSync(minPath, minCode, 'utf8');
+
+      const minChk = spawnSync(process.execPath, ['--check', minPath], { encoding: 'utf8' });
+      if (minChk.status !== 0) {
+        console.error(`❌ [${manifest.name}] 压缩产物 JS 语法校验失败:\n`, minChk.stderr || minChk.stdout);
+        process.exitCode = 1;
+        return false;
+      }
+      if (manifest.verifyToken && !minCode.includes(manifest.verifyToken)) {
+        console.error(`❌ [${manifest.name}] 压缩产物缺失 verifyToken (${manifest.verifyToken})，已中止`);
+        process.exitCode = 1;
+        return false;
+      }
+      const minBytes = Buffer.byteLength(minCode, 'utf8');
+      const savedPct = (((rawBytes - minBytes) / rawBytes) * 100).toFixed(1);
+      console.log(`🗜️  [${name}] esbuild 安全压缩: ${(rawBytes / 1024).toFixed(1)} KB → ${(minBytes / 1024).toFixed(1)} KB (-${savedPct}%)`);
+      publishCode = minCode;
     }
 
     const verifyPath = getFlagValue('--verify-exact');
@@ -383,8 +451,8 @@ async function runTargets(targets) {
 
     if (hasFlag('--local')) {
       const target = path.resolve(ROOT_DIR, manifest.targetLocalPath);
-      fs.writeFileSync(target, bundleCode, 'utf8');
-      console.log(`💾 [${name}] 已写入本地完整单文件: ${manifest.targetLocalPath}`);
+      fs.writeFileSync(target, publishCode, 'utf8');
+      console.log(`💾 [${name}] 已写入本地完整单文件: ${manifest.targetLocalPath} (${(Buffer.byteLength(publishCode, 'utf8') / 1024).toFixed(1)} KB)`);
     }
 
     if (hasFlag('--install-loader')) {
@@ -400,7 +468,7 @@ async function runTargets(targets) {
       console.log(`⚡ [${name}] 已写入轻量热更新加载器: ${manifest.targetLocalPath} (${(Buffer.byteLength(loaderCode, 'utf8') / 1024).toFixed(2)} KB)`);
     }
 
-    builtItems.push({ manifest, bundleCode });
+    builtItems.push({ manifest, bundleCode: publishCode });
   }
 
   if (hasFlag('--deploy') && builtItems.length) {

@@ -1,0 +1,31 @@
+/**
+ * @file constants.js
+ * @description `sync-hub` 云端同步中枢常量、隔离前缀地址与存储键配置
+ */
+
+export const SYNC_HUB_VERSION = '2.0.0';
+
+export const R2_PUBLIC_ORIGIN = 'https://wuwaimages.dpdns.org';
+export const R2_CHANNEL_PREFIX = 'v2-beta';
+export const RELEASE_MANIFEST_URL = `${R2_PUBLIC_ORIGIN}/${R2_CHANNEL_PREFIX}/release-manifest.json`;
+export const SCRIPTS_MANIFEST_URL = `${R2_PUBLIC_ORIGIN}/${R2_CHANNEL_PREFIX}/scripts/manifest.json`;
+
+export const DEFAULT_WORLDBOOK_NAME = 'WuWa World Info MVU';
+export const WORLDBOOK_META_ENTRY_NAME = '🔧[系统]世界书版本印章';
+export const VAR_SCHEMA_SCRIPT_ID = 'fc8884c7-450a-4122-8151-8aca4cb72ed2';
+export const VAR_SCHEMA_SCRIPT_NAME = '变量结构';
+
+export const SYNC_BUTTON_NAME = '🔄 检查云端更新';
+
+export const CODEC_SCHEME = 'wuwa-b64-xor-v1';
+export const CODEC_XOR_KEY = 'WuWaSolaris3V2SyncKey2026';
+
+export const STORAGE_KEYS = Object.freeze({
+  REGEX_HASH: 'wuwa_v2_sync_regex_hash',
+  VAR_SCHEMA_HASH: 'wuwa_v2_sync_var_schema_hash',
+  DECLINED_WB_BUILD: 'wuwa_v2_declined_wb_build',
+});
+
+export const MANIFEST_TIMEOUT_MS = 8000;
+export const ASSET_TIMEOUT_MS = 30000;
+export const STARTUP_DELAY_MS = 1200;

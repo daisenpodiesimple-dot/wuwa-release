@@ -1,0 +1,159 @@
+/**
+ * @file blue-strategy-sync.js
+ * @description 剧情/梗概词条自动蓝灯 (autoBlue) 与手动常驻蓝灯 (manualBlue) 状态机同步
+ */
+
+import { toast, updateWorldbookQueued } from './host-env.js';
+import {
+  SWITCHER_STATE,
+  runtimeState,
+  uiHooks,
+  saveAutoBlueUids,
+} from './state.js';
+import { matchSimpTradMode, isAutoBlueKeywordHit } from './entry-scanner.js';
+import { applyStrategyChanges } from './worldbook-ops.js';
+
+/**
+ * 清理残留自动蓝灯（导入/重置后非手动蓝灯却处于 constant 的剧情/梗概词条降回 selective）
+ */
+export async function cleanupResidualAutoBlue(localData, roundWb = null) {
+  const stories = (localData && localData.stories) || [];
+  const summaries = (localData && localData.summaries) || [];
+  const allItems = [...stories, ...summaries];
+  if (allItems.length === 0) return false;
+
+  const mode = SWITCHER_STATE.simpTradMode;
+  const opsByBook = {};
+  allItems.forEach((item) => {
+    if (runtimeState.manualBlueUids.includes(item.uid)) return;
+    const strategy = item.strategy || {};
+    if (strategy.type === 'constant') {
+      if (!matchSimpTradMode(item.simpTrad, mode)) return;
+      if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
+      opsByBook[item.bookName].push({ uid: item.uid, strategy: { ...strategy, type: 'selective' } });
+    }
+  });
+
+  const bookNames = Object.keys(opsByBook);
+  for (const bookName of bookNames) {
+    if (roundWb) {
+      opsByBook[bookName].forEach((op) => roundWb.strategies.set(op.uid, op.strategy));
+    } else {
+      await applyStrategyChanges(bookName, opsByBook[bookName], true);
+    }
+  }
+  return bookNames.length > 0;
+}
+
+/**
+ * 自动蓝灯策略同步：剧情优先于梗概，仅保留唯一命中项为 constant
+ */
+export async function syncAutoBlueStrategies(localData, displayText) {
+  const stories = (localData && localData.stories) || [];
+  const summaries = (localData && localData.summaries) || [];
+  if (stories.length === 0 && summaries.length === 0) return false;
+
+  const mode = SWITCHER_STATE.simpTradMode;
+  const storyHits = stories
+    .filter(
+      (s) =>
+        s.enabled &&
+        matchSimpTradMode(s.simpTrad, mode) &&
+        !runtimeState.manualBlueUids.includes(s.uid) &&
+        isAutoBlueKeywordHit(s, displayText)
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+
+  const summaryHits = summaries
+    .filter(
+      (s) =>
+        s.enabled &&
+        matchSimpTradMode(s.simpTrad, mode) &&
+        !runtimeState.manualBlueUids.includes(s.uid) &&
+        isAutoBlueKeywordHit(s, displayText)
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+
+  const candidates = [...storyHits, ...summaryHits];
+  const keepUid = candidates.length > 0 ? candidates[0].uid : null;
+
+  const opsByBook = {};
+  const nextAutoBlueUids = [];
+  const allItems = [...stories, ...summaries];
+
+  allItems.forEach((item) => {
+    if (runtimeState.manualBlueUids.includes(item.uid)) return;
+    const strategy = item.strategy || {};
+    const isAutoBlueNow = runtimeState.autoBlueUids.includes(item.uid);
+    let nextStrategy = null;
+
+    if (item.uid === keepUid) {
+      nextAutoBlueUids.push(item.uid);
+      if (strategy.type !== 'constant') {
+        nextStrategy = { ...strategy, type: 'constant' };
+      }
+    } else if (isAutoBlueNow && strategy.type === 'constant') {
+      nextStrategy = { ...strategy, type: 'selective' };
+    }
+
+    if (!nextStrategy) return;
+    if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
+    opsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
+  });
+
+  const bookNames = Object.keys(opsByBook);
+  for (const bookName of bookNames) {
+    await applyStrategyChanges(bookName, opsByBook[bookName], true);
+  }
+
+  const changed =
+    bookNames.length > 0 || runtimeState.autoBlueUids.join(',') !== nextAutoBlueUids.join(',');
+  runtimeState.autoBlueUids = nextAutoBlueUids;
+  if (changed) await saveAutoBlueUids();
+  return changed;
+}
+
+/**
+ * 手动切换条目触发策略（自动绿灯/自动蓝灯 ↔ 手动常驻蓝灯）
+ */
+export async function toggleStrategy(bookName, uid) {
+  try {
+    const isManualBlue = runtimeState.manualBlueUids.includes(uid);
+    if (!isManualBlue) {
+      await updateWorldbookQueued(
+        bookName,
+        (entries) =>
+          entries.map((e) => {
+            if (e.uid !== uid) return e;
+            const currentType = e.strategy?.type || 'selective';
+            if (currentType === 'constant') return e;
+            return { ...e, strategy: { ...e.strategy, type: 'constant' } };
+          }),
+        { render: 'immediate' }
+      );
+      runtimeState.autoBlueUids = runtimeState.autoBlueUids.filter((x) => x !== uid);
+      if (!runtimeState.manualBlueUids.includes(uid)) {
+        runtimeState.manualBlueUids.push(uid);
+      }
+    } else {
+      await updateWorldbookQueued(
+        bookName,
+        (entries) =>
+          entries.map((e) =>
+            e.uid !== uid ? e : { ...e, strategy: { ...e.strategy, type: 'selective' } }
+          ),
+        { render: 'immediate' }
+      );
+      runtimeState.manualBlueUids = runtimeState.manualBlueUids.filter((x) => x !== uid);
+    }
+
+    await saveAutoBlueUids();
+    toast('success', '触发策略已切换');
+    setTimeout(() => {
+      uiHooks.loadDataAndRender();
+      uiHooks.refreshFloatingWindowContent();
+    }, 100);
+  } catch (e) {
+    toast('error', '策略切换失败: ' + e.message);
+  }
+}

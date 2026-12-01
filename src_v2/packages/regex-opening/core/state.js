@@ -1,0 +1,97 @@
+/**
+ * @file state.js
+ * @description [开场白]鸣潮开场 响应式状态存储、模式派生选择器与内部事件总线
+ */
+
+export const state = {
+  page: 0,
+  maxPage: 0,
+  /** @type {'原著漂泊者' | '自定义漂泊者' | '共鸣者' | '完全自定义' | null} */
+  mode: null,
+  myGender: '男',
+  npcGender: '女',
+  combatScheme: '官方',
+  /** @type {Array<{ 属性: string, 能力: string }>} */
+  attrs: [],
+  /** 漂泊者模式下用户对 NPC 开关的手动选择记忆 */
+  npcUserPref: false,
+
+  /** 环境与世界书回显缓存 */
+  cachedStoryMap: null,
+  targetBookName: null,
+  initEntryUid: null,
+  openingEntryUid: null,
+  cachedOpeningContent: '',
+  chatProfileLoaded: false,
+  lastRestoredProfile: null,
+
+  /** 生命周期与跨子模块协调位（替代旧版 window.wwAgreementOpen 等全局变量） */
+  agreementOpen: false,
+  begunApplied: false,
+  begunByStatus: false,
+  loaderHidden: false,
+  loadStart: Date.now(),
+
+  /** 主题切换联动音乐回调（由 music-player 注册） */
+  /** @type {((themeKey: string) => void) | null} */
+  onThemeMusicSwitch: null,
+};
+
+export function isRoverMode() {
+  return state.mode === '原著漂泊者' || state.mode === '自定义漂泊者';
+}
+
+export function customCharMode() {
+  return state.mode === '共鸣者' || state.mode === '完全自定义';
+}
+
+export function formSkipped() {
+  return state.mode === '原著漂泊者';
+}
+
+export function combatVisible() {
+  if (state.mode === '共鸣者') return true;
+  if (state.mode === '自定义漂泊者') return state.combatScheme === '自填';
+  return false;
+}
+
+export function modeLabel() {
+  switch (state.mode) {
+    case '原著漂泊者':
+      return '原著漂泊者';
+    case '自定义漂泊者':
+      return '自定义漂泊者（战力：' + (state.combatScheme === '官方' ? '官方' : '自填') + '）';
+    case '共鸣者':
+      return '自定义角色 · 共鸣者';
+    case '完全自定义':
+      return '自定义角色 · 完全自定义';
+    default:
+      return '未选择';
+  }
+}
+
+/**
+ * 读取指定选择器表单控件去首尾空白的字符串值
+ * @param {string} sel
+ * @returns {string}
+ */
+export function v(sel) {
+  const $ = window.jQuery;
+  if ($) return ($(sel).val() || '').toString().trim();
+  const el = /** @type {HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null} */ (
+    document.querySelector(sel)
+  );
+  return (el?.value || '').toString().trim();
+}
+
+/**
+ * 派发开场白内部自定义事件（基于原生 CustomEvent，避免依赖 jQuery 事件池）
+ * @param {'ww:loader-hidden' | 'ww:story-begun' | 'ww:story-resume' | 'ww:agreement-closed'} eventName
+ */
+export function emitOpeningEvent(eventName) {
+  try {
+    document.dispatchEvent(new CustomEvent(eventName));
+  } catch {
+    // ignore
+  }
+}

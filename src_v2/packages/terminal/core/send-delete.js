@@ -1,0 +1,249 @@
+/**
+ * @file send-delete.js
+ * @description 飞讯撤回重编辑与批量勾选删除模式引擎（并重导出发送接口供 UI 统一使用）
+ */
+
+import {
+  getHostDoc,
+  getJQ,
+  notify,
+  apiInsertOrAssignVariables,
+  hostConfirm,
+} from './host-env.js';
+import { uiState, uiHooks, withStoreLock } from './state.js';
+import {
+  getFeixunLogs,
+  fxPurgePendingLogs,
+  getFxSummaries,
+} from './storage-config.js';
+import { deletePhysicalFeixunMessages } from './physical-sync.js';
+import { dispatchFeixunSync } from './worldbook-sync.js';
+import {
+  fxGetQuietPending,
+  fxConsumeQuietPending,
+  handleQuietSendMessage,
+  handleTriggerQuietReplies,
+  handlePrivateMessage,
+  handleGroupSendMessage,
+  handleSendMessage,
+  handleSendMessageBatch,
+} from './send-engine.js';
+
+export {
+  fxGetQuietPending,
+  fxConsumeQuietPending,
+  handleQuietSendMessage,
+  handleTriggerQuietReplies,
+  handlePrivateMessage,
+  handleGroupSendMessage,
+  handleSendMessage,
+  handleSendMessageBatch,
+};
+
+export function updateBatchBarUI() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const n = uiState.batchSelected ? uiState.batchSelected.size : 0;
+  p$('#fx-batch-count').text('已选 ' + n + ' 条');
+  p$('#fx-batch-delete').prop('disabled', n === 0);
+}
+
+export function fxEnterBatchMode(charKey, msgId) {
+  const p$ = getJQ();
+  uiState.batchMode = true;
+  uiState.batchCharKey = charKey;
+  uiState.batchSelected.clear();
+  if (msgId) uiState.batchSelected.add(msgId);
+  if (p$) {
+    p$('#fx-batch-bar').css('display', 'flex');
+    p$('#fx-batch-delete').text('删除').prop('disabled', false);
+  }
+  uiHooks.renderChatMessages(charKey, false);
+  updateBatchBarUI();
+}
+
+export function fxExitBatchMode() {
+  const p$ = getJQ();
+  uiState.batchMode = false;
+  uiState.batchCharKey = null;
+  uiState.batchSelected.clear();
+  if (p$) p$('#fx-batch-bar').hide();
+}
+
+export function findAffectedSummaries(charKey, ids) {
+  try {
+    const nums = (ids || []).map((id) => parseInt(String(id).replace(/\D/g, ''), 10) || 0);
+    if (nums.length === 0) return [];
+    const minNo = Math.min(...nums);
+    if (minNo <= 0) return [];
+    const summaries = getFxSummaries()[charKey] || [];
+    return summaries.filter((s) => {
+      const endNo = parseInt(String(s.endMsgId || '').replace(/\D/g, ''), 10) || 0;
+      return endNo >= minNo;
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function fxBatchDelete() {
+  const charKey = uiState.batchCharKey;
+  const sel = uiState.batchSelected;
+  if (!charKey || !sel || sel.size === 0) {
+    notify('warning', '请先选择要删除的消息');
+    return;
+  }
+  const ids = Array.from(sel);
+  const affectedSums = findAffectedSummaries(charKey, ids);
+  if (affectedSums.length > 0) {
+    const okDel = hostConfirm(
+      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
+    );
+    if (!okDel) return;
+  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。`)) {
+    return;
+  }
+
+  const idSet = new Set(ids);
+  const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
+  fxPurgePendingLogs(charKey, idSet);
+
+  const p$ = getJQ();
+  const area = getHostDoc()?.getElementById('fx-chat-area');
+  const prevScroll = area ? area.scrollTop : 0;
+  fxExitBatchMode();
+  if (p$) {
+    p$('#fx-chat-area').removeClass('fx-batch-mode');
+    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
+      const $row = p$(this);
+      const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
+      if (rid && idSet.has(rid)) $row.remove();
+      else {
+        $row.removeClass('fx-batch-selected');
+        $row.find('.fx-batch-check, .fx-batch-row-mask').remove();
+      }
+    });
+    while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
+      p$('#fx-chat-area').children().last().remove();
+    }
+  }
+  if (area) area.scrollTop = prevScroll;
+
+  notify(
+    affectedSums.length > 0 ? 'warning' : 'success',
+    affectedSums.length > 0
+      ? `已删除 ${targetMsgs.length} 条消息与 ${affectedSums.length} 条关联总结归档，请手动重新总结。`
+      : `已删除 ${targetMsgs.length} 条记录。`
+  );
+
+  (async () => {
+    try {
+      await withStoreLock(async () => {
+        const freshLogs = getFeixunLogs();
+        freshLogs[charKey] = (freshLogs[charKey] || []).filter((m) => !idSet.has(m.msgId));
+        const patch = { feixun_logs: freshLogs };
+        if (affectedSums.length > 0) {
+          const freshSummaries = getFxSummaries();
+          const sumIds = new Set(affectedSums.map((s) => s.summaryId));
+          freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
+            (s) => !sumIds.has(s.summaryId)
+          );
+          patch.fx_summaries = freshSummaries;
+        }
+        await apiInsertOrAssignVariables(patch, { type: 'chat' });
+      });
+      if (uiState.currentChatChar === charKey && !uiState.batchMode) {
+        const a = getHostDoc()?.getElementById('fx-chat-area');
+        const curSt = a ? a.scrollTop : 0;
+        uiHooks.renderChatMessages(charKey, false, 1, false);
+        if (a) a.scrollTop = curSt;
+      }
+      await deletePhysicalFeixunMessages(charKey, targetMsgs);
+      await dispatchFeixunSync();
+    } catch (err) {
+      console.warn('[终端] 批量删除后台落盘或清理异常:', err);
+      notify('error', '批量删除后台同步异常：' + (err.message || err));
+    }
+  })();
+}
+
+export async function fxEditMessage(charKey, msgId) {
+  const logs = getFeixunLogs()[charKey] || [];
+  const targetIndex = logs.findIndex((m) => m.msgId === msgId);
+  if (targetIndex === -1) return;
+
+  let runStart = targetIndex;
+  while (runStart > 0) {
+    const prev = logs[runStart - 1];
+    if (prev && prev.isUser && prev.type !== 'poke') runStart--;
+    else break;
+  }
+  const removedMessages = logs.slice(runStart);
+  const userTexts = [];
+  for (let i = runStart; i < logs.length; i++) {
+    if (logs[i].isUser && logs[i].type !== 'poke') userTexts.push(logs[i].content);
+    else break;
+  }
+  const rawText = userTexts.join('\n') || logs[targetIndex].content;
+  const affectedSums = findAffectedSummaries(
+    charKey,
+    removedMessages.map((m) => m.msgId)
+  );
+  let confirmMsg =
+    '确定要撤回此消息及其之后的所有回复，并重新编辑吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
+  if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
+  if (!hostConfirm(confirmMsg)) return;
+
+  const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
+  fxPurgePendingLogs(charKey, removedIdSet);
+  const p$ = getJQ();
+  if (p$) {
+    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
+      const $row = p$(this);
+      const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
+      if (rid && removedIdSet.has(rid)) $row.remove();
+    });
+    while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
+      p$('#fx-chat-area').children().last().remove();
+    }
+    const $input = p$('#fx-input');
+    $input.val(rawText).trigger('input');
+    try {
+      $input.focus();
+    } catch {
+      // ignore
+    }
+  }
+  notify(
+    'success',
+    `已成功撤回 ${removedMessages.length} 条记录${
+      affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
+    }，同时将消息返回输入框`
+  );
+
+  (async () => {
+    try {
+      await withStoreLock(async () => {
+        const freshLogs = getFeixunLogs();
+        freshLogs[charKey] = (freshLogs[charKey] || []).slice(0, runStart);
+        const patch = { feixun_logs: freshLogs };
+        if (affectedSums.length > 0) {
+          const freshSummaries = getFxSummaries();
+          const sumIds = new Set(affectedSums.map((s) => s.summaryId));
+          freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
+            (s) => !sumIds.has(s.summaryId)
+          );
+          patch.fx_summaries = freshSummaries;
+        }
+        await apiInsertOrAssignVariables(patch, { type: 'chat' });
+      });
+      if (uiState.currentChatChar === charKey && (getFeixunLogs()[charKey] || []).length === runStart) {
+        uiHooks.renderChatMessages(charKey, false);
+      }
+      await deletePhysicalFeixunMessages(charKey, removedMessages);
+      await dispatchFeixunSync();
+    } catch (e) {
+      console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);
+    }
+  })();
+}

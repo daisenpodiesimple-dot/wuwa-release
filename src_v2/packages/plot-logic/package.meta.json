@@ -1,0 +1,11 @@
+{
+  "name": "plot_logic",
+  "displayName": "剧情控制台",
+  "kind": "script",
+  "enabled": true,
+  "version": "3.6.0-v2.2",
+  "entry": "index.js",
+  "verifyToken": "calculateStoryLogic",
+  "localCardScriptFile": "剧情逻辑.js",
+  "sentinelInstanceId": "SL"
+}

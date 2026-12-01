@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+/* __WUWA_V2_INLINE_CSS__ */
+</style>
+</head>
+<body>
+<div class="ww-app booting" id="ww-app" data-theme="v35">
+    <div class="ww-loader" id="ww-loader"><div class="spin"></div><div class="ld-text">Now Loading...</div></div>
+    <script>
+    setTimeout(function () {
+        var l = document.getElementById('ww-loader');
+        if (!l) return;
+        l.style.transition = 'opacity .6s ease'; l.style.opacity = '0';
+        setTimeout(function () { if (l.parentNode) l.parentNode.removeChild(l); }, 650);
+        var a = document.getElementById('ww-app'); if (a) a.classList.remove('booting');
+        try { document.dispatchEvent(new CustomEvent('ww:loader-hidden')); } catch (e) {}
+        try { if (window.jQuery) jQuery(document).trigger('ww:loader-hidden'); } catch (e) {}
+    }, 12500);
+    </script>
+    <div class="sweep"></div>
+    <div class="grain"></div>
+    <div class="theme-pop" id="theme-pop">
+        <div class="tp-name" id="ww-theme-name">此隙玄方</div>
+        <div class="tp-rows">
+            <div class="tp-row">
+                <span class="tp-cap">黑夜</span>
+                <span class="tp-group">
+                    <span class="tp-dot tp-v10" data-action="pick-theme" data-t="v10"><span class="tip">初醒今州</span></span>
+                    <span class="tp-dot tp-v20" data-action="pick-theme" data-t="v20"><span class="tip">狂欢咏夜</span></span>
+                    <span class="tp-dot tp-v30" data-action="pick-theme" data-t="v30"><span class="tip">星炬不熄</span></span>
+                    <span class="tp-dot tp-v35 active" data-action="pick-theme" data-t="v35"><span class="tip">此隙玄方</span></span>
+                    <span class="tp-dot tp-aimisi-ghost egg-hidden" data-action="pick-theme" data-t="aimisi_ghost" id="tp-ghost-dot"><span class="tip">雪融见春</span></span>
+                </span>
+            </div>
+            <div class="tp-row">
+                <span class="tp-cap">白天</span>
+                <span class="tp-group">
+                    <span class="tp-dot tp-jinhsi" data-action="pick-theme" data-t="jinhsi"><span class="tip">青汐龙吟</span></span>
+                    <span class="tp-dot tp-shouanren" data-action="pick-theme" data-t="shouanren"><span class="tip">潮岸守望</span></span>
+                    <span class="tp-dot tp-katixiya" data-action="pick-theme" data-t="katixiya"><span class="tip">雨霁桂香</span></span>
+                    <span class="tp-dot tp-aimisi" data-action="pick-theme" data-t="aimisi" id="tp-aimisi-dot"><span class="tip">甜心雪绒</span></span>
+                </span>
+            </div>
+        </div>
+    </div>
+    <div class="ww-stepper" id="ww-stepper">
+        <div class="step-item" data-action="step-jump" data-step="0"><span class="step-label">01 开始</span></div>
+        <div class="step-item" data-action="step-jump" data-step="1"><span class="step-label">02 身份</span></div>
+        <div class="step-item" data-action="step-jump" data-step="2" id="step-form"><span class="step-label">03 档案</span></div>
+        <div class="step-item" data-action="step-jump" data-step="3"><span class="step-label">04 开局</span></div>
+        <div class="step-item" data-action="step-jump" data-step="4"><span class="step-label">05 启程</span></div>
+        <button type="button" class="ww-music" id="ww-music-btn" data-action="toggle-music" title="开场音乐：点击切换">♪</button>
+    </div>
+    <div class="ww-page page-start active" data-page="0">
+        <div class="start-eyebrow a-anim a-d1">WUTHERING WAVES · SOLARIS-3</div>
+        <img class="start-logo a-logo" src="https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/OpeningLogos/WuwaLogo.png" alt="WuWa Logo" width="381" height="271" decoding="async">
+        <div class="start-begun-note"><span class="note-pulse">故事已经开场，旅途正在继续</span></div>
+        <div class="start-title a-anim a-d2" id="ww-slogan">鸣潮往复，文明不屈</div>
+        <div class="start-sep a-anim a-d3"></div>
+        <div class="start-quote a-anim a-d3">这颗星球的潮声里，从此有你的回音……</div>
+        <div class="start-welcome a-anim a-d4">欢迎来到，独属于你的索拉里斯。</div>
+        <div class="cta-wrap a-anim a-d5">
+            <button type="button" class="cta-main" id="ww-cta-btn" data-action="cta-enter">接入你的频率</button>
+            <div><button type="button" class="cta-sub-preset" id="ww-preset-btn" data-action="open-presets-gallery">选择预设开场白</button></div>
+        </div>
+        <div class="corner-btns a-anim a-d6">
+            <button type="button" class="tutorial-btn" id="ww-tutorial-btn" data-action="show-tutorial">📘 使用教程</button>
+            <button type="button" class="tutorial-btn" id="ww-default-btn" data-action="fill-default">📝 填写示例</button>
+            <button type="button" class="tutorial-btn" id="ww-mvu-toggle-btn" data-action="toggle-mvu-minimal">🧪 MVU简约模式</button>
+            <button type="button" class="tutorial-btn" id="ww-theme-btn" data-action="toggle-theme-pop">🎨 主题</button>
+        </div>
+        <div class="dep-panel a-anim a-d6 collapsed">
+            <div class="dep-summary-row" data-action="toggle-dep-panel">
+                <span class="dep-rule"></span><span class="dep-master" id="dep-master"></span>
+                <span class="dep-title">环境自检<span class="title-en">SYSTEM</span></span>
+                <span class="dep-mid">·</span><span id="dep-summary-text">自检中…</span>
+                <span class="dep-caret">▾</span><span class="dep-rule"></span>
+            </div>
+            <div class="dep-collapse"><div class="dep-collapse-inner">
+            <div class="dep-list">
+                <div class="dep-item"><span class="dep-dot" id="dep-mvu"></span><span class="dep-name">MVU 变量框架</span><span class="dep-tag" id="dep-mvu-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-varstruct"></span><span class="dep-name">变量结构</span><span class="dep-tag" id="dep-varstruct-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-storylogic"></span><span class="dep-name">剧情逻辑</span><span class="dep-tag" id="dep-storylogic-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-worldctrl"></span><span class="dep-name">世界书控制</span><span class="dep-tag" id="dep-worldctrl-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-feixun"></span><span class="dep-name">飞讯</span><span class="dep-tag" id="dep-feixun-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-storydb"></span><span class="dep-name">剧情数据库</span><span class="dep-tag" id="dep-storydb-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-ejs"></span><span class="dep-name">提示词模板 (EJS)</span><span class="dep-tag" id="dep-ejs-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-worldbook"></span><span class="dep-name">世界书绑定</span><span class="dep-tag" id="dep-worldbook-tag">检测中</span></div>
+                <div class="dep-item"><span class="dep-dot" id="dep-cggallery"></span><span class="dep-name">CG 图鉴</span><span class="dep-tag" id="dep-cggallery-tag">检测中</span></div>
+            </div>
+            <div id="dep-fix-hint">⚠️ 存在异常项：若刚进入就出现异常，可先尝试刷新页面重新检测；仍未恢复的话，请检查对应脚本/扩展是否启用，或重新导入完整角色卡。异常状态下开局可能失败。若无法解决，请前往 Discord 作品发布页（见页脚「作品发布 · 类脑 Discord」）查看问题自查与反馈。</div>
+            </div></div>
+        </div>
+        <div class="start-footer a-anim a-d6">
+            <div class="author-line">
+                <span>角色卡制作</span><span class="author-name">@夜の東側</span>
+                <a class="author-chip" href="https://discord.com/channels/1134557553011998840/1465696419959804131" target="_blank" rel="noopener noreferrer">作品发布 · 类脑 Discord ↗</a>
+            </div>
+            <div class="copyright-line">© @夜の東側 · 本角色卡为《鸣潮》同人创作，未经作者授权请勿转载、二次发布或商用</div>
+        </div>
+    </div>
+    <div class="ww-page" data-page="1">
+        <div class="section-title">选择扮演身份 <span class="title-en">IDENTITY</span></div>
+        <div class="mode-grid">
+            <div class="mode-card" id="card-original" data-action="pick-mode" data-mode="原著漂泊者">
+                <div class="card-check">✓</div><div class="mode-icon">🌊</div>
+                <div class="mode-name">原著漂泊者</div><div class="mode-tagline">原汁原味的漂泊者体验</div>
+                <div class="mode-desc">扮演苏醒于瑝珑今州的黑发金瞳漂泊者，继承官方设定与主线宿命，从你选定的剧情节点开始旅程。</div>
+            </div>
+            <div class="mode-card" id="card-frover" data-action="pick-mode" data-mode="自定义漂泊者">
+                <div class="card-check">✓</div><div class="mode-icon">⚔️</div>
+                <div class="mode-name">自定义漂泊者</div><div class="mode-tagline">保留漂泊者之名，设定由你书写</div>
+                <div class="mode-desc">仍是「漂泊者」：保留阿布、各地冒险留下的称号、「御者」与「黑海岸创始人」身份等官方设定，外貌、过往、性格、能力由你定义。⚠️ 实验性功能：仍可能有原著漂泊者的设定串入，选择即表示你能接受这一点。</div>
+            </div>
+            <div class="mode-card" id="card-custom" data-action="pick-mode" data-mode="自定义角色">
+                <div class="card-check">✓</div><div class="mode-icon">✨</div>
+                <div class="mode-name">自定义角色</div><div class="mode-tagline">以自己的身份踏上索拉里斯</div>
+                <div class="mode-desc">原创角色开局：可作为原世界观下的共鸣者，或完全自定义身份。原著主线由场上的 NPC 漂泊者承担。</div>
+            </div>
+        </div>
+        <div class="sub-area" id="sub-frover">
+            <div class="sub-box">
+                <div class="sub-label">战力方案</div>
+                <div class="submode-grid">
+                    <div class="submode-card" id="sp-official" data-action="set-scheme" data-scheme="官方">
+                        <div class="card-check">✓</div><div class="submode-name">保留官方战力</div>
+                        <div class="submode-desc">海啸级顶层战力、多属性共鸣、声骸能力，随剧情解锁。</div>
+                    </div>
+                    <div class="submode-card" id="sp-custom" data-action="set-scheme" data-scheme="自填">
+                        <div class="card-check">✓</div><div class="submode-name">自填战斗信息</div>
+                        <div class="submode-desc">共鸣属性、战力级别、武器自己写。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="sub-area" id="sub-custom">
+            <div class="sub-box">
+                <div class="sub-label">角色类型</div>
+                <div class="submode-grid">
+                    <div class="submode-card" id="sub-type-reso" data-action="set-type" data-type="共鸣者">
+                        <div class="card-check">✓</div><div class="submode-name">共鸣者</div>
+                        <div class="submode-desc">原世界观下的共鸣者：可设定共鸣属性、声痕、战力与武器。</div>
+                    </div>
+                    <div class="submode-card" id="sub-type-free" data-action="set-type" data-type="完全自定义">
+                        <div class="card-check">✓</div><div class="submode-name">完全自定义</div>
+                        <div class="submode-desc">任意原创身份，也可设定为自异世界乱入而来的角色：不设声痕与共鸣能力。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="p1-dual">
+        <div class="sub-area" id="sub-original">
+            <div class="sub-box">
+                <div class="sub-label">选择漂泊者性别</div>
+                <div class="gender-grid">
+                    <div class="gender-card" id="rv-card-male" data-action="set-my-gender" data-gender="男">
+                        <div class="img-wrap"><img src="https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/OpeningLogos/RoverMale.webp" width="696" height="960" decoding="async"></div>
+                        <div class="card-label">男漂泊者</div>
+                    </div>
+                    <div class="gender-card" id="rv-card-female" data-action="set-my-gender" data-gender="女">
+                        <div class="img-wrap"><img src="https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/OpeningLogos/RoverFemale.webp" width="696" height="960" decoding="async"></div>
+                        <div class="card-label">女漂泊者</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="sub-area" id="npc-block">
+            <div class="sub-box">
+                <div class="sub-label">NPC 漂泊者</div>
+                <div class="npc-note" id="npc-fixed-note" style="display:none;">◈ 你未扮演漂泊者：场上<b>必须</b>存在 NPC 漂泊者，由 TA 承担原著漂泊者的主线职责与剧情事件。</div>
+                <label class="ww-switch-row" id="npc-switch-row">
+                    <input type="checkbox" id="ww-npc-exists">
+                    <span class="switch-track"></span>
+                    <span class="switch-label">存在 <b>NPC 漂泊者</b>（另一位漂泊者作为队友登场）</span>
+                </label>
+                <div style="margin-top:12px;" id="npc-gender-area">
+                    <div class="sub-label">NPC 漂泊者性别</div>
+                    <div class="gender-grid">
+                        <div class="gender-card" id="npc-card-male" data-action="set-npc-gender" data-gender="男">
+                            <div class="img-wrap"><img src="https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/OpeningLogos/RoverMale.webp" width="696" height="960" decoding="async"></div>
+                            <div class="card-label">男漂泊者</div>
+                        </div>
+                        <div class="gender-card" id="npc-card-female" data-action="set-npc-gender" data-gender="女">
+                            <div class="img-wrap"><img src="https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/OpeningLogos/RoverFemale.webp" width="696" height="960" decoding="async"></div>
+                            <div class="card-label">女漂泊者</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+    <div class="ww-page" data-page="2">
+        <div class="section-title">基础信息 <span class="title-en">PROFILE</span></div>
+        <div class="form-grid">
+            <div class="form-field">
+                <label>角色姓名</label>
+                <input type="text" class="form-input" id="f-name" readonly value="{{user}}">
+                <div class="field-hint">姓名来自酒馆<span class="warn">用户设定（顶部笑脸）</span>，如需修改请前往该处更改。</div>
+            </div>
+            <div class="form-field">
+                <label>角色年龄 <span class="opt">（可选）</span></label>
+                <input type="text" class="form-input" id="f-age" placeholder="如：19岁 / 外表二十出头，实际年岁不详">
+            </div>
+            <div class="form-field form-row-full">
+                <label>角色身份锚定 <span class="req">*</span></label>
+                <input type="text" class="form-input" id="f-identity" placeholder="一句话概括，用于在剧情中锚定主角身份（例：今州治安署外勤特约共鸣者，独来独往，正在追查一桩旧案）">
+                <div class="field-hint">一句话讲清你是谁、做什么的，AI 会以此锚定你的身份。</div>
+            </div>
+            <div class="form-field">
+                <label>性别</label>
+                <div class="gender-btn-row" id="f-gender-row"></div>
+            </div>
+            <div class="form-field">
+                <label>势力归属 <span class="opt">（可选）</span></label>
+                <select class="form-select" id="f-faction">
+                    <option value="">未设定</option><option value="瑝珑">瑝珑</option><option value="黑海岸">黑海岸</option>
+                    <option value="黎那汐塔">黎那汐塔</option><option value="拉海洛">拉海洛</option><option value="新联邦">新联邦</option>
+                    <option value="苇原">苇原</option><option value="其他">其他（自填）</option>
+                </select>
+                <input type="text" class="form-input" id="f-faction-custom" placeholder="自填势力归属" style="display:none; margin-top:8px;">
+            </div>
+            <div class="form-field form-row-full">
+                <label>角色外貌 <span class="opt">（可选）</span></label>
+                <textarea class="form-textarea" id="f-look" placeholder="发色、瞳色、身形、着装特征等，留空则由 AI 按身份合理演绎"></textarea>
+            </div>
+            <div class="form-field form-row-full">
+                <label>角色性格 <span class="opt">（可选）</span></label>
+                <textarea class="form-textarea" id="f-persona" placeholder="性格特点、说话习惯、行为偏好等"></textarea>
+            </div>
+            <div class="form-field form-row-full">
+                <label>身份补充 <span class="opt">（可选）</span></label>
+                <textarea class="form-textarea" id="f-extra" placeholder="背景故事、人际关系、随身物品等任何想补充的设定"></textarea>
+            </div>
+        </div>
+        <div id="combat-section" style="display:none;">
+            <div class="section-title">战斗信息 <span class="title-en">COMBAT</span></div>
+            <div class="form-grid">
+                <div class="form-field form-row-full">
+                    <label>共鸣属性 <span class="req">*</span> <span class="opt">（可添加多项，每项对应一条能力描述）</span></label>
+                    <div class="attr-list" id="attr-list"></div>
+                    <button type="button" id="attr-add-btn" data-action="attr-add">＋ 添加共鸣属性</button>
+                </div>
+                <div class="form-field">
+                    <label>战力级别 <span class="req">*</span></label>
+                    <select class="form-select" id="f-power">
+                        <option value="">未设定（由 AI 合理演绎）</option><option value="轻波级">轻波级（普通个体水准）</option><option value="巨浪级">巨浪级（精锐战力）</option>
+                        <option value="怒涛级">怒涛级（大世界强敌级）</option><option value="海啸级">海啸级（顶层战力）</option><option value="其他">其他（自填）</option>
+                    </select>
+                    <input type="text" class="form-input" id="f-power-custom" placeholder="自填战力描述" style="display:none; margin-top:8px;">
+                </div>
+                <div class="form-field">
+                    <label>声痕位置 <span class="opt">（可选）</span></label>
+                    <input type="text" class="form-input" id="f-tacet" placeholder="如：右手手背，竖直分布">
+                </div>
+                <div class="form-field">
+                    <label>武器类别 <span class="req">*</span></label>
+                    <select class="form-select" id="f-weapon-type">
+                        <option value="">未设定</option><option value="迅刀">迅刀</option><option value="长刃">长刃</option>
+                        <option value="音感仪">音感仪</option><option value="臂铠">臂铠</option><option value="佩枪">佩枪</option><option value="其他">其他</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label>常用武器 <span class="opt">（名称/外观，可选）</span></label>
+                    <input type="text" class="form-input" id="f-weapon" placeholder="如：一柄制式黑色长刃，刃身有旧修补痕">
+                </div>
+            </div>
+        </div>
+        <div class="ai-gen-box">
+            <div class="ai-gen-title">✨ AI 帮忙生成档案</div>
+            <div class="field-hint" style="margin-bottom:8px;">用一句话描述你想要的角色，AI 会生成结构化档案并填入上方表单，填入后可自由修改。</div>
+            <div style="display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap;">
+                <textarea class="form-textarea" id="ai-gen-prompt" style="flex:1; min-height:52px;" placeholder="例：供职于今州治安署的年轻共鸣者，气动属性，性格外冷内热，惯用双佩枪"></textarea>
+                <button type="button" class="ai-gen-btn" id="ai-gen-run" data-action="ai-gen-run">生成并填入</button>
+                <button type="button" class="ai-gen-btn ai-gen-stop" id="ai-gen-stop" data-action="ai-gen-stop" style="display:none;">■ 停止</button>
+            </div>
+        </div>
+    </div>
+    <div class="ww-page" data-page="3">
+        <div class="section-title">剧情演绎模式 <span class="title-en">STORY</span></div>
+        <label class="ww-switch-row">
+            <input type="checkbox" id="ww-is-story-mode">
+            <span class="switch-track"></span>
+            <span class="switch-label">启用<b>剧情演绎模式</b>（指定开局的游戏版本与阶段）</span>
+        </label>
+        <div class="switch-note" id="story-switch-note">不启用则自动从最新剧情的后日谈开始。随时可在剧情控制台跳转或切换，不用担心选错。</div>
+        <div id="story-anim-box">
+            <div class="sub-box">
+                <div class="scene-grid">
+                    <div class="form-field">
+                        <label>剧情版本</label>
+                        <select id="ww-story-version" class="wuwa-select"><option value="">正在读取全局剧情数据...</option></select>
+                    </div>
+                    <div class="form-field">
+                        <label>剧情阶段</label>
+                        <select id="ww-story-stage" class="wuwa-select">
+                            <option value="发生前">发生前</option><option value="进行中">进行中</option><option value="后日谈">后日谈</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="story-hint-card">
+            <div class="shc-title">◈ 开局剧情选择须知</div>
+            <div class="shc-item"><b>1.</b> 尽量选择大版本<b>最结尾</b>的部分作为后日谈（例如 v3.1 应选「日光落处 (下)」），否则会提前触发梗概词条；若执意选中间版本的后日谈，请到世界书控制手动关掉梗概词条。</div>
+            <div class="shc-item"><b>2.</b> 从最新剧情后日谈开局时<b>达妮娅生死不明（悲）</b>，只能手动准备救她；想直接和达妮娅互动，可以选「v3.3 Part 4 春风祝颂你的旅途」的后日谈。</div>
+            <div class="shc-item"><b>3.</b> v3.8 剧情为「予以明日的花束」，讲述心之集域与旧联邦共鸣者战争的记忆异变，新角色调香师莉莉登场。</div>
+        </div>
+        <div class="section-title">场景信息 <span class="title-en">SCENE</span></div>
+        <div class="scene-grid">
+            <div class="form-field">
+                <label>所处区域</label>
+                <select id="ww-location-main" class="wuwa-select">
+                    <option value="瑝珑-今州">瑝珑-今州</option><option value="瑝珑-乘霄山">瑝珑-乘霄山</option><option value="黑海岸-黑海岸地表">黑海岸-黑海岸地表</option>
+                    <option value="黑海岸-泰缇斯之底">黑海岸-泰缇斯之底</option><option value="索诺拉-漂泊的终点">索诺拉-漂泊的终点</option><option value="黎那汐塔-拉古那">黎那汐塔-拉古那</option>
+                    <option value="黎那汐塔-黎乔利群岛">黎那汐塔-黎乔利群岛</option><option value="索诺拉-阿维纽林">索诺拉-阿维纽林</option><option value="黎那汐塔-七丘">黎那汐塔-七丘</option>
+                    <option value="索诺拉-失亡彼岸">索诺拉-失亡彼岸</option><option value="索诺拉-穗波市">索诺拉-穗波市</option><option value="拉海洛">拉海洛</option>
+                    <option value="罗伊冰原">罗伊冰原</option><option value="拉海洛-黯原">拉海洛-黯原</option><option value="索诺拉-心之集域-夜之城">索诺拉-心之集域-夜之城</option>
+                    <option value="索诺拉-心之集域-灵魂列车">索诺拉-心之集域-灵魂列车</option><option value="索诺拉-心之集域-战争空间">索诺拉-心之集域-战争空间</option><option value="索诺拉-心之集域-梦居">索诺拉-心之集域-梦居</option>
+                    <option value="拉海洛-星炬学院">拉海洛-星炬学院</option><option value="瑝珑-玄方地界">瑝珑-玄方地界</option><option value="索诺拉-无尽宴会">索诺拉-无尽宴会</option>
+                    <option value="索诺拉-无尽宴会-共鸣私域">索诺拉-无尽宴会-共鸣私域（打手枪专用，详情看世界书）</option><option value="其他">其他</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label>详细地点 <span class="opt">（可选）</span></label>
+                <input type="text" class="form-input" id="ww-location-detail" placeholder="该区域内的具体地标，留空 = AI 自由发挥">
+            </div>
+            <div class="form-field form-row-full">
+                <label>开局见到的角色（必填）</label>
+                <input type="text" class="form-input" id="ww-target-char" placeholder="开场最可能遇到或联系的角色，用顿号分隔">
+            </div>
+            <div class="form-field form-row-full">
+                <label>补充剧情 <span class="opt">（可选）</span></label>
+                <textarea class="form-textarea" id="ww-plot-extra" placeholder="简短的开场情境描述（不超过50字为佳），留空 = AI 自由发挥"></textarea>
+                <div class="ai-gen-box" style="margin-top:10px;">
+                    <div class="ai-gen-title">⚡ AI 推荐场景</div>
+                    <div class="field-hint" style="margin-bottom:8px;">让 AI 按你的身份与剧情定位推荐四处场景信息。⚠️ 使用前请先确定上方「剧情演绎模式」的时间线（是否启用、版本与阶段），AI 会以当前选择为准。</div>
+                    <input type="text" class="form-input" id="ww-auto-fill-hint" placeholder="额外提示词（可选，留空则 AI 自由发挥），如：安静的夜晚、两人独处" style="margin-bottom:8px;">
+                    <button type="button" class="ai-gen-btn" id="ww-auto-fill-btn" data-action="scene-gen-run">⚡ 生成场景推荐</button>
+                    <button type="button" class="ai-gen-btn ai-gen-stop" id="ww-auto-fill-stop" data-action="scene-gen-stop" style="display:none;">■ 停止</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="ww-page" data-page="4">
+        <div class="section-title">档案确认 <span class="title-en">CONFIRM</span></div>
+        <div class="summary-card" id="summary-card"></div>
+        <div class="final-btn-wrap">
+            <button type="button" class="final-btn" id="ww-start-btn" data-action="start-journey">开启我的索拉里斯之旅</button>
+            <div class="cta-sub" style="margin-top:12px;">点击后将写入开局数据并生成开场引导，发送即启程</div>
+        </div>
+    </div>
+    <div class="ww-footer">
+        <button type="button" class="nav-btn" id="btn-prev" data-action="nav-prev">← 上一步</button>
+        <button type="button" class="nav-btn primary" id="btn-next" data-action="nav-next">下一步 →</button>
+    </div>
+    <div class="ww-agreement-overlay" id="ww-agreement-overlay">
+        <div class="ww-agreement-card">
+            <div class="ww-agreement-title">⚠️ 严正声明 · 用户协议</div>
+            <div class="ww-agreement-scroll-hint" id="ww-agreement-hint">↓ 请向下滚动阅读完整协议 ↓</div>
+            <div class="ww-agreement-body" id="ww-agreement-body">
+                <div class="ww-agreement-curse">盗卡者死妈！盗卡者死妈！盗卡者死妈！<br>盗卡者死妈！盗卡者死妈！盗卡者死妈！</div>
+                <p><span class="warn">本作品完全免费。如果你是从别处付费购买的，说明你被骗了。</span></p>
+                <p><span class="warn">请勿在墙内社区、QQ群传播或讨论本作相关内容。</span></p>
+                <p class="section-h">使用资格</p>
+                <p class="warn">未满18岁禁止游玩此角色卡。继续即表示你已确认自己已年满18周岁（或所在地区的法定成年年龄）。</p>
+                <p class="section-h">版权与发布</p>
+                <p>本角色卡 <strong>仅在【类脑/旅程】平台发布</strong>。</p>
+                <p><strong>严禁任何形式的转载、搬运或商业用途。</strong></p>
+                <p>本作仅作为人工智能提示词与人机交互相关的研究、学习交流使用；作者不对AI生成的内容承担任何责任。</p>
+                <p class="section-h">下载与二创</p>
+                <p>下载后请在24小时内删除。二创发布请务必征得 <strong>@夜の東側</strong> 及 <strong>@游星</strong> 两人同意后方可进行。</p>
+                <p class="section-h">免责</p>
+                <p>本作为同人创作，鸣潮及相关角色版权归库洛游戏所有。本卡仅作技术演示与交流，不用于任何商业目的。</p>
+                <p style="text-align:center; color:#6b7385;">— 已到底部 —</p>
+            </div>
+            <div class="ww-agreement-footer">
+                <div class="ww-agreement-check-row" id="ww-agreement-checkrow">
+                    <input type="checkbox" id="ww-agreement-check" disabled>
+                    <label for="ww-agreement-check">我已阅读并同意上述全部协议</label>
+                </div>
+                <button type="button" class="ww-agreement-confirm-btn" id="ww-agreement-confirm" data-action="confirm-agreement" disabled>开始游玩</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="module">
+/* __WUWA_V2_INLINE_JS__ */
+</script>
+</body>
+</html>

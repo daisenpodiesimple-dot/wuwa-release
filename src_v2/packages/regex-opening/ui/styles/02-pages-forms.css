@@ -1,0 +1,316 @@
+/* ---------- P1 选择开局 ---------- */
+.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.mode-card {
+    position: relative;
+    padding: 16px 16px 14px;
+    background: var(--card);
+    border: 1px solid var(--line-soft);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: transform var(--ww-t-fast) var(--ww-ease), border-color var(--ww-t-fast) var(--ww-ease), background var(--ww-t-fast) var(--ww-ease), box-shadow var(--ww-t-fast) var(--ww-ease);
+}
+.mode-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--acc) 45%, transparent); box-shadow: var(--shadow); }
+.mode-card.selected { border-color: var(--gold); background: linear-gradient(150deg, color-mix(in srgb, var(--acc) 9%, transparent), color-mix(in srgb, var(--acc2) 5%, transparent)); box-shadow: var(--glow-gold); }
+.card-check {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: transparent;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.mode-card.selected .card-check { background: var(--gold); border-color: var(--gold); color: var(--btn-text); }
+.mode-icon { font-size: 22px; margin-bottom: 6px; }
+.mode-name { font-family: var(--serif); font-size: 16px; font-weight: 600; letter-spacing: 0.08em; color: var(--text); }
+.mode-tagline { font-size: 11px; color: var(--cyan); letter-spacing: 0.06em; margin: 3px 0 6px; opacity: 0.85; }
+.mode-desc { font-size: 12px; color: var(--sub); line-height: 1.75; }
+
+/* 子选择区：折叠态 display:none 零占位，展开/收起由 JS 按内容真实高度做 height 过渡（见 wwExpand） */
+.sub-area { display: none; overflow: hidden; }
+.sub-box {
+    padding: 14px 16px;
+    background: var(--card2);
+    border: 1px dashed var(--line-soft);
+    border-radius: 14px;
+}
+.sub-label { font-size: 12px; color: var(--gold3); letter-spacing: 0.12em; margin-bottom: 10px; font-weight: 700; }
+
+/* 性别图片卡（漂泊者） */
+.gender-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 400px; margin: 0 auto; }
+.gender-card {
+    background: rgba(255, 255, 255, 0.028);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.gender-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--acc) 40%, transparent); }
+.gender-card.selected { border-color: var(--gold); box-shadow: var(--glow-gold); background: color-mix(in srgb, var(--acc) 6%, transparent); }
+.gender-card .img-wrap { border-radius: 8px; overflow: hidden; }
+.gender-card img { width: 100%; height: auto; display: block; }
+.card-label { margin-top: 8px; font-size: 13px; letter-spacing: 0.15em; color: var(--sub); }
+.gender-card.selected .card-label { color: var(--gold3); }
+.gender-card:not(.selected) { opacity: 0.6; }   /* 未选中的性别卡稍微降透明度，选中项对比更明显（漂泊者/NPC 通用） */
+.gender-card:not(.selected):hover { opacity: 1; }   /* 悬浮时恢复正常透明度，提示可点选 */
+
+/* 文字性别按钮 */
+.gender-btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.g-text-btn {
+    flex: 1;
+    min-width: 86px;
+    padding: 10px 12px;
+    text-align: center;
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    color: var(--sub);
+    background: rgba(255, 255, 255, 0.028);
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.g-text-btn:hover { border-color: color-mix(in srgb, var(--acc) 40%, transparent); color: var(--text); }
+.g-text-btn.selected { border-color: var(--gold); color: var(--gold3); background: color-mix(in srgb, var(--acc) 8%, transparent); box-shadow: var(--glow-gold); }
+
+/* 子模式卡（共鸣者/完全自定义） */
+.submode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.submode-card {
+    padding: 13px 14px;
+    background: rgba(255, 255, 255, 0.028);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    cursor: pointer;
+    position: relative;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.submode-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
+.submode-card.selected { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 6%, transparent); box-shadow: 0 0 28px color-mix(in srgb, var(--cyan) 16%, transparent); }
+.submode-card .card-check { width: 19px; height: 19px; font-size: 11px; }
+.submode-card.selected .card-check { background: var(--cyan); border-color: var(--cyan); color: var(--btn-text); }   /* 基类 color:transparent 只在 mode-card 选中态翻色，这里补上才能显出勾 */
+.submode-name { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: 0.08em; }
+.submode-desc { font-size: 11px; color: var(--sub); margin-top: 4px; line-height: 1.65; }
+
+/* 开关 */
+.ww-switch-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; cursor: pointer; user-select: none; }
+.ww-switch-row input { display: none; }
+.switch-track {
+    width: 42px; height: 22px; flex: none;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--line-soft);
+    position: relative;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px; left: 3px;
+    width: 15px; height: 15px;
+    border-radius: 50%;
+    background: #8b93a6;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.ww-switch-row input:checked + .switch-track { background: color-mix(in srgb, var(--acc) 24%, transparent); border-color: var(--gold); }
+.ww-switch-row input:checked + .switch-track::after { left: 21px; background: var(--gold); box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 60%, transparent); }
+.switch-label { font-size: 13px; color: var(--sub); }
+.switch-label b { color: var(--text); }
+.switch-note { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+#p1-dual { display: block; }
+/* NPC 漂泊者区块 */
+#npc-gender-area { transition: opacity var(--ww-t-fast) var(--ww-ease), filter var(--ww-t-fast) var(--ww-ease); }
+#npc-block.npc-off #npc-gender-area { opacity: 0.32; pointer-events: none; filter: grayscale(0.55); }
+#npc-block .sub-box { border-style: solid; }
+.npc-note { font-size: 11.5px; color: var(--cyan); opacity: 0.8; margin-bottom: 10px; letter-spacing: 0.04em; }
+
+/* ---------- P2 档案表单 ---------- */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.form-row-full { grid-column: 1 / -1; }
+.form-field label {
+    display: block;
+    font-size: 12px;
+    color: var(--gold3);
+    letter-spacing: 0.1em;
+    margin-bottom: 5px;
+}
+.form-field label .opt { color: var(--muted); font-weight: 400; }
+.form-input, .form-select, .form-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-family: var(--sans);
+    color: var(--text);
+    background-color: rgba(255, 255, 255, 0.032);
+    border: 1px solid transparent;
+    border-bottom: 1px solid color-mix(in srgb, var(--acc) 22%, transparent);
+    border-radius: 8px;
+    outline: none;
+    transition: border-color var(--ww-t-fast) var(--ww-ease), background-color var(--ww-t-fast) var(--ww-ease), box-shadow var(--ww-t-fast) var(--ww-ease);
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+    background-color: color-mix(in srgb, var(--acc) 5%, transparent);
+    border-bottom-color: var(--gold);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 10%, transparent);
+}
+.form-input::placeholder, .form-textarea::placeholder { color: rgba(107, 115, 133, 0.7); }
+.form-input[readonly] { opacity: 0.75; cursor: not-allowed; border-bottom-style: dashed; }
+.form-select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%); background-position: right 16px center, right 11px center; background-size: 5px 5px; background-repeat: no-repeat; cursor: pointer; }
+.form-select option { background: #10141f; color: #e8edf5; }
+.form-textarea { resize: vertical; min-height: 64px; line-height: 1.65; }
+.field-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.field-hint .warn { color: var(--gold); }
+
+/* 共鸣属性行 */
+.attr-list { display: flex; flex-direction: column; gap: 8px; }
+.attr-row { display: grid; grid-template-columns: 128px 1fr 32px; gap: 8px; align-items: start; }
+.attr-row .form-select, .attr-row .form-input { padding: 8px 10px; font-size: 12.5px; }
+.attr-del {
+    height: 37px;
+    border: 1px solid rgba(255, 75, 96, 0.3);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--red);
+    font-size: 14px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.attr-del:hover { background: rgba(255, 75, 96, 0.12); }
+#attr-add-btn {
+    margin-top: 8px;
+    padding: 7px 18px;
+    font-size: 12px;
+    color: var(--gold3);
+    background: color-mix(in srgb, var(--acc) 6%, transparent);
+    border: 1px dashed color-mix(in srgb, var(--acc) 35%, transparent);
+    border-radius: 99px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+#attr-add-btn:hover { background: color-mix(in srgb, var(--acc) 13%, transparent); }
+#attr-add-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* AI 生成区（与主题 accent 统一） */
+.ai-gen-box { margin-top: 14px; padding: 14px; background: color-mix(in srgb, var(--acc) 5%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 22%, transparent); border-radius: 12px; }
+.ai-gen-title { font-size: 12.5px; color: var(--gold3); letter-spacing: 0.1em; margin-bottom: 8px; font-weight: 700; }
+/* 停止按钮变体：红系警示，与生成按钮同尺寸并排 */
+.ai-gen-btn.ai-gen-stop {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 10%, transparent);
+    border-color: color-mix(in srgb, var(--red) 50%, transparent);
+}
+.ai-gen-btn {
+    padding: 8px 20px;
+    font-size: 12.5px;
+    color: var(--gold3);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--acc) 35%, transparent), color-mix(in srgb, var(--acc) 22%, transparent));
+    border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+    letter-spacing: 0.08em;
+}
+.ai-gen-btn:hover { box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 30%, transparent); }
+.ai-gen-btn:disabled { opacity: 0.4; cursor: wait; }
+
+/* ---------- P2 配置区 + 必填态 ---------- */
+.req { color: var(--red); margin-left: 2px; font-weight: 700; }
+.form-field.invalid .form-input, .form-field.invalid .form-select, .form-field.invalid .form-textarea { border-bottom-color: var(--red); background-color: rgba(255, 75, 96, 0.06); }
+.form-field.invalid label { color: var(--red); }
+/* ---------- P3 开局设定 ---------- */
+.scene-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.story-hint-card {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--acc) 5%, transparent);
+    border: 1px solid color-mix(in srgb, var(--acc) 20%, transparent);
+    border-left: 3px solid var(--gold2);
+    border-radius: 10px;
+}
+.shc-title { font-size: 12px; color: var(--gold3); font-weight: 700; letter-spacing: 0.12em; margin-bottom: 6px; }
+.shc-item { font-size: 11.5px; color: var(--sub); line-height: 1.85; margin-bottom: 4px; }
+.shc-item b { color: var(--gold3); font-weight: 700; }
+#story-anim-box { display: none; overflow: hidden; }
+.wuwa-select {
+    width: 100%;
+    padding: 9px 12px;
+    padding-right: 34px;
+    font-size: 13px;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.032);
+    background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+    background-position: right 16px center, right 11px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--acc) 22%, transparent);
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.wuwa-select:focus { border-bottom-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 10%, transparent); }
+.wuwa-select option { background: #10141f; color: #e8edf5; }
+.autofill-btn {
+    margin-top: 4px;
+    padding: 7px 18px;
+    font-size: 12px;
+    color: var(--gold3);
+    background: color-mix(in srgb, var(--acc) 7%, transparent);
+    border: 1px dashed var(--line);
+    border-radius: 99px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.autofill-btn:hover { background: color-mix(in srgb, var(--acc) 14%, transparent); }
+.autofill-btn:disabled { opacity: 0.4; cursor: wait; }
+
+/* ---------- P4 确认页 ---------- */
+.summary-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-top: 6px;
+}
+.summary-row { display: flex; gap: 12px; padding: 7px 0; font-size: 13px; border-bottom: 1px dashed var(--line-soft); }
+.summary-row:last-child { border-bottom: none; }
+.summary-key { width: 96px; flex: none; color: var(--muted); letter-spacing: 0.08em; }
+.summary-val { flex: 1; color: var(--text); line-height: 1.7; word-break: break-all; }
+.summary-val .tag {
+    display: inline-block;
+    padding: 1px 9px;
+    margin: 1px 3px 1px 0;
+    font-size: 11px;
+    border-radius: 99px;
+    color: var(--btn-text);
+    background: linear-gradient(135deg, var(--gold-lo), var(--gold2));
+    font-weight: 700;
+}
+.summary-val .tag.cy { background: linear-gradient(135deg, #9fe4ff, #4db8e8); }
+.final-btn-wrap { text-align: center; margin: 26px 0 8px; }
+.final-btn {
+    display: inline-block;
+    padding: 16px 62px;
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: var(--btn-text);
+    background: linear-gradient(135deg, var(--gold-lo), var(--gold) 50%, var(--gold2));
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 8px 30px color-mix(in srgb, var(--acc) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.final-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 38px color-mix(in srgb, var(--acc) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.final-btn:disabled { opacity: 0.5; cursor: wait; }
+

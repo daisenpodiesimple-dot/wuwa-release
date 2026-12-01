@@ -1,0 +1,195 @@
+/* ---------- 底部导航 ---------- */
+.ww-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-soft);
+}
+/* 开始页（P0）：版权声明已在页脚处收尾，导航条紧随其后时去掉重复的分隔线与间距 */
+.ww-app:has(.page-start.active) .ww-footer { margin-top: 12px; padding-top: 0; border-top: none; }
+.nav-btn {
+    padding: 10px 30px;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    color: var(--sub);
+    background: transparent;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.nav-btn:hover { color: var(--text); border-color: var(--line); }
+.nav-btn.primary {
+    color: var(--btn-text);
+    background: linear-gradient(135deg, var(--gold-lo), var(--gold) 60%, var(--gold2));
+    border: none;
+    font-weight: 700;
+}
+.nav-btn.primary:hover { box-shadow: 0 4px 18px color-mix(in srgb, var(--acc) 35%, transparent); }
+.nav-btn.hidden { visibility: hidden; }
+
+/* ---------- 用户协议（绝对定位于面板内） ---------- */
+.ww-agreement-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(4, 6, 12, 0.82);
+    backdrop-filter: blur(4px);
+    border-radius: 22px;
+}
+.ww-agreement-overlay.show { display: flex; animation: wwAgreementIn 0.4s var(--ww-ease) both; }
+.ww-agreement-overlay.show .ww-agreement-card { animation: wwAgreementCardIn 0.4s var(--ww-ease) both; }
+/* 确认后的淡出：hide 类叠加在 show 之上（规则靠后生效），播完由 JS 摘掉两类回到 display:none */
+.ww-agreement-overlay.hide { display: flex; animation: wwAgreementOut 0.35s var(--ww-ease) both; }
+.ww-agreement-overlay.hide .ww-agreement-card { animation: none; }
+@keyframes wwAgreementIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wwAgreementCardIn { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes wwAgreementOut { from { opacity: 1; } to { opacity: 0; } }
+.ww-agreement-card {
+    width: 100%;
+    max-width: 520px;
+    max-height: 92%;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(160deg, var(--bg2), var(--bg0));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow), var(--glow-gold);
+    overflow: hidden;
+}
+.ww-agreement-title { padding: 14px 18px 10px; font-family: var(--serif); font-size: 15px; font-weight: 600; letter-spacing: 0.14em; color: var(--gold3); text-align: center; }
+.ww-agreement-body { height: 235px; overflow-y: auto; padding: 4px 20px 12px; font-size: 12.5px; color: var(--sub); line-height: 1.85; }
+.ww-agreement-body::-webkit-scrollbar { width: 5px; }
+.ww-agreement-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--acc) 30%, transparent); border-radius: 3px; }
+.ww-agreement-body p { margin-bottom: 8px; }
+.ww-agreement-body .warn { color: var(--gold3); }
+.ww-agreement-body .section-h { color: var(--gold); font-weight: 700; margin-top: 10px; letter-spacing: 0.1em; }
+.ww-agreement-body .ww-agreement-curse { color: var(--red); text-align: center; font-weight: 700; margin-bottom: 10px; }
+.ww-agreement-footer { padding: 12px 18px 16px; border-top: 1px solid var(--line-soft); text-align: center; }
+.ww-agreement-check-row { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--sub); margin-bottom: 10px; }
+.ww-agreement-check-row input { accent-color: var(--gold); width: 15px; height: 15px; }
+.ww-agreement-confirm-btn {
+    padding: 10px 44px;
+    font-size: 13.5px;
+    letter-spacing: 0.2em;
+    color: var(--btn-text);
+    background: linear-gradient(135deg, var(--gold-lo), var(--gold) 60%, var(--gold2));
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.ww-agreement-confirm-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.ww-agreement-confirm-btn:not(:disabled):hover { box-shadow: 0 4px 18px color-mix(in srgb, var(--acc) 40%, transparent); }
+.ww-agreement-scroll-hint { text-align: center; font-size: 11px; color: var(--muted); animation: wwPulse 1.8s infinite; padding-bottom: 4px; }
+.ww-agreement-scroll-hint.hide { display: none; }
+
+/* ---------- 入场动画（纯CSS自动播放，不依赖JS） ---------- */
+/* ---------- P0 入场动画（logo 主入场：oversized 从下浮起，其余元素追着出场）---------- */
+.a-anim { opacity: 0; animation: fadeInUp 0.8s var(--ww-ease) both; }
+.a-logo { opacity: 0; animation: logoIntro 1.2s var(--ww-ease) both; }
+.a-d1 { animation-delay: 0.45s; }
+.a-d2 { animation-delay: 0.7s; }
+.a-d3 { animation-delay: 0.9s; }
+.a-d4 { animation-delay: 1.05s; }
+.a-d5 { animation-delay: 1.2s; }
+.a-d6 { animation-delay: 1.4s; }
+@keyframes logoIntro {
+    0% { transform: scale(1.4) translateY(150px); opacity: 0; }
+    40% { opacity: 1; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---------- 加载画面：主题色圆环旋转 + Georgia 字距排版，收起时淡出微放大 ---------- */
+.ww-loader {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    background: linear-gradient(150deg, var(--bg0), var(--bg2) 52%, var(--bg-deep));
+    border-radius: 22px;
+    opacity: 1; pointer-events: auto;
+    transition: opacity 0.6s var(--ww-ease), transform 0.6s var(--ww-ease);
+}
+#ww-loader { z-index: 60; }   /* ID 压过 .ww-app > * 的 z-index:2 与 theme-pop 的 50 */
+.ww-loader.hide { opacity: 0; pointer-events: none; transform: scale(1.02); }
+.ww-loader .spin {
+    width: 38px; height: 38px; border-radius: 50%;
+    /* 彗尾圆环：conic 渐隐拖尾镂空成细环，比 border-top 转圈更轻盈 */
+    background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--gold) 95%, transparent) 310deg, transparent 360deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    animation: wwSpin 0.9s linear infinite;
+}
+.ww-loader .ld-text { font-family: Georgia, serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5em; text-indent: 0.5em; color: var(--muted); }
+/* 加载期间冻结全部入场动画，揭幕瞬间解冻让 01 页内容重新跳一遍 */
+.ww-app.booting .a-anim, .ww-app.booting .a-logo, .ww-app.booting .ww-page.active { animation-play-state: paused; }
+@keyframes wwSpin { to { transform: rotate(360deg); } }
+
+/* ---------- 「已开场」静默封面：楼层>0 时收起全部交互，只留英文标题/Logo/一行小字 ---------- */
+.start-begun-note { display: none; }
+.ww-app.begun .start-begun-note {
+    display: block;
+    margin-top: 22px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--sub);
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    animation: fadeInUp 1.1s var(--ww-ease) 0.55s both;
+}
+.ww-app.begun .start-begun-note .note-pulse { display: inline-block; animation: begunBreath 4.2s ease-in-out 1.9s infinite; }
+@keyframes begunBreath { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+.ww-app.begun #ww-stepper,
+.ww-app.begun .ww-footer,
+.ww-app.begun .theme-pop,
+.ww-app.begun .page-start .start-title,
+.ww-app.begun .page-start .start-sep,
+.ww-app.begun .page-start .start-quote,
+.ww-app.begun .page-start .start-welcome,
+.ww-app.begun .page-start .cta-wrap,
+.ww-app.begun .page-start .dep-panel,
+.ww-app.begun .page-start .corner-btns,
+.ww-app.begun .page-start .start-footer { display: none !important; }
+/* 静默封面跨页生效：收起时无论停在哪一页（如 P4 点启程），非开始页一律隐藏，开始页强制可见以承载静默封面；restore 后各页自动复原，不产生状态错位 */
+.ww-app.begun .ww-page:not(.page-start) { display: none !important; }
+.ww-app.begun .ww-page.page-start { display: block !important; }
+
+/* 现场收起过渡：玩家未点启程直接发言时，待隐藏元素整体淡出上移后再切换为静默封面
+   （这些元素多带 both 填充的入场动画，必须同时 animation:none 让过渡接得住） */
+.ww-app.begun-fade #ww-stepper,
+.ww-app.begun-fade .ww-footer,
+.ww-app.begun-fade .theme-pop,
+.ww-app.begun-fade .page-start .start-title,
+.ww-app.begun-fade .page-start .start-sep,
+.ww-app.begun-fade .page-start .start-quote,
+.ww-app.begun-fade .page-start .start-welcome,
+.ww-app.begun-fade .page-start .cta-wrap,
+.ww-app.begun-fade .page-start .dep-panel,
+.ww-app.begun-fade .page-start .corner-btns,
+.ww-app.begun-fade .page-start .start-footer {
+    animation: none !important;
+    opacity: 0 !important;
+    transform: translateY(-12px) !important;
+    transition: opacity 0.55s var(--ww-ease), transform 0.55s var(--ww-ease);
+    pointer-events: none;
+}
+
+/* ---------- 移动端 ---------- */
+@media (max-width: 720px) {
+    .ww-app { margin: 6px 2px; padding: 16px 12px 12px; border-radius: 16px; }
+    .ww-app::after { display: none; }
+    .start-title { font-size: clamp(16px, 7vw, 26px); }   /* 移动端窄容器（12px内边距）用更紧的上限，保持单行 */
+    .form-grid, .scene-grid { grid-template-columns: 1fr; }
+    .dep-list { gap: 6px 12px; }
+    .step-item .step-label { font-size: 10px; }
+    .attr-row { grid-template-columns: 104px 1fr 30px; }
+    .submode-grid { grid-template-columns: 1fr; }
+    .cta-main { padding: 13px 40px; font-size: 15px; }
+    .final-btn { padding: 14px 40px; font-size: 14px; }
+}

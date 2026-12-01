@@ -1,0 +1,171 @@
+/**
+ * @file proactive-candidates.js
+ * @description 飞讯主动消息配置读写、好感度读取、候选池筛选与线性加权抽样
+ */
+
+import { FEIXUN_DB } from '../data/feixun-db.js';
+import {
+  apiGetVariables,
+  apiInsertOrAssignVariables,
+} from './host-env.js';
+import { uiState } from './state.js';
+import {
+  getFxGlobalConfig,
+  saveFxGlobalConfig,
+} from './storage-config.js';
+
+export function getProactiveConfig() {
+  let g = null;
+  try {
+    g = apiGetVariables({ type: 'global' })?.fx_global_config?.proactive;
+  } catch {
+    // ignore
+  }
+  if (!g) g = {};
+  if (typeof g.enabled === 'undefined') g.enabled = true;
+  if (typeof g.mode === 'undefined') g.mode = 'default';
+  if (!Array.isArray(g.whitelist)) g.whitelist = [];
+  if (!Array.isArray(g.blacklist)) g.blacklist = [];
+  if (typeof g.floor_gap !== 'number') g.floor_gap = 6;
+  if (typeof g.probability !== 'number') g.probability = 30;
+  if (typeof g.affinity_weight !== 'boolean') g.affinity_weight = true;
+  if (typeof g.affinity_threshold !== 'number') g.affinity_threshold = 50;
+  if (typeof g.suppress_streak !== 'boolean') g.suppress_streak = true;
+
+  let st = null;
+  try {
+    st = apiGetVariables({ type: 'chat' })?.fx_proactive_state;
+  } catch {
+    // ignore
+  }
+  if (!st) st = {};
+  if (typeof st.last_floor !== 'number') st.last_floor = 0;
+  if (!Array.isArray(st.recent_names)) st.recent_names = [];
+  if (typeof st.last_result === 'undefined') st.last_result = '';
+  if (typeof st.last_result_name === 'undefined') st.last_result_name = '';
+  return { ...g, ...st };
+}
+
+export async function saveProactiveConfig(s) {
+  try {
+    const gCfg = {
+      enabled: s.enabled,
+      mode: s.mode,
+      whitelist: s.whitelist,
+      blacklist: s.blacklist,
+      affinity_threshold: s.affinity_threshold,
+      floor_gap: s.floor_gap,
+      probability: s.probability,
+      affinity_weight: s.affinity_weight,
+      suppress_streak: s.suppress_streak,
+    };
+    const globalCfg = getFxGlobalConfig();
+    globalCfg.proactive = gCfg;
+    await saveFxGlobalConfig(globalCfg);
+
+    const st = {
+      last_floor: s.last_floor,
+      recent_names: s.recent_names,
+      last_result: s.last_result,
+      last_result_name: s.last_result_name,
+    };
+    await apiInsertOrAssignVariables({ fx_proactive_state: st }, { type: 'chat' });
+  } catch {
+    // ignore
+  }
+}
+
+export function getFemaleCharMap() {
+  try {
+    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
+    if (mvuData?.stat_data?.['女性角色']) return mvuData.stat_data['女性角色'];
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export function isFeixunCharValid(name) {
+  return Boolean(FEIXUN_DB.characters && FEIXUN_DB.characters[name]);
+}
+
+export function getCharAffinity(name) {
+  const femaleChars = getFemaleCharMap();
+  const cd = femaleChars[name];
+  if (!cd) return { value: 20, isReal: false };
+  const raw = cd.好感度;
+  if (raw === undefined || raw === null || raw === '') return { value: 20, isReal: false };
+  const n = Number(raw);
+  if (Number.isNaN(n)) return { value: 20, isReal: false };
+  return { value: Math.max(0, Math.min(100, n)), isReal: n !== 20 };
+}
+
+export function buildProactiveCandidates(config) {
+  uiState.proactiveSkippedByAffinity = 0;
+  const femaleChars = getFemaleCharMap();
+  const whitelist = config.whitelist || [];
+  const blacklist = config.blacklist || [];
+  const th = typeof config.affinity_threshold === 'number' ? config.affinity_threshold : 50;
+
+  if (config.mode === 'custom') {
+    return whitelist.filter((name) => {
+      if (blacklist.includes(name) || !isFeixunCharValid(name)) return false;
+      const cd = femaleChars[name];
+      return !(cd && cd.是否在场 === true);
+    });
+  }
+
+  let knownNames = [];
+  try {
+    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
+    if (Array.isArray(mvuData?.stat_data?._已知角色名单)) {
+      knownNames = mvuData.stat_data._已知角色名单.slice();
+    }
+  } catch {
+    // ignore
+  }
+  if (knownNames.length === 0) knownNames = Object.keys(femaleChars);
+  knownNames = Array.from(new Set(knownNames.concat(whitelist)));
+
+  const filtered = knownNames.filter((name) => {
+    if (!isFeixunCharValid(name) || blacklist.includes(name)) return false;
+    const cd = femaleChars[name];
+    return !(cd && cd.是否在场 === true);
+  });
+
+  return filtered.filter((name) => {
+    if (whitelist.includes(name)) return true;
+    const aff = getCharAffinity(name);
+    const ok = th <= 0 || (aff.isReal && aff.value >= th);
+    if (!ok) uiState.proactiveSkippedByAffinity++;
+    return ok;
+  });
+}
+
+export function pickProactiveChar(candidates, config) {
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+
+  let effective = candidates;
+  if (config.suppress_streak && config.recent_names && config.recent_names.length >= 2) {
+    const a = config.recent_names[config.recent_names.length - 1];
+    const b = config.recent_names[config.recent_names.length - 2];
+    if (a === b && candidates.length > 1) {
+      const filtered = candidates.filter((c) => c !== a);
+      if (filtered.length > 0) effective = filtered;
+    }
+  }
+
+  if (!config.affinity_weight) {
+    return effective[Math.floor(Math.random() * effective.length)];
+  }
+
+  const weights = effective.map((name) => Math.max(getCharAffinity(name).value, 1));
+  const total = weights.reduce((s, w) => s + w, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < effective.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return effective[i];
+  }
+  return effective[effective.length - 1];
+}

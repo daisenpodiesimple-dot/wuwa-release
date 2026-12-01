@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+/* __WUWA_V2_INLINE_CSS__ */
+</style>
+</head>
+<body>
+<div class="fxp-shell" id="fxp-shell" data-theme="dark">
+  <div class="fxp-header" id="fxp-header" title="点击展开/收起">
+    <div class="fxp-statusbar">
+      <span class="fxp-status-left" id="fxp-status-time">飞讯终端</span>
+      <span class="fxp-status-right" aria-hidden="true">
+        <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor" title="终端信号满格">
+          <rect x="0.5" y="6.8" width="2.2" height="2.7" rx="0.6"/>
+          <rect x="4" y="4.9" width="2.2" height="4.6" rx="0.6"/>
+          <rect x="7.5" y="2.8" width="2.2" height="6.7" rx="0.6"/>
+          <rect x="11" y="0.7" width="2.2" height="8.8" rx="0.6"/>
+        </svg>
+        <span class="fxp-net-tag">36G</span>
+        <span class="fxp-status-battery" title="终端电量 100%">
+          <svg width="22" height="11" viewBox="0 0 22 11" fill="none">
+            <rect x="0.75" y="1" width="18.2" height="9" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.88"/>
+            <rect x="2.1" y="2.35" width="15.5" height="6.3" rx="1.1" fill="currentColor"/>
+            <path d="M20.2 3.8C20.9 3.8 21.3 4.3 21.3 5.5C21.3 6.7 20.9 7.2 20.2 7.2V3.8Z" fill="currentColor" opacity="0.75"/>
+          </svg>
+        </span>
+      </span>
+    </div>
+
+    <div class="fxp-titlebar" id="fxp-titlebar">
+      <div class="fxp-title-left">
+        <span class="fxp-app-badge" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20 2H4a2 2 0 0 0-2 2v17l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/>
+          </svg>
+        </span>
+        <div class="fxp-title-meta">
+          <div class="fxp-title-row">
+            <span class="fxp-title-text">飞讯通讯记录</span>
+            <span class="fxp-count-chip" id="fxp-summary-chip">0 条</span>
+          </div>
+          <div class="fxp-collapsed-preview" id="fxp-collapsed-preview"></div>
+        </div>
+      </div>
+
+      <div class="fxp-actions" id="fxp-actions">
+        <button type="button" class="fxp-icon-btn" id="fxp-theme-btn" title="切换深色/浅色主题"></button>
+        <button type="button" class="fxp-icon-btn" id="fxp-settings-btn" title="小手机显示设置">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+        <button type="button" class="fxp-icon-btn" id="fxp-collapse-btn" title="展开/收起记录">
+          <svg class="fxp-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="fxp-settings-wrap" id="fxp-settings-wrap">
+    <div class="fxp-settings" id="fxp-settings">
+      <div class="fxp-settings-inner">
+        <div class="fxp-set-row">
+          <span class="fxp-set-label">配色主题</span>
+          <div class="fxp-seg">
+            <button type="button" class="fxp-seg-btn" data-set-theme="dark">深色</button>
+            <button type="button" class="fxp-seg-btn" data-set-theme="light">浅色</button>
+          </div>
+        </div>
+        <div class="fxp-set-row">
+          <span class="fxp-set-label">默认显示</span>
+          <div class="fxp-seg">
+            <button type="button" class="fxp-seg-btn" data-set-collapse="false">默认展开</button>
+            <button type="button" class="fxp-seg-btn" data-set-collapse="true">默认折叠</button>
+          </div>
+        </div>
+        <div class="fxp-set-hint">偏好已自动同步至全局变量，跨楼层生效</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fxp-body-wrap" id="fxp-body-wrap">
+    <div class="fxp-body">
+      <div id="fxp-channel-head"></div>
+      <div class="fxp-chat" id="fxp-chat"></div>
+    </div>
+  </div>
+</div>
+
+<textarea id="fxp-raw-player" style="display:none">$1</textarea>
+<textarea id="fxp-raw-body" style="display:none">$2</textarea>
+
+<script>
+/* __WUWA_V2_INLINE_JS__ */
+</script>
+</body>
+</html>

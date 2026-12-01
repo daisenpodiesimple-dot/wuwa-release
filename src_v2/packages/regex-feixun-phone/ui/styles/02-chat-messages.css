@@ -1,0 +1,195 @@
+/* ===== 聊天消息区域（复刻飞讯本体排版与气泡） ===== */
+.fxp-chat {
+  padding: 13px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 410px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--fx-bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--fx-scroll-thumb) transparent;
+}
+.fxp-chat::-webkit-scrollbar { width: 5px; }
+.fxp-chat::-webkit-scrollbar-thumb { background: var(--fx-scroll-thumb); border-radius: 999px; }
+
+@keyframes fxpFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fxp-chat-anim { animation: fxpFadeIn 0.2s ease; }
+
+.fxp-time-divider {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0;
+  user-select: none;
+}
+.fxp-time-pill {
+  font-size: 11px;
+  color: var(--fx-time);
+  background: var(--fx-divider-bg);
+  padding: 2px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.fxp-time-pill:hover {
+  background: var(--fx-accent-soft);
+  color: var(--fx-text);
+}
+
+.fxp-poke {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0;
+}
+.fxp-poke span {
+  font-size: 11px;
+  color: var(--fx-sub);
+  background: var(--fx-divider-bg);
+  padding: 3px 11px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.fxp-row {
+  display: flex;
+  width: 100%;
+  gap: 9px;
+  align-items: flex-start;
+}
+.fxp-row.mine {
+  flex-direction: row-reverse;
+}
+.fxp-msg-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+.fxp-wrap {
+  display: flex;
+  flex-direction: column;
+  max-width: 78%;
+  min-width: 0;
+}
+.fxp-wrap.mine { align-items: flex-end; }
+.fxp-wrap.other { align-items: flex-start; }
+
+.fxp-sender {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  color: var(--fx-time);
+  margin-bottom: 4px;
+  max-width: 100%;
+}
+.fxp-sender.mine { flex-direction: row-reverse; }
+.fxp-sender-name {
+  font-weight: 600;
+  color: var(--fx-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fxp-sender-time {
+  font-size: 10px;
+  color: var(--fx-time);
+  opacity: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.fxp-row:hover .fxp-sender-time,
+.fxp-row.is-time-shown .fxp-sender-time {
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+.fxp-bubble {
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.52;
+  word-break: break-word;
+  white-space: pre-wrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.fxp-wrap.mine .fxp-bubble {
+  background: var(--fx-bubble-mine);
+  border: 1px solid var(--fx-bubble-mine-border);
+  color: var(--fx-bubble-mine-text);
+  border-top-right-radius: 2px;
+}
+.fxp-wrap.other .fxp-bubble {
+  background: var(--fx-bubble-other);
+  border: 1px solid var(--fx-bubble-other-border);
+  color: var(--fx-bubble-other-text);
+  border-top-left-radius: 2px;
+}
+
+/* 纯表情透明气泡（对齐飞讯本体） */
+.fxp-bubble.is-emoji-only {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fxp-emoji-inline {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  vertical-align: middle;
+  margin: 0 2px;
+  object-fit: contain;
+}
+.fxp-bubble.is-emoji-only .fxp-emoji-big {
+  width: 104px;
+  height: 104px;
+  border-radius: 12px;
+  object-fit: contain;
+  display: block;
+  transition: transform 0.16s ease;
+}
+.fxp-bubble.is-emoji-only .fxp-emoji-big:hover {
+  transform: scale(1.04);
+}
+.fxp-emoji-tag-fallback {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--fx-divider-bg);
+  color: var(--fx-sub);
+  margin: 0 2px;
+}
+
+/* 飞讯同款气泡下方引用条 */
+.fxp-quote {
+  margin-top: 5px;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--fx-quote-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fxp-wrap.mine .fxp-quote {
+  padding: 1px 8px 1px 2px;
+  border-right: 2px solid var(--fx-quote-line);
+  text-align: right;
+}
+.fxp-wrap.other .fxp-quote {
+  padding: 1px 2px 1px 8px;
+  border-left: 2px solid var(--fx-quote-line);
+  text-align: left;
+}
