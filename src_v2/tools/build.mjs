@@ -12,11 +12,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import https from 'node:https';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { buildFullReleaseBundle } from './release-packager.mjs';
+import { deployBetaArtifacts } from './r2-deploy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const V2_ROOT = path.resolve(__dirname, '..');
@@ -37,14 +37,12 @@ const args = process.argv.slice(2);
 const hasFlag = (f) => args.includes(f);
 const noMinify = hasFlag('--no-minify');
 const deployBeta = hasFlag('--deploy-beta');
+const forceR2 = hasFlag('--force-r2');
 const syncLocal = hasFlag('--sync-local');
 const installLoader = hasFlag('--install-loader');
 const packageRelease = hasFlag('--package-release') || deployBeta;
 
 const sha256hex = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
-const rfc3986 = (s) =>
-  encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 function discoverPackages() {
   if (!fs.existsSync(PACKAGES_DIR)) return [];
@@ -289,143 +287,6 @@ async function buildRegexPackage(pkg) {
   return { kind: 'regex', meta, replaceString, outFileName, cloudOpeningArtifacts };
 }
 
-function loadR2Config() {
-  const cfg = JSON.parse(fs.readFileSync(R2_CONFIG_PATH, 'utf8'));
-  const endpointHost = new URL(cfg.endpoint).host;
-  return { ...cfg, host: endpointHost, publicDomain: cfg.publicDomain.replace(/\/+$/, '') };
-}
-
-function r2Put(cfg, key, buf, contentType, cacheControl) {
-  if (!key.startsWith(`${BETA_R2_PREFIX}/`)) {
-    throw new Error(`安全拦截：V2 构建器仅允许写入 ${BETA_R2_PREFIX}/ 前缀，实际目标: ${key}`);
-  }
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const dateStamp = amzDate.slice(0, 8);
-  const region = 'auto';
-  const service = 's3';
-  const payloadHash = sha256hex(buf);
-  const pathEncoded = '/' + rfc3986(cfg.bucket) + '/' + key.split('/').map(rfc3986).join('/');
-
-  const headers = {
-    'cache-control': cacheControl,
-    'content-length': String(buf.length),
-    'content-type': contentType,
-    host: cfg.host,
-    'x-amz-content-sha256': payloadHash,
-    'x-amz-date': amzDate,
-  };
-  const sortedKeys = Object.keys(headers).sort();
-  const canonicalHeaders = sortedKeys.map((k) => `${k}:${headers[k]}\n`).join('');
-  const signedHeaders = sortedKeys.join(';');
-  const canonicalReq = ['PUT', pathEncoded, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
-  const scope = `${dateStamp}/${region}/${service}/aws4_request`;
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256hex(Buffer.from(canonicalReq))].join('\n');
-  const kSigning = hmac(hmac(hmac(hmac('AWS4' + cfg.secretAccessKey, dateStamp), region), service), 'aws4_request');
-  const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
-  headers.authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
-
-  return new Promise((resolve, reject) => {
-    const req = https.request(cfg.endpoint + pathEncoded, { method: 'PUT', headers }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
-    });
-    req.on('error', reject);
-    req.write(buf);
-    req.end();
-  });
-}
-
-async function deployBetaArtifacts(scriptResults, regexResults, releasePkg) {
-  const cfg = loadR2Config();
-  console.log(`\n🚀 部署 V2 全套云端产物至 R2 隔离通道 (${cfg.publicDomain}/${BETA_R2_PREFIX}/)...`);
-  const nowIso = new Date().toISOString();
-
-  // 1. 外置热更新脚本 + scripts/manifest.json
-  const publishableScripts = scriptResults.filter((item) => !item.meta.skipR2Deploy);
-  const scriptsMeta = {};
-  for (const item of publishableScripts) {
-    const buf = Buffer.from(item.code, 'utf8');
-    const fullHash = sha256hex(buf);
-    const shortHash = fullHash.slice(0, 8);
-    const fileName = `${item.meta.name}.${shortHash}.js`;
-    const key = `${BETA_R2_PREFIX}/scripts/${fileName}`;
-    const res = await r2Put(cfg, key, buf, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
-    if (res.status !== 200) throw new Error(`上传 ${key} 失败: HTTP ${res.status}`);
-    console.log(`   ✅ ${key}`);
-    scriptsMeta[item.meta.name] = {
-      version: item.meta.version || '2.0.0',
-      displayName: item.meta.displayName || item.meta.name,
-      file: fileName,
-      hash: fullHash,
-      shortHash,
-      size: buf.length,
-      updatedAt: nowIso,
-    };
-  }
-  const sManifestBuf = Buffer.from(
-    JSON.stringify({ schema: 2, channel: BETA_R2_PREFIX, updatedAt: nowIso, scripts: scriptsMeta }, null, 2) + '\n',
-    'utf8'
-  );
-  const smRes = await r2Put(cfg, `${BETA_R2_PREFIX}/scripts/manifest.json`, sManifestBuf, 'application/json; charset=utf-8', 'no-cache, no-store, must-revalidate');
-  if (smRes.status !== 200) throw new Error(`上传 scripts/manifest.json 失败: HTTP ${smRes.status}`);
-  console.log(`   ✅ ${BETA_R2_PREFIX}/scripts/manifest.json`);
-
-  // 2. 云端开局大厅 + 16 篇精选剧本 + 封面图
-  for (const reg of regexResults) {
-    const cloud = reg.cloudOpeningArtifacts;
-    if (!cloud) continue;
-    await r2Put(cfg, `${BETA_R2_PREFIX}/opening/${cloud.hallFileName}`, cloud.hallBuf, 'text/html; charset=utf-8', 'public, max-age=31536000, immutable');
-    await r2Put(cfg, `${BETA_R2_PREFIX}/opening/opening-manifest.json`, cloud.openingManifestBuf, 'application/json; charset=utf-8', 'no-cache, no-store, must-revalidate');
-    console.log(`   ✅ ${BETA_R2_PREFIX}/opening/${cloud.hallFileName} + opening-manifest.json`);
-
-    for (const p of cloud.presetFiles) {
-      await r2Put(cfg, `${BETA_R2_PREFIX}/opening/presets/${p.file}`, p.content, 'text/plain; charset=utf-8', 'no-cache');
-    }
-    if (cloud.presetsManifestBuf) {
-      await r2Put(cfg, `${BETA_R2_PREFIX}/opening/presets/presets-manifest.json`, cloud.presetsManifestBuf, 'application/json; charset=utf-8', 'no-cache, no-store, must-revalidate');
-      console.log(`   ✅ ${BETA_R2_PREFIX}/opening/presets/* (${cloud.presetFiles.length} 篇剧本)`);
-    }
-  }
-
-  const cardCoverPath = path.join(CARD_SYNC_DIR, '头像.png');
-  if (fs.existsSync(cardCoverPath)) {
-    const coverBuf = fs.readFileSync(cardCoverPath);
-    const covRes = await r2Put(cfg, `${BETA_R2_PREFIX}/opening/cover.png`, coverBuf, 'image/png', 'no-cache');
-    if (covRes.status === 200) console.log(`   ✅ ${BETA_R2_PREFIX}/opening/cover.png`);
-  }
-
-  // 3. 全量正则清单 + 编码世界书包 + 总控 release-manifest.json
-  if (releasePkg) {
-    await r2Put(
-      cfg,
-      `${BETA_R2_PREFIX}/regex/regex-manifest.json`,
-      Buffer.from(releasePkg.regexManifestText, 'utf8'),
-      'application/json; charset=utf-8',
-      'no-cache, no-store, must-revalidate'
-    );
-    await r2Put(
-      cfg,
-      `${BETA_R2_PREFIX}/worldbook/${releasePkg.wbFileName}`,
-      Buffer.from(releasePkg.wbEncodedText, 'utf8'),
-      'application/octet-stream',
-      'public, max-age=31536000, immutable'
-    );
-    const relRes = await r2Put(
-      cfg,
-      `${BETA_R2_PREFIX}/release-manifest.json`,
-      Buffer.from(JSON.stringify(releasePkg.releaseManifest, null, 2) + '\n', 'utf8'),
-      'application/json; charset=utf-8',
-      'no-cache, no-store, must-revalidate'
-    );
-    if (relRes.status !== 200) throw new Error(`上传 release-manifest.json 失败: HTTP ${relRes.status}`);
-    console.log(`   ✅ ${BETA_R2_PREFIX}/regex/regex-manifest.json`);
-    console.log(`   ✅ ${BETA_R2_PREFIX}/worldbook/${releasePkg.wbFileName}`);
-    console.log(`   ✅ ${BETA_R2_PREFIX}/release-manifest.json`);
-  }
-}
-
 async function main() {
   const preVerify = spawnSync(process.execPath, [VERIFY_SCRIPT, '--source-only'], { stdio: 'inherit' });
   if (preVerify.status !== 0) process.exit(preVerify.status ?? 1);
@@ -505,7 +366,16 @@ async function main() {
   }
 
   if (deployBeta) {
-    await deployBetaArtifacts(scriptResults, regexResults, releasePkg);
+    await deployBetaArtifacts({
+      r2ConfigPath: R2_CONFIG_PATH,
+      channelPrefix: BETA_R2_PREFIX,
+      r2ChannelDir: DIST_R2_CHANNEL_DIR,
+      cardSyncDir: CARD_SYNC_DIR,
+      scriptResults,
+      regexResults,
+      releasePkg,
+      forceAll: forceR2,
+    });
   }
   console.log('🎉 [WuWa V2 Build] 全部构建与校验完成！');
 }
