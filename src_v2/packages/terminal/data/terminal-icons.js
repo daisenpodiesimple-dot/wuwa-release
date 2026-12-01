@@ -7,13 +7,16 @@ const TERMINAL_ICON_BASE =
   'https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/TerminalIcons/';
 
 /**
- * 终端图标固定顺序清单
+ * 终端图标固定顺序清单（3x3 共 9 款）
  * 1. 漂泊者（默认）
  * 2. 瑝珑
  * 3. 黎那汐塔
  * 4. 拉海洛
  * 5. 新联邦
  * 6. 残星会
+ * 7. 黑海岸
+ * 8. 飞讯
+ * 9. 小手机
  */
 export const TERMINAL_ICONS = [
   { id: 'rover', name: '漂泊者', url: `${TERMINAL_ICON_BASE}01_rover.png` },
@@ -22,6 +25,9 @@ export const TERMINAL_ICONS = [
   { id: 'lahai_roi', name: '拉海洛', url: `${TERMINAL_ICON_BASE}04_lahai_roi.png` },
   { id: 'new_fed', name: '新联邦', url: `${TERMINAL_ICON_BASE}05_new_fed.png` },
   { id: 'fractsidus', name: '残星会', url: `${TERMINAL_ICON_BASE}06_fractsidus.png` },
+  { id: 'black_shores', name: '黑海岸', url: `${TERMINAL_ICON_BASE}07_black_shores.png` },
+  { id: 'feixun', name: '飞讯', url: `${TERMINAL_ICON_BASE}08_feixun.png` },
+  { id: 'smartphone', name: '小手机', url: `${TERMINAL_ICON_BASE}09_smartphone.png` },
 ];
 
 export const DEFAULT_TERMINAL_ICON_ID = 'rover';
