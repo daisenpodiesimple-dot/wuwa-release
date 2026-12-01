@@ -68,7 +68,7 @@
             <path d="M20 20l-3.8-3.8"/>
           </svg>
         </button>
-        <button type="button" class="fx-hdr-icon-btn" id="fx-header-plus-btn" title="添加角色或发起群聊">
+        <button type="button" class="fx-hdr-icon-btn" id="fx-header-plus-btn" title="更多功能">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"/>
             <path d="M12 8v8M8 12h8"/>
@@ -109,6 +109,14 @@
           <i class="fa-solid fa-user-plus"></i>
           <span>添加角色</span>
         </button>
+        <button type="button" class="fx-popover-item" data-open-fx-settings>
+          <i class="fa-solid fa-gear"></i>
+          <span>飞讯设置</span>
+        </button>
+        <button type="button" class="fx-popover-item" data-open-fx-api>
+          <i class="fa-solid fa-plug"></i>
+          <span>独立 API 设置</span>
+        </button>
       </div>
 
       <div class="fx-hdr-popover" id="fx-cg-popover">
@@ -130,6 +138,14 @@
         <button type="button" class="fx-popover-item" id="fx-group-mgr-btn" style="display:none;">
           <i class="fa-solid fa-users-gear"></i>
           <span>群聊管理</span>
+        </button>
+        <button type="button" class="fx-popover-item" data-open-fx-settings>
+          <i class="fa-solid fa-gear"></i>
+          <span>飞讯设置</span>
+        </button>
+        <button type="button" class="fx-popover-item" data-open-fx-api>
+          <i class="fa-solid fa-plug"></i>
+          <span>独立 API 设置</span>
         </button>
       </div>
     </div>
@@ -264,9 +280,16 @@
     </div>
 
     <div class="fx-me-group">
-      <button type="button" class="fx-me-cell" id="fx-me-open-settings">
-        <span class="fx-me-ico is-blue"><i class="fa-solid fa-gear"></i></span>
-        <span class="fx-me-label">设置</span>
+      <button type="button" class="fx-me-cell" id="fx-me-open-general">
+        <span class="fx-me-ico is-blue"><i class="fa-solid fa-sliders"></i></span>
+        <span class="fx-me-label">通用设置</span>
+        <span class="fx-me-val" id="fx-me-val-general"></span>
+        <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
+      </button>
+      <button type="button" class="fx-me-cell" id="fx-me-open-feixun">
+        <span class="fx-me-ico is-teal"><i class="fa-solid fa-comment-dots"></i></span>
+        <span class="fx-me-label">飞讯设置</span>
+        <span class="fx-me-val" id="fx-me-val-feixun"></span>
         <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
       </button>
       <button type="button" class="fx-me-cell" id="fx-api-btn">

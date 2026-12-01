@@ -10,7 +10,7 @@ import {
   apiGetChatMessages,
 } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
-import { getFxGlobalConfig } from '../core/storage-config.js';
+import { getFxGlobalConfig, getUnreadCounts, saveUnreadCounts } from '../core/storage-config.js';
 import { getDisplayName } from '../core/time-quote.js';
 import { dispatchFeixunSync } from '../core/worldbook-sync.js';
 import { fxExitBatchMode } from '../core/send-delete.js';
@@ -42,14 +42,12 @@ export {
   updateCurrentTimeBarUI,
 };
 
-export const SETTINGS_SEC_TITLES = {
-  appearance: '界面与显示',
-  icon: '终端图标',
-  storage: '存储空间',
-  memory: '消息与记忆',
-  inject: '记录注入方式',
-  proactive: '主动消息',
-};
+function clearThinkPolling() {
+  if (uiState.thinkPollTimer) {
+    clearInterval(uiState.thinkPollTimer);
+    uiState.thinkPollTimer = null;
+  }
+}
 
 export function isPanelVisible() {
   const p$ = getJQ();
@@ -128,6 +126,24 @@ export function syncHeaderAndViews() {
     p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
   };
 
+  if (uiState.activeOverlayView) {
+    if (uiState.batchMode) fxExitBatchMode();
+    hideHdr();
+    p$('#fx-bottom-tabs').hide();
+    p$('#fx-back-btn').show();
+    if (uiState.activeOverlayView === 'set-general') {
+      p$('#fx-header-title').text('通用设置');
+      p$('#fx-view-set-general').addClass('active fx-anim-fade-up');
+    } else if (uiState.activeOverlayView === 'set-feixun') {
+      p$('#fx-header-title').text('飞讯设置');
+      p$('#fx-view-set-feixun').addClass('active fx-anim-fade-up');
+    } else if (uiState.activeOverlayView === 'api') {
+      p$('#fx-header-title').text('独立 API 设置');
+      p$('#fx-view-api').addClass('active fx-anim-fade-up');
+    }
+    return;
+  }
+
   if (uiState.activeRootTab === 'cg') {
     if (uiState.batchMode) fxExitBatchMode();
     p$('#fx-view-cg').addClass('active fx-anim-fade-up');
@@ -151,29 +167,10 @@ export function syncHeaderAndViews() {
   if (uiState.activeRootTab === 'me') {
     if (uiState.batchMode) fxExitBatchMode();
     hideHdr();
-    const meSub = uiState.activeMeSubView;
-    if (meSub === 'settings') {
-      p$('#fx-bottom-tabs').hide();
-      p$('#fx-back-btn').show();
-      p$('#fx-header-title').text('设置');
-      p$('#fx-view-settings').addClass('active fx-anim-fade-up');
-      uiHooks.renderMeTab();
-    } else if (meSub === 'settings-sub') {
-      p$('#fx-bottom-tabs').hide();
-      p$('#fx-back-btn').show();
-      p$('#fx-header-title').text(SETTINGS_SEC_TITLES[uiState.activeSettingsSec] || '设置');
-      p$('#fx-view-settings-sub').addClass('active fx-anim-fade-up');
-    } else if (meSub === 'api') {
-      p$('#fx-bottom-tabs').hide();
-      p$('#fx-back-btn').show();
-      p$('#fx-header-title').text('独立 API 设置');
-      p$('#fx-view-api').addClass('active fx-anim-fade-up');
-    } else {
-      p$('#fx-bottom-tabs').css('display', 'flex');
-      p$('#fx-header-title').text('我');
-      p$('#fx-view-me').addClass('active fx-anim-fade-up');
-      uiHooks.renderMeTab();
-    }
+    p$('#fx-bottom-tabs').css('display', 'flex');
+    p$('#fx-header-title').text('我');
+    p$('#fx-view-me').addClass('active fx-anim-fade-up');
+    uiHooks.renderMeTab();
     return;
   }
 
@@ -201,18 +198,23 @@ export function syncHeaderAndViews() {
 }
 
 export function handleHeaderBack() {
-  if (uiState.activeRootTab === 'me') {
-    if (uiState.activeMeSubView === 'settings-sub') {
-      uiState.activeMeSubView = 'settings';
-      syncHeaderAndViews();
-      return;
-    }
-    if (uiState.thinkPollTimer) {
-      clearInterval(uiState.thinkPollTimer);
-      uiState.thinkPollTimer = null;
-    }
-    uiState.activeMeSubView = null;
+  if (uiState.activeOverlayView) {
+    clearThinkPolling();
+    uiState.activeOverlayView = null;
     syncHeaderAndViews();
+    if (uiState.activeRootTab === 'feixun') {
+      if (uiState.activeSubView === 'chat' && uiState.currentChatChar) {
+        const ck = uiState.currentChatChar;
+        const unreads = getUnreadCounts();
+        if (unreads[ck]) {
+          unreads[ck] = 0;
+          saveUnreadCounts(unreads).then(() => updateFloatingBallBadge()).catch(() => {});
+        }
+        uiHooks.renderChatMessages(ck, false, 1, false);
+      } else if (uiState.activeSubView === 'list') {
+        uiHooks.buildContactList();
+      }
+    }
     return;
   }
   uiState.currentChatChar = null;
@@ -220,6 +222,8 @@ export function handleHeaderBack() {
 }
 
 export function switchSubView(subView) {
+  clearThinkPolling();
+  uiState.activeOverlayView = null;
   uiState.activeRootTab = 'feixun';
   uiState.activeSubView = subView;
   syncHeaderAndViews();
@@ -229,27 +233,25 @@ export function switchRootTab(nextTab) {
   const target = ['feixun', 'cg', 'discover', 'me'].includes(nextTab) ? nextTab : 'feixun';
   const p$ = getJQ();
   if (p$) p$('#fx-unauth-mask').css('display', detectUnauthOpeningState() ? 'flex' : 'none');
-  if (uiState.thinkPollTimer && target !== 'me') {
-    clearInterval(uiState.thinkPollTimer);
-    uiState.thinkPollTimer = null;
-  }
+  clearThinkPolling();
+  const hadOverlay = Boolean(uiState.activeOverlayView);
+  uiState.activeOverlayView = null;
   if (target === 'cg') {
-    if (uiState.activeRootTab === 'cg') return;
+    if (uiState.activeRootTab === 'cg' && !hadOverlay) return;
     uiState.activeRootTab = 'cg';
     syncHeaderAndViews();
     refreshAffections().then(() => uiHooks.renderCgTab());
     return;
   }
   if (target === 'discover') {
-    if (uiState.activeRootTab === 'discover') return;
+    if (uiState.activeRootTab === 'discover' && !hadOverlay) return;
     uiState.activeRootTab = 'discover';
     syncHeaderAndViews();
     return;
   }
   if (target === 'me') {
-    if (uiState.activeRootTab === 'me' && !uiState.activeMeSubView) return;
+    if (uiState.activeRootTab === 'me' && !hadOverlay) return;
     uiState.activeRootTab = 'me';
-    uiState.activeMeSubView = null;
     syncHeaderAndViews();
     return;
   }
@@ -307,6 +309,8 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
   }
 
   const validTabs = ['feixun', 'cg', 'discover', 'me'];
+  clearThinkPolling();
+  uiState.activeOverlayView = null;
   uiState.activeRootTab = validTabs.includes(tab) ? tab : 'feixun';
   if (uiState.activeRootTab === 'feixun' && wasHidden) {
     uiState.currentChatChar = null;
@@ -320,6 +324,8 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
 
 export async function executeCloseTerminal() {
   sharedQueue.maskedCharKey = null;
+  clearThinkPolling();
+  uiState.activeOverlayView = null;
   await dispatchFeixunSync();
   const p$ = getJQ();
   if (!p$) return;

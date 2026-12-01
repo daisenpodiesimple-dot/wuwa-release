@@ -47,7 +47,7 @@
   margin-top: 1px;
 }
 
-/* 顶栏图标按钮（彻底隔离酒馆全局 button 点击泛白/描边/底色） */
+/* 顶栏图标按钮（彻底隔离酒馆全局 button 点击泛白/描边/底色与 hover 位移抖动） */
 #fx-main-panel .fx-hdr-icon-btn,
 #fx-main-panel .fx-hdr-icon-btn:hover,
 #fx-main-panel .fx-hdr-icon-btn:active,
@@ -61,6 +61,8 @@
   outline: none !important;
   box-shadow: none !important;
   filter: none !important;
+  transform: none !important;
+  box-sizing: border-box !important;
   background: transparent !important;
   color: var(--fx-text) !important;
   border-radius: 8px;
@@ -70,7 +72,11 @@
   cursor: pointer;
   flex-shrink: 0;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  transition: background 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+#fx-main-panel .fx-hdr-icon-btn svg {
+  pointer-events: none;
+  flex-shrink: 0;
 }
 #fx-main-panel .fx-hdr-icon-btn:hover {
   background: rgba(128, 138, 152, 0.12) !important;
@@ -83,7 +89,11 @@
   color: #4a9eff !important;
   background: rgba(74, 158, 255, 0.12) !important;
 }
-#fx-main-panel .fx-back-btn {
+#fx-main-panel .fx-back-btn,
+#fx-main-panel .fx-back-btn:hover,
+#fx-main-panel .fx-back-btn:active,
+#fx-main-panel .fx-back-btn:focus,
+#fx-main-panel .fx-back-btn:focus-visible {
   margin-left: -4px !important;
 }
 #fx-main-panel .fx-float-close-btn:hover {
@@ -288,6 +298,7 @@
   outline: none !important;
   box-shadow: none !important;
   filter: none !important;
+  transform: none !important;
   background: transparent !important;
   background-image: none !important;
   color: #7f8792 !important;

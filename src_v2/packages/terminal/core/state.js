@@ -79,10 +79,8 @@ export const uiState = {
   activeRootTab: 'feixun',
   /** 飞讯内部子视图：'list' | 'chat' | 'add-char' */
   activeSubView: 'list',
-  /** 「我」内部子视图：null | 'settings' | 'settings-sub' | 'api' */
-  activeMeSubView: null,
-  /** 当前二级设置分组：'appearance' | 'icon' | 'storage' | 'memory' | 'inject' | 'proactive' */
-  activeSettingsSec: 'appearance',
+  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'api'（支持从「我」或飞讯列表/会话打开并原路返回） */
+  activeOverlayView: null,
   currentChatChar: null,
   pageSize: 20,
   loadedCount: {},
@@ -135,6 +133,7 @@ export function registerTerminalUiHooks(partial) {
 export function isWatchingChat(charKey) {
   return (
     Boolean(charKey) &&
+    !uiState.activeOverlayView &&
     uiState.activeRootTab === 'feixun' &&
     uiState.activeSubView === 'chat' &&
     uiState.currentChatChar === charKey &&

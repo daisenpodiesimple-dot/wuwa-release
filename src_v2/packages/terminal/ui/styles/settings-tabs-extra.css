@@ -1,23 +1,21 @@
-/* ===== 内嵌类微信二级设置视图、终端图标选择器、横向拖拽展开抽屉与表情搜索 ===== */
+/* ===== 内嵌单页直改设置视图（通用设置 / 飞讯设置 / 独立 API）、终端图标选择器与横向抽屉 ===== */
 
-#fx-view-settings { overflow-y: auto; overflow-x: hidden; padding-bottom: 20px; background: var(--fx-bg); }
-#fx-view-settings::-webkit-scrollbar, .fx-set-sub-scroll::-webkit-scrollbar { width: 4px; }
-#fx-view-settings::-webkit-scrollbar-thumb, .fx-set-sub-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.25); border-radius: 2px; }
+.fx-set-sub-scroll::-webkit-scrollbar { width: 4px; }
+.fx-set-sub-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.25); border-radius: 2px; }
 
-.fx-wx-sec-title { padding: 12px 16px 5px; font-size: 12px; font-weight: 500; color: var(--fx-time); user-select: none; }
-.fx-wx-group { margin-bottom: 4px; }
-.fx-wx-reset-group { margin-top: 14px; }
+#fx-view-set-general, #fx-view-set-feixun, #fx-view-api { background: var(--fx-bg); overflow: hidden; }
+.fx-set-sub-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 22px !important; gap: 16px !important; }
+#fx-view-set-general .fx-set-sec, #fx-view-set-feixun .fx-set-sec { gap: 8px; }
+.fx-set-group-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--fx-time); user-select: none; }
+#fx-view-set-general .fx-set-card, #fx-view-set-feixun .fx-set-card, #fx-view-api .fx-set-card { margin-top: 0; background: var(--fx-list-item-bg); border-color: var(--fx-border); }
+.fx-set-reset-card { padding: 0 !important; overflow: hidden; }
 #fx-main-panel .fx-wx-danger-cell,
 #fx-main-panel .fx-wx-danger-cell:hover,
 #fx-main-panel .fx-wx-danger-cell:active,
 #fx-main-panel .fx-wx-danger-cell:focus {
-  justify-content: center !important; text-align: center !important; color: #e53e3e !important;
+  justify-content: center !important; text-align: center !important; color: #e53e3e !important; min-height: 44px;
 }
 #fx-main-panel .fx-wx-danger-cell .fx-me-label { flex: none; text-align: center; }
-
-#fx-view-settings-sub, #fx-view-api { background: var(--fx-bg); overflow: hidden; }
-.fx-set-sub-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 20px !important; gap: 12px !important; }
-#fx-view-settings-sub .fx-set-card, #fx-view-api .fx-set-card { margin-top: 0; background: var(--fx-list-item-bg); border-color: var(--fx-border); }
 
 /* 终端图标预览与 3x2 网格选择 */
 .fx-icon-preview-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--fx-list-item-bg); border: 1px solid var(--fx-border); border-radius: 12px; }

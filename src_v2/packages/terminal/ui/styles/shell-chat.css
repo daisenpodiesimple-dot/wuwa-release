@@ -29,13 +29,16 @@
 @keyframes fxPokeShake { 0%,100%{transform:translateX(0);} 10%,30%,50%,70%,90%{transform:translateX(-5px);} 20%,40%,60%,80%{transform:translateX(5px);} }
 .fx-poke-shake { animation: fxPokeShake 0.4s ease-in-out; }
 
-#fx-floating-ball { position: fixed; z-index: 9999; width: 52px; height: 52px; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: center; }
-.fx-ball-inner { position: relative; width: 48px; height: 48px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(200, 200, 200, 0.65); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1); transition: transform 0.25s ease, background 0.3s ease, border-color 0.3s ease; z-index: 2; --fx-ball-angle: 0deg; }
+#fx-floating-ball { position: fixed; z-index: 9999; width: 52px; height: 52px; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: center; transform: translateZ(0); }
+#fx-floating-ball .ball-ring { position: absolute; width: 52px; height: 52px; border-radius: 50%; border: 2px solid #718096; opacity: 0.4; transition: border-color 0.22s ease, opacity 0.22s ease; z-index: 1; pointer-events: none; box-sizing: border-box; }
+#fx-floating-ball:hover .ball-ring { border-color: #4a9eff; opacity: 0.78; }
+.fx-ball-inner { position: relative; width: 48px; height: 48px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(200, 200, 200, 0.65); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1); transition: background 0.25s ease, border-color 0.22s ease, box-shadow 0.22s ease; z-index: 2; pointer-events: none; box-sizing: border-box; --fx-ball-angle: 0deg; }
 .fx-ball-inner i { font-size: 20px; color: #4a9eff; }
-.fx-ball-icon-img { width: 34px; height: 34px; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; transform: rotate(var(--fx-ball-angle, 0deg)); filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22)); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; }
-.fx-ball-inner:hover { transform: scale(1.06); }
+.fx-ball-icon-img { width: 34px; height: 34px; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: translateZ(0) rotate(var(--fx-ball-angle, 0deg)); filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22)); transition: opacity 0.2s ease; }
+#fx-floating-ball:hover .fx-ball-inner { border-color: rgba(74, 158, 255, 0.72); box-shadow: 0 4px 14px rgba(74, 158, 255, 0.24); }
 #fx-floating-ball[data-theme="dark"] .fx-ball-inner,
 #fx-main-panel[data-theme="dark"] .fx-icon-preview-ball { background: rgba(30, 32, 38, 0.88); border-color: rgba(255, 255, 255, 0.14); }
+#fx-floating-ball[data-theme="dark"]:hover .fx-ball-inner { border-color: rgba(92, 168, 255, 0.68); box-shadow: 0 4px 16px rgba(74, 158, 255, 0.28); }
 #fx-floating-ball[data-theme="dark"] .fx-ball-icon-img,
 #fx-main-panel[data-theme="dark"] .fx-ball-icon-img { filter: drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.24)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
 .fx-ball-inner.fx-generating i,
@@ -76,7 +79,6 @@
 .fx-close-btn { cursor: pointer; color: #a0aec0; font-size: 17px; transition: color 0.2s; flex-shrink: 0; }
 .fx-close-btn:hover { color: #4a9eff; }
 #fx-close-btn:hover { color: #e53e3e; }
-.fx-back-btn { cursor: pointer; color: #4a9eff; margin-right: 8px; display: none; flex-shrink: 0; padding: 10px 10px 10px 20px; margin-left: -20px; margin-top: -8px; margin-bottom: -12px; box-sizing: content-box; }
 
 .fx-control-group { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--fx-time); flex-shrink: 0; }
 .fx-toggle { position: relative; display: inline-block; width: 44px; height: 24px; }
@@ -109,7 +111,7 @@
 #fx-unauth-close-btn:hover { border-color: var(--fx-text); background: rgba(74,158,255,0.08); }
 .fx-avatar-list { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; flex-shrink: 0; position: relative; }
 .fx-unread-badge { position: absolute; right: -5px; top: -5px; background: #e53e3e; color: white; border-radius: 50%; min-width: 18px; height: 18px; line-height: 18px; text-align: center; font-size: 10px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.2); padding: 0 4px; box-sizing: border-box; }
-.fx-ball-badge { z-index: 20 !important; }
+.fx-ball-badge { z-index: 20 !important; pointer-events: none; }
 
 .fx-group-tag { font-size: 10px; background: #4a9eff; color: white; padding: 1px 4px; border-radius: 4px; margin-left: 5px; vertical-align: middle; flex-shrink: 0; }
 .fx-contact-info { flex: 1; overflow: hidden; display: flex; flex-direction: column; }

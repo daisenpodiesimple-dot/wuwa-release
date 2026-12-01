@@ -1,58 +1,14 @@
-<div class="fx-view" id="fx-view-settings">
-  <div class="fx-wx-sec-title">通用</div>
-  <div class="fx-me-group fx-wx-group">
-    <button type="button" class="fx-me-cell" data-set-nav="appearance">
-      <span class="fx-me-label">界面与显示</span>
-      <span class="fx-me-val" id="fx-set-val-appearance"></span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-    <button type="button" class="fx-me-cell" data-set-nav="icon">
-      <span class="fx-me-label">终端图标</span>
-      <span class="fx-me-val" id="fx-set-val-icon"></span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-    <button type="button" class="fx-me-cell" data-set-nav="storage">
-      <span class="fx-me-label">存储空间</span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-  </div>
-
-  <div class="fx-wx-sec-title">飞讯</div>
-  <div class="fx-me-group fx-wx-group">
-    <button type="button" class="fx-me-cell" data-set-nav="memory">
-      <span class="fx-me-label">消息与记忆</span>
-      <span class="fx-me-val" id="fx-set-val-memory"></span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-    <button type="button" class="fx-me-cell" data-set-nav="inject">
-      <span class="fx-me-label">记录注入方式</span>
-      <span class="fx-me-val" id="fx-set-val-inject"></span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-    <button type="button" class="fx-me-cell" data-set-nav="proactive">
-      <span class="fx-me-label">主动消息</span>
-      <span class="fx-me-val" id="fx-set-val-proactive"></span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
-    </button>
-  </div>
-
-  <div class="fx-me-group fx-wx-group fx-wx-reset-group">
-    <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-me-reset-defaults">
-      <span class="fx-me-label">恢复默认设置</span>
-    </button>
-  </div>
-</div>
-
-<div class="fx-view fx-set-scope" id="fx-view-settings-sub" data-theme="light">
+<div class="fx-view fx-set-scope" id="fx-view-set-general" data-theme="light">
   <div class="fx-set-sub-scroll fx-set-body">
-    <div class="fx-set-sec" data-set-sec="appearance">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>界面与显示</span></div>
       <div class="fx-set-card">
         <div class="fx-set-row">
           <div class="lbl"><b>深色模式</b><small>切换终端界面的浅色与深色外观</small></div>
           <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label></div>
         </div>
         <div class="fx-set-row">
-          <div class="lbl"><b>去除背景遮罩（悬浮窗模式）</b><small>隐藏终端外侧的暗色背景遮罩，可一边操作酒馆正文一边挂着终端；开启后右上角常驻关闭按钮</small></div>
+          <div class="lbl"><b>去除背景遮罩（悬浮窗模式）</b><small>隐藏终端外侧暗色背景遮罩，开启后右上角常驻关闭按钮</small></div>
           <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-hidebackdrop"><span class="fx-slider"></span></label></div>
         </div>
         <div class="fx-set-srow">
@@ -83,7 +39,8 @@
       </div>
     </div>
 
-    <div class="fx-set-sec" data-set-sec="icon" style="display:none;">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>终端图标</span></div>
       <div class="fx-icon-preview-card">
         <div class="fx-icon-preview-stage">
           <div class="fx-ball-inner fx-icon-preview-ball">
@@ -95,11 +52,9 @@
           <span id="fx-icon-preview-angle">当前角度：0°（不倾斜）</span>
         </div>
       </div>
-
       <div class="fx-set-card" style="padding:12px;">
         <div class="fx-icon-grid" id="fx-icon-grid"></div>
       </div>
-
       <div class="fx-set-card">
         <div class="fx-set-srow">
           <div class="s-head">
@@ -114,7 +69,8 @@
       </div>
     </div>
 
-    <div class="fx-set-sec" data-set-sec="storage" style="display:none;">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>存储空间</span></div>
       <div class="fx-set-card">
         <div class="fx-set-row">
           <div class="lbl"><b>飞讯图片缓存</b><small>清理本地缓存的角色头像、表情包与终端图标，并重新拉取</small></div>
@@ -127,8 +83,18 @@
       </div>
     </div>
 
-    <div class="fx-set-sec" data-set-sec="memory" style="display:none;">
-      <div class="fx-set-cap" style="margin-top:0;">滑动调整飞讯记忆上下文阈值与单次生成条数范围。</div>
+    <div class="fx-set-card fx-set-reset-card">
+      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-me-reset-defaults">
+        <span class="fx-me-label">恢复默认设置</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="fx-view fx-set-scope" id="fx-view-set-feixun" data-theme="light">
+  <div class="fx-set-sub-scroll fx-set-body">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>消息与记忆</span></div>
       <div class="fx-set-card">
         <div class="fx-set-srow">
           <div class="s-head">
@@ -187,7 +153,8 @@
       </div>
     </div>
 
-    <div class="fx-set-sec" data-set-sec="inject" style="display:none;">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>记录注入方式</span></div>
       <div class="fx-set-card">
         <div class="fx-set-row">
           <div class="lbl"><b>选择记录注入方式</b><small>正文、世界书，或两者共存</small></div>
@@ -209,11 +176,12 @@
       </div>
     </div>
 
-    <div class="fx-set-sec" data-set-sec="proactive" style="display:none;">
-      <div style="display:flex; justify-content:flex-end;">
-        <button type="button" class="fx-set-btn acc" id="fx-cfg-proactive-trigger">手动触发一次</button>
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr">
+        <span>主动消息</span>
+        <button type="button" class="fx-set-btn acc" id="fx-cfg-proactive-trigger" style="padding:3px 11px; font-size:11px;">手动触发一次</button>
       </div>
-      <div class="fx-set-pro">
+      <div class="fx-set-pro" style="margin-top:0;">
         <div class="fx-set-monitor" id="fx-proactive-monitor"></div>
         <div class="fx-set-row">
           <div class="lbl"><b>启用主动消息</b><small>AI 回复结束后按间隔与概率触发</small></div>

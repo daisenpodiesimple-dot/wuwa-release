@@ -64,6 +64,7 @@ import {
   applyUnifiedTheme,
   updateGlobalBannerUI,
   updateCurrentTimeBarUI,
+  syncHeaderAndViews,
   bindShellDragAndBall,
 } from './ui/shell-layout.js';
 import {
@@ -268,8 +269,10 @@ async function bootTerminalRuntime() {
       updateCurrentTimeBarUI();
       updateFloatingBallBadge();
       if (isPanelVisible()) {
-        if (uiState.activeRootTab === 'me') renderMeTab();
+        uiState.activeOverlayView = null;
+        if (uiState.activeRootTab === 'me') syncHeaderAndViews();
         else if (uiState.activeRootTab === 'feixun') renderContactList();
+        else syncHeaderAndViews();
       }
     },
     disposables

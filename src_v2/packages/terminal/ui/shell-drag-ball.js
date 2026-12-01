@@ -296,7 +296,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       .attr('id', 'fx-floating-ball')
       .html(`
         <div class="fx-ball-inner"><img class="fx-ball-icon-img" src="" alt="终端"></div>
-        <div class="ball-ring" style="position:absolute; width:52px; height:52px; border-radius:50%; border:2px solid #718096; opacity:0.4; transition:all 0.3s ease; z-index:1;"></div>
+        <div class="ball-ring"></div>
         <div class="fx-unread-badge fx-ball-badge" style="display:none;"></div>
       `)
       .css({

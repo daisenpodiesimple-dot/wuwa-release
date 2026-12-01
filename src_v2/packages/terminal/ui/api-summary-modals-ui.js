@@ -37,6 +37,12 @@ import {
 } from './settings-modals-ui.js';
 import { syncHeaderAndViews } from './shell-layout.js';
 
+let openApiViewImpl = () => {};
+
+export function openApiSettingsView() {
+  openApiViewImpl();
+}
+
 export function bindApiAndSummaryModalsEvents(disposables) {
   const p$ = getJQ();
   if (!p$) return;
@@ -118,16 +124,17 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     saveApiSettings();
   });
 
-  p$('#fx-api-btn').on('click', () => {
-    uiState.activeRootTab = 'me';
-    uiState.activeMeSubView = 'api';
+  openApiViewImpl = () => {
+    uiState.activeOverlayView = 'api';
     initApiUI();
     const scrollEl = p$('#fx-view-api .fx-set-sub-scroll')[0];
     if (scrollEl) scrollEl.scrollTop = 0;
     syncHeaderAndViews();
     stopThinkPolling();
     uiState.thinkPollTimer = setInterval(() => { try { updateThinkUI(); } catch { /* ignore */ } }, 2000);
-  });
+  };
+
+  p$('#fx-api-btn').on('click', () => openApiViewImpl());
 
   p$('#fx-api-preset').on('change', async function () {
     const name = p$(this).val();

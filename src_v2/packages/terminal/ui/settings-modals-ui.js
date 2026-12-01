@@ -65,19 +65,23 @@ let initSettingsUIFn = () => {};
 let clearFxCacheFn = async () => {};
 let resetDefaultSettingsFn = async () => {};
 
-export function openSettingsSection(sec) {
+export function openGeneralSettingsView() {
   const p$ = getJQ();
   if (!p$) return;
-  const targetSec = sec || 'appearance';
-  uiState.activeRootTab = 'me';
-  uiState.activeMeSubView = 'settings-sub';
-  uiState.activeSettingsSec = targetSec;
+  uiState.activeOverlayView = 'set-general';
   initSettingsUIFn();
-  p$('#fx-view-settings-sub [data-set-sec]').each(function () {
-    const match = p$(this).attr('data-set-sec') === targetSec;
-    p$(this).css('display', match ? 'flex' : 'none');
-  });
-  const scrollEl = p$('#fx-view-settings-sub .fx-set-sub-scroll')[0];
+  const scrollEl = p$('#fx-view-set-general .fx-set-sub-scroll')[0];
+  if (scrollEl) scrollEl.scrollTop = 0;
+  syncHeaderAndViews();
+  fxPaintSliders();
+}
+
+export function openFeixunSettingsView() {
+  const p$ = getJQ();
+  if (!p$) return;
+  uiState.activeOverlayView = 'set-feixun';
+  initSettingsUIFn();
+  const scrollEl = p$('#fx-view-set-feixun .fx-set-sub-scroll')[0];
   if (scrollEl) scrollEl.scrollTop = 0;
   syncHeaderAndViews();
   fxPaintSliders();
@@ -236,7 +240,7 @@ export function bindSettingsModalsEvents() {
     saveSettings({ hide_backdrop: p$('#fx-cfg-hidebackdrop').is(':checked') });
   });
 
-  p$('#fx-view-settings-sub input[type="range"]').on('input change', function (ev) {
+  p$('#fx-view-set-general input[type="range"], #fx-view-set-feixun input[type="range"]').on('input change', function (ev) {
     const mn = parseInt(this.min, 10);
     const mx = parseInt(this.max, 10);
     const minVal = Number.isNaN(mn) ? 0 : mn;

@@ -19,12 +19,13 @@ import {
 } from '../core/storage-config.js';
 import { notifyFeixunUserAvatarChanged } from '../core/group-assets-bridge.js';
 import { getProactiveConfig } from '../core/proactive-engine.js';
-import { syncHeaderAndViews } from './shell-layout.js';
 import {
-  openSettingsSection,
+  openGeneralSettingsView,
+  openFeixunSettingsView,
   runClearFxImageCache,
   runResetDefaultSettings,
 } from './settings-modals-ui.js';
+import { openApiSettingsView } from './api-summary-modals-ui.js';
 import {
   toggleHdrPopover,
   closeHdrPopover,
@@ -57,20 +58,12 @@ export function renderMeTab() {
 
   const cfg = getFxGlobalConfig();
   const isDark = p$('#fx-main-panel').attr('data-theme') === 'dark';
-  p$('#fx-me-val-api').text(cfg.fx_custom_api?.enabled ? '自定义' : '默认');
-
-  // 同步一级「设置」页面的简要状态
-  p$('#fx-set-val-appearance').text(`${isDark ? '深色' : '浅色'} · 高度 ${cfg.panel_height_vh}%`);
   const iconItem = resolveTerminalIconItem(cfg.terminal_icon);
-  const angleTxt = cfg.terminal_icon_angle
-    ? ` ${cfg.terminal_icon_angle > 0 ? '+' : ''}${cfg.terminal_icon_angle}°`
-    : '';
-  p$('#fx-set-val-icon').text(`${iconItem.name}${angleTxt}`);
-  p$('#fx-set-val-memory').text(`保留 ${cfg.retain_raw_count} 条`);
   const injectLabel =
     cfg.inject_mode === 'worldbook' ? '世界书' : cfg.inject_mode === 'both' ? '共存' : '正文';
-  p$('#fx-set-val-inject').text(injectLabel);
-  p$('#fx-set-val-proactive').text(getProactiveConfig().enabled ? '已开启' : '已关闭');
+  p$('#fx-me-val-general').text(`${isDark ? '深色' : '浅色'} · ${iconItem.name}`);
+  p$('#fx-me-val-feixun').text(`${injectLabel} · 主动${getProactiveConfig().enabled ? '开' : '关'}`);
+  p$('#fx-me-val-api').text(cfg.fx_custom_api?.enabled ? '自定义' : '默认');
 }
 
 export function bindMeTabEvents(disposables) {
@@ -223,16 +216,10 @@ export function bindMeTabEvents(disposables) {
     notify('success', nextSig ? '个性签名已保存' : '个性签名已清空');
   });
 
-  p$('#fx-me-open-settings').on('click', () => {
-    uiState.activeRootTab = 'me';
-    uiState.activeMeSubView = 'settings';
-    syncHeaderAndViews();
-  });
-
-  p$('#fx-view-settings').on('click', '[data-set-nav]', function () {
-    const sec = p$(this).attr('data-set-nav');
-    if (sec) openSettingsSection(sec);
-  });
+  p$('#fx-me-open-general').on('click', () => openGeneralSettingsView());
+  p$('#fx-me-open-feixun').on('click', () => openFeixunSettingsView());
+  p$('#fx-main-panel').on('click', '[data-open-fx-settings]', () => openFeixunSettingsView());
+  p$('#fx-main-panel').on('click', '[data-open-fx-api]', () => openApiSettingsView());
 
   p$('#fx-me-clear-fx-cache').on('click', () => runClearFxImageCache());
   p$('#fx-me-reset-defaults').on('click', async () => {
@@ -240,10 +227,10 @@ export function bindMeTabEvents(disposables) {
     renderMeTab();
   });
 
-  // 为内嵌一级/二级设置与独立 API 页面提供触屏右滑返回
+  // 为内嵌设置页面与添加角色页提供触屏右滑返回
   let sx = 0;
   let sy = 0;
-  p$('#fx-view-settings, #fx-view-settings-sub, #fx-view-api, #fx-view-add-char')
+  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-api, #fx-view-add-char')
     .on('touchstart', (e) => {
       if (p$(e.target).is('input[type="range"]')) { sx = 99999; return; }
       sx = e.changedTouches[0].screenX;
