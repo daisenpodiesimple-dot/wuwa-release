@@ -2,13 +2,13 @@
 
 #fx-view-discover {
   overflow-y: auto;
-  background: var(--fx-bg);
+  background: transparent;
 }
 #fx-view-me {
   overflow-y: auto;
   overflow-x: hidden;
   padding-bottom: 18px;
-  background: var(--fx-bg);
+  background: transparent;
 }
 #fx-view-me::-webkit-scrollbar { width: 4px; }
 #fx-view-me::-webkit-scrollbar-thumb {
