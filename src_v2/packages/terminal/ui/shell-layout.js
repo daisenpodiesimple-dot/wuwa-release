@@ -255,6 +255,7 @@ export function switchRootTab(nextTab) {
     syncHeaderAndViews();
     return;
   }
+  if (uiState.activeRootTab === 'feixun' && uiState.activeSubView === 'list' && !hadOverlay) return;
   uiState.activeRootTab = 'feixun';
   uiState.currentChatChar = null;
   uiHooks.renderContactList();

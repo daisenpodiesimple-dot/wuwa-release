@@ -138,9 +138,10 @@
 .fx-msg-wrapper { display: flex; flex-direction: column; max-width: 75%; position: relative; }
 .fx-msg-wrapper.mine { align-items: flex-end; }
 .fx-msg-wrapper.other { align-items: flex-start; }
-.fx-msg-sender { font-size: 11px; color: var(--fx-time); margin-bottom: 4px; display: flex; gap: 8px; align-items: center; width: 100%; }
+.fx-msg-sender { font-size: 11px; color: var(--fx-time); margin-bottom: 4px; display: flex; gap: 8px; align-items: center; width: 100%; min-width: 0; }
 .fx-msg-sender.mine { justify-content: flex-end; }
-.fx-msg-actions { display: flex; gap: 8px; opacity: 0; transition: opacity 0.16s ease; }
+.fx-msg-sender > span:not(.fx-msg-time) { white-space: nowrap; flex-shrink: 0; }
+.fx-msg-actions { display: flex; gap: 8px; flex-shrink: 0; opacity: 0; transition: opacity 0.16s ease; }
 .fx-msg-row:hover .fx-msg-actions, .fx-msg-row.fx-time-revealed .fx-msg-actions { opacity: 1; }
 .fx-msg-delete { cursor: pointer; color: #e53e3e; font-size: 11px; }
 .fx-msg-edit { cursor: pointer; color: #4a9eff; font-size: 11px; }
@@ -184,7 +185,7 @@
 .fx-batch-selected .fx-batch-check { background: #4a9eff; border-color: #4a9eff; color: #fff; }
 .fx-msg-row.fx-batch-selected, .fx-msg-poke-wrapper.fx-batch-selected { outline: 1.5px solid #4a9eff; border-radius: 10px; background: rgba(74, 158, 255, 0.08); }
 .fx-batch-row-mask { position: absolute; inset: 0; z-index: 100; cursor: pointer; }
-.fx-msg-time { font-size: 10px; color: var(--fx-time); margin-top: 0; line-height: 1.3; white-space: nowrap; flex-shrink: 0; transition: color 0.3s, opacity 0.16s ease; }
+.fx-msg-time { font-size: 10px; color: var(--fx-time); margin-top: 0; line-height: 1.3; white-space: nowrap; flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s, opacity 0.16s ease; }
 .fx-msg-time.fx-time-hover-only { opacity: 0; pointer-events: none; }
 .fx-msg-row:hover .fx-msg-time.fx-time-hover-only, .fx-msg-row.fx-time-revealed .fx-msg-time.fx-time-hover-only, .fx-msg-time.fx-time-hover-only:hover { opacity: 0.92; pointer-events: auto; }
 #fx-chat-area.fx-batch-mode .fx-msg-time.fx-time-hover-only, #fx-chat-area.fx-batch-mode .fx-msg-actions, #fx-chat-area.fx-batch-mode .fx-emoji-fav-btn { opacity: 0 !important; pointer-events: none !important; }
