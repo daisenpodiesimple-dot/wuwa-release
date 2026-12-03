@@ -33,8 +33,28 @@ import {
 } from '../core/send-delete.js';
 import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
 import { formatChatMediaSummary } from './chat-media-render.js';
-import { insertMentionToken, resetMentionState } from './chat-mention-ui.js';
-import { consumePendingAttachmentPart, closePlusDrawer } from './chat-composer-ui.js';
+import {
+  insertMentionToken,
+  resetMentionState,
+  restoreMentionsFromText,
+} from './chat-mention-ui.js';
+import {
+  clearPendingAttachment,
+  setPendingAttachment,
+  demoteTopBarsIntoInput,
+  closePlusDrawer,
+} from './chat-composer-ui.js';
+import {
+  resetComposerTokens,
+  registerReplyToken,
+  hasRegisteredInlineTokens,
+} from './composer-tokens.js';
+import {
+  parseComposerDraft,
+  materializeComposerParts,
+  insertReplyTokenOnCaretLine,
+  buildRestoredDraftFromMessages,
+} from './composer-draft.js';
 
 export function doForceScroll() {
   const doc = getHostDoc();
@@ -55,27 +75,57 @@ export function triggerPokeShake() {
   setTimeout(() => $panel.removeClass('fx-poke-shake'), 500);
 }
 
+function getActiveTopAttachment(ck) {
+  const att = uiState.pendingAttachment;
+  if (!att || (att.charKey && att.charKey !== ck)) return null;
+  return att;
+}
+
+function getActiveTopReply(ck) {
+  const rep = uiState.pendingReply;
+  if (!rep || rep.charKey !== ck) return null;
+  return rep;
+}
+
 export function updateSendButtonIcon() {
   const p$ = getJQ();
   if (!p$) return;
   const ck = uiState.currentChatChar;
   const isGroup = Boolean(ck && ck.startsWith('group_'));
-  const textVal = String(p$('#fx-input').val() || '').trim();
-  const hasAttach = Boolean(
-    uiState.pendingAttachment && (!uiState.pendingAttachment.charKey || uiState.pendingAttachment.charKey === ck)
+  const rawVal = String(p$('#fx-input').val() || '');
+  const draftParts = parseComposerDraft(
+    rawVal,
+    getActiveTopAttachment(ck),
+    getActiveTopReply(ck)
   );
+  const draftCount = draftParts.length;
   const quietCount = ck ? fxGetQuietPending(ck).length : 0;
+  const totalCount = quietCount + draftCount;
   const hasQuiet = quietCount > 0;
   const $icon = p$('#fx-send-icon');
-  if (isGroup && textVal === '' && !hasAttach && !hasQuiet) {
+  if (isGroup && draftCount === 0 && !hasQuiet) {
     $icon.removeClass('fa-paper-plane').addClass('fa-dice');
   } else {
     $icon.removeClass('fa-dice').addClass('fa-paper-plane');
   }
-  p$('#fx-newline-btn').toggleClass('is-visible', Boolean(textVal !== '' || hasAttach));
+  p$('#fx-newline-btn').toggleClass('is-visible', draftCount > 0);
   const $badge = p$('#fx-quiet-badge');
-  if (hasQuiet) $badge.text(quietCount > 9 ? '9+' : String(quietCount)).show();
-  else $badge.hide();
+  const showBadge = hasQuiet || draftCount >= 2;
+  if (showBadge) {
+    $badge.text(totalCount > 9 ? '9+' : String(totalCount)).show();
+  } else {
+    $badge.hide();
+  }
+  const $sendBtn = p$('#fx-send-btn');
+  if (hasQuiet && draftCount > 0) {
+    $sendBtn.attr('title', `发送 ${draftCount} 条并与已发出的 ${quietCount} 条一并触发回复`);
+  } else if (hasQuiet) {
+    $sendBtn.attr('title', `触发已发出 ${quietCount} 条消息的回复`);
+  } else if (draftCount >= 2) {
+    $sendBtn.attr('title', `连续发送 ${draftCount} 条并触发回复`);
+  } else {
+    $sendBtn.attr('title', '发送并触发回复');
+  }
 }
 
 export function fxClearPendingReply() {
@@ -86,27 +136,81 @@ export function fxClearPendingReply() {
   p$('#fx-reply-bar-text').text('');
 }
 
+function applyTopReplyBar(charKey, replyObj) {
+  const p$ = getJQ();
+  if (!p$ || !replyObj) return;
+  const rawText = fxWashEmojiTags(replyObj.content || '').trim();
+  const previewText = formatChatMediaSummary(rawText) || rawText;
+  const senderDisplay =
+    replyObj.senderName === getPlayerName()
+      ? getPlayerName()
+      : getDisplayName(replyObj.senderName);
+  uiState.pendingReply = {
+    charKey,
+    msgId: replyObj.msgId,
+    senderName: replyObj.senderName,
+    content: rawText,
+  };
+  p$('#fx-reply-bar-text').text(`${senderDisplay}：${previewText}`);
+  p$('#fx-reply-bar').css('display', 'flex');
+}
+
 export function fxSetPendingReply(charKey, msgId) {
   const p$ = getJQ();
   if (!p$) return;
   const msg = (getFeixunLogs()[charKey] || []).find((m) => m.msgId === msgId);
   if (!msg || msg.type === 'poke') return;
   const rawText = fxWashEmojiTags(msg.content).trim();
-  const previewText = formatChatMediaSummary(rawText) || rawText;
+  const senderName = msg.isUser ? getPlayerName() : msg.senderName;
   const senderDisplay = msg.isUser ? getPlayerName() : getDisplayName(msg.senderName);
-  uiState.pendingReply = {
-    charKey,
-    msgId: msg.msgId,
-    senderName: msg.isUser ? getPlayerName() : msg.senderName,
-    content: rawText,
-  };
-  p$('#fx-reply-bar-text').text(`${senderDisplay}：${previewText}`);
-  p$('#fx-reply-bar').css('display', 'flex');
+  const replyData = { msgId: msg.msgId, senderName, content: rawText };
 
   const $input = p$('#fx-input');
-  if (charKey && charKey.startsWith('group_') && !msg.isUser && $input.length) {
-    insertMentionToken(senderDisplay, false);
+  const inputEl = $input[0];
+  const curVal = String($input.val() || '');
+  const curTopReply = getActiveTopReply(charKey);
+  const curTopAttach = getActiveTopAttachment(charKey);
+  const useTopBar =
+    !curVal.includes('\n') &&
+    !hasRegisteredInlineTokens(curVal) &&
+    !curTopReply &&
+    (!curTopAttach || !curVal.trim());
+
+  if (useTopBar) {
+    applyTopReplyBar(charKey, replyData);
+    if (charKey && charKey.startsWith('group_') && !msg.isUser && $input.length) {
+      insertMentionToken(senderDisplay, false);
+    }
+    updateSendButtonIcon();
+    try { $input.focus(); } catch { /* ignore */ }
+    return;
   }
+
+  demoteTopBarsIntoInput();
+  const tok = registerReplyToken({ ...replyData, senderDisplay });
+  if (inputEl) {
+    insertReplyTokenOnCaretLine(inputEl, tok.text);
+    if (charKey && charKey.startsWith('group_') && !msg.isUser) {
+      insertMentionToken(senderDisplay, false);
+    } else {
+      $input.trigger('input');
+    }
+    try { inputEl.focus(); } catch { /* ignore */ }
+  }
+}
+
+export function fxRestoreDraftFromMessages(charKey, userMessages, survivingMsgIdSet) {
+  const p$ = getJQ();
+  if (!p$) return;
+  clearPendingAttachment(false);
+  fxClearPendingReply();
+  resetMentionState();
+  const restored = buildRestoredDraftFromMessages(userMessages, survivingMsgIdSet);
+  if (restored.topAttachment) setPendingAttachment(restored.topAttachment);
+  if (restored.topReply) applyTopReplyBar(charKey, restored.topReply);
+  if (restored.text) restoreMentionsFromText(restored.text, charKey);
+  const $input = p$('#fx-input');
+  $input.val(restored.text || '').trigger('input');
   try { $input.focus(); } catch { /* ignore */ }
 }
 
@@ -211,29 +315,41 @@ export async function fxEditTime(charKey, msgId) {
 }
 
 export function bindChatSendAndBatchBar(doc, p$) {
-  p$('#fx-reply-bar-close').on('click', () => fxClearPendingReply());
+  p$('#fx-reply-bar-close').on('click', () => {
+    fxClearPendingReply();
+    updateSendButtonIcon();
+  });
+
+  const collectAndClearDraft = async (ck) => {
+    const $input = p$('#fx-input');
+    const rawVal = String($input.val() || '');
+    const draftParts = parseComposerDraft(
+      rawVal,
+      getActiveTopAttachment(ck),
+      getActiveTopReply(ck)
+    );
+    if (draftParts.length === 0) return [];
+    const sendParts = await materializeComposerParts(draftParts);
+    $input.val('').css('height', 'auto');
+    clearPendingAttachment(false);
+    resetComposerTokens();
+    resetMentionState();
+    fxClearPendingReply();
+    return sendParts;
+  };
 
   p$('#fx-send-btn').on('click', async () => {
     const ck = uiState.currentChatChar;
     if (!ck) return;
     closePlusDrawer();
-    const text = String(p$('#fx-input').val() || '').trim();
     const isGroup = Boolean(ck.startsWith('group_'));
-    const activeReply = uiState.pendingReply && uiState.pendingReply.charKey === ck
-      ? { msgId: uiState.pendingReply.msgId, senderName: uiState.pendingReply.senderName, content: uiState.pendingReply.content }
-      : null;
-    const attachPart = await consumePendingAttachmentPart(ck);
-    const textParts = text ? text.split(/\n+/).map((s) => s.trim()).filter(Boolean) : [];
-    const sendParts = attachPart ? [attachPart, ...textParts] : textParts;
+    const sendParts = await collectAndClearDraft(ck);
 
     if (sendParts.length > 0) {
-      p$('#fx-input').val('').css('height', 'auto');
-      resetMentionState();
-      fxClearPendingReply();
-      if (sendParts.length === 1 && typeof sendParts[0] === 'string') {
-        handleSendMessage(ck, sendParts[0], activeReply);
+      if (sendParts.length === 1 && sendParts[0].type === 'text') {
+        handleSendMessage(ck, sendParts[0].content, sendParts[0].replyTo || null);
       } else {
-        handleSendMessageBatch(ck, sendParts, activeReply);
+        handleSendMessageBatch(ck, sendParts);
       }
       updateSendButtonIcon();
     } else if (fxGetQuietPending(ck).length > 0) {
@@ -251,18 +367,9 @@ export function bindChatSendAndBatchBar(doc, p$) {
     if (!ck) return;
     closePlusDrawer();
     const $input = p$('#fx-input');
-    const text = String($input.val() || '').trim();
-    const attachPart = await consumePendingAttachmentPart(ck);
-    const textParts = text ? text.split(/\n+/).map((s) => s.trim()).filter(Boolean) : [];
-    const sendParts = attachPart ? [attachPart, ...textParts] : textParts;
+    const sendParts = await collectAndClearDraft(ck);
     if (sendParts.length === 0) return;
-    const activeReply = uiState.pendingReply && uiState.pendingReply.charKey === ck
-      ? { msgId: uiState.pendingReply.msgId, senderName: uiState.pendingReply.senderName, content: uiState.pendingReply.content }
-      : null;
-    $input.val('').css('height', 'auto');
-    resetMentionState();
-    fxClearPendingReply();
-    handleQuietSendMessage(ck, sendParts, activeReply);
+    handleQuietSendMessage(ck, sendParts);
     updateSendButtonIcon();
     if (doc.activeElement !== $input[0]) { try { $input.focus(); } catch { /* ignore */ } }
   });

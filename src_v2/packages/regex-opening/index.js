@@ -83,20 +83,10 @@ function setupViewportAndSloganHooks() {
   disposables.listen(window, 'resize', () => setTimeout(wwFitSlogan, 80));
 }
 
-function wwHideLoader() {
+function wwMarkReady() {
   if (state.loaderHidden) return;
   state.loaderHidden = true;
-  const wait = Math.max(0, 1000 - (Date.now() - state.loadStart));
-  setTimeout(() => {
-    const $ = window.jQuery;
-    const $l = $('#ww-loader');
-    if ($l.length) {
-      $l.addClass('hide');
-      setTimeout(() => $l.remove(), 700);
-    }
-    $('#ww-app').removeClass('booting');
-    emitOpeningEvent('ww:loader-hidden');
-  }, wait);
+  emitOpeningEvent('ww:loader-hidden');
 }
 
 async function bootOpeningApp() {
@@ -192,14 +182,13 @@ async function bootOpeningApp() {
     syncStoryModeToggle();
   });
 
-  const hardLoaderTimer = setTimeout(wwHideLoader, 12000);
-  disposables.add(() => clearTimeout(hardLoaderTimer));
-
   if (alreadyBegun) {
     collapseToBegun(false);
-    wwHideLoader();
+    wwMarkReady();
     return;
   }
+
+  wwMarkReady();
 
   try {
     const depFinished = await Promise.race([
@@ -238,7 +227,6 @@ async function bootOpeningApp() {
   }
 
   watchStoryBegin(disposables);
-  wwHideLoader();
 }
 
 bootOpeningApp();

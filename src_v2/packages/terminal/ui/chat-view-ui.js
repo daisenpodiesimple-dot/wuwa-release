@@ -51,11 +51,13 @@ import {
   updateSendButtonIcon,
   fxClearPendingReply,
   fxSetPendingReply,
+  fxRestoreDraftFromMessages,
   fxJumpToQuotedMessage,
   fxFixTime,
   fxEditTime,
   bindChatSendAndBatchBar,
 } from './chat-actions-ui.js';
+import { resetComposerTokens } from './composer-tokens.js';
 import {
   resolveChatPhotoMeta,
   resolveChatLocationMeta,
@@ -77,7 +79,7 @@ import {
   bindChatComposerEvents,
 } from './chat-composer-ui.js';
 
-export { doForceScroll, triggerPokeShake, updateSendButtonIcon };
+export { doForceScroll, triggerPokeShake, updateSendButtonIcon, fxRestoreDraftFromMessages };
 
 let fxWasNearBottom = true;
 
@@ -154,7 +156,10 @@ export async function openChat(charKey) {
   p$('#fx-emoji-panel').empty().hide();
   closePlusDrawer();
   clearPendingAttachment();
+  fxClearPendingReply();
+  resetComposerTokens();
   resetMentionState();
+  p$('#fx-input').val('').css('height', 'auto');
   updateChatRelBarUI(charKey);
   updateSendButtonIcon();
   renderChatMessages(charKey, false);

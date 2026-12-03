@@ -26,6 +26,7 @@ import {
 import {
   fxGetQuietPending,
   fxConsumeQuietPending,
+  fxPurgeQuietPending,
   handleQuietSendMessage,
   handleTriggerQuietReplies,
   handlePrivateMessage,
@@ -116,6 +117,10 @@ export async function fxBatchDelete() {
   }
 
   fxPurgePendingLogs(charKey, idSet);
+  fxPurgeQuietPending(
+    charKey,
+    new Set(targetMsgs.map((m) => m?.globalMsgId).filter(Boolean))
+  );
 
   const p$ = getJQ();
   const area = getHostDoc()?.getElementById('fx-chat-area');
@@ -137,6 +142,7 @@ export async function fxBatchDelete() {
     }
   }
   if (area) area.scrollTop = prevScroll;
+  uiHooks.updateSendButtonIcon();
 
   notify(
     affectedSums.length > 0 ? 'warning' : 'success',
@@ -190,29 +196,14 @@ export async function fxEditMessage(charKey, msgId) {
     else break;
   }
   const removedMessages = logs.slice(runStart);
-  const userTexts = [];
-  let restoredAttachment = null;
+  const survivingMsgIdSet = new Set(logs.slice(0, runStart).map((m) => m?.msgId).filter(Boolean));
+  const userMessages = [];
   for (let i = runStart; i < logs.length; i++) {
     const item = logs[i];
-    if (item.isUser && item.type !== 'poke') {
-      if (!restoredAttachment && item.type === 'photo' && item.photo) {
-        restoredAttachment = {
-          type: 'photo',
-          desc: item.photo.desc || '',
-          place: item.photo.place || '',
-          imageId: item.photo.imageId || '',
-        };
-      } else if (!restoredAttachment && item.type === 'location' && item.location?.place) {
-        restoredAttachment = {
-          type: 'location',
-          place: item.location.place,
-        };
-      } else {
-        userTexts.push(item.content);
-      }
+    if (item && item.isUser && item.type !== 'poke') {
+      userMessages.push(item);
     } else break;
   }
-  const rawText = userTexts.join('\n');
   const affectedSums = findAffectedSummaries(
     charKey,
     removedMessages.map((m) => m.msgId)
@@ -227,7 +218,9 @@ export async function fxEditMessage(charKey, msgId) {
   if (!hostConfirm(confirmMsg)) return;
 
   const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
+  const removedGlobalIdSet = new Set(removedMessages.map((m) => m?.globalMsgId).filter(Boolean));
   fxPurgePendingLogs(charKey, removedIdSet);
+  fxPurgeQuietPending(charKey, removedGlobalIdSet);
   const p$ = getJQ();
   if (p$) {
     p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
@@ -238,15 +231,9 @@ export async function fxEditMessage(charKey, msgId) {
     while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
       p$('#fx-chat-area').children().last().remove();
     }
-    if (restoredAttachment) uiHooks.setPendingAttachment(restoredAttachment);
-    const $input = p$('#fx-input');
-    $input.val(rawText).trigger('input');
-    try {
-      $input.focus();
-    } catch {
-      // ignore
-    }
+    uiHooks.restoreDraftFromMessages(charKey, userMessages, survivingMsgIdSet);
   }
+  uiHooks.updateSendButtonIcon();
   notify(
     'success',
     `已成功撤回 ${removedMessages.length} 条记录${

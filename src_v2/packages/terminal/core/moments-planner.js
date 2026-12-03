@@ -18,6 +18,7 @@ import { getPlayerName, apiGetVariables, apiGetLastMessageId } from './host-env.
 import { getFeixunLogs } from './storage-config.js';
 import {
   getCurrentGameTime,
+  getCurrentWorldPlace,
   getCurrentPlotWeight,
   getKnownCharSet,
   getRoverStatus,
@@ -374,8 +375,8 @@ export function getMomentsWorldContext(friends = []) {
   const world = mvuStat['世界'] || {};
   const roles = mvuStat['角色'] || {};
   const plot = mvuStat['剧情'] || {};
-  const place = String(world['当前地点'] || world['地点'] || '').trim();
-  const weather = String(world['当前天气'] || world['天气'] || '').trim();
+  const place = getCurrentWorldPlace();
+  const weather = String(world['天气'] || world['当前天气'] || '').trim();
   const time = getCurrentGameTime();
   const floorId = Math.max(0, apiGetLastMessageId());
   const together = friends.filter((k) => roles[k]?.['是否在场'] === true);

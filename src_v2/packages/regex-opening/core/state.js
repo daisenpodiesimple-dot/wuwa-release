@@ -30,7 +30,6 @@ export const state = {
   begunApplied: false,
   begunByStatus: false,
   loaderHidden: false,
-  loadStart: Date.now(),
 
   /** 主题切换联动音乐回调（由 music-player 注册） */
   /** @type {((themeKey: string) => void) | null} */

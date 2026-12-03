@@ -9,6 +9,10 @@ import { getJQ, getPlayerName } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { getFeixunGroups } from '../core/storage-config.js';
 import { getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
+import {
+  renderComposerMirror,
+  handleComposerTokenKeydown,
+} from './composer-tokens.js';
 
 const confirmedMentions = new Set();
 let activeTriggerStart = -1;
@@ -41,12 +45,18 @@ function getCurrentGroupCandidates(query) {
   );
 }
 
-function escapeRegex(s) {
-  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function getActiveMentionNames(val) {
+  if (!uiState.currentChatChar?.startsWith('group_') || confirmedMentions.size === 0) return [];
+  const alive = [];
+  confirmedMentions.forEach((name) => {
+    if (val.includes(`@${name}`)) alive.push(name);
+    else confirmedMentions.delete(name);
+  });
+  return alive;
 }
 
 /**
- * 同步输入框下层镜像高亮（只高亮已确认的 @提及，原生 textarea 保持 100% 稳定输入法体验）
+ * 同步输入框下层镜像高亮（覆盖 @提及 / 表情 / 回复 / 照片 / 位置 全部 5 类令牌）
  */
 export function syncMentionHighlight() {
   const p$ = getJQ();
@@ -54,38 +64,29 @@ export function syncMentionHighlight() {
   const inputEl = p$('#fx-input')[0];
   const mirrorEl = p$('#fx-input-mirror')[0];
   if (!inputEl || !mirrorEl) return;
-
   const val = String(inputEl.value || '');
-  if (!val || confirmedMentions.size === 0 || !uiState.currentChatChar?.startsWith('group_')) {
-    mirrorEl.innerHTML = '';
-    return;
-  }
+  renderComposerMirror(inputEl, mirrorEl, getActiveMentionNames(val));
+}
 
-  // 仅保留仍在文本中出现的已确认提及，避免集合无限增长
-  const aliveNames = [];
-  confirmedMentions.forEach((name) => {
-    if (val.includes(`@${name}`)) aliveNames.push(name);
-    else confirmedMentions.delete(name);
+/**
+ * 批量撤回还原文本时，自动把文本里匹配当前群成员的 @提及 重新登记，恢复蓝色高亮与整块删
+ */
+export function restoreMentionsFromText(text, charKey) {
+  const ck = charKey || uiState.currentChatChar;
+  if (!ck || !ck.startsWith('group_') || !text) return;
+  const val = String(text);
+  const group = getFeixunGroups()[ck];
+  const names = ['所有人'];
+  if (group && Array.isArray(group.members)) {
+    group.members.forEach((m) => {
+      if (!m) return;
+      names.push(getDisplayName(m));
+      if (m !== getDisplayName(m)) names.push(m);
+    });
+  }
+  names.forEach((n) => {
+    if (n && val.includes(`@${n}`)) confirmedMentions.add(n);
   });
-  if (aliveNames.length === 0) {
-    mirrorEl.innerHTML = '';
-    return;
-  }
-
-  aliveNames.sort((a, b) => b.length - a.length);
-  const re = new RegExp(`@(?:${aliveNames.map(escapeRegex).join('|')})(?=[\\s,，。！？!?]|$)`, 'g');
-  let html = '';
-  let last = 0;
-  let m;
-  while ((m = re.exec(val)) !== null) {
-    if (m.index > last) html += escHtml(val.slice(last, m.index));
-    html += `<mark class="fx-at-hi">${escHtml(m[0])}</mark>`;
-    last = re.lastIndex;
-  }
-  if (last < val.length) html += escHtml(val.slice(last));
-  if (val.endsWith('\n')) html += '\n ';
-  mirrorEl.innerHTML = html;
-  mirrorEl.scrollTop = inputEl.scrollTop;
 }
 
 export function syncMentionMirrorScroll() {
@@ -169,10 +170,19 @@ export function insertMentionToken(name, replaceTrigger = true) {
     inputEl.value = before + token + after;
     const nextPos = before.length + token.length;
     try { inputEl.setSelectionRange(nextPos, nextPos); } catch { /* ignore */ }
-  } else if (!val.includes(`@${name}`)) {
-    inputEl.value = val ? `${token}${val}` : token;
-    const nextPos = inputEl.value.length;
-    try { inputEl.setSelectionRange(nextPos, nextPos); } catch { /* ignore */ }
+  } else {
+    const caret = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : val.length;
+    const lineStart = val.lastIndexOf('\n', Math.max(0, caret - 1)) + 1;
+    const nextNl = val.indexOf('\n', caret);
+    const lineEnd = nextNl === -1 ? val.length : nextNl;
+    const curLine = val.slice(lineStart, lineEnd);
+    if (!curLine.includes(`@${name}`)) {
+      const replyPrefixMatch = /^\s*\[回复#\d+:[^\[\]\n]+\]\s*/.exec(curLine);
+      const insertAt = lineStart + (replyPrefixMatch ? replyPrefixMatch[0].length : 0);
+      inputEl.value = val.slice(0, insertAt) + token + val.slice(insertAt);
+      const nextPos = Math.max(insertAt + token.length, caret + token.length);
+      try { inputEl.setSelectionRange(nextPos, nextPos); } catch { /* ignore */ }
+    }
   }
 
   closeMentionPopup();
@@ -243,37 +253,12 @@ export function handleMentionKeydown(e, inputEl) {
     }
   }
 
-  if (
-    e.key === 'Backspace' &&
-    inputEl &&
-    confirmedMentions.size > 0 &&
-    uiState.currentChatChar?.startsWith('group_')
-  ) {
-    const start = inputEl.selectionStart;
-    const end = inputEl.selectionEnd;
-    if (typeof start === 'number' && start === end && start > 0) {
-      const val = String(inputEl.value || '');
-      const before = val.slice(0, start);
-      const sorted = Array.from(confirmedMentions).sort((a, b) => b.length - a.length);
-      for (const name of sorted) {
-        const suffixWithSpace = `@${name} `;
-        const suffixBare = `@${name}`;
-        let delLen = 0;
-        if (before.endsWith(suffixWithSpace)) delLen = suffixWithSpace.length;
-        else if (before.endsWith(suffixBare)) delLen = suffixBare.length;
-        if (delLen > 0) {
-          const tokenStart = start - delLen;
-          if (tokenStart === 0 || /[\s,，。！？!?]/.test(val.charAt(tokenStart - 1))) {
-            e.preventDefault();
-            inputEl.value = val.slice(0, tokenStart) + val.slice(start);
-            try { inputEl.setSelectionRange(tokenStart, tokenStart); } catch { /* ignore */ }
-            const p$ = getJQ();
-            if (p$) p$(inputEl).trigger('input');
-            return true;
-          }
-        }
-      }
-    }
+  if (inputEl && (e.key === 'Backspace' || e.key === 'Delete')) {
+    const val = String(inputEl.value || '');
+    const p$ = getJQ();
+    return handleComposerTokenKeydown(e, inputEl, getActiveMentionNames(val), () => {
+      if (p$) p$(inputEl).trigger('input');
+    });
   }
   return false;
 }

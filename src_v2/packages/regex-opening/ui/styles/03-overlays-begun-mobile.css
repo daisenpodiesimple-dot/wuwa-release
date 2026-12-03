@@ -107,30 +107,6 @@
 }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ---------- 加载画面：主题色圆环旋转 + Georgia 字距排版，收起时淡出微放大 ---------- */
-.ww-loader {
-    position: absolute; inset: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
-    background: linear-gradient(150deg, var(--bg0), var(--bg2) 52%, var(--bg-deep));
-    border-radius: 22px;
-    opacity: 1; pointer-events: auto;
-    transition: opacity 0.6s var(--ww-ease), transform 0.6s var(--ww-ease);
-}
-#ww-loader { z-index: 60; }   /* ID 压过 .ww-app > * 的 z-index:2 与 theme-pop 的 50 */
-.ww-loader.hide { opacity: 0; pointer-events: none; transform: scale(1.02); }
-.ww-loader .spin {
-    width: 38px; height: 38px; border-radius: 50%;
-    /* 彗尾圆环：conic 渐隐拖尾镂空成细环，比 border-top 转圈更轻盈 */
-    background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--gold) 95%, transparent) 310deg, transparent 360deg);
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-    animation: wwSpin 0.9s linear infinite;
-}
-.ww-loader .ld-text { font-family: Georgia, serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5em; text-indent: 0.5em; color: var(--muted); }
-/* 加载期间冻结全部入场动画，揭幕瞬间解冻让 01 页内容重新跳一遍 */
-.ww-app.booting .a-anim, .ww-app.booting .a-logo, .ww-app.booting .ww-page.active { animation-play-state: paused; }
-@keyframes wwSpin { to { transform: rotate(360deg); } }
-
 /* ---------- 「已开场」静默封面：楼层>0 时收起全部交互，只留英文标题/Logo/一行小字 ---------- */
 .start-begun-note { display: none; }
 .ww-app.begun .start-begun-note {

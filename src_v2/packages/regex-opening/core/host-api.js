@@ -171,21 +171,6 @@ export function ensureJQueryReady() {
     s.addEventListener('error', onScriptDone);
     (document.head || document.documentElement).appendChild(s);
 
-    // 2 秒仍未就绪则先行揭幕静态卡片，绝不因等库卡住加载画面
-    setTimeout(() => {
-      if (jqOk()) {
-        finish(true);
-        return;
-      }
-      const l = document.getElementById('ww-loader');
-      if (l) {
-        l.style.transition = 'opacity .6s ease';
-        l.style.opacity = '0';
-        setTimeout(() => l.remove(), 650);
-      }
-      document.getElementById('ww-app')?.classList.remove('booting');
-    }, 2000);
-
     let waited = 0;
     const poll = setInterval(() => {
       if (jqOk()) {

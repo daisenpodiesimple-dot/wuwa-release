@@ -51,6 +51,15 @@ export function fxConsumeQuietPending(charKey) {
   return alive;
 }
 
+export function fxPurgeQuietPending(charKey, removedGlobalIds) {
+  if (!charKey || !removedGlobalIds || removedGlobalIds.size === 0) return;
+  const list = sharedQueue.quietPending?.[charKey];
+  if (!Array.isArray(list) || list.length === 0) return;
+  sharedQueue.quietPending[charKey] = list.filter(
+    (item) => item && item.globalMsgId && !removedGlobalIds.has(item.globalMsgId)
+  );
+}
+
 function buildUserLogEntry(part, curLogs, userName, gameTime) {
   if (part && typeof part === 'object') {
     const content = String(part.content || '').trim();
@@ -69,6 +78,7 @@ function buildUserLogEntry(part, curLogs, userName, gameTime) {
     };
     if (part.photo) entry.photo = { ...part.photo };
     if (part.location) entry.location = { ...part.location };
+    if (part.replyTo && part.replyTo.msgId) entry.replyTo = { ...part.replyTo };
     return entry;
   }
   const content = String(part || '').trim();
@@ -97,7 +107,7 @@ export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
   for (let pi = 0; pi < parts.length; pi++) {
     const entry = buildUserLogEntry(parts[pi], curLogs, userName, gameTime);
     if (!entry) continue;
-    if (entries.length === 0 && replyTo) entry.replyTo = replyTo;
+    if (entries.length === 0 && !entry.replyTo && replyTo) entry.replyTo = replyTo;
     curLogs.push(entry);
     entries.push(entry);
     quietRecords.push({ globalMsgId: entry.globalMsgId, content: entry.content });
@@ -287,7 +297,7 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
   for (let pi = 0; pi < parts.length; pi++) {
     const entry = buildUserLogEntry(parts[pi], curLogs, userName, gameTime);
     if (!entry) continue;
-    if (entries.length === 0 && replyTo) entry.replyTo = replyTo;
+    if (entries.length === 0 && !entry.replyTo && replyTo) entry.replyTo = replyTo;
     curLogs.push(entry);
     entries.push(entry);
     batchIds.push(entry.globalMsgId);

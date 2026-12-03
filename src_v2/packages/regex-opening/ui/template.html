@@ -8,19 +8,7 @@
 </style>
 </head>
 <body>
-<div class="ww-app booting" id="ww-app" data-theme="v35">
-    <div class="ww-loader" id="ww-loader"><div class="spin"></div><div class="ld-text">Now Loading...</div></div>
-    <script>
-    setTimeout(function () {
-        var l = document.getElementById('ww-loader');
-        if (!l) return;
-        l.style.transition = 'opacity .6s ease'; l.style.opacity = '0';
-        setTimeout(function () { if (l.parentNode) l.parentNode.removeChild(l); }, 650);
-        var a = document.getElementById('ww-app'); if (a) a.classList.remove('booting');
-        try { document.dispatchEvent(new CustomEvent('ww:loader-hidden')); } catch (e) {}
-        try { if (window.jQuery) jQuery(document).trigger('ww:loader-hidden'); } catch (e) {}
-    }, 12500);
-    </script>
+<div class="ww-app" id="ww-app" data-theme="v35">
     <div class="sweep"></div>
     <div class="grain"></div>
     <div class="theme-pop" id="theme-pop">

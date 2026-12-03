@@ -7,7 +7,7 @@ import { escHtml } from '../../../shared/utils/dom.js';
 import { MOMENTS_REFRESH_GROUPS, matchesRefreshRegion, inferRegionFromPlace } from '../data/char-regions.js';
 import { getJQ, notify } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
-import { getCurrentPlotWeight } from '../core/time-quote.js';
+import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import {
   makeUniqueMomentId,
@@ -143,10 +143,12 @@ export function openComposePlaceSheet() {
   p$('#fx-mom-region-title').text('选择动态地点');
   const friends = getUnlockedMomentFriends();
   const pw = getCurrentPlotWeight();
+  const liveWorldPlace = getCurrentWorldPlace() || latestWorldPlace;
+  if (liveWorldPlace) latestWorldPlace = liveWorldPlace;
 
-  const worldBtn = latestWorldPlace
+  const worldBtn = liveWorldPlace
     ? `<button type="button" class="fx-mom-reg-random" data-compose-place="world">` +
-        `<span class="fx-mom-reg-rand-left"><i class="fa-solid fa-location-dot"></i><span>${escHtml(latestWorldPlace)}</span></span>` +
+        `<span class="fx-mom-reg-rand-left"><i class="fa-solid fa-location-dot"></i><span>${escHtml(liveWorldPlace)}</span></span>` +
         `<span class="fx-mom-reg-cnt">当前地点</span>` +
       `</button>`
     : '';

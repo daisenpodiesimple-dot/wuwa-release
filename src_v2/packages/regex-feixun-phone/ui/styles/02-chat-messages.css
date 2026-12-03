@@ -215,15 +215,21 @@
 
 /* 照片卡与位置卡（与终端飞讯视觉一致） */
 .fxp-bubble.is-media-card {
+  display: flex;
+  max-width: 100%;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
   white-space: normal;
 }
+.fxp-wrap.mine .fxp-bubble.is-media-card { justify-content: flex-end; }
+.fxp-wrap.other .fxp-bubble.is-media-card { justify-content: flex-start; }
 .fxp-photo-card {
   position: relative;
-  width: min(220px, 100%);
+  width: 220px;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: 112px;
   border-radius: 11px;
   overflow: hidden;
@@ -279,7 +285,9 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .fxp-loc-card {
-  width: min(224px, 100%);
+  width: 224px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 11px;
   overflow: hidden;
   background: #1f2533;

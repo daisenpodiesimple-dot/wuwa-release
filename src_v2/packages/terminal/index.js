@@ -95,6 +95,7 @@ import {
   fxSyncTypingBubbleUI,
   triggerPokeShake,
   updateSendButtonIcon,
+  fxRestoreDraftFromMessages,
   bindChatViewEvents,
 } from './ui/chat-view-ui.js';
 import { setPendingAttachment } from './ui/chat-composer-ui.js';
@@ -147,6 +148,7 @@ registerTerminalUiHooks({
   triggerPokeShake,
   updateSendButtonIcon,
   setPendingAttachment,
+  restoreDraftFromMessages: fxRestoreDraftFromMessages,
   renderEmojiPanel: fxRenderEmojiPanel,
   applyLiveAvatarSrc,
   renderCgTab,

@@ -11,6 +11,7 @@ import {
 import {
   getPlayerName,
   apiGetVariables,
+  apiGetLastMessageId,
   apiInsertOrAssignVariables,
 } from './host-env.js';
 import { uiHooks } from './state.js';
@@ -34,6 +35,39 @@ export function getCurrentGameTime() {
     // ignore
   }
   return '未知时间';
+}
+
+function extractWorldPlaceFromStat(stat) {
+  if (!stat || typeof stat !== 'object') return '';
+  const world = stat['世界'] && typeof stat['世界'] === 'object' ? stat['世界'] : {};
+  const raw =
+    world['所在地点'] ??
+    stat['所在地点'] ??
+    world['当前地点'] ??
+    world['地点'] ??
+    '';
+  const clean = String(raw || '').trim();
+  if (!clean || clean === '未知地点' || clean === '未知区域') return '';
+  return clean;
+}
+
+export function getCurrentWorldPlace() {
+  try {
+    const latest = extractWorldPlaceFromStat(
+      apiGetVariables({ type: 'message', message_id: -1 })?.stat_data
+    );
+    if (latest) return latest;
+    const lastId = apiGetLastMessageId();
+    for (let id = lastId - 1; id >= Math.max(0, lastId - 4); id--) {
+      const p = extractWorldPlaceFromStat(
+        apiGetVariables({ type: 'message', message_id: id })?.stat_data
+      );
+      if (p) return p;
+    }
+    return extractWorldPlaceFromStat(apiGetVariables({ type: 'chat' })?.stat_data);
+  } catch {
+    return '';
+  }
 }
 
 export function fxValidateTime(timeStr) {

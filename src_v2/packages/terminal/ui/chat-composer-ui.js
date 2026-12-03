@@ -4,34 +4,28 @@
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
-import {
-  formatFeixunPhotoTag,
-  formatFeixunLocationTag,
-} from '../../../shared/contracts/feixun-log-format.js';
-import { getJQ, notify, apiGetVariables } from '../core/host-env.js';
+import { getJQ, notify, getPlayerName } from '../core/host-env.js';
+import { getCurrentWorldPlace, getDisplayName } from '../core/time-quote.js';
 import { uiState, uiHooks } from '../core/state.js';
 import {
   compressLocalImageFile,
-  saveMomentMediaBlob,
+  loadMomentMediaUrl,
 } from '../core/moments-media.js';
-import { makeUniqueMomentId } from '../core/moments-store.js';
 import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
 import { closeMentionPopup } from './chat-mention-ui.js';
+import {
+  registerReplyToken,
+  registerPhotoToken,
+  registerLocationToken,
+  hasRegisteredInlineTokens,
+} from './composer-tokens.js';
+import { insertBlockTokenAtCaret } from './composer-draft.js';
 
 const CLOSE_X_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
-function getCurrentWorldPlace() {
-  try {
-    const world = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data?.['世界'] || {};
-    return String(world['当前地点'] || world['地点'] || '').trim();
-  } catch {
-    return '';
-  }
-}
-
 function revokeAttachmentPreview(att) {
-  if (att && att.previewUrl && att.previewUrl.startsWith('blob:')) {
+  if (att && !att.imageId && att.previewUrl && att.previewUrl.startsWith('blob:')) {
     try { URL.revokeObjectURL(att.previewUrl); } catch { /* ignore */ }
   }
 }
@@ -108,46 +102,82 @@ export function setPendingAttachment(att) {
   if (uiState.pendingAttachment && uiState.pendingAttachment !== att) {
     revokeAttachmentPreview(uiState.pendingAttachment);
   }
-  uiState.pendingAttachment = att ? { ...att, charKey: uiState.currentChatChar } : null;
+  const next = att ? { ...att, charKey: uiState.currentChatChar } : null;
+  uiState.pendingAttachment = next;
   renderPendingAttachmentBar();
+  if (next && next.type === 'photo' && next.imageId && !next.previewUrl) {
+    loadMomentMediaUrl(next.imageId)
+      .then((url) => {
+        if (url && uiState.pendingAttachment === next) {
+          next.previewUrl = url;
+          renderPendingAttachmentBar();
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 /**
- * 消费当前挂起的附件，若包含本地实图 blob 则落盘 IndexedDB，返回可直接喂给 send-engine 的结构化消息项
- * @param {string} chatKey
- * @returns {Promise<object | null>}
+ * 将顶部预览条（#fx-attach-bar / #fx-reply-bar）无损降落到 #fx-input 第 1 行令牌中，
+ * 确保切换为多行/多条模式时绝对不乱序、不打架
  */
-export async function consumePendingAttachmentPart(chatKey) {
-  const att = uiState.pendingAttachment;
-  if (!att || (att.charKey && att.charKey !== chatKey)) return null;
-  uiState.pendingAttachment = null;
-  renderPendingAttachmentBar();
+export function demoteTopBarsIntoInput() {
+  const p$ = getJQ();
+  if (!p$) return false;
+  const inputEl = p$('#fx-input')[0];
+  if (!inputEl) return false;
+  const ck = uiState.currentChatChar;
+  const att =
+    uiState.pendingAttachment && (!uiState.pendingAttachment.charKey || uiState.pendingAttachment.charKey === ck)
+      ? uiState.pendingAttachment
+      : null;
+  const rep =
+    uiState.pendingReply && uiState.pendingReply.charKey === ck ? uiState.pendingReply : null;
+  if (!att && !rep) return false;
 
-  if (att.type === 'photo') {
-    let imageId = att.imageId || '';
-    if (!imageId && att.blob) {
-      imageId = makeUniqueMomentId('fximg');
-      await saveMomentMediaBlob(imageId, att.blob);
-    }
-    revokeAttachmentPreview(att);
-    const desc = String(att.desc || '').trim();
-    const place = String(att.place || '').trim();
-    return {
-      type: 'photo',
-      content: formatFeixunPhotoTag(desc || '一张照片', place),
-      photo: { desc: desc || '一张照片', place, imageId },
-    };
+  const val = String(inputEl.value || '');
+  const oldCaret = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : val.length;
+  let replyPrefix = '';
+  if (rep) {
+    const senderDisplay =
+      rep.senderName === getPlayerName() ? getPlayerName() : getDisplayName(rep.senderName);
+    replyPrefix = `${registerReplyToken({ ...rep, senderDisplay }).text} `;
+    uiState.pendingReply = null;
+    p$('#fx-reply-bar').hide();
+    p$('#fx-reply-bar-text').text('');
   }
-  if (att.type === 'location') {
-    const place = String(att.place || '').trim();
-    if (!place) return null;
-    return {
-      type: 'location',
-      content: formatFeixunLocationTag(place),
-      location: { place },
-    };
+
+  let prepend = '';
+  if (att) {
+    const tok =
+      att.type === 'photo'
+        ? registerPhotoToken(att)
+        : registerLocationToken(att.place || '');
+    clearPendingAttachment(true);
+    prepend = `${replyPrefix}${tok.text}${val.startsWith('\n') ? '' : '\n'}`;
+  } else if (replyPrefix) {
+    prepend = replyPrefix;
   }
-  return null;
+
+  if (prepend) {
+    inputEl.value = prepend + val;
+    const nextCaret = oldCaret + prepend.length;
+    try { inputEl.setSelectionRange(nextCaret, nextCaret); } catch { /* ignore */ }
+  }
+  return true;
+}
+
+function shouldUseTopAttachBar(targetType) {
+  const p$ = getJQ();
+  if (!p$) return false;
+  const val = String(p$('#fx-input').val() || '');
+  if (val.trim() || hasRegisteredInlineTokens(val)) return false;
+  const ck = uiState.currentChatChar;
+  const cur =
+    uiState.pendingAttachment && (!uiState.pendingAttachment.charKey || uiState.pendingAttachment.charKey === ck)
+      ? uiState.pendingAttachment
+      : null;
+  return !cur || cur.type === targetType;
 }
 
 /**
@@ -161,7 +191,8 @@ export function openChatPhotoModal() {
   p$('#' + modalId).remove();
 
   const worldPlace = getCurrentWorldPlace();
-  const existing = uiState.pendingAttachment?.type === 'photo' ? uiState.pendingAttachment : null;
+  const canUseTop = shouldUseTopAttachBar('photo');
+  const existing = canUseTop && uiState.pendingAttachment?.type === 'photo' ? uiState.pendingAttachment : null;
   let stagedBlob = existing?.blob || null;
   let stagedPreviewUrl = existing?.previewUrl || '';
   let stagedImageId = existing?.imageId || '';
@@ -261,14 +292,25 @@ export function openChatPhotoModal() {
       notify('warning', '请填写画面描述，或选择一张本地图片');
       return;
     }
-    setPendingAttachment({
+    const photoPayload = {
       type: 'photo',
       desc: desc || '一张随手拍下的照片',
       place,
       blob: stagedBlob,
       previewUrl: stagedPreviewUrl,
       imageId: stagedImageId,
-    });
+    };
+    if (shouldUseTopAttachBar('photo')) {
+      setPendingAttachment(photoPayload);
+    } else {
+      demoteTopBarsIntoInput();
+      const inputEl = p$('#fx-input')[0];
+      const tok = registerPhotoToken(photoPayload);
+      if (inputEl) {
+        insertBlockTokenAtCaret(inputEl, tok.text);
+        p$(inputEl).trigger('input');
+      }
+    }
     cleanupClose(true);
     try { p$('#fx-input')[0]?.focus(); } catch { /* ignore */ }
   });
@@ -285,13 +327,17 @@ export function openChatLocationModal() {
   p$('#' + modalId).remove();
 
   const worldPlace = getCurrentWorldPlace();
-  const existing = uiState.pendingAttachment?.type === 'location' ? uiState.pendingAttachment : null;
+  const canUseTop = shouldUseTopAttachBar('location');
+  const existing = canUseTop && uiState.pendingAttachment?.type === 'location' ? uiState.pendingAttachment : null;
   const worldCardHtml = worldPlace
     ? `<button type="button" class="fx-cl-world-btn" id="fx-cl-world-pick">` +
         `<span class="fx-cl-world-ico"><i class="fa-solid fa-location-crosshairs"></i></span>` +
         `<span class="fx-cl-world-meta"><span class="fx-cl-world-lbl">当前位置</span><span class="fx-cl-world-val">${escHtml(worldPlace)}</span></span>` +
-        `<span class="fx-cl-world-act">直接选用</span>` +
+        `<span class="fx-cl-world-act">一键选用</span>` +
       `</button>`
+    : '';
+  const fillBtnHtml = worldPlace
+    ? `<button type="button" class="fx-cp-quick-loc" id="fx-cl-fill-world" title="填入当前位置再编辑"><i class="fa-solid fa-location-dot"></i><span>填入当前位置</span></button>`
     : '';
 
   p$('#fx-main-panel').append(`
@@ -302,7 +348,10 @@ export function openChatLocationModal() {
         <div class="fx-modal-body fx-set-body fx-cp-body">
           ${worldCardHtml}
           <div class="fx-cp-field">
-            <label class="fx-cp-lbl" for="fx-cl-input">自定义位置</label>
+            <div class="fx-cp-lbl-row">
+              <label class="fx-cp-lbl" for="fx-cl-input">自定义位置</label>
+              ${fillBtnHtml}
+            </div>
             <input type="text" id="fx-cl-input" class="fx-set-input" maxlength="60" value="${escHtml(existing?.place || '')}" placeholder="例如：今州城·攀花饭馆">
           </div>
         </div>
@@ -320,7 +369,17 @@ export function openChatLocationModal() {
   const commitPlace = (place) => {
     const clean = String(place || '').trim();
     if (!clean) { notify('warning', '请输入位置名称'); return; }
-    setPendingAttachment({ type: 'location', place: clean });
+    if (shouldUseTopAttachBar('location')) {
+      setPendingAttachment({ type: 'location', place: clean });
+    } else {
+      demoteTopBarsIntoInput();
+      const inputEl = p$('#fx-input')[0];
+      const tok = registerLocationToken(clean);
+      if (inputEl) {
+        insertBlockTokenAtCaret(inputEl, tok.text);
+        p$(inputEl).trigger('input');
+      }
+    }
     closeFxModal($m, { remove: true });
     try { p$('#fx-input')[0]?.focus(); } catch { /* ignore */ }
   };
@@ -328,6 +387,10 @@ export function openChatLocationModal() {
   $m.on('click', (ev) => { if (ev.target === $m[0]) closeFxModal($m, { remove: true }); });
   $m.find('.fx-cl-close').on('click', () => closeFxModal($m, { remove: true }));
   $m.find('#fx-cl-world-pick').on('click', () => commitPlace(worldPlace));
+  $m.find('#fx-cl-fill-world').on('click', () => {
+    p$('#fx-cl-input').val(worldPlace);
+    try { p$('#fx-cl-input')[0]?.focus(); } catch { /* ignore */ }
+  });
   $m.find('.fx-cl-confirm').on('click', () => commitPlace(p$('#fx-cl-input').val()));
   $m.find('#fx-cl-input').on('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); commitPlace(p$('#fx-cl-input').val()); }

@@ -2,16 +2,21 @@
 
 /* 聊天区照片卡（复用动态样式，微调适配聊天气泡区） */
 .fx-msg-bubble-media {
+  display: flex;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
   overflow: visible !important;
   max-width: 100%;
+  white-space: normal;
 }
+.fx-msg-wrapper.mine .fx-msg-bubble-media { justify-content: flex-end; }
+.fx-msg-wrapper.other .fx-msg-bubble-media { justify-content: flex-start; }
 .fx-chat-scene-photo {
   margin-top: 0 !important;
-  width: min(232px, 100%) !important;
+  width: 232px !important;
+  max-width: 100% !important;
   min-height: 128px !important;
   cursor: pointer !important;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
@@ -28,7 +33,9 @@
 
 /* 聊天区位置卡片（仿微信顶部单行地名 + 精致抽象矢量地图） */
 .fx-loc-card {
-  width: min(236px, 100%);
+  width: 236px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 12px;
   overflow: hidden;
   background: #ffffff;

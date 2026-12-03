@@ -132,6 +132,7 @@ export const uiHooks = {
   triggerPokeShake: () => {},
   updateSendButtonIcon: () => {},
   setPendingAttachment: () => {},
+  restoreDraftFromMessages: () => {},
   renderEmojiPanel: () => {},
   applyLiveAvatarSrc: () => {},
   renderCgTab: () => {},

@@ -15,6 +15,7 @@ import {
 } from '../core/emoji-system.js';
 import { bindEmojiImgEvents, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
 import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
+import { insertInlineTextAtCaret } from './composer-draft.js';
 
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -404,7 +405,12 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
           customEmojiCtx.onPick(tag);
         } else {
           const $input = p$('#fx-input');
-          $input.val(($input.val() || '') + tag).trigger('input');
+          const el = $input[0];
+          if (el) {
+            insertInlineTextAtCaret(el, tag);
+            $input.trigger('input');
+            try { el.focus(); } catch { /* ignore */ }
+          }
         }
         p$('#fx-emoji-panel').hide();
       });
