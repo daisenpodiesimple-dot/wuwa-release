@@ -87,7 +87,7 @@ function openSharedEmojiPicker(explicitMembers, targetEl, triggerEl) {
   });
 }
 
-const syncScrollHeaderState = createImmersiveScrollController({
+const syncImmersiveHeader = createImmersiveScrollController({
   scrollSel: '#fx-mom-scroll',
   scrolledClass: 'fx-moments-scrolled',
   enterTop: 142,
@@ -99,6 +99,19 @@ const syncScrollHeaderState = createImmersiveScrollController({
     return Boolean(p$ && p$('#fx-mom-search-bar').hasClass('is-open'));
   },
 });
+
+function syncMomentsBackdropPos() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const top = Math.max(0, Number(p$('#fx-mom-scroll')[0]?.scrollTop) || 0);
+  const bg = p$('#fx-mom-cover-backdrop')[0];
+  if (bg) bg.style.transform = `translate3d(0, ${-Math.min(top, 260)}px, 0)`;
+}
+
+function syncScrollHeaderState(immediate = false) {
+  syncImmersiveHeader(immediate);
+  syncMomentsBackdropPos();
+}
 
 function refreshSyncChipsInPlace() {
   const p$ = getJQ();

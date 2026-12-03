@@ -62,14 +62,26 @@
 #fx-main-panel .fx-mom-hdr-btn { width: 32px !important; height: 32px !important; }
 #fx-moments-refresh-btn.is-spinning svg { animation: fxMomSpin 0.85s linear infinite; }
 
-/* 主视图与顶部大封面（244px + 圆形跨边头像） */
+/* 主视图与顶部大封面（244px 全宽底层背景 + 透明滚动条透出封面 + 圆形跨边头像） */
 #fx-view-moments { position: relative; background: var(--fx-mom-card-bg); overflow: hidden; }
 .fx-mom-search-bar { position: absolute; top: var(--fx-hdr-h, 66px); left: 0; right: 0; z-index: 30; }
-.fx-mom-scroll {
-  flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px; scroll-behavior: smooth;
-  scrollbar-width: none; -ms-overflow-style: none;
+.fx-mom-cover-backdrop {
+  position: absolute; top: 0; left: 0; right: 0; height: 244px; z-index: 1;
+  pointer-events: none; overflow: hidden; will-change: transform;
+  background: linear-gradient(135deg, #1f2e43 0%, #334a66 50%, #4b6884 100%);
 }
-.fx-mom-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+#fx-main-panel[data-theme="dark"] .fx-mom-cover-backdrop {
+  background: linear-gradient(135deg, #121722 0%, #1f2b3e 52%, #29384e 100%);
+}
+.fx-mom-scroll {
+  position: relative; z-index: 2; flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px;
+  scroll-behavior: smooth; background: transparent;
+  scrollbar-width: thin; scrollbar-color: rgba(128, 138, 152, 0.24) transparent;
+}
+.fx-mom-scroll::-webkit-scrollbar { width: 4px; background: transparent; }
+.fx-mom-scroll::-webkit-scrollbar-track { background: transparent; }
+.fx-mom-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.24); border-radius: 999px; }
+.fx-mom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(128, 138, 152, 0.44); }
 
 .fx-mom-toast-pill {
   position: absolute; top: calc(var(--fx-hdr-h, 66px) + 10px); left: 50%; z-index: 36; max-width: calc(100% - 36px);
@@ -84,9 +96,8 @@
 
 .fx-mom-hero {
   position: relative; height: 244px; cursor: pointer; user-select: none; overflow: visible;
-  background: linear-gradient(135deg, #1f2e43 0%, #334a66 50%, #4b6884 100%);
+  background: transparent;
 }
-#fx-main-panel[data-theme="dark"] .fx-mom-hero { background: linear-gradient(135deg, #121722 0%, #1f2b3e 52%, #29384e 100%); }
 .fx-mom-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fx-mom-cover-scrim {
   position: absolute; inset: 0; pointer-events: none;
