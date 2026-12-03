@@ -31,7 +31,7 @@
       <path d="M20 20l-3.8-3.8"/>
     </svg>
   </button>
-  <button type="button" class="fx-hdr-icon-btn fx-mom-hdr-btn" id="fx-moments-plus-btn" title="更多" style="display:none;">
+  <button type="button" class="fx-hdr-icon-btn fx-mom-hdr-btn" id="fx-moments-plus-btn" data-popover-target="#fx-moments-popover" title="更多" style="display:none;">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <circle cx="5" cy="12" r="1.75"/>
       <circle cx="12" cy="12" r="1.75"/>
@@ -62,7 +62,7 @@
 </template>
 
 <template id="fx-tpl-moments-views">
-  <div class="fx-view" id="fx-view-moments">
+  <div class="fx-view" id="fx-view-moments" data-swipe-back="1">
     <div class="fx-mom-toast-pill" id="fx-mom-toast-pill" aria-live="polite"></div>
     <div class="fx-mom-emoji-hover" id="fx-mom-emoji-hover" aria-hidden="true">
       <img id="fx-mom-emoji-hover-img" src="" alt="">
@@ -128,7 +128,7 @@
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span>发布动态</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-mom-compose-close">✕</button>
+          <button type="button" class="fx-mom-modal-close" id="fx-mom-compose-close" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-compose">
           <div class="fx-tok-wrap fx-tok-wrap-area">
@@ -169,7 +169,7 @@
               <button type="button" class="fx-mom-tool-btn" id="fx-mom-pick-scene" title="用文字描述配图画面">
                 <i class="fa-solid fa-camera"></i><span>文字配图</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" id="fx-mom-toggle-emoji" data-mom-emoji-trigger="compose" title="插入表情包">
+              <button type="button" class="fx-mom-tool-btn" id="fx-mom-toggle-emoji" data-mom-emoji-trigger="compose" data-emoji-trigger="1" title="插入表情包">
                 <i class="fa-regular fa-face-smile"></i><span>表情</span>
               </button>
               <button type="button" class="fx-mom-tool-btn" id="fx-mom-toggle-place" title="选择动态地点与归属地区">
@@ -191,7 +191,7 @@
         <button type="button" class="fx-mom-sheet-btn" id="fx-mom-sheet-pick">更换背景图片</button>
         <button type="button" class="fx-mom-sheet-btn is-danger" id="fx-mom-sheet-remove" style="display:none;">移除背景图片</button>
         <div class="fx-mom-sheet-gap"></div>
-        <button type="button" class="fx-mom-sheet-btn is-cancel" id="fx-mom-sheet-cancel">取消</button>
+        <button type="button" class="fx-mom-sheet-btn is-cancel" id="fx-mom-sheet-cancel" data-close-fx-sheet="1">取消</button>
       </div>
     </div>
 
@@ -199,7 +199,7 @@
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span id="fx-mom-region-title">选择刷新地区</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-mom-region-close">✕</button>
+          <button type="button" class="fx-mom-modal-close" id="fx-mom-region-close" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-region-body" id="fx-mom-region-body"></div>
       </div>
@@ -220,7 +220,7 @@
         <img id="fx-mom-lightbox-img" src="" alt="动态配图">
         <div class="fx-mom-lightbox-cap" id="fx-mom-lightbox-cap" style="display:none;"></div>
       </div>
-      <button type="button" class="fx-mom-lightbox-close" id="fx-mom-lightbox-close" title="关闭">✕</button>
+      <button type="button" class="fx-mom-lightbox-close" id="fx-mom-lightbox-close" data-close-lightbox="1" title="关闭">✕</button>
     </div>
   </div>
 
@@ -235,7 +235,7 @@
     </div>
   </div>
 
-  <div class="fx-view fx-set-scope" id="fx-view-set-moments" data-theme="light">
+  <div class="fx-view fx-set-scope" id="fx-view-set-moments" data-theme="light" data-swipe-back="1">
     <div class="fx-set-sub-scroll fx-set-body">
       <div class="fx-set-sec">
         <div class="fx-set-group-hdr"><span>生成与发帖</span></div>

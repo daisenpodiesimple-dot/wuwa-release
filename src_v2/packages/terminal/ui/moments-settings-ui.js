@@ -13,7 +13,7 @@ import {
   clearAllMoments,
 } from '../core/moments-store.js';
 import { loadMomentsCoverUrl, clearMomentsCover } from '../core/moments-media.js';
-import { syncHeaderAndViews } from './shell-layout.js';
+import { openOverlayView } from './shell-layout.js';
 import { fxSyncSeg, fxPaintSliders, bindNumEdit } from './settings-modals-ui.js';
 import { openMomentsDigestModal } from './moments-tab-ui.js';
 
@@ -58,14 +58,10 @@ export function fillMomentsSettingsUI() {
 }
 
 export function openMomentsSettingsView() {
-  const p$ = getJQ();
-  if (!p$) return;
-  uiState.activeOverlayView = 'set-moments';
-  fillMomentsSettingsUI();
-  const scrollEl = p$('#fx-view-set-moments .fx-set-sub-scroll')[0];
-  if (scrollEl) scrollEl.scrollTop = 0;
-  syncHeaderAndViews();
-  fxPaintSliders();
+  openOverlayView('set-moments', {
+    beforeSync: fillMomentsSettingsUI,
+    afterSync: fxPaintSliders,
+  });
 }
 
 export function bindMomentsSettingsEvents() {

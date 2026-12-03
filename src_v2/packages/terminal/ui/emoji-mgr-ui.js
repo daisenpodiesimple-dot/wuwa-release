@@ -6,6 +6,7 @@
 import { escHtml } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ, notify } from '../core/host-env.js';
 import { getCurrentPlotWeight } from '../core/time-quote.js';
+import { fxOrigEmojiUrls, fxNormalizeEmojiName } from '../core/image-cache.js';
 import {
   getFxEmojiMap,
   fxEmojiFullUrl,
@@ -16,39 +17,60 @@ import {
   fxEmojiImgLoadHandler,
   fxEmojiImgErrorHandler,
 } from '../core/emoji-system.js';
-import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
+import { closeFxModal, createDynamicModal } from './kit/overlay.js';
 
 export function bindEmojiImgEvents(imgEl) {
   imgEl.addEventListener('load', () => fxEmojiImgLoadHandler(imgEl));
   imgEl.addEventListener('error', () => fxEmojiImgErrorHandler(imgEl));
 }
 
+export function buildEmojiSearchResults(allGroups, activeIds, rawQuery) {
+  const q = fxNormalizeEmojiName(rawQuery).toLowerCase();
+  if (!q) return [];
+  const unlocked = [];
+  const locked = [];
+  allGroups.forEach((g) => {
+    const gMatch =
+      fxNormalizeEmojiName(g.name).toLowerCase().includes(q) ||
+      (g.triggers || []).some((t) => fxNormalizeEmojiName(t).toLowerCase().includes(q));
+    const isLocked = !activeIds.has(g.id);
+    (g.items || []).forEach((it) => {
+      const fk = `${g.name}-${it.name}`;
+      const itMatch =
+        gMatch ||
+        fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ||
+        fxNormalizeEmojiName(fk).toLowerCase().includes(q);
+      if (!itMatch) return;
+      const entry = {
+        fullKey: fk,
+        shortName: gMatch && !fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ? it.name : `${g.name}·${it.name}`,
+        origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file),
+        isLocked,
+        groupId: g.id,
+        groupName: g.name,
+      };
+      if (isLocked) locked.push(entry);
+      else unlocked.push(entry);
+    });
+  });
+  return unlocked.concat(locked);
+}
+
 export function fxConfirmForceUnlockEmojiGroup(chatKey, groupId, groupName, rerenderFn) {
   const p$ = getJQ();
   if (!groupId || !p$) return;
-  const modalId = 'fx-emoji-unlock-modal';
-  p$('#' + modalId).remove();
   const safeName = escHtml(groupName || groupId);
-  p$('#fx-main-panel').append(`
-    <div class="fx-modal fx-set-scope" id="${modalId}" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
-      <div class="fx-modal-content fx-set-shell" style="max-width:340px;">
-        <button type="button" class="fx-prof-close fx-eu-cancel" title="关闭" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-        <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>强制解锁表情组</h3></div><span class="rule"></span></div>
-        <div class="fx-modal-body fx-set-body">
-          <div class="fx-set-card" style="padding:12px 14px; font-size:13px; line-height:1.6;">
-            表情组 <b>【${safeName}】</b> 在当前聊天中尚未解锁。<br>是否强制解锁此组表情？确认后，该组全部表情将在当前聊天中立即可用。
-          </div>
-        </div>
-        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
-          <button type="button" class="fx-set-done fx-eu-confirm">强制解锁</button>
-        </div>
-      </div>
-    </div>
-  `);
-  const $m = p$('#' + modalId);
-  openFxModal($m);
-  $m.on('click', (ev) => { ev.stopPropagation(); if (ev.target === $m[0]) closeFxModal($m, { remove: true }); });
-  $m.find('.fx-eu-cancel').on('click', (ev) => { ev.stopPropagation(); closeFxModal($m, { remove: true }); });
+  const $m = createDynamicModal({
+    id: 'fx-emoji-unlock-modal',
+    title: '强制解锁表情组',
+    maxWidth: '340px',
+    bodyHtml:
+      `<div class="fx-set-card" style="padding:12px 14px; font-size:13px; line-height:1.6;">` +
+      `表情组 <b>【${safeName}】</b> 在当前聊天中尚未解锁。<br>是否强制解锁此组表情？确认后，该组全部表情将在当前聊天中立即可用。` +
+      `</div>`,
+    footerHtml: '<button type="button" class="fx-set-done fx-eu-confirm">强制解锁</button>',
+  });
+  if (!$m) return;
   $m.find('.fx-eu-confirm').on('click', async (ev) => {
     ev.stopPropagation();
     const next = new Set(fxGetManualEmojiGroups());

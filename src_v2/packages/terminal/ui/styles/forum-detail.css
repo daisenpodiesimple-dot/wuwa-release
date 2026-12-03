@@ -1,4 +1,4 @@
-/* ===== 匿名论坛帖子卡片、详情侧滑层、两级树状楼中楼与底部发帖/刷新弹窗样式 ===== */
+/* ===== 索拉论坛帖子卡片、详情侧滑层、两级树状楼中楼与底部发帖/刷新弹窗样式 ===== */
 
 .fx-frm-card {
   background: var(--frm-surface); border: 1px solid var(--frm-card-border);
@@ -54,10 +54,11 @@
   display: inline-flex; align-items: center; gap: 5px; font-size: calc(12px * var(--fx-font-scale, 1));
   transition: background 0.16s ease, color 0.16s ease, transform 0.14s var(--frm-ease-out);
 }
+#fx-main-panel .fx-frm-act-btn i { font-size: calc(13px * var(--fx-font-scale, 1)); line-height: 1; }
 #fx-main-panel .fx-frm-act-btn:hover { background: var(--fx-mom-act-hover) !important; color: var(--fx-mom-link) !important; }
 #fx-main-panel .fx-frm-act-btn:active { transform: scale(0.9); }
-#fx-main-panel .fx-frm-act-btn.is-liked { color: #e25563 !important; }
-#fx-main-panel .fx-frm-act-btn.is-liked svg { animation: fxHeartPop 0.36s var(--frm-ease-spatial); }
+#fx-main-panel .fx-frm-act-btn.is-liked { color: #f56565 !important; }
+#fx-main-panel .fx-frm-act-btn.is-liked i { animation: fxHeartPop 0.36s var(--frm-ease-spatial); }
 
 /* 帖子详情侧滑层 */
 .fx-frm-detail-screen {
@@ -112,12 +113,13 @@
   display: inline-flex; align-items: center; gap: 4px; font-size: calc(11.5px * var(--fx-font-scale, 1));
   transition: background 0.16s ease, color 0.16s ease, transform 0.14s var(--frm-ease-out);
 }
+#fx-main-panel .fx-frm-icon-act i { font-size: calc(12px * var(--fx-font-scale, 1)); line-height: 1; }
 #fx-main-panel .fx-frm-icon-act:hover { background: var(--fx-mom-act-hover) !important; color: var(--fx-mom-link) !important; }
 #fx-main-panel .fx-frm-icon-act:active { transform: scale(0.88); }
-#fx-main-panel .fx-frm-icon-act.is-liked { color: #e25563 !important; }
-#fx-main-panel .fx-frm-icon-act.is-liked svg { animation: fxHeartPop 0.36s var(--frm-ease-spatial); }
+#fx-main-panel .fx-frm-icon-act.is-liked { color: #f56565 !important; }
+#fx-main-panel .fx-frm-icon-act.is-liked i { animation: fxHeartPop 0.36s var(--frm-ease-spatial); }
 
-/* 树状两级楼中楼（精准 L 型连接线：末项拐入头像即止，绝不拖出空尾巴） */
+/* 树状两级楼中楼（根头像直连子级，无重叠断点 L 型连接线） */
 .fx-frm-sub-box {
   margin-top: 9px; padding: 9px 11px 8px; border-radius: 12px;
   background: var(--fx-mom-box-bg); border: 1px solid var(--fx-mom-box-line);
@@ -126,8 +128,12 @@
 .fx-frm-sub-thread { display: flex; flex-direction: column; }
 .fx-frm-sub-thread + .fx-frm-sub-thread { padding-top: 8px; border-top: 1px solid var(--frm-hairline); }
 .fx-frm-sub-item {
-  display: flex; align-items: flex-start; gap: 7px; cursor: pointer;
+  position: relative; display: flex; align-items: flex-start; gap: 7px; cursor: pointer;
   padding: 4px 6px; margin: -4px -6px; border-radius: 8px; transition: background 0.14s ease;
+}
+.fx-frm-sub-item.is-has-children::after {
+  content: ""; position: absolute; left: 15px; top: 28px; bottom: -2px; width: 1.5px;
+  background: var(--frm-thread-line); pointer-events: none;
 }
 .fx-frm-sub-item:hover { background: var(--fx-mom-act-hover); }
 .fx-frm-sub-item.is-replying { background: rgba(74, 158, 255, 0.16); }
@@ -144,16 +150,18 @@
 .fx-frm-sub-meta { font-size: 10.5px; color: var(--fx-time); }
 .fx-frm-sub-icons { display: inline-flex; align-items: center; gap: 2px; }
 #fx-main-panel .fx-frm-sub-icons .fx-frm-icon-act { height: 22px; padding: 0 5px !important; font-size: 11px; }
+#fx-main-panel .fx-frm-sub-icons .fx-frm-icon-act i { font-size: 11px; }
 
-.fx-frm-sub-children { position: relative; margin-top: 6px; margin-left: 9px; padding-left: 15px; display: flex; flex-direction: column; gap: 8px; }
+.fx-frm-sub-children { position: relative; margin-top: 6px; margin-left: 9px; padding-left: 15px; display: flex; flex-direction: column; }
 .fx-frm-sub-child-wrap { position: relative; }
+.fx-frm-sub-child-wrap:not(:last-child) { padding-bottom: 8px; }
 .fx-frm-sub-child-wrap::before {
-  content: ""; position: absolute; left: -15px; top: -6px; width: 11px; height: 18px;
+  content: ""; position: absolute; left: -15px; top: 0; width: 11px; height: 12px; box-sizing: border-box;
   border-left: 1.5px solid var(--frm-thread-line); border-bottom: 1.5px solid var(--frm-thread-line);
   border-bottom-left-radius: 7px; pointer-events: none;
 }
 .fx-frm-sub-child-wrap:not(:last-child)::after {
-  content: ""; position: absolute; left: -15px; top: 10px; bottom: -10px; width: 1.5px;
+  content: ""; position: absolute; left: -15px; top: 5px; bottom: 0; width: 1.5px;
   background: var(--frm-thread-line); pointer-events: none;
 }
 
@@ -201,7 +209,7 @@
   border-radius: 9px !important; border: 1px solid var(--fx-border) !important;
   background: var(--fx-input-field) !important; color: var(--fx-text) !important; font-size: 13.5px; outline: none !important;
 }
-.fx-frm-persona-mask { z-index: 92 !important; }
+.fx-frm-persona-mask { z-index: var(--fx-z-sheet-nested, 92) !important; }
 #fx-main-panel .fx-frm-persona-bar {
   width: 100%; box-sizing: border-box; margin: 0 0 10px !important; padding: 8px 11px !important;
   border-radius: 11px; border: 1px solid var(--fx-border) !important; background: var(--fx-mom-box-bg) !important;

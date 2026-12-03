@@ -11,7 +11,7 @@ import {
   compressLocalImageFile,
   loadMomentMediaUrl,
 } from '../core/moments-media.js';
-import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
+import { CLOSE_X_SVG, closeFxModal, createDynamicModal } from './kit/overlay.js';
 import { closeMentionPopup } from './chat-mention-ui.js';
 import {
   registerReplyToken,
@@ -20,9 +20,6 @@ import {
   hasRegisteredInlineTokens,
 } from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
-
-const CLOSE_X_SVG =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
 function revokeAttachmentPreview(att) {
   if (att && !att.imageId && att.previewUrl && att.previewUrl.startsWith('blob:')) {
@@ -187,8 +184,6 @@ export function openChatPhotoModal() {
   const p$ = getJQ();
   if (!p$) return;
   closePlusDrawer();
-  const modalId = 'fx-chat-photo-modal';
-  p$('#' + modalId).remove();
 
   const worldPlace = getCurrentWorldPlace();
   const canUseTop = shouldUseTopAttachBar('photo');
@@ -197,61 +192,51 @@ export function openChatPhotoModal() {
   let stagedPreviewUrl = existing?.previewUrl || '';
   let stagedImageId = existing?.imageId || '';
   let modalOwnedPreview = false;
+  let keepBlobOnClose = false;
 
   const worldBtnHtml = worldPlace
     ? `<button type="button" class="fx-cp-quick-loc" id="fx-cp-use-world" title="填入当前位置"><i class="fa-solid fa-location-dot"></i><span>${escHtml(worldPlace)}</span></button>`
     : '';
 
-  p$('#fx-main-panel').append(`
-    <div class="fx-modal fx-set-scope" id="${modalId}" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
-      <div class="fx-modal-content fx-set-shell fx-cp-shell">
-        <button type="button" class="fx-prof-close fx-cp-close" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>
-        <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>发送照片</h3></div><span class="rule"></span></div>
-        <div class="fx-modal-body fx-set-body fx-cp-body">
-          <div class="fx-cp-field">
-            <label class="fx-cp-lbl" for="fx-cp-desc">画面描述</label>
-            <textarea id="fx-cp-desc" class="fx-cp-textarea" rows="3" maxlength="200" placeholder="描述你想拍下的画面，例如：桌上刚端上来的今州烩，还冒着热气">${escHtml(existing?.desc || '')}</textarea>
-          </div>
-          <div class="fx-cp-field">
-            <div class="fx-cp-lbl-row">
-              <label class="fx-cp-lbl" for="fx-cp-place">拍摄地点（选填）</label>
-              ${worldBtnHtml}
-            </div>
-            <input type="text" id="fx-cp-place" class="fx-set-input" maxlength="40" value="${escHtml(existing?.place || '')}" placeholder="留空则不显示地点">
-          </div>
-          <div class="fx-cp-field">
-            <div class="fx-cp-lbl-row">
-              <span class="fx-cp-lbl">附带本地图片（选填）</span>
-              <button type="button" class="fx-cp-pick-btn" id="fx-cp-pick-img"><i class="fa-regular fa-image"></i><span>选择图片</span></button>
-              <input type="file" id="fx-cp-file" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
-            </div>
-            <div class="fx-cp-preview-box" id="fx-cp-preview-box" style="display:${stagedPreviewUrl ? 'flex' : 'none'};">
-              <img id="fx-cp-preview-img" src="${escHtml(stagedPreviewUrl)}" alt="">
-              <span class="fx-cp-preview-tip">将直接展示该图片，画面描述会同步给角色以理解照片内容</span>
-              <button type="button" class="fx-cp-preview-rm" id="fx-cp-remove-img" title="移除本地图片"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-          </div>
-        </div>
-        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
-          <button type="button" class="fx-set-done fx-cp-confirm">添加到输入框</button>
-        </div>
-      </div>
-    </div>
-  `);
-
-  const $m = p$('#' + modalId);
-  const cleanupClose = (keepBlobUrl = false) => {
-    if (!keepBlobUrl && modalOwnedPreview && stagedPreviewUrl.startsWith('blob:')) {
-      try { URL.revokeObjectURL(stagedPreviewUrl); } catch { /* ignore */ }
-    }
-    closeFxModal($m, { remove: true });
-  };
-
-  openFxModal($m);
+  const $m = createDynamicModal({
+    id: 'fx-chat-photo-modal',
+    title: '发送照片',
+    bodyHtml:
+      `<div class="fx-cp-field">` +
+        `<label class="fx-cp-lbl" for="fx-cp-desc">画面描述</label>` +
+        `<textarea id="fx-cp-desc" class="fx-cp-textarea" rows="3" maxlength="200" placeholder="描述你想拍下的画面，例如：桌上刚端上来的今州烩，还冒着热气">${escHtml(existing?.desc || '')}</textarea>` +
+      `</div>` +
+      `<div class="fx-cp-field">` +
+        `<div class="fx-cp-lbl-row">` +
+          `<label class="fx-cp-lbl" for="fx-cp-place">拍摄地点（选填）</label>` +
+          worldBtnHtml +
+        `</div>` +
+        `<input type="text" id="fx-cp-place" class="fx-set-input" maxlength="40" value="${escHtml(existing?.place || '')}" placeholder="留空则不显示地点">` +
+      `</div>` +
+      `<div class="fx-cp-field">` +
+        `<div class="fx-cp-lbl-row">` +
+          `<span class="fx-cp-lbl">附带本地图片（选填）</span>` +
+          `<button type="button" class="fx-cp-pick-btn" id="fx-cp-pick-img"><i class="fa-regular fa-image"></i><span>选择图片</span></button>` +
+          `<input type="file" id="fx-cp-file" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">` +
+        `</div>` +
+        `<div class="fx-cp-preview-box" id="fx-cp-preview-box" style="display:${stagedPreviewUrl ? 'flex' : 'none'};">` +
+          `<img id="fx-cp-preview-img" src="${escHtml(stagedPreviewUrl)}" alt="">` +
+          `<span class="fx-cp-preview-tip">将直接展示该图片，画面描述会同步给角色以理解照片内容</span>` +
+          `<button type="button" class="fx-cp-preview-rm" id="fx-cp-remove-img" title="移除本地图片"><i class="fa-solid fa-xmark"></i></button>` +
+        `</div>` +
+      `</div>`,
+    footerHtml: '<button type="button" class="fx-set-done fx-cp-confirm">添加到输入框</button>',
+    onClose: () => {
+      if (!keepBlobOnClose && modalOwnedPreview && stagedPreviewUrl.startsWith('blob:')) {
+        try { URL.revokeObjectURL(stagedPreviewUrl); } catch { /* ignore */ }
+      }
+    },
+  });
+  if (!$m) return;
+  $m.find('.fx-modal-content').addClass('fx-cp-shell');
+  $m.find('.fx-modal-body').addClass('fx-cp-body');
   setTimeout(() => p$('#fx-cp-desc')[0]?.focus(), 80);
 
-  $m.on('click', (ev) => { if (ev.target === $m[0]) cleanupClose(false); });
-  $m.find('.fx-cp-close').on('click', () => cleanupClose(false));
   $m.find('#fx-cp-use-world').on('click', () => { p$('#fx-cp-place').val(worldPlace); });
   $m.find('#fx-cp-pick-img').on('click', () => { p$('#fx-cp-file')[0]?.click(); });
   $m.find('#fx-cp-file').on('change', async function () {
@@ -311,7 +296,8 @@ export function openChatPhotoModal() {
         p$(inputEl).trigger('input');
       }
     }
-    cleanupClose(true);
+    keepBlobOnClose = true;
+    closeFxModal($m, { remove: true });
     try { p$('#fx-input')[0]?.focus(); } catch { /* ignore */ }
   });
 }
@@ -323,8 +309,6 @@ export function openChatLocationModal() {
   const p$ = getJQ();
   if (!p$) return;
   closePlusDrawer();
-  const modalId = 'fx-chat-loc-modal';
-  p$('#' + modalId).remove();
 
   const worldPlace = getCurrentWorldPlace();
   const canUseTop = shouldUseTopAttachBar('location');
@@ -340,30 +324,23 @@ export function openChatLocationModal() {
     ? `<button type="button" class="fx-cp-quick-loc" id="fx-cl-fill-world" title="填入当前位置再编辑"><i class="fa-solid fa-location-dot"></i><span>填入当前位置</span></button>`
     : '';
 
-  p$('#fx-main-panel').append(`
-    <div class="fx-modal fx-set-scope" id="${modalId}" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
-      <div class="fx-modal-content fx-set-shell fx-cp-shell">
-        <button type="button" class="fx-prof-close fx-cl-close" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>
-        <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>发送位置</h3></div><span class="rule"></span></div>
-        <div class="fx-modal-body fx-set-body fx-cp-body">
-          ${worldCardHtml}
-          <div class="fx-cp-field">
-            <div class="fx-cp-lbl-row">
-              <label class="fx-cp-lbl" for="fx-cl-input">自定义位置</label>
-              ${fillBtnHtml}
-            </div>
-            <input type="text" id="fx-cl-input" class="fx-set-input" maxlength="60" value="${escHtml(existing?.place || '')}" placeholder="例如：今州城·攀花饭馆">
-          </div>
-        </div>
-        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
-          <button type="button" class="fx-set-done fx-cl-confirm">添加到输入框</button>
-        </div>
-      </div>
-    </div>
-  `);
-
-  const $m = p$('#' + modalId);
-  openFxModal($m);
+  const $m = createDynamicModal({
+    id: 'fx-chat-loc-modal',
+    title: '发送位置',
+    bodyHtml:
+      `${worldCardHtml}` +
+      `<div class="fx-cp-field">` +
+        `<div class="fx-cp-lbl-row">` +
+          `<label class="fx-cp-lbl" for="fx-cl-input">自定义位置</label>` +
+          fillBtnHtml +
+        `</div>` +
+        `<input type="text" id="fx-cl-input" class="fx-set-input" maxlength="60" value="${escHtml(existing?.place || '')}" placeholder="例如：今州城·攀花饭馆">` +
+      `</div>`,
+    footerHtml: '<button type="button" class="fx-set-done fx-cl-confirm">添加到输入框</button>',
+  });
+  if (!$m) return;
+  $m.find('.fx-modal-content').addClass('fx-cp-shell');
+  $m.find('.fx-modal-body').addClass('fx-cp-body');
   setTimeout(() => p$('#fx-cl-input')[0]?.focus(), 80);
 
   const commitPlace = (place) => {
@@ -384,8 +361,6 @@ export function openChatLocationModal() {
     try { p$('#fx-input')[0]?.focus(); } catch { /* ignore */ }
   };
 
-  $m.on('click', (ev) => { if (ev.target === $m[0]) closeFxModal($m, { remove: true }); });
-  $m.find('.fx-cl-close').on('click', () => closeFxModal($m, { remove: true }));
   $m.find('#fx-cl-world-pick').on('click', () => commitPlace(worldPlace));
   $m.find('#fx-cl-fill-world').on('click', () => {
     p$('#fx-cl-input').val(worldPlace);
@@ -398,7 +373,7 @@ export function openChatLocationModal() {
 }
 
 /**
- * 绑定方案 A 扩展抽屉、附件条与照片灯箱事件
+ * 绑定方案 A 扩展抽屉与附件条事件（照片灯箱关闭由 kit/overlay 统一接管）
  */
 export function bindChatComposerEvents() {
   const p$ = getJQ();
@@ -421,9 +396,4 @@ export function bindChatComposerEvents() {
     clearPendingAttachment();
   });
   p$('#fx-chat-area').on('click', () => { closePlusDrawer(); });
-  p$('#fx-chat-lightbox, #fx-chat-lightbox-close').on('click', (e) => {
-    if (e.target === p$('#fx-chat-lightbox')[0] || p$(e.target).closest('#fx-chat-lightbox-close').length) {
-      p$('#fx-chat-lightbox').removeClass('is-open');
-    }
-  });
 }

@@ -33,6 +33,7 @@ import {
   fxWashEmojiTags,
 } from '../core/time-quote.js';
 import { switchSubView, updateCurrentTimeBarUI } from './shell-layout.js';
+import { bindToggleSearchBar } from './kit/overlay.js';
 import { openCharTagsModal } from './char-tags-modal.js';
 import { openGroupMgrModal } from './group-modals-ui.js';
 import { bindAddCharEvents } from './add-char-ui.js';
@@ -340,14 +341,13 @@ export function bindContactAndAddCharEvents() {
       uiHooks.openChat(charKey);
     });
 
-  p$('#fx-search-input').on('input', () => {
-    buildContactList();
-    p$('#fx-search-clear').toggle(Boolean(p$('#fx-search-input').val()));
-  });
-  p$('#fx-search-clear').on('click', () => {
-    const $inp = p$('#fx-search-input');
-    $inp.val('').trigger('input');
-    try { $inp.focus(); } catch { /* ignore */ }
+  bindToggleSearchBar({
+    btnSel: '#fx-header-search-btn',
+    barSel: '#fx-list-search-bar',
+    inputSel: '#fx-search-input',
+    clearSel: '#fx-search-clear',
+    focusDelay: 40,
+    onSearch: () => buildContactList(),
   });
 
   bindAddCharEvents(renderContactList);

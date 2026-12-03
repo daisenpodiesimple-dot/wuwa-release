@@ -1,6 +1,6 @@
 <div id="fx-backdrop"></div>
 <div id="fx-main-panel" data-theme="light">
-  <div id="fx-unauth-mask" style="display:none; position:absolute; inset:0; z-index:100; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;">
+  <div id="fx-unauth-mask" style="display:none; position:absolute; inset:0; z-index:var(--fx-z-unauth, 180); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;">
     <div style="width:56px; height:56px; border-radius:50%; border:1.5px solid var(--fx-border); display:flex; align-items:center; justify-content:center; animation:fxLockBreath 2.6s ease-in-out infinite;">
       <i class="fa-solid fa-lock" style="font-size:20px; color:var(--fx-time);"></i>
     </div>
@@ -68,7 +68,7 @@
             <path d="M20 20l-3.8-3.8"/>
           </svg>
         </button>
-        <button type="button" class="fx-hdr-icon-btn" id="fx-header-plus-btn" title="更多功能">
+        <button type="button" class="fx-hdr-icon-btn" id="fx-header-plus-btn" data-popover-target="#fx-plus-popover" title="更多功能">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"/>
             <path d="M12 8v8M8 12h8"/>
@@ -80,14 +80,14 @@
             <path d="M20 20l-3.8-3.8"/>
           </svg>
         </button>
-        <button type="button" class="fx-hdr-icon-btn" id="cg-header-plus-btn" title="图鉴选项" style="display:none;">
+        <button type="button" class="fx-hdr-icon-btn" id="cg-header-plus-btn" data-popover-target="#fx-cg-popover" title="图鉴选项" style="display:none;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="5" cy="12" r="1.75"/>
             <circle cx="12" cy="12" r="1.75"/>
             <circle cx="19" cy="12" r="1.75"/>
           </svg>
         </button>
-        <button type="button" class="fx-hdr-icon-btn" id="fx-chat-more-btn" title="会话选项" style="display:none;">
+        <button type="button" class="fx-hdr-icon-btn" id="fx-chat-more-btn" data-popover-target="#fx-chat-more-popover" title="会话选项" style="display:none;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="5" cy="12" r="1.75"/>
             <circle cx="12" cy="12" r="1.75"/>
@@ -171,7 +171,7 @@
     <div id="fx-contact-container"></div>
   </div>
 
-  <div class="fx-view" id="fx-view-chat">
+  <div class="fx-view" id="fx-view-chat" data-swipe-back="1">
     <div id="fx-header-rel-bar" style="display:none;">
       <span class="fx-rel-chip is-fav" data-rel-axis="fav"><i class="fx-rel-dot"></i>好感 <b class="fx-rel-val">20</b></span>
       <span class="fx-rel-sep">·</span>
@@ -202,7 +202,7 @@
       <div class="fx-input-box">
         <div class="fx-input-mirror" id="fx-input-mirror" aria-hidden="true"></div>
         <textarea class="fx-input" id="fx-input" placeholder="发送飞讯..." rows="1"></textarea>
-        <button type="button" class="fx-inline-emoji-btn" id="fx-emoji-toggle" title="表情包" aria-label="表情包"><i class="fa-regular fa-face-smile"></i></button>
+        <button type="button" class="fx-inline-emoji-btn" id="fx-emoji-toggle" data-emoji-trigger="1" title="表情包" aria-label="表情包"><i class="fa-regular fa-face-smile"></i></button>
       </div>
       <button type="button" class="fx-icon-btn fx-quiet-btn" id="fx-newline-btn" title="仅发出（暂不触发回复）" aria-label="仅发出"><i class="fa-solid fa-comment-medical"></i></button>
       <button type="button" class="fx-icon-btn" id="fx-send-btn" title="发送并触发回复" aria-label="发送"><i class="fa-solid fa-paper-plane" id="fx-send-icon"></i><span class="fx-quiet-badge" id="fx-quiet-badge" style="display:none;">0</span></button>
@@ -221,13 +221,9 @@
         </div>
       </div>
     </div>
-    <div id="fx-chat-lightbox">
-      <div id="fx-chat-lightbox-stage"></div>
-      <button type="button" id="fx-chat-lightbox-close" title="关闭" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
-    </div>
   </div>
 
-  <div class="fx-view" id="fx-view-add-char">
+  <div class="fx-view" id="fx-view-add-char" data-swipe-back="1">
     <div style="flex:1; overflow-y:auto; padding:20px 20px 10px;">
       <div style="font-size:12px; color:var(--fx-time); margin-bottom:6px;">选择头像</div>
       <div id="fx-addchar-avatar-placeholder" style="width:152px; height:152px; border-radius:50%; border:2px dashed var(--fx-border); display:flex; align-items:center; justify-content:center; cursor:pointer; overflow:hidden; background:var(--fx-input-bg); margin-bottom:4px;" title="点击选择头像">

@@ -1,6 +1,6 @@
 /**
  * @file forum-persona-ui.js
- * @description 匿名论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置）统一前端控制器
+ * @description 索拉论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置）统一前端控制器
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -8,6 +8,7 @@ import { FORUM_IP_PRESETS, FORUM_RANDOM_NICKS } from '../data/forum-sample-data.
 import { inferRegionFromPlace, getRegionParent } from '../data/char-regions.js';
 import { getJQ, notify } from '../core/host-env.js';
 import { getCurrentWorldPlace } from '../core/time-quote.js';
+import { openFxSheet, closeFxSheet, isFxSheetOpen } from './kit/overlay.js';
 
 const DIRECT_IPS = new Set(['今州', '玄方地界', '拉古那', '七丘', '拉海洛', '黑海岸']);
 const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
@@ -102,30 +103,23 @@ export function openForumPersonaSheet() {
   p$('#fx-frm-persona-auto-sub').text(
     info.worldPlace ? `当前地点：${info.worldPlace} → ${info.autoIp}` : `当前未检测到地点变量 → ${info.autoIp}`
   );
-  p$('#fx-frm-persona-sheet').data('draftAuto', isAuto).addClass('is-open');
+  p$('#fx-frm-persona-sheet').data('draftAuto', isAuto);
+  openFxSheet('#fx-frm-persona-sheet');
   renderPersonaSheetChips(isAuto ? '' : info.ip, isAuto);
 }
 
 export function closeForumPersonaSheet() {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-frm-persona-sheet').removeClass('is-open');
+  closeFxSheet('#fx-frm-persona-sheet');
 }
 
 export function isForumPersonaSheetOpen() {
-  const p$ = getJQ();
-  return Boolean(p$ && p$('#fx-frm-persona-sheet').hasClass('is-open'));
+  return isFxSheetOpen('#fx-frm-persona-sheet');
 }
 
 export function bindForumPersonaEvents() {
   const p$ = getJQ();
   if (!p$) return;
   const $sheet = p$('#fx-frm-persona-sheet');
-
-  $sheet.on('click', function (e) {
-    if (e.target === this) closeForumPersonaSheet();
-  });
-  p$('#fx-frm-persona-close, #fx-frm-persona-cancel').on('click', () => closeForumPersonaSheet());
 
   p$('#fx-frm-persona-rand-nick').on('click', () => {
     const cur = String(p$('#fx-frm-persona-nick').val() || '').trim();

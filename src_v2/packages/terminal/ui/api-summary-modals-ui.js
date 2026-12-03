@@ -35,7 +35,7 @@ import {
   fxPaintSlider,
   fxPaintSliders,
 } from './settings-modals-ui.js';
-import { syncHeaderAndViews } from './shell-layout.js';
+import { openOverlayView } from './shell-layout.js';
 import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
 
 let openApiViewImpl = () => {};
@@ -126,13 +126,13 @@ export function bindApiAndSummaryModalsEvents(disposables) {
   });
 
   openApiViewImpl = () => {
-    uiState.activeOverlayView = 'api';
-    initApiUI();
-    const scrollEl = p$('#fx-view-api .fx-set-sub-scroll')[0];
-    if (scrollEl) scrollEl.scrollTop = 0;
-    syncHeaderAndViews();
-    stopThinkPolling();
-    uiState.thinkPollTimer = setInterval(() => { try { updateThinkUI(); } catch { /* ignore */ } }, 2000);
+    openOverlayView('api', {
+      beforeSync: () => initApiUI(),
+      afterSync: () => {
+        stopThinkPolling();
+        uiState.thinkPollTimer = setInterval(() => { try { updateThinkUI(); } catch { /* ignore */ } }, 2000);
+      },
+    });
   };
 
   p$('#fx-api-btn').on('click', () => openApiViewImpl());

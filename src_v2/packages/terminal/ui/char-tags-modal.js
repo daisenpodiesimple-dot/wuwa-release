@@ -26,10 +26,7 @@ import {
   deleteCustomContact,
   saveCustomCharProfile,
 } from '../core/contact-ops.js';
-import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
-
-const CLOSE_SVG =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+import { CLOSE_X_SVG, openFxModal, closeFxModal } from './kit/overlay.js';
 
 function resolveCharGender(charKey) {
   const g = FEIXUN_DB.characters[charKey]?.gender;
@@ -131,9 +128,9 @@ export function openCharTagsModal(charKey) {
     : '';
 
   p$('#fx-main-panel').append(`
-    <div class="fx-modal" id="${modalId}">
+    <div class="fx-modal" id="${modalId}" data-fx-dynamic="1">
       <div class="fx-modal-content fx-prof-card">
-        <button type="button" class="fx-prof-close fx-ctag-close" title="关闭" aria-label="关闭">${CLOSE_SVG}</button>
+        <button type="button" class="fx-prof-close fx-ctag-close" data-close-fx-modal="1" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>
         <div class="fx-prof-scroll">
           <div class="fx-prof-hero">
             ${avatar ? `<img class="fx-prof-avatar" src="${escHtml(avatar)}" alt="">` : `<div class="fx-prof-avatar fx-prof-avatar-fb">${escHtml(displayName.slice(0, 1))}</div>`}
@@ -191,11 +188,6 @@ export function openCharTagsModal(charKey) {
   renderRegions();
   renderOps();
   openFxModal($m);
-
-  $m.on('click', (ev) => {
-    if (ev.target === $m[0]) closeFxModal($m, { remove: true });
-  });
-  $m.find('.fx-ctag-close').on('click', () => closeFxModal($m, { remove: true }));
 
   $m.on('click', '#fx-ctag-ops [data-op]', async function () {
     const op = p$(this).attr('data-op');

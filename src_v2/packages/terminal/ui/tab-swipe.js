@@ -6,6 +6,7 @@
 import { asElement } from '../../../shared/utils/dom.js';
 import { getHostDoc, getHostWin, getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
+import { hasAnyOpenOverlay } from './kit/overlay.js';
 import { switchRootTab } from './shell-layout.js';
 
 const ROOT_TABS = ['feixun', 'cg', 'discover', 'me'];
@@ -34,13 +35,7 @@ function isAtRootTabView(p$) {
   if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView) return false;
   if (!p$('#fx-main-panel').is(':visible')) return false;
   if (p$('#fx-unauth-mask').is(':visible')) return false;
-  if (
-    p$(
-      '.fx-modal.is-open, .fx-mom-modal-mask.is-open, .fx-mom-sheet-mask.is-open, .fx-hdr-popover.is-open, #cg-viewer.open'
-    ).length
-  ) {
-    return false;
-  }
+  if (hasAnyOpenOverlay()) return false;
   return true;
 }
 
@@ -191,4 +186,54 @@ export function bindRootTabSwipe(disposables) {
   });
 
   disposables.add(clearSnapTimer);
+}
+
+/** 统一右滑返回：凡标注 data-swipe-back="1" 的子视图均自动支持触屏右滑返回 */
+export function bindSwipeBackViews(disposables) {
+  const p$ = getJQ();
+  const doc = getHostDoc();
+  if (!p$ || !doc || !disposables) return;
+  let sx = 0;
+  let sy = 0;
+  const panel = doc.getElementById('fx-main-panel');
+  if (!panel) return;
+
+  disposables.listen(
+    panel,
+    'touchstart',
+    (e) => {
+      const targetEl = asElement(e.target);
+      if (!targetEl || !targetEl.closest('.fx-view[data-swipe-back="1"]')) {
+        sx = 99999;
+        return;
+      }
+      if (targetEl.closest('input, textarea, select, [contenteditable="true"]')) {
+        sx = 99999;
+        return;
+      }
+      const touch = e.changedTouches?.[0];
+      if (!touch) {
+        sx = 99999;
+        return;
+      }
+      sx = touch.screenX;
+      sy = touch.screenY;
+    },
+    { passive: true }
+  );
+
+  disposables.listen(
+    panel,
+    'touchend',
+    (e) => {
+      if (sx > 90000) return;
+      const touch = e.changedTouches?.[0];
+      if (!touch) return;
+      if (touch.screenX - sx > 62 && Math.abs(touch.screenY - sy) < 42) {
+        p$('#fx-back-btn').trigger('click');
+      }
+      sx = 99999;
+    },
+    { passive: true }
+  );
 }

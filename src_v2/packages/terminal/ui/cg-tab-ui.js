@@ -25,6 +25,7 @@ import {
 } from '../core/cg-store.js';
 import { openTerminalPanel } from './shell-layout.js';
 import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
+import { bindToggleSearchBar } from './kit/overlay.js';
 
 async function hydrateGridThumbnails() {
   const doc = getHostDoc();
@@ -209,35 +210,27 @@ export function bindCgTabEvents(disposables) {
   p$('#cg-check-update').on('click', (e) => { e.stopPropagation(); checkCgUpdates(); });
   p$('#cg-clear-cache').on('click', (e) => { e.stopPropagation(); clearCgImgCache(); });
 
-  const toggleSearchClear = () => {
-    p$('#cg-search-clear').toggle(Boolean(p$('#cg-search-input').val()));
-  };
-
-  p$('#cg-search-input').on('input', function () {
-    const raw = String(this.value || '');
-    const v = raw.replace(/\s+/g, '').toLowerCase();
-    if (v === '上上下下左右左右ba' || v === '↑↑↓↓←→←→ba' || v === 'ssxxzyzyba' || v === 'uuddlrlrba') {
-      this.value = '';
-      cgState.searchQuery = '';
+  bindToggleSearchBar({
+    btnSel: '#cg-header-search-btn',
+    barSel: '#cg-search-bar',
+    inputSel: '#cg-search-input',
+    clearSel: '#cg-search-clear',
+    focusDelay: 40,
+    onSearch: (raw) => {
+      const v = String(raw || '').replace(/\s+/g, '').toLowerCase();
+      if (v === '上上下下左右左右ba' || v === '↑↑↓↓←→←→ba' || v === 'ssxxzyzyba' || v === 'uuddlrlrba') {
+        p$('#cg-search-input').val('');
+        p$('#cg-search-clear').hide();
+        cgState.searchQuery = '';
+        renderCgTab();
+        p$('#cg-cheat-row').css('display', 'flex');
+        p$('#cg-cheat-switch').prop('checked', cgState.cheatUnlock);
+        notify('info', '作弊码生效！');
+        return;
+      }
+      cgState.searchQuery = String(raw || '').trim();
       renderCgTab();
-      toggleSearchClear();
-      p$('#cg-cheat-row').css('display', 'flex');
-      p$('#cg-cheat-switch').prop('checked', cgState.cheatUnlock);
-      notify('info', '作弊码生效！');
-      return;
-    }
-    cgState.searchQuery = raw.trim();
-    renderCgTab();
-    toggleSearchClear();
-  });
-
-  p$('#cg-search-clear').on('click', () => {
-    const $inp = p$('#cg-search-input');
-    $inp.val('');
-    cgState.searchQuery = '';
-    renderCgTab();
-    toggleSearchClear();
-    try { $inp.focus(); } catch { /* ignore */ }
+    },
   });
 
   p$('#cg-cheat-switch').on('change', async function () {

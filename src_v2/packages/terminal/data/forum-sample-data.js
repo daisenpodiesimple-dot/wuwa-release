@@ -1,6 +1,6 @@
 /**
  * @file forum-sample-data.js
- * @description 匿名论坛频道元信息（复用 GitHub FactionLogos 远程图标）与纯前端展示填充帖子数据
+ * @description 索拉论坛频道元信息（复用 GitHub FactionLogos 远程图标）与纯前端展示填充帖子数据
  */
 
 const FACTION_LOGO_BASE =

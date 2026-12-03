@@ -1,6 +1,6 @@
 /**
  * @file forum-render.js
- * @description 匿名论坛列表、Hero 切换条、帖子详情与两级树状楼中楼渲染（直接复用好友动态表情渲染与氛围照片卡）
+ * @description 索拉论坛列表、Hero 切换条、帖子详情与两级树状楼中楼渲染（直接复用好友动态表情渲染、图标体系与氛围照片卡）
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -15,15 +15,10 @@ import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 
 const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
 
-const SVG_REPLY =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 8.8 8.8 0 0 1-3.9-.9L3 20.5l1.4-4.3a8.2 8.2 0 0 1-1.2-4.7 8.4 8.4 0 0 1 8.5-8.3 8.4 8.4 0 0 1 9.3 8.3Z"/></svg>';
-const SVG_REPLY_SM =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 8.8 8.8 0 0 1-3.9-.9L3 20.5l1.4-4.3a8.2 8.2 0 0 1-1.2-4.7 8.4 8.4 0 0 1 8.5-8.3 8.4 8.4 0 0 1 9.3 8.3Z"/></svg>';
+const ICON_REPLY = '<i class="fa-regular fa-comment" aria-hidden="true"></i>';
 
-function svgHeart(filled) {
-  return filled
-    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.5-9C.9 8.1 2.7 4.5 6.3 4.5c2 0 3.6 1 4.7 2.5 1.1-1.5 2.7-2.5 4.7-2.5 3.6 0 5.4 3.6 3.8 6.9-2.1 4.3-9.5 9-9.5 9Z"/></svg>'
-    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.5-9C.9 8.1 2.7 4.5 6.3 4.5c2 0 3.6 1 4.7 2.5 1.1-1.5 2.7-2.5 4.7-2.5 3.6 0 5.4 3.6 3.8 6.9-2.1 4.3-9.5 9-9.5 9Z"/></svg>';
+function iconHeart(filled) {
+  return `<i class="${filled ? 'fa-solid' : 'fa-regular'} fa-heart" aria-hidden="true"></i>`;
 }
 
 function hashColor(name) {
@@ -127,8 +122,8 @@ export function buildForumFeedHtml(posts, activeForum, stagger = false) {
           sceneHtml +
           hotHtml +
           `<div class="fx-frm-foot">` +
-            `<button type="button" class="fx-frm-act-btn" data-frm-action="open-post-reply" data-id="${escHtml(p.id)}" title="查看与回复">${SVG_REPLY}<span>${countForumReplies(p)}</span></button>` +
-            `<button type="button" class="fx-frm-act-btn${p.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(p.id)}" title="点赞">${svgHeart(p.liked)}<span>${p.likes}</span></button>` +
+            `<button type="button" class="fx-frm-act-btn" data-frm-action="open-post-reply" data-id="${escHtml(p.id)}" title="查看与回复">${ICON_REPLY}<span>${countForumReplies(p)}</span></button>` +
+            `<button type="button" class="fx-frm-act-btn${p.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(p.id)}" title="点赞">${iconHeart(p.liked)}<span>${p.likes}</span></button>` +
           `</div>` +
         `</article>`
       );
@@ -136,14 +131,14 @@ export function buildForumFeedHtml(posts, activeForum, stagger = false) {
     .join('');
 }
 
-function buildSubItemHtml(floorId, item, isOp, showReplyTarget, activeReplyKey = '') {
+function buildSubItemHtml(floorId, item, isOp, showReplyTarget, activeReplyKey = '', extraCls = '') {
   const arrowPart = showReplyTarget
     ? `<span class="fx-frm-sub-arrow">▸</span><span class="fx-frm-sub-name">${escHtml(item.replyTo)}</span>`
     : '';
   const rowKey = `sub:${floorId}:${item.id}`;
   const replyingCls = activeReplyKey === rowKey ? ' is-replying' : '';
   return (
-    `<div class="fx-frm-sub-item${replyingCls}" data-frm-reply-key="${escHtml(rowKey)}" data-frm-action="reply-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" data-target="${escHtml(item.author)}">` +
+    `<div class="fx-frm-sub-item${replyingCls}${extraCls}" data-frm-reply-key="${escHtml(rowKey)}" data-frm-action="reply-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" data-target="${escHtml(item.author)}">` +
       `<span class="fx-frm-sub-av" style="background:${hashColor(item.author)}">${escHtml(item.author.slice(0, 1))}</span>` +
       `<div class="fx-frm-sub-content">` +
         `<div class="fx-frm-sub-line">` +
@@ -155,8 +150,8 @@ function buildSubItemHtml(floorId, item, isOp, showReplyTarget, activeReplyKey =
         `<div class="fx-frm-sub-foot">` +
           `<span class="fx-frm-sub-meta">${escHtml(item.time)} · ${escHtml(item.ip)}</span>` +
           `<span class="fx-frm-sub-icons">` +
-            `<button type="button" class="fx-frm-icon-act" data-frm-action="reply-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" data-target="${escHtml(item.author)}" title="回复 ${escHtml(item.author)}">${SVG_REPLY_SM}</button>` +
-            `<button type="button" class="fx-frm-icon-act${item.liked ? ' is-liked' : ''}" data-frm-action="like-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" title="点赞">${svgHeart(item.liked)}<span>${item.likes || ''}</span></button>` +
+            `<button type="button" class="fx-frm-icon-act" data-frm-action="reply-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" data-target="${escHtml(item.author)}" title="回复 ${escHtml(item.author)}">${ICON_REPLY}</button>` +
+            `<button type="button" class="fx-frm-icon-act${item.liked ? ' is-liked' : ''}" data-frm-action="like-sub" data-floor="${escHtml(floorId)}" data-sub="${escHtml(item.id)}" title="点赞">${iconHeart(item.liked)}<span>${item.likes || ''}</span></button>` +
           `</span>` +
         `</div>` +
       `</div>` +
@@ -189,7 +184,8 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
                         )
                         .join('')}</div>`
                     : '';
-                  return `<div class="fx-frm-sub-thread">${buildSubItemHtml(r.id, th.root, th.root.author === post.author, false, activeReplyKey)}${childrenHtml}</div>`;
+                  const rootExtra = th.children.length ? ' is-has-children' : '';
+                  return `<div class="fx-frm-sub-thread">${buildSubItemHtml(r.id, th.root, th.root.author === post.author, false, activeReplyKey, rootExtra)}${childrenHtml}</div>`;
                 })
                 .join('')}</div>`
             : '';
@@ -208,8 +204,8 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
                   `<div class="fx-frm-floor-foot">` +
                     `<span class="fx-frm-floor-meta">${escHtml(r.time)} · 属地：${escHtml(r.ip)}</span>` +
                     `<span class="fx-frm-floor-icons">` +
-                      `<button type="button" class="fx-frm-icon-act" data-frm-action="reply-floor" data-floor="${escHtml(r.id)}" data-target="${escHtml(r.author)}" title="回复 ${escHtml(r.author)}">${SVG_REPLY}${subCount ? `<span>${subCount}</span>` : ''}</button>` +
-                      `<button type="button" class="fx-frm-icon-act${r.liked ? ' is-liked' : ''}" data-frm-action="like-floor" data-floor="${escHtml(r.id)}" title="点赞">${svgHeart(r.liked)}<span>${r.likes || ''}</span></button>` +
+                      `<button type="button" class="fx-frm-icon-act" data-frm-action="reply-floor" data-floor="${escHtml(r.id)}" data-target="${escHtml(r.author)}" title="回复 ${escHtml(r.author)}">${ICON_REPLY}${subCount ? `<span>${subCount}</span>` : ''}</button>` +
+                      `<button type="button" class="fx-frm-icon-act${r.liked ? ' is-liked' : ''}" data-frm-action="like-floor" data-floor="${escHtml(r.id)}" title="点赞">${iconHeart(r.liked)}<span>${r.likes || ''}</span></button>` +
                     `</span>` +
                   `</div>` +
                   subsHtml +
@@ -238,8 +234,8 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
       `<div class="fx-frm-detail-body">${renderTextWithEmojis(post.text, false)}</div>` +
       (post.scene ? buildScenePhotoHtml(post) : '') +
       `<div class="fx-frm-foot">` +
-        `<button type="button" class="fx-frm-act-btn" data-frm-action="focus-reply" title="回复主楼">${SVG_REPLY}<span>${countForumReplies(post)}</span></button>` +
-        `<button type="button" class="fx-frm-act-btn${post.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(post.id)}" title="点赞">${svgHeart(post.liked)}<span>${post.likes}</span></button>` +
+        `<button type="button" class="fx-frm-act-btn" data-frm-action="focus-reply" title="回复主楼">${ICON_REPLY}<span>${countForumReplies(post)}</span></button>` +
+        `<button type="button" class="fx-frm-act-btn${post.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(post.id)}" title="点赞">${iconHeart(post.liked)}<span>${post.likes}</span></button>` +
       `</div>` +
     `</div>` +
     `<div class="fx-frm-floor-bar">` +

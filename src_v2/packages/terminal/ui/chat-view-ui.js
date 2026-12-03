@@ -64,7 +64,6 @@ import {
   buildChatPhotoCardHtml,
   buildChatLocationCardHtml,
   hydrateChatPhotos,
-  openChatPhotoLightbox,
   formatChatMediaSummary,
 } from './chat-media-render.js';
 import {
@@ -379,13 +378,9 @@ export function bindChatViewEvents(disposables) {
     const el = this;
     if (el._fxTimeHideTimer) clearTimeout(el._fxTimeHideTimer);
     el._fxTimeHideTimer = setTimeout(() => { el._fxTimeHideTimer = null; p$(el).removeClass('fx-time-revealed'); }, 120);
-  }).on('click', '[data-chat-photo-open]', function (e) {
-    if (uiState.batchMode) return;
-    e.stopPropagation();
-    openChatPhotoLightbox(this);
   }).on('click', function (e) {
     if (uiState.batchMode) return;
-    if (p$(e.target).closest('[data-action], [data-chat-photo-open], .fx-emoji-fav-btn, .fx-msg-quote, .fx-msg-time, .fx-msg-avatar, .fx-time-divider-pill, .fx-load-more').length) return;
+    if (p$(e.target).closest('[data-action], .fx-emoji-fav-btn, .fx-msg-quote, .fx-msg-time, .fx-msg-avatar, .fx-time-divider-pill, .fx-load-more').length) return;
     const $row = p$(e.target).closest('.fx-msg-row');
     if (!$row.length) {
       p$('#fx-chat-area .fx-msg-row.fx-time-revealed').removeClass('fx-time-revealed');
@@ -412,13 +407,6 @@ export function bindChatViewEvents(disposables) {
   });
 
   p$('#fx-scroll-bottom-btn').on('click', () => { $area.animate({ scrollTop: $area[0].scrollHeight }, 200); p$('#fx-scroll-bottom-btn').removeClass('is-show'); });
-
-  let touchStartX = 0;
-  let touchStartY = 0;
-  p$('#fx-view-chat').on('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; })
-    .on('touchend', (e) => {
-      if (e.changedTouches[0].screenX - touchStartX > 60 && Math.abs(e.changedTouches[0].screenY - touchStartY) < 40) p$('#fx-back-btn').trigger('click');
-    });
 
   p$('#fx-input')
     .on('touchstart mousedown', () => snapshotNearBottom(doc))
@@ -456,9 +444,6 @@ export function bindChatViewEvents(disposables) {
     fxOpenAnchoredEmojiPanel(this, () => fxRenderEmojiPanel(uiState.currentChatChar));
   });
   disposables.listen(doc, 'click', (e) => {
-    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal, [data-mom-emoji-trigger], [data-frm-action="open-emoji"], [data-frm-action="compose-emoji"]').length) {
-      p$('#fx-emoji-panel').fadeOut(150);
-    }
     if (!p$(e.target).closest('#fx-mention-panel, #fx-input').length) closeMentionPopup();
   });
 

@@ -1,0 +1,122 @@
+/**
+ * @file kit/view-routes.js
+ * @description 终端声明式视图路由与顶栏按钮映射表（供 shell-layout 统一消费）
+ */
+
+import { uiState, uiHooks } from '../../core/state.js';
+import { getDisplayName } from '../../core/time-quote.js';
+
+export const OVERLAY_VIEW_MAP = {
+  'set-general': { id: 'fx-view-set-general', title: '通用设置' },
+  'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
+  'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
+  api: { id: 'fx-view-api', title: '独立 API 设置' },
+  about: { id: 'fx-view-about', title: '关于角色卡' },
+};
+
+export const ALL_CTX_HDR_BTNS_SEL =
+  '#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, ' +
+  '#cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, ' +
+  '#fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn';
+
+/** 声明式解析当前应激活视图与顶栏布局配置 */
+export function resolveTargetViewConfig() {
+  const fromMomentsChat = uiState.chatReturnTarget?.type === 'moments';
+  if (uiState.activeOverlayView) {
+    const info = OVERLAY_VIEW_MAP[uiState.activeOverlayView] || { id: 'fx-view-set-general', title: '设置' };
+    return {
+      ...info,
+      depth: fromMomentsChat ? 3 : 2,
+      showTabs: false,
+      hdrBtns: ['#fx-back-btn'],
+    };
+  }
+  if (uiState.activeRootTab === 'cg') {
+    return {
+      id: 'fx-view-cg',
+      title: 'CG图鉴',
+      depth: 0,
+      showTabs: true,
+      hdrBtns: ['#cg-header-search-btn', '#cg-header-plus-btn'],
+      searchPair: ['#cg-header-search-btn', '#cg-search-bar'],
+    };
+  }
+  if (uiState.activeRootTab === 'discover') {
+    if (uiState.activeDiscoverSubView === 'moments') {
+      return {
+        id: 'fx-view-moments',
+        title: '好友动态',
+        depth: 1,
+        immersiveCls: 'fx-moments-immersive',
+        showTabs: false,
+        hdrBtns: ['#fx-back-btn', '#fx-moments-plus-btn', '#fx-moments-search-btn'],
+        searchPair: ['#fx-moments-search-btn', '#fx-mom-search-bar'],
+        onRender: () => uiHooks.renderMomentsView(),
+      };
+    }
+    if (uiState.activeDiscoverSubView === 'forum') {
+      return {
+        id: 'fx-view-forum',
+        title: '索拉论坛',
+        depth: 1,
+        immersiveCls: 'fx-forum-immersive',
+        showTabs: false,
+        hdrBtns: ['#fx-back-btn', '#fx-forum-search-btn', '#fx-forum-plus-btn'],
+        searchPair: ['#fx-forum-search-btn', '#fx-frm-search-bar'],
+        onRender: () => uiHooks.renderForumView(),
+      };
+    }
+    return {
+      id: 'fx-view-discover',
+      title: '发现',
+      depth: 0,
+      showTabs: true,
+      hdrBtns: [],
+      onRender: () => uiHooks.renderDiscoverTab(),
+    };
+  }
+  if (uiState.activeRootTab === 'me') {
+    return {
+      id: 'fx-view-me',
+      title: '我',
+      depth: 0,
+      showTabs: true,
+      hdrBtns: [],
+      onRender: () => uiHooks.renderMeTab(),
+    };
+  }
+  const sub = uiState.activeSubView || 'list';
+  if (sub === 'chat') {
+    return {
+      id: 'fx-view-chat',
+      title: getDisplayName(uiState.currentChatChar || ''),
+      depth: fromMomentsChat ? 2 : 1,
+      keepBatchMode: true,
+      showTabs: false,
+      hdrBtns: ['#fx-back-btn', '#fx-header-sign', '#fx-chat-more-btn'],
+      onRender: (p$) => {
+        const ck = uiState.currentChatChar || '';
+        const isGroup = ck.startsWith('group_');
+        p$('#fx-group-mgr-btn').toggle(isGroup);
+        p$('#fx-char-tags-btn').toggle(!isGroup && Boolean(ck));
+      },
+    };
+  }
+  if (sub === 'add-char') {
+    return {
+      id: 'fx-view-add-char',
+      title: '添加角色',
+      depth: 1,
+      showTabs: false,
+      hdrBtns: ['#fx-back-btn'],
+    };
+  }
+  return {
+    id: 'fx-view-list',
+    title: '飞讯',
+    depth: 0,
+    showTabs: true,
+    hdrBtns: ['#fx-header-search-btn', '#fx-header-plus-btn'],
+    searchPair: ['#fx-header-search-btn', '#fx-list-search-bar'],
+  };
+}

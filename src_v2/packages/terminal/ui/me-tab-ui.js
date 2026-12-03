@@ -5,7 +5,6 @@
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import {
-  getHostDoc,
   getHostWin,
   getJQ,
   notify,
@@ -25,7 +24,7 @@ import { FEIXUN_DB } from '../data/feixun-db.js';
 import { fxOrigAvatarUrls } from '../core/image-cache.js';
 import { resolveTerminalIconItem } from '../data/terminal-icons.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-loader.js';
-import { syncHeaderAndViews } from './shell-layout.js';
+import { syncHeaderAndViews, openOverlayView } from './shell-layout.js';
 import {
   openGeneralSettingsView,
   openFeixunSettingsView,
@@ -35,13 +34,8 @@ import {
 } from './settings-modals-ui.js';
 import { openApiSettingsView } from './api-summary-modals-ui.js';
 import { openCharTagsModal } from './char-tags-modal.js';
-import {
-  toggleHdrPopover,
-  closeHdrPopover,
-  closeAllHdrPopovers,
-  openFxModal,
-  closeFxModal,
-} from './drag-tabs-helper.js';
+import { openFxModal, closeFxModal } from './kit/overlay.js';
+import { cropSquareImageDataUrl } from './kit/media.js';
 
 const SILENT_AUTO_CHANGELOG_KEY = 'wuwa_v2_silent_auto_changelog';
 const CACHED_VERSION_LABEL_KEY = 'wuwa_v2_cached_version_label';
@@ -111,13 +105,7 @@ export function renderAboutCardView() {
 }
 
 export function openAboutCardView() {
-  const p$ = getJQ();
-  if (!p$) return;
-  uiState.activeOverlayView = 'about';
-  renderAboutCardView();
-  const scrollEl = p$('#fx-view-about .fx-set-sub-scroll')[0];
-  if (scrollEl) scrollEl.scrollTop = 0;
-  syncHeaderAndViews();
+  openOverlayView('about', { beforeSync: renderAboutCardView });
 }
 
 function resolvePlayerRoverPresetAvatar() {
@@ -179,97 +167,12 @@ export function renderMeTab() {
 
 export function bindMeTabEvents(disposables) {
   const p$ = getJQ();
-  const doc = getHostDoc();
   if (!p$) return;
-
-  p$('#fx-header-plus-btn').on('click', function (e) {
-    e.stopPropagation();
-    toggleHdrPopover(p$('#fx-plus-popover'), p$(this));
-  });
-
-  p$('#cg-header-plus-btn').on('click', function (e) {
-    e.stopPropagation();
-    toggleHdrPopover(p$('#fx-cg-popover'), p$(this));
-  });
-
-  p$('#fx-chat-more-btn').on('click', function (e) {
-    e.stopPropagation();
-    toggleHdrPopover(p$('#fx-chat-more-popover'), p$(this));
-  });
 
   p$('#fx-char-tags-btn').on('click', () => {
     if (uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_')) {
       openCharTagsModal(uiState.currentChatChar);
     }
-  });
-
-  p$('.fx-hdr-popover').on('click', '.fx-popover-item', function () {
-    closeHdrPopover(p$(this).closest('.fx-hdr-popover'), false);
-  });
-
-  p$('#fx-header-search-btn').on('click', (e) => {
-    e.stopPropagation();
-    closeAllHdrPopovers(false);
-    const $bar = p$('#fx-list-search-bar');
-    const willOpen = !$bar.hasClass('is-open');
-    $bar.toggleClass('is-open', willOpen);
-    p$('#fx-header-search-btn').toggleClass('is-active', willOpen);
-    if (willOpen) {
-      setTimeout(() => {
-        try { p$('#fx-search-input')[0]?.focus(); } catch { /* ignore */ }
-      }, 40);
-    } else {
-      const $inp = p$('#fx-search-input');
-      if ($inp.val()) {
-        $inp.val('');
-        p$('#fx-search-clear').hide();
-        uiHooks.buildContactList();
-      }
-    }
-  });
-
-  p$('#cg-header-search-btn').on('click', (e) => {
-    e.stopPropagation();
-    closeAllHdrPopovers(false);
-    const $bar = p$('#cg-search-bar');
-    const willOpen = !$bar.hasClass('is-open');
-    $bar.toggleClass('is-open', willOpen);
-    p$('#cg-header-search-btn').toggleClass('is-active', willOpen);
-    if (willOpen) {
-      setTimeout(() => {
-        try { p$('#cg-search-input')[0]?.focus(); } catch { /* ignore */ }
-      }, 40);
-    } else {
-      const $inp = p$('#cg-search-input');
-      if ($inp.val()) {
-        $inp.val('');
-        p$('#cg-search-clear').hide();
-        cgState.searchQuery = '';
-        uiHooks.renderCgTab();
-      }
-    }
-  });
-
-  if (doc && disposables) {
-    const handleHdrPopoverOutsideClick = (ev) => {
-      if (!p$('.fx-hdr-popover.is-open').length) return;
-      if (
-        p$(ev.target).closest(
-          '.fx-hdr-popover, #fx-header-plus-btn, #cg-header-plus-btn, #fx-chat-more-btn, #fx-moments-plus-btn'
-        ).length
-      ) {
-        return;
-      }
-      closeAllHdrPopovers(false);
-      ev.preventDefault();
-      ev.stopPropagation();
-    };
-    disposables.listen(doc, 'click', handleHdrPopoverOutsideClick, true);
-  }
-
-  p$('#fx-main-panel').on('click', '[data-close-fx-modal]', function (e) {
-    e.stopPropagation();
-    closeFxModal(p$(this).closest('.fx-modal'));
   });
 
   p$('#fx-me-avatar-trigger').on('click', (e) => {
@@ -278,39 +181,18 @@ export function bindMeTabEvents(disposables) {
     if (inp) inp.click();
   });
 
-  p$('#fx-me-avatar-input').on('change', function () {
+  p$('#fx-me-avatar-input').on('change', async function () {
     const file = this.files && this.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.addEventListener('load', (ev) => {
-      const img = new Image();
-      img.addEventListener('load', async () => {
-        const canvas = (doc || document).createElement('canvas');
-        const size = 152;
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const srcSize = Math.min(img.width, img.height);
-        const sx = (img.width - srcSize) / 2;
-        const sy = (img.height - srcSize) / 2;
-        ctx.drawImage(img, sx, sy, srcSize, srcSize, 0, 0, size, size);
-        let dataUrl = '';
-        try {
-          dataUrl = canvas.toDataURL('image/webp', 0.92);
-        } catch {
-          dataUrl = canvas.toDataURL('image/png');
-        }
-        await saveFxUserProfile({ avatar: dataUrl });
-        notifyFeixunUserAvatarChanged();
-        renderAllMainlineSmsCards(false);
-        renderMeTab();
-        notify('success', '头像已更新');
-      });
-      img.addEventListener('error', () => notify('error', '图片加载失败'));
-      img.src = String(ev.target?.result || '');
-    });
-    reader.readAsDataURL(file);
     this.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await cropSquareImageDataUrl(file, 152);
+      await saveFxUserProfile({ avatar: dataUrl });
+      notifyFeixunUserAvatarChanged();
+      renderAllMainlineSmsCards(false);
+      renderMeTab();
+      notify('success', '头像已更新');
+    } catch { /* ignore */ }
   });
 
   p$('#fx-me-avatar-preset').on('click', async (e) => {
@@ -359,11 +241,6 @@ export function bindMeTabEvents(disposables) {
     renderMeTab();
     notify('success', nextSig ? '个性签名已保存' : '个性签名已清空');
   });
-
-  p$('#fx-group-modal, #fx-sig-modal, #fx-summary-modal, #fx-proactive-wl-modal, #fx-proactive-bl-modal, #fx-group-mgr-modal')
-    .on('click', function (e) {
-      if (e.target === this) closeFxModal(this);
-    });
 
   p$('#fx-me-theme-row').on('click', (e) => {
     if (p$(e.target).closest('.fx-toggle').length) return;
@@ -416,19 +293,4 @@ export function bindMeTabEvents(disposables) {
   p$('#fx-me-clear-fx-cache').on('click', () => runClearFxImageCache());
   p$('#fx-reset-general-defaults').on('click', async () => { await runResetGeneralSettings(); });
   p$('#fx-reset-feixun-defaults').on('click', async () => { await runResetFeixunSettings(); });
-
-  // 为内嵌设置页面、关于页、添加角色页、好友动态与匿名论坛提供触屏右滑返回
-  let sx = 0;
-  let sy = 0;
-  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-api, #fx-view-about, #fx-view-add-char, #fx-view-moments, #fx-view-forum')
-    .on('touchstart', (e) => {
-      if (p$(e.target).is('input, textarea, select')) { sx = 99999; return; }
-      sx = e.changedTouches[0].screenX;
-      sy = e.changedTouches[0].screenY;
-    })
-    .on('touchend', (e) => {
-      if (e.changedTouches[0].screenX - sx > 64 && Math.abs(e.changedTouches[0].screenY - sy) < 42) {
-        p$('#fx-back-btn').trigger('click');
-      }
-    });
 }

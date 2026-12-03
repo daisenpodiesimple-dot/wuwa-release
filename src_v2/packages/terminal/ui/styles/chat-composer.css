@@ -334,7 +334,7 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
-  z-index: 110;
+  z-index: var(--fx-z-mention, 110);
 }
 .fx-mention-item {
   width: 100%;

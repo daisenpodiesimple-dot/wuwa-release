@@ -1,4 +1,4 @@
-<!-- 匿名论坛独立模板片段：复用终端顶栏、搜索栏、底部 Sheet 与全局表情面板（咕咕河豚纯净模式） -->
+<!-- 索拉论坛独立模板片段：复用终端顶栏、搜索栏、底部 Sheet 与全局表情面板（咕咕河豚纯净模式） -->
 <template id="fx-tpl-forum-discover-cell">
   <div class="fx-me-group fx-discover-forum-group">
     <button type="button" class="fx-me-cell fx-discover-forum-cell" id="fx-discover-open-forum">
@@ -11,7 +11,7 @@
           <circle cx="15.4" cy="10.7" r="1.35" fill="#ffffff"/>
         </svg>
       </span>
-      <span class="fx-me-label">匿名论坛</span>
+      <span class="fx-me-label">索拉论坛</span>
       <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
     </button>
   </div>
@@ -24,7 +24,7 @@
       <path d="M20 20l-3.8-3.8"/>
     </svg>
   </button>
-  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-forum-plus-btn" title="更多" style="display:none;">
+  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-forum-plus-btn" data-popover-target="#fx-forum-popover" title="更多" style="display:none;">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <circle cx="5" cy="12" r="1.75"/>
       <circle cx="12" cy="12" r="1.75"/>
@@ -43,7 +43,7 @@
 </template>
 
 <template id="fx-tpl-forum-views">
-  <div class="fx-view" id="fx-view-forum" data-forum="all">
+  <div class="fx-view" id="fx-view-forum" data-forum="all" data-swipe-back="1">
     <div class="fx-frm-list-screen" id="fx-frm-list-screen">
       <div class="fx-frm-atmo-backdrop" aria-hidden="true">
         <div class="fx-frm-atmo-layer fx-frm-atmo-all is-active" data-atmo="all"></div>
@@ -117,7 +117,7 @@
               <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
               <input type="text" class="fx-frm-reply-input fx-tok-input" id="fx-frm-reply-input" maxlength="500" placeholder="写一句回复..." autocomplete="off">
             </div>
-            <button type="button" class="fx-frm-emoji-btn" id="fx-frm-reply-emoji" data-frm-action="open-emoji" title="咕咕河豚表情">
+            <button type="button" class="fx-frm-emoji-btn" id="fx-frm-reply-emoji" data-frm-action="open-emoji" data-emoji-trigger="1" title="咕咕河豚表情">
               <i class="fa-regular fa-face-smile"></i>
             </button>
           </div>
@@ -131,7 +131,7 @@
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span>选择刷新论坛</span>
-          <button type="button" class="fx-mom-modal-close" data-frm-action="close-refresh">✕</button>
+          <button type="button" class="fx-mom-modal-close" data-frm-action="close-refresh" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-region-body" id="fx-frm-refresh-body"></div>
       </div>
@@ -142,7 +142,7 @@
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span>发布新帖</span>
-          <button type="button" class="fx-mom-modal-close" data-frm-action="close-compose">✕</button>
+          <button type="button" class="fx-mom-modal-close" data-frm-action="close-compose" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-region-body">
           <button type="button" class="fx-frm-persona-bar" id="fx-frm-compose-persona"></button>
@@ -160,12 +160,12 @@
               <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-scene" title="文字描述配图">
                 <i class="fa-solid fa-camera"></i><span>文字配图</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-emoji" title="插入咕咕河豚表情">
+              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-emoji" data-emoji-trigger="1" title="插入咕咕河豚表情">
                 <i class="fa-regular fa-face-smile"></i><span>表情</span>
               </button>
             </div>
             <div class="fx-mom-compose-submit">
-              <button type="button" class="fx-mom-cancel-btn" data-frm-action="close-compose">取消</button>
+              <button type="button" class="fx-mom-cancel-btn" data-frm-action="close-compose" data-close-fx-sheet="1">取消</button>
               <button type="button" class="fx-mom-publish-btn" data-frm-action="submit-post">发布</button>
             </div>
           </div>
@@ -178,7 +178,7 @@
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span>我的马甲</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-frm-persona-close">✕</button>
+          <button type="button" class="fx-mom-modal-close" id="fx-frm-persona-close" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-region-body">
           <div class="fx-frm-persona-sec">
@@ -205,7 +205,7 @@
           </div>
           <div class="fx-mom-compose-bar" style="justify-content:flex-end;">
             <div class="fx-mom-compose-submit">
-              <button type="button" class="fx-mom-cancel-btn" id="fx-frm-persona-cancel">取消</button>
+              <button type="button" class="fx-mom-cancel-btn" id="fx-frm-persona-cancel" data-close-fx-sheet="1">取消</button>
               <button type="button" class="fx-mom-publish-btn" id="fx-frm-persona-save">保存</button>
             </div>
           </div>

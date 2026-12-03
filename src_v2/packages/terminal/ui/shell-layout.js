@@ -12,7 +12,6 @@ import {
 } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts, saveUnreadCounts } from '../core/storage-config.js';
-import { getDisplayName } from '../core/time-quote.js';
 import { dispatchFeixunSync } from '../core/worldbook-sync.js';
 import { fxExitBatchMode } from '../core/send-delete.js';
 import { LS_THEME } from '../data/cg-embedded-map.js';
@@ -34,7 +33,16 @@ import {
   fxInitBatteryStatus,
   fxEditGlobalCurrentTime,
 } from './shell-statusbar.js';
-import { closeAllHdrPopovers } from './drag-tabs-helper.js';
+import {
+  closeAllHdrPopovers,
+  hasBlockingOverlay,
+  closeTopOverlay,
+} from './kit/overlay.js';
+import {
+  OVERLAY_VIEW_MAP,
+  ALL_CTX_HDR_BTNS_SEL,
+  resolveTargetViewConfig,
+} from './kit/view-routes.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 
 export {
@@ -124,45 +132,13 @@ export function applyUnifiedTheme(nextTheme, persist = true) {
 let lastNavViewId = '';
 let lastNavDepth = 0;
 
-function resolveTargetViewInfo() {
-  const fromMomentsChat = uiState.chatReturnTarget?.type === 'moments';
-  if (uiState.activeOverlayView) {
-    const map = {
-      'set-general': { id: 'fx-view-set-general', title: '通用设置' },
-      'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
-      'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
-      api: { id: 'fx-view-api', title: '独立 API 设置' },
-      about: { id: 'fx-view-about', title: '关于角色卡' },
-    };
-    const info = map[uiState.activeOverlayView] || { id: 'fx-view-set-general', title: '设置' };
-    return { ...info, depth: fromMomentsChat ? 3 : 2 };
-  }
-  if (uiState.activeRootTab === 'cg') return { id: 'fx-view-cg', title: 'CG图鉴', depth: 0 };
-  if (uiState.activeRootTab === 'discover') {
-    if (uiState.activeDiscoverSubView === 'moments') {
-      return { id: 'fx-view-moments', title: '好友动态', depth: 1 };
-    }
-    if (uiState.activeDiscoverSubView === 'forum') {
-      return { id: 'fx-view-forum', title: '匿名论坛', depth: 1 };
-    }
-    return { id: 'fx-view-discover', title: '发现', depth: 0 };
-  }
-  if (uiState.activeRootTab === 'me') return { id: 'fx-view-me', title: '我', depth: 0 };
-  const sub = uiState.activeSubView || 'list';
-  if (sub === 'chat') {
-    return { id: 'fx-view-chat', title: getDisplayName(uiState.currentChatChar || ''), depth: fromMomentsChat ? 2 : 1 };
-  }
-  if (sub === 'add-char') return { id: 'fx-view-add-char', title: '添加角色', depth: 1 };
-  return { id: 'fx-view-list', title: '飞讯', depth: 0 };
-}
-
 export function syncHeaderAndViews() {
   const p$ = getJQ();
   if (!p$) return;
   closeAllHdrPopovers(true);
   fxRestoreEmojiPanelToChat();
   const $panel = p$('#fx-main-panel');
-  const target = resolveTargetViewInfo();
+  const target = resolveTargetViewConfig();
   $panel.toggleClass('fx-in-chat', target.id === 'fx-view-chat');
   const isFirstNav = !lastNavViewId;
   const viewChanged = lastNavViewId !== target.id;
@@ -175,7 +151,7 @@ export function syncHeaderAndViews() {
   lastNavDepth = target.depth;
 
   const wasImmersive = $panel.hasClass('fx-moments-immersive') || $panel.hasClass('fx-forum-immersive');
-  const willBeImmersive = target.id === 'fx-view-moments' || target.id === 'fx-view-forum';
+  const willBeImmersive = Boolean(target.immersiveCls);
   const suppressHdrTrans = wasImmersive !== willBeImmersive;
   if (suppressHdrTrans) $panel.addClass('fx-no-hdr-trans');
   const releaseHdrTrans = () => {
@@ -185,122 +161,69 @@ export function syncHeaderAndViews() {
     const raf = hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
     raf(() => raf(() => $panel.removeClass('fx-no-hdr-trans')));
   };
-  const setHeaderTitle = (nextTitle) => {
-    const $t = p$('#fx-header-title');
-    const prev = $t.text();
-    $t.text(nextTitle);
-    if (!suppressHdrTrans && viewChanged && prev !== nextTitle) {
-      $t.removeClass('fx-title-swap');
-      void $t[0]?.offsetWidth;
-      $t.addClass('fx-title-swap');
-    }
-  };
 
   p$('.fx-bottom-tab').each(function () {
     p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab);
   });
   p$('.fx-view').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
   $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail');
-  const hideHdr = () => {
-    p$('#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, #cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, #fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn').hide();
-    p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
-  };
-  const activateTarget = () => {
-    const $v = p$(`#${target.id}`);
-    $v.addClass('active');
-    if (animCls) {
-      void $v[0]?.offsetWidth;
-      $v.addClass(animCls);
+  if (target.immersiveCls) $panel.addClass(target.immersiveCls);
+
+  if (!target.keepBatchMode && uiState.batchMode) fxExitBatchMode();
+
+  const $v = p$(`#${target.id}`);
+  $v.addClass('active');
+  if (animCls) {
+    void $v[0]?.offsetWidth;
+    $v.addClass(animCls);
+  }
+
+  const $t = p$('#fx-header-title');
+  const $sign = p$('#fx-header-sign');
+  const prevTitle = $t.text();
+  $t.text(target.title);
+  $sign.removeClass('fx-title-swap');
+  if (!suppressHdrTrans && viewChanged && prevTitle !== target.title) {
+    $t.removeClass('fx-title-swap');
+    void $t[0]?.offsetWidth;
+    $t.addClass('fx-title-swap');
+    if (target.hdrBtns?.includes('#fx-header-sign')) {
+      $sign.addClass('fx-title-swap');
     }
-  };
-
-  if (uiState.activeOverlayView) {
-    if (uiState.batchMode) fxExitBatchMode();
-    hideHdr();
-    p$('#fx-bottom-tabs').hide();
-    p$('#fx-back-btn').show();
-    setHeaderTitle(target.title);
-    activateTarget();
-    releaseHdrTrans();
-    return;
   }
 
-  if (uiState.activeRootTab === 'cg') {
-    if (uiState.batchMode) fxExitBatchMode();
-    activateTarget();
-    p$('#fx-bottom-tabs').css('display', 'flex');
-    setHeaderTitle(target.title);
-    hideHdr();
-    p$('#cg-header-search-btn').show().toggleClass('is-active', p$('#cg-search-bar').hasClass('is-open'));
-    p$('#cg-header-plus-btn').show();
-    releaseHdrTrans();
-    return;
+  p$(ALL_CTX_HDR_BTNS_SEL).hide();
+  p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
+  if (target.hdrBtns?.length) p$(target.hdrBtns.join(', ')).show();
+  if (target.searchPair) {
+    p$(target.searchPair[0]).toggleClass('is-active', p$(target.searchPair[1]).hasClass('is-open'));
   }
+  if (target.showTabs) p$('#fx-bottom-tabs').css('display', 'flex');
+  else p$('#fx-bottom-tabs').hide();
 
-  if (uiState.activeRootTab === 'discover') {
-    if (uiState.batchMode) fxExitBatchMode();
-    hideHdr();
-    if (uiState.activeDiscoverSubView === 'moments') {
-      activateTarget();
-      $panel.addClass('fx-moments-immersive');
-      p$('#fx-bottom-tabs').hide();
-      setHeaderTitle(target.title);
-      p$('#fx-back-btn, #fx-moments-plus-btn').show();
-      p$('#fx-moments-search-btn').show().toggleClass('is-active', p$('#fx-mom-search-bar').hasClass('is-open'));
-      uiHooks.renderMomentsView();
-    } else if (uiState.activeDiscoverSubView === 'forum') {
-      activateTarget();
-      $panel.addClass('fx-forum-immersive');
-      p$('#fx-bottom-tabs').hide();
-      setHeaderTitle(target.title);
-      p$('#fx-back-btn, #fx-forum-search-btn, #fx-forum-plus-btn').show();
-      uiHooks.renderForumView();
-    } else {
-      activateTarget();
-      p$('#fx-bottom-tabs').css('display', 'flex');
-      setHeaderTitle(target.title);
-      uiHooks.renderDiscoverTab();
-    }
-    releaseHdrTrans();
-    return;
-  }
-
-  if (uiState.activeRootTab === 'me') {
-    if (uiState.batchMode) fxExitBatchMode();
-    hideHdr();
-    p$('#fx-bottom-tabs').css('display', 'flex');
-    setHeaderTitle(target.title);
-    activateTarget();
-    uiHooks.renderMeTab();
-    releaseHdrTrans();
-    return;
-  }
-
-  const sub = uiState.activeSubView || 'list';
-  if (sub !== 'chat' && uiState.batchMode) fxExitBatchMode();
-  activateTarget();
-  hideHdr();
-  setHeaderTitle(target.title);
-
-  if (sub === 'list') {
-    p$('#fx-bottom-tabs').css('display', 'flex');
-    p$('#fx-header-search-btn').show().toggleClass('is-active', p$('#fx-list-search-bar').hasClass('is-open'));
-    p$('#fx-header-plus-btn').show();
-  } else if (sub === 'chat') {
-    const ck = uiState.currentChatChar || '';
-    const isGroup = ck.startsWith('group_');
-    p$('#fx-bottom-tabs').hide();
-    p$('#fx-back-btn, #fx-header-sign, #fx-chat-more-btn').show();
-    p$('#fx-group-mgr-btn').toggle(isGroup);
-    p$('#fx-char-tags-btn').toggle(!isGroup && Boolean(ck));
-  } else if (sub === 'add-char') {
-    p$('#fx-bottom-tabs').hide();
-    p$('#fx-back-btn').show();
-  }
+  if (typeof target.onRender === 'function') target.onRender(p$);
   releaseHdrTrans();
 }
 
+/** 打开二级设置/关于/API 等覆盖页面，统一切换样板与滚顶重置 */
+export function openOverlayView(viewKey, { beforeSync = null, afterSync = null } = {}) {
+  const p$ = getJQ();
+  if (!p$ || !viewKey) return;
+  uiState.activeOverlayView = viewKey;
+  if (typeof beforeSync === 'function') beforeSync();
+  const meta = OVERLAY_VIEW_MAP[viewKey];
+  if (meta) {
+    const scrollEl = p$(`#${meta.id} .fx-set-sub-scroll`)[0];
+    if (scrollEl) scrollEl.scrollTop = 0;
+  }
+  syncHeaderAndViews();
+  if (typeof afterSync === 'function') afterSync();
+}
+
 export function handleHeaderBack() {
+  if (hasBlockingOverlay() && closeTopOverlay({ includeTransient: false })) {
+    return;
+  }
   if (uiState.activeOverlayView) {
     clearThinkPolling();
     uiState.activeOverlayView = null;

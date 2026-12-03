@@ -4,6 +4,13 @@
  */
 
 import { getHostWin, getJQ } from '../core/host-env.js';
+export {
+  closeHdrPopover,
+  openFxModal,
+  closeFxModal,
+  closeAllHdrPopovers,
+  toggleHdrPopover,
+} from './kit/overlay.js';
 
 /**
  * 为横向滚动容器绑定鼠标按住拖拽、滚轮横向滚动与拖拽防误触点击拦截
@@ -97,118 +104,6 @@ export function bindHorizontalDragScroll(barEl, disposables = null) {
       delete barEl.dataset.fxDragBound;
     });
   }
-}
-
-/**
- * 关闭指定顶栏气泡菜单（支持收起动画或立即隐藏）
- */
-export function closeHdrPopover($pop, immediate = false) {
-  if (!$pop || !$pop.length) return;
-  const el = $pop[0];
-  if (el._fxPopCloseTimer) {
-    clearTimeout(el._fxPopCloseTimer);
-    el._fxPopCloseTimer = null;
-  }
-  if (immediate) {
-    $pop.removeClass('is-open is-closing');
-    return;
-  }
-  if (!$pop.hasClass('is-open')) return;
-  $pop.removeClass('is-open').addClass('is-closing');
-  el._fxPopCloseTimer = setTimeout(() => {
-    el._fxPopCloseTimer = null;
-    $pop.removeClass('is-closing');
-  }, 205);
-}
-
-/**
- * 以统一丝滑缩放淡入动效打开终端弹窗
- */
-export function openFxModal(target) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $m = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$m.length) return;
-  const el = $m[0];
-  if (el._fxModalCloseTimer) {
-    clearTimeout(el._fxModalCloseTimer);
-    el._fxModalCloseTimer = null;
-  }
-  $m.css('display', 'flex');
-  void el.offsetHeight;
-  $m.addClass('is-open');
-}
-
-/**
- * 以统一丝滑缩放淡出动效关闭终端弹窗（可选淡出后销毁动态节点）
- */
-export function closeFxModal(target, { remove = false } = {}) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $m = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$m.length) return;
-  const el = $m[0];
-  if (el._fxModalCloseTimer) {
-    clearTimeout(el._fxModalCloseTimer);
-    el._fxModalCloseTimer = null;
-  }
-  $m.removeClass('is-open');
-  if (remove) {
-    el._fxModalCloseTimer = setTimeout(() => {
-      el._fxModalCloseTimer = null;
-      $m.remove();
-    }, 260);
-  }
-}
-
-/**
- * 关闭全部顶栏气泡菜单
- */
-export function closeAllHdrPopovers(immediate = false) {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('.fx-hdr-popover').each(function () {
-    closeHdrPopover(p$(this), immediate);
-  });
-}
-
-/**
- * 切换顶栏右上角气泡菜单，并动态对齐箭头至触发按钮正下方中心
- */
-export function toggleHdrPopover($pop, $triggerBtn) {
-  const p$ = getJQ();
-  if (!p$ || !$pop || !$pop.length || !$triggerBtn || !$triggerBtn.length) return;
-  const isOpen = $pop.hasClass('is-open');
-
-  p$('.fx-hdr-popover').each(function () {
-    if (this !== $pop[0]) closeHdrPopover(p$(this), false);
-  });
-
-  if (isOpen) {
-    closeHdrPopover($pop, false);
-    return;
-  }
-
-  const el = $pop[0];
-  if (el._fxPopCloseTimer) {
-    clearTimeout(el._fxPopCloseTimer);
-    el._fxPopCloseTimer = null;
-  }
-
-  const $hdr = $triggerBtn.closest('.fx-header-main');
-  if ($hdr.length && $triggerBtn[0].getBoundingClientRect) {
-    const hdrRect = $hdr[0].getBoundingClientRect();
-    const btnRect = $triggerBtn[0].getBoundingClientRect();
-    if (hdrRect.width > 0 && btnRect.width > 0) {
-      const centerFromRight = hdrRect.right - (btnRect.left + btnRect.width / 2);
-      const popRight = Math.max(8, Math.min(72, Math.round(centerFromRight - 22)));
-      const arrowRight = Math.max(10, Math.round(centerFromRight - popRight - 6));
-      el.style.setProperty('--pop-right', `${popRight}px`);
-      el.style.setProperty('--arrow-right', `${arrowRight}px`);
-    }
-  }
-
-  $pop.removeClass('is-closing').addClass('is-open');
 }
 
 /**

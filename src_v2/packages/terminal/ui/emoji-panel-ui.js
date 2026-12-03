@@ -13,7 +13,7 @@ import {
   fxGetFavoriteEmojis, fxToggleFavoriteEmoji, fxFindEmojiMeta, fxGetManualEmojiGroups,
   fxSyncEmojiMap, fxGetActiveEmojiGroups, fxLazyCacheQueue, fxResolveEmojiRenderSrc, fxEmojiManualRetry,
 } from '../core/emoji-system.js';
-import { bindEmojiImgEvents, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
+import { bindEmojiImgEvents, buildEmojiSearchResults, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
 import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
 import { insertInlineTextAtCaret } from './composer-draft.js';
 
@@ -27,6 +27,17 @@ export function fxSetEmojiPickerContext(ctx) {
   customEmojiCtx = ctx || null;
 }
 
+export function fxCloseEmojiPanel(immediate = false) {
+  const p$ = getJQ();
+  lastEmojiAnchorEl = null;
+  if (!p$) return;
+  const $ep = p$('#fx-emoji-panel');
+  if (!$ep.length || !$ep.is(':visible')) return;
+  $ep.stop(true, true);
+  if (immediate) $ep.hide();
+  else $ep.fadeOut(130);
+}
+
 export function fxRestoreEmojiPanelToChat() {
   const p$ = getJQ();
   customEmojiCtx = null;
@@ -34,7 +45,7 @@ export function fxRestoreEmojiPanelToChat() {
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
   if ($ep.length) {
-    $ep.removeClass('is-moments-picker is-simple-picker is-below').hide();
+    $ep.removeClass('is-moments-picker is-simple-picker is-below').stop(true, true).hide();
   }
 }
 
@@ -45,8 +56,7 @@ export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   const $host = p$?.('#fx-main-panel');
   if (!$ep?.length || !$host?.length) return false;
   if ($ep.is(':visible') && triggerEl && lastEmojiAnchorEl === triggerEl) {
-    $ep.fadeOut(130);
-    lastEmojiAnchorEl = null;
+    fxCloseEmojiPanel(false);
     return false;
   }
   if ($ep.parent()[0] !== $host[0]) $ep.appendTo($host);
@@ -79,6 +89,30 @@ export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   return true;
 }
 
+/** 通用外部作用域唤起表情面板（供好友动态、匿名论坛等统一传参调用） */
+export function fxOpenScopedEmojiPicker({ triggerEl, chatKey, context, momentsStyle = true }) {
+  const p$ = getJQ();
+  if (!p$) return false;
+  fxSetEmojiPickerContext(context || null);
+  uiState.emojiManageMode = false;
+  uiState.emojiTabsExpanded = false;
+  p$('#fx-emoji-panel').toggleClass('is-moments-picker', Boolean(momentsStyle)).removeClass('is-simple-picker');
+  return fxOpenAnchoredEmojiPanel(triggerEl, () => fxRenderEmojiPanel(chatKey, true));
+}
+
+/** 由表情模块自身接管全局外部点击收起，彻底解除与具体业务视图的硬编码耦合 */
+export function bindEmojiPanelOutsideClick(disposables) {
+  const p$ = getJQ();
+  const doc = getHostDoc();
+  if (!p$ || !doc || !disposables) return;
+  disposables.listen(doc, 'click', (e) => {
+    if (!p$('#fx-emoji-panel').is(':visible')) return;
+    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-unlock-modal, [data-emoji-trigger]').length) {
+      fxCloseEmojiPanel(false);
+    }
+  });
+}
+
 export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
   const p$ = getJQ();
   if (!fullKey || !p$) return;
@@ -87,38 +121,6 @@ export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
     p$(this).toggleClass('is-fav', Boolean(isFav)).attr('title', isFav ? '取消收藏' : '加入收藏');
     p$(this).find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
   });
-}
-
-function buildSearchResults(allGroups, activeIds, rawQuery) {
-  const q = fxNormalizeEmojiName(rawQuery).toLowerCase();
-  if (!q) return [];
-  const unlocked = [];
-  const locked = [];
-  allGroups.forEach((g) => {
-    const gMatch =
-      fxNormalizeEmojiName(g.name).toLowerCase().includes(q) ||
-      (g.triggers || []).some((t) => fxNormalizeEmojiName(t).toLowerCase().includes(q));
-    const isLocked = !activeIds.has(g.id);
-    (g.items || []).forEach((it) => {
-      const fk = `${g.name}-${it.name}`;
-      const itMatch =
-        gMatch ||
-        fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ||
-        fxNormalizeEmojiName(fk).toLowerCase().includes(q);
-      if (!itMatch) return;
-      const entry = {
-        fullKey: fk,
-        shortName: gMatch && !fxNormalizeEmojiName(it.name).toLowerCase().includes(q) ? it.name : `${g.name}·${it.name}`,
-        origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file),
-        isLocked,
-        groupId: g.id,
-        groupName: g.name,
-      };
-      if (isLocked) locked.push(entry);
-      else unlocked.push(entry);
-    });
-  });
-  return unlocked.concat(locked);
 }
 
 export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMgrState = null) {
@@ -339,7 +341,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
       });
     }
   } else if (isSearching) {
-    itemsToRender = buildSearchResults(allGroups, activeIds, uiState.emojiSearchQuery);
+    itemsToRender = buildEmojiSearchResults(allGroups, activeIds, uiState.emojiSearchQuery);
     const lockedCnt = itemsToRender.filter((x) => x.isLocked).length;
     $panel.find('#fx-emoji-hdr-title').text(`搜索结果 (${itemsToRender.length})`);
     $panel.find('#fx-emoji-hdr-tag').text(lockedCnt > 0 ? `含 ${lockedCnt} 个未解锁` : '全部可用');
@@ -476,7 +478,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
             try { el.focus(); } catch { /* ignore */ }
           }
         }
-        p$('#fx-emoji-panel').hide();
+        fxCloseEmojiPanel(true);
       });
       frag.appendChild(card);
     }

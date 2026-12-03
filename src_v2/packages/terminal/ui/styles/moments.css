@@ -65,9 +65,11 @@
 /* 主视图与顶部大封面（244px + 圆形跨边头像） */
 #fx-view-moments { position: relative; background: var(--fx-mom-card-bg); overflow: hidden; }
 .fx-mom-search-bar { position: absolute; top: var(--fx-hdr-h, 66px); left: 0; right: 0; z-index: 30; }
-.fx-mom-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px; scroll-behavior: smooth; }
-.fx-mom-scroll::-webkit-scrollbar { width: 4px; }
-.fx-mom-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 2px; }
+.fx-mom-scroll {
+  flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px; scroll-behavior: smooth;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.fx-mom-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .fx-mom-toast-pill {
   position: absolute; top: calc(var(--fx-hdr-h, 66px) + 10px); left: 50%; z-index: 36; max-width: calc(100% - 36px);
@@ -368,7 +370,7 @@
 
 /* 封面底部 ActionSheet、摘要/互动弹窗、真实照片灯箱与设置缩略图 */
 .fx-mom-sheet-mask, .fx-mom-modal-mask, .fx-mom-lightbox {
-  position: absolute; inset: 0; z-index: 85; display: flex; opacity: 0; visibility: hidden; pointer-events: none;
+  position: absolute; inset: 0; z-index: var(--fx-z-sheet, 85); display: flex; opacity: 0; visibility: hidden; pointer-events: none;
   background: rgba(0, 0, 0, 0.52); transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 .fx-mom-sheet-mask.is-open, .fx-mom-modal-mask.is-open, .fx-mom-lightbox.is-open {
@@ -389,7 +391,7 @@
 #fx-main-panel .fx-mom-sheet-btn.is-cancel { border-bottom: none !important; color: var(--fx-time) !important; }
 .fx-mom-sheet-gap { height: 7px; background: var(--fx-mom-box-bg); }
 
-.fx-mom-modal-mask { align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+.fx-mom-modal-mask { align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; z-index: var(--fx-z-modal, 95); }
 .fx-mom-modal-card {
   width: 100%; max-width: 360px; max-height: 78%; display: flex; flex-direction: column;
   border-radius: 12px; background: var(--fx-mom-card-bg); border: 1px solid var(--fx-border);
@@ -412,7 +414,7 @@
 .fx-mom-notif-main { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--fx-text); }
 .fx-mom-notif-sub { font-size: 11px; color: var(--fx-time); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.fx-mom-lightbox { background: rgba(0, 0, 0, 0.9); align-items: center; justify-content: center; padding: 22px; box-sizing: border-box; z-index: 92; }
+.fx-mom-lightbox { background: rgba(0, 0, 0, 0.9); align-items: center; justify-content: center; padding: 22px; box-sizing: border-box; z-index: var(--fx-z-lightbox, 150); }
 .fx-mom-lightbox-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; max-height: 100%; transform: scale(0.95); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .fx-mom-lightbox.is-open .fx-mom-lightbox-stage { transform: scale(1); }
 .fx-mom-lightbox img { max-width: 100%; max-height: 76vh; object-fit: contain; border-radius: 8px; }

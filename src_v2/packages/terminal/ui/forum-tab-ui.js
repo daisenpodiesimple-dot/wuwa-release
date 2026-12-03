@@ -1,21 +1,21 @@
 /**
  * @file forum-tab-ui.js
- * @description 发现页「匿名论坛」前端挂载、沉浸式渐变与 FLIP 头像升起转场、发帖/刷新底部弹窗与详情浏览
+ * @description 发现页「索拉论坛」前端挂载、沉浸式渐变与 FLIP 头像升起转场、发帖/刷新底部弹窗与详情浏览
  */
 
 import forumViewHtml from './templates/forum-view.html';
 import { FORUM_CHANNELS, FORUM_CHANNEL_MAP, FORUM_SAMPLE_POSTS } from '../data/forum-sample-data.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
-import { fxResolveEmojiRenderSrc, fxEmojiManualRetry } from '../core/emoji-system.js';
+import { fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
 import { syncHeaderAndViews } from './shell-layout.js';
-import { toggleHdrPopover } from './drag-tabs-helper.js';
+import { openFxSheet, closeFxSheet, bindToggleSearchBar } from './kit/overlay.js';
+import { createImmersiveScrollController, syncPanelHeaderHeight } from './kit/media.js';
 import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
 import {
-  fxRenderEmojiPanel,
-  fxSetEmojiPickerContext,
+  fxCloseEmojiPanel,
   fxRestoreEmojiPanelToChat,
-  fxOpenAnchoredEmojiPanel,
+  fxOpenScopedEmojiPicker,
 } from './emoji-panel-ui.js';
 import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 import {
@@ -45,56 +45,37 @@ const forumState = {
   onlyOp: false,
   replyTargetAuthor: '',
   replyTargetKey: '',
-  headerScrolled: false,
   posts: FORUM_SAMPLE_POSTS.map((p) => JSON.parse(JSON.stringify(p))),
 };
 
 /** 复用全局 #fx-emoji-panel，并以纯净单组模式仅展示咕咕河豚 */
 function openForumEmojiPicker(targetEl, triggerEl) {
-  const p$ = getJQ();
-  if (!p$) return;
-  fxSetEmojiPickerContext({
-    simpleGroupId: 'guguhetun',
-    onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag),
+  fxOpenScopedEmojiPicker({
+    triggerEl,
+    chatKey: 'group_forum',
+    context: {
+      simpleGroupId: 'guguhetun',
+      onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag),
+    },
   });
-  p$('#fx-emoji-panel').addClass('is-moments-picker');
-  fxOpenAnchoredEmojiPanel(triggerEl, () => fxRenderEmojiPanel('group_forum', true));
 }
 
-/** 轻量滚动顶栏状态同步（带迟滞区间 + 仅状态变化时操作 class，彻底消除移动端滚顶回弹闪烁） */
-function syncForumScrollHeader(force = false) {
-  const p$ = getJQ();
-  if (!p$) return;
-  if (uiState.activeRootTab !== 'discover' || uiState.activeDiscoverSubView !== 'forum' || uiState.activeOverlayView) {
-    return;
-  }
-  const inDetail = Boolean(forumState.detailPostId);
-  const top = Math.max(0, p$('#fx-frm-scroll')[0]?.scrollTop || 0);
-  let nextScrolled = forumState.headerScrolled;
-  if (inDetail) {
-    nextScrolled = false;
-  } else if (force) {
-    nextScrolled = top > 28;
-  } else if (!forumState.headerScrolled && top > 32) {
-    nextScrolled = true;
-  } else if (forumState.headerScrolled && top < 12) {
-    nextScrolled = false;
-  }
-  if (force || nextScrolled !== forumState.headerScrolled) {
-    forumState.headerScrolled = nextScrolled;
-    p$('#fx-main-panel').toggleClass('fx-forum-scrolled', nextScrolled);
-  }
-}
+/** 轻量滚动顶栏状态同步（复用公共防闪烁迟滞滚动控制器） */
+const syncForumScrollHeader = createImmersiveScrollController({
+  scrollSel: '#fx-frm-scroll',
+  scrolledClass: 'fx-forum-scrolled',
+  enterTop: 32,
+  exitTop: 12,
+  forceTop: 28,
+  isViewActive: () => uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum' && !uiState.activeOverlayView,
+  isDisabled: () => Boolean(forumState.detailPostId),
+});
 
 function syncForumHeaderChrome() {
   const p$ = getJQ();
   if (!p$) return;
   const $panel = p$('#fx-main-panel');
-  const hdrEl = $panel.find('.fx-header')[0];
-  if (hdrEl && $panel[0]) {
-    const h = Math.round(hdrEl.getBoundingClientRect().height);
-    if (h > 0) $panel[0].style.setProperty('--fx-hdr-h', `${h}px`);
-  }
+  syncPanelHeaderHeight();
   if (uiState.activeRootTab !== 'discover' || uiState.activeDiscoverSubView !== 'forum' || uiState.activeOverlayView) {
     return;
   }
@@ -109,7 +90,7 @@ function syncForumHeaderChrome() {
     p$('#fx-header-title').text(postCh ? postCh.name : '帖子详情');
     p$('#fx-forum-search-btn, #fx-forum-plus-btn').hide();
   } else {
-    p$('#fx-header-title').text(ch ? ch.name : '匿名论坛');
+    p$('#fx-header-title').text(ch ? ch.name : '索拉论坛');
     p$('#fx-forum-search-btn').show().toggleClass('is-active', p$('#fx-frm-search-bar').hasClass('is-open'));
     p$('#fx-forum-plus-btn').show();
   }
@@ -245,11 +226,10 @@ function selectForumWithMotion(nextForum, triggerEl) {
 }
 
 function closeForumSheets() {
-  const p$ = getJQ();
-  if (!p$) return;
   closeForumPersonaSheet();
-  p$('#fx-frm-refresh-sheet, #fx-frm-compose-sheet').removeClass('is-open');
-  p$('#fx-emoji-panel.is-moments-picker').fadeOut(120);
+  closeFxSheet('#fx-frm-refresh-sheet');
+  closeFxSheet('#fx-frm-compose-sheet');
+  fxCloseEmojiPanel(false);
 }
 
 function openPostDetail(postId, focusInput = false) {
@@ -336,6 +316,7 @@ export function mountAndBindForumUI() {
   const tplViews = holder.querySelector('#fx-tpl-forum-views');
 
   if (tplDiscoverCell) {
+    p$('#fx-view-discover .fx-discover-empty').remove();
     const $list = p$('#fx-view-discover .fx-discover-list');
     if ($list.length) $list.append(tplDiscoverCell.innerHTML);
     else p$('#fx-view-discover').append(`<div class="fx-discover-list">${tplDiscoverCell.innerHTML}</div>`);
@@ -350,52 +331,23 @@ export function mountAndBindForumUI() {
 
   p$('#fx-discover-open-forum').on('click', () => openForumSubView());
   p$('#fx-frm-scroll').on('scroll', () => syncForumScrollHeader(false));
+  p$('#fx-frm-compose-sheet').on('fx:closed', () => fxCloseEmojiPanel(false));
 
-  p$('#fx-main-panel').on('click', '#fx-forum-plus-btn', function (e) {
-    e.stopPropagation();
-    toggleHdrPopover(p$('#fx-forum-popover'), p$(this));
-  });
   p$('#fx-frm-pop-persona').on('click', () => openForumPersonaSheet());
 
-  p$('#fx-main-panel').on('click', '#fx-forum-search-btn', (e) => {
-    e.stopPropagation();
-    const $bar = p$('#fx-frm-search-bar');
-    const willOpen = !$bar.hasClass('is-open');
-    $bar.toggleClass('is-open', willOpen);
-    p$('#fx-forum-search-btn').toggleClass('is-active', willOpen);
-    if (willOpen) {
-      setTimeout(() => p$('#fx-frm-search-input').trigger('focus'), 180);
-    } else {
-      forumState.searchQuery = '';
-      p$('#fx-frm-search-input').val('');
-      p$('#fx-frm-search-clear').hide();
+  bindToggleSearchBar({
+    btnSel: '#fx-forum-search-btn',
+    barSel: '#fx-frm-search-bar',
+    inputSel: '#fx-frm-search-input',
+    clearSel: '#fx-frm-search-clear',
+    focusDelay: 180,
+    onSearch: (q) => {
+      forumState.searchQuery = String(q || '');
       renderForumFeed(false);
-    }
-  });
-
-  p$('#fx-frm-search-input').on('input', function () {
-    forumState.searchQuery = String(p$(this).val() || '');
-    p$('#fx-frm-search-clear').toggle(Boolean(forumState.searchQuery));
-    renderForumFeed(false);
-  });
-  p$('#fx-frm-search-clear').on('click', () => {
-    forumState.searchQuery = '';
-    p$('#fx-frm-search-input').val('').trigger('focus');
-    p$('#fx-frm-search-clear').hide();
-    renderForumFeed(false);
-  });
-
-  p$('#fx-frm-refresh-sheet, #fx-frm-compose-sheet').on('click', function (e) {
-    if (e.target === this) closeForumSheets();
+    },
   });
 
   p$('#fx-view-forum')
-    .on('click', '.fx-mom-inline-emoji, .fx-mom-comment-emoji', function (e) {
-      if (fxEmojiManualRetry(this)) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
-    })
     .on('click', '[data-frm-action]', function (e) {
       const act = p$(this).attr('data-frm-action');
       if (act === 'select-forum') {
@@ -461,13 +413,13 @@ export function mountAndBindForumUI() {
         void btn.offsetWidth;
         btn.classList.add('is-spin-once');
         renderForumSheetOptions();
-        p$('#fx-frm-refresh-sheet').addClass('is-open');
+        openFxSheet('#fx-frm-refresh-sheet');
       } else if (act === 'close-refresh' || act === 'pick-refresh') {
         closeForumSheets();
       } else if (act === 'open-compose') {
         if (forumState.activeForum !== 'all') forumState.composeForum = forumState.activeForum;
         renderForumSheetOptions();
-        p$('#fx-frm-compose-sheet').addClass('is-open');
+        openFxSheet('#fx-frm-compose-sheet');
         setTimeout(() => p$('#fx-frm-compose-title')[0]?.focus(), 200);
       } else if (act === 'pick-compose-forum') {
         forumState.composeForum = p$(this).attr('data-forum') || 'huanglong';

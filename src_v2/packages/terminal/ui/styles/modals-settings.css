@@ -6,7 +6,7 @@
 .fx-num-btn:hover { color: #fff; background: rgba(255,255,255,.08); }
 .fx-num-btn:first-child { border-bottom: 1px solid rgba(255,255,255,.18); }
 
-.fx-modal { position: absolute; inset: 0; width: 100%; height: 100%; padding: 14px; box-sizing: border-box; border-radius: inherit; background: rgba(0,0,0,0.52); display: none; align-items: center; justify-content: center; z-index: 95; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.fx-modal { position: absolute; inset: 0; width: 100%; height: 100%; padding: 14px; box-sizing: border-box; border-radius: inherit; background: rgba(0,0,0,0.52); display: none; align-items: center; justify-content: center; z-index: var(--fx-z-modal, 95); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .fx-modal-content { background: var(--fx-bg); width: 100%; max-width: 100%; border-radius: 14px; padding: 18px; color: var(--fx-text); border: 1px solid var(--fx-border); box-sizing: border-box; }
 .fx-modal-header { font-size: calc(16px * var(--fx-font-scale, 1)); font-weight: bold; margin-bottom: 15px; }
 .fx-modal-body { max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; font-size: calc(13px * var(--fx-font-scale, 1)); }
@@ -39,19 +39,17 @@
   background: rgba(255, 255, 255, 0.6);
 }
 
-#fx-main-panel input[type="text"]:not(#cg-search-input):not(.fx-tok-input),
-#fx-main-panel textarea:not(.fx-tok-input),
-.fx-modal input[type="text"],
-.fx-modal textarea {
+#fx-main-panel input[type="text"]:not(#cg-search-input):not(.fx-tok-input):not(.fx-bare-input),
+#fx-main-panel textarea:not(.fx-tok-input):not(.fx-bare-input),
+.fx-modal input[type="text"]:not(.fx-bare-input),
+.fx-modal textarea:not(.fx-bare-input) {
   background-color: var(--fx-input-field) !important;
   color: var(--fx-text) !important;
   border: 1px solid var(--fx-border) !important;
   box-shadow: none !important;
 }
-#fx-settings-modal input[type="number"],
-#fx-api-modal input[type="number"],
-.fx-modal input[type="number"],
-#fx-main-panel input[type="number"] {
+#fx-main-panel input.fx-num-edit,
+.fx-modal input.fx-num-edit {
   background-color: transparent !important;
   background-image: none !important;
   color: #f4f6fb !important;

@@ -315,9 +315,6 @@ export function bindGroupModalsEvents() {
     openGroupMgrModal(uiState.currentChatChar);
   });
 
-  p$('#fx-group-mgr-modal').on('click', function (ev) {
-    if (ev.target === this) closeFxModal('#fx-group-mgr-modal');
-  });
   p$('#fx-grm-close').on('click', () => closeFxModal('#fx-group-mgr-modal'));
 
   p$('#fx-grm-ops').on('click', '[data-grm-op]', async function () {

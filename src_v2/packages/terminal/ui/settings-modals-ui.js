@@ -11,7 +11,7 @@ import { clearCgImgCache } from '../core/cg-store.js';
 import { syncAllPendingFeixunRecords, toggleHideInjectedText } from '../core/physical-sync.js';
 import { removeFeixunWorldbook, syncFeixunToWorldbook } from '../core/worldbook-sync.js';
 import { getProactiveConfig, saveProactiveConfig } from '../core/proactive-engine.js';
-import { fxApplyAppearanceConfig, fxApplyTerminalIcon, fxResetPanelPosition, syncHeaderAndViews } from './shell-layout.js';
+import { fxApplyAppearanceConfig, fxApplyTerminalIcon, fxResetPanelPosition, openOverlayView } from './shell-layout.js';
 import { buildContactList } from './contact-list-ui.js';
 import { fillProactiveSettingsUI, bindProactiveModalsEvents } from './proactive-modals-ui.js';
 import { fillTerminalIconSettingsUI, bindTerminalIconSettingsEvents } from './terminal-icon-settings-ui.js';
@@ -72,25 +72,17 @@ let resetGeneralFn = async () => {};
 let resetFeixunFn = async () => {};
 
 export function openGeneralSettingsView() {
-  const p$ = getJQ();
-  if (!p$) return;
-  uiState.activeOverlayView = 'set-general';
-  initSettingsUIFn();
-  const scrollEl = p$('#fx-view-set-general .fx-set-sub-scroll')[0];
-  if (scrollEl) scrollEl.scrollTop = 0;
-  syncHeaderAndViews();
-  fxPaintSliders();
+  openOverlayView('set-general', {
+    beforeSync: () => initSettingsUIFn(),
+    afterSync: fxPaintSliders,
+  });
 }
 
 export function openFeixunSettingsView() {
-  const p$ = getJQ();
-  if (!p$) return;
-  uiState.activeOverlayView = 'set-feixun';
-  initSettingsUIFn();
-  const scrollEl = p$('#fx-view-set-feixun .fx-set-sub-scroll')[0];
-  if (scrollEl) scrollEl.scrollTop = 0;
-  syncHeaderAndViews();
-  fxPaintSliders();
+  openOverlayView('set-feixun', {
+    beforeSync: () => initSettingsUIFn(),
+    afterSync: fxPaintSliders,
+  });
 }
 
 export async function runClearFxImageCache() { await clearFxCacheFn(); }

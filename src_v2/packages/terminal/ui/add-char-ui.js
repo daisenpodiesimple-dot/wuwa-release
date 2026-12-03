@@ -5,17 +5,16 @@
 
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import {
-  getHostDoc,
   getJQ,
   notify,
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from '../core/host-env.js';
 import { switchSubView } from './shell-layout.js';
+import { cropSquareImageDataUrl } from './kit/media.js';
 
 export function bindAddCharEvents(renderContactList) {
   const p$ = getJQ();
-  const doc = getHostDoc();
   if (!p$) return;
 
   p$('#fx-show-add-char').on('click', () => {
@@ -32,32 +31,15 @@ export function bindAddCharEvents(renderContactList) {
     if (fileInp) fileInp.click();
   });
 
-  p$('#fx-addchar-avatar-input').on('change', function () {
+  p$('#fx-addchar-avatar-input').on('change', async function () {
     const file = this.files && this.files[0];
+    this.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.addEventListener('load', (e) => {
-      const img = new Image();
-      img.addEventListener('load', () => {
-        const canvas = (doc || document).createElement('canvas');
-        const W = 152;
-        const H = 152;
-        canvas.width = W;
-        canvas.height = H;
-        const ctx = canvas.getContext('2d');
-        const srcSize = Math.min(img.width, img.height);
-        const sx = (img.width - srcSize) / 2;
-        const sy = (img.height - srcSize) / 2;
-        ctx.drawImage(img, sx, sy, srcSize, srcSize, 0, 0, W, H);
-        let dataUrl;
-        try { dataUrl = canvas.toDataURL('image/webp', 0.92); } catch { dataUrl = canvas.toDataURL('image/png'); }
-        p$('#fx-addchar-avatar-preview').attr('src', dataUrl).show();
-        p$('#fx-addchar-avatar-placeholder .fa-camera').hide();
-      });
-      img.addEventListener('error', () => notify('error', '图片加载失败'));
-      img.src = String(e.target?.result || '');
-    });
-    reader.readAsDataURL(file);
+    try {
+      const dataUrl = await cropSquareImageDataUrl(file, 152);
+      p$('#fx-addchar-avatar-preview').attr('src', dataUrl).show();
+      p$('#fx-addchar-avatar-placeholder .fa-camera').hide();
+    } catch { /* ignore */ }
   });
 
   p$('#fx-addchar-cancel').on('click', () => renderContactList());

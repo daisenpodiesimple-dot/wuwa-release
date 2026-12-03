@@ -1,6 +1,6 @@
 /**
  * @file chat-media-render.js
- * @description 飞讯聊天流中的「照片卡片」（复用动态氛围光晕卡与本地实图灯箱）与「位置卡片」（类微信抽象矢量地图）渲染及交互
+ * @description 飞讯聊天流中的「照片卡片」（复用动态氛围光晕卡，纯内嵌展示不弹灯箱）与「位置卡片」（类微信抽象矢量地图）渲染及交互
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -9,8 +9,8 @@ import {
   parseFeixunPhotoTag,
   parseFeixunLocationTag,
 } from '../../../shared/contracts/feixun-log-format.js';
-import { getJQ } from '../core/host-env.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
+import { hydrateMediaImages } from './kit/media.js';
 
 /**
  * 判断消息对象对应的照片元数据（兼容结构化 entry.photo 与纯文本 [照片: ...]）
@@ -63,7 +63,7 @@ export function buildChatPhotoCardHtml(meta, msgId) {
       ? `<div class="fx-mom-photo-cap-overlay">${escHtml(desc)}</div>`
       : '';
     return (
-      `<div class="fx-mom-photo-box fx-chat-photo-real" data-chat-photo-open="real" data-photo-desc="${escHtml(desc)}" data-photo-place="${escHtml(place)}" title="点击查看大图">` +
+      `<div class="fx-mom-photo-box fx-chat-photo-real">` +
         `<img class="fx-mom-photo-img" data-chat-media-id="${escHtml(imageId)}" src="" alt="照片">` +
         placeBadge +
         capHtml +
@@ -75,7 +75,7 @@ export function buildChatPhotoCardHtml(meta, msgId) {
   const badgeText = place || '照片';
   const badgeIcon = place ? 'fa-location-dot' : 'fa-camera';
   return (
-    `<div class="fx-mom-scene-photo fx-chat-scene-photo" style="${styleVar}" data-chat-photo-open="scene" data-photo-desc="${escHtml(desc)}" data-photo-place="${escHtml(place)}" data-photo-style="${escHtml(styleVar)}" title="点击查看完整照片">` +
+    `<div class="fx-mom-scene-photo fx-chat-scene-photo" style="${styleVar}">` +
       `<div class="fx-mom-scene-blur"></div>` +
       `<div class="fx-mom-scene-scrim"></div>` +
       `<span class="fx-mom-scene-badge"><i class="fa-solid ${badgeIcon}"></i><span>${escHtml(badgeText)}</span></span>` +
@@ -134,59 +134,7 @@ export function buildChatLocationCardHtml(meta) {
  * @param {any} $root
  */
 export function hydrateChatPhotos($root) {
-  if (!$root || !$root.length) return;
-  $root.find('img[data-chat-media-id]').each(function () {
-    const imgEl = this;
-    const mediaId = imgEl.getAttribute('data-chat-media-id');
-    if (!mediaId || imgEl.dataset.loaded === '1') return;
-    loadMomentMediaUrl(mediaId)
-      .then((url) => {
-        if (url && imgEl.isConnected) {
-          imgEl.src = url;
-          imgEl.dataset.loaded = '1';
-        }
-      })
-      .catch(() => {});
-  });
-}
-
-/**
- * 打开聊天照片灯箱（支持本地实图与氛围文字照片两种模式）
- * @param {HTMLElement} cardEl
- */
-export function openChatPhotoLightbox(cardEl) {
-  const p$ = getJQ();
-  if (!p$ || !cardEl) return;
-  const $lb = p$('#fx-chat-lightbox');
-  if (!$lb.length) return;
-  const mode = cardEl.getAttribute('data-chat-photo-open') || 'scene';
-  const desc = cardEl.getAttribute('data-photo-desc') || '';
-  const place = cardEl.getAttribute('data-photo-place') || '';
-  const $stage = p$('#fx-chat-lightbox-stage').empty();
-
-  if (mode === 'real') {
-    const imgEl = cardEl.querySelector('img');
-    const src = imgEl?.currentSrc || imgEl?.getAttribute('src') || '';
-    if (!src) return;
-    const placeHtml = place
-      ? `<div class="fx-chat-lb-place"><i class="fa-solid fa-location-dot"></i><span>${escHtml(place)}</span></div>`
-      : '';
-    const capHtml = desc ? `<div class="fx-chat-lb-cap">${escHtml(desc)}</div>` : '';
-    $stage.html(`<img class="fx-chat-lb-img" src="${escHtml(src)}" alt="照片">${placeHtml}${capHtml}`);
-  } else {
-    const styleVar = cardEl.getAttribute('data-photo-style') || buildFeixunSceneStyleVars(desc);
-    const badgeText = place || '照片';
-    const badgeIcon = place ? 'fa-location-dot' : 'fa-camera';
-    $stage.html(
-      `<div class="fx-mom-scene-photo fx-chat-lb-scene" style="${escHtml(styleVar)}">` +
-        `<div class="fx-mom-scene-blur"></div>` +
-        `<div class="fx-mom-scene-scrim"></div>` +
-        `<span class="fx-mom-scene-badge"><i class="fa-solid ${badgeIcon}"></i><span>${escHtml(badgeText)}</span></span>` +
-        `<div class="fx-mom-scene-text">${escHtml(desc)}</div>` +
-      `</div>`
-    );
-  }
-  $lb.addClass('is-open');
+  hydrateMediaImages($root, 'data-chat-media-id', loadMomentMediaUrl);
 }
 
 /**

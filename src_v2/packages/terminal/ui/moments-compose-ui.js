@@ -24,6 +24,14 @@ import {
   clearMomentsCover,
 } from '../core/moments-media.js';
 import { requestMomentReactions } from '../core/moments-engine.js';
+import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
+import {
+  openFxModal,
+  closeFxModal,
+  openFxSheet,
+  closeFxSheet,
+  bindToggleSearchBar,
+} from './kit/overlay.js';
 import {
   updateDiscoverBadge,
   buildDigestModalContent,
@@ -95,14 +103,14 @@ export function openMomentsDigestModal() {
   const { meta, html } = buildDigestModalContent();
   p$('#fx-mom-digest-meta').text(meta);
   p$('#fx-mom-digest-body').html(html);
-  p$('#fx-mom-digest-modal').addClass('is-open');
+  openFxModal('#fx-mom-digest-modal');
 }
 
 export function openCoverActionSheet() {
   const p$ = getJQ();
   if (!p$) return;
   p$('#fx-mom-sheet-remove').toggle(hasCustomCover);
-  p$('#fx-mom-cover-sheet').addClass('is-open');
+  openFxSheet('#fx-mom-cover-sheet');
 }
 
 export function openRefreshRegionSheet() {
@@ -134,7 +142,7 @@ export function openRefreshRegionSheet() {
     `</button>${groupsHtml}`;
 
   p$('#fx-mom-region-body').html(html);
-  p$('#fx-mom-region-sheet').addClass('is-open');
+  openFxSheet('#fx-mom-region-sheet');
 }
 
 export function openComposePlaceSheet() {
@@ -177,7 +185,7 @@ export function openComposePlaceSheet() {
   p$('#fx-mom-region-body').html(
     `${worldBtn}${customRow}${groupsHtml}${clearBtn}`
   );
-  p$('#fx-mom-region-sheet').addClass('is-open');
+  openFxSheet('#fx-mom-region-sheet');
 }
 
 export function updateComposeAudienceUI(friends) {
@@ -194,12 +202,11 @@ export function toggleComposeDrawer(forceOpen) {
   if (!p$) return;
   const $shell = p$('#fx-mom-compose-shell');
   const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !$shell.hasClass('is-open');
-  $shell.toggleClass('is-open', nextOpen);
   if (nextOpen) {
+    openFxSheet($shell);
     setTimeout(() => p$('#fx-mom-compose-text')[0]?.focus(), 180);
   } else {
-    p$('#fx-mom-compose-audience').removeClass('is-expanded');
-    p$('#fx-emoji-panel.is-moments-picker').fadeOut(120);
+    closeFxSheet($shell);
   }
 }
 
@@ -237,20 +244,21 @@ export function bindMomentsComposeAndOverlays({
   renderMomentsView,
   setCardReactBusyInPlace,
   onSelectRefreshRegion,
+  onSyncScrollHeader,
 }) {
   const p$ = getJQ();
   if (!p$) return;
 
-  p$('#fx-mom-region-sheet, #fx-mom-region-close').on('click', (e) => {
-    if (e.target === p$('#fx-mom-region-sheet')[0] || p$(e.target).closest('#fx-mom-region-close').length) {
-      p$('#fx-mom-region-sheet').removeClass('is-open');
-    }
+  p$('#fx-mom-compose-shell').on('fx:closed', () => {
+    p$('#fx-mom-compose-audience').removeClass('is-expanded');
+    fxCloseEmojiPanel(false);
   });
+
   p$('#fx-mom-region-body')
     .on('click', '[data-refresh-region]', function () {
       if (regionSheetMode !== 'refresh' || p$(this).prop('disabled')) return;
       const regionId = p$(this).attr('data-refresh-region') || 'random';
-      p$('#fx-mom-region-sheet').removeClass('is-open');
+      closeFxSheet('#fx-mom-region-sheet');
       if (typeof onSelectRefreshRegion === 'function') onSelectRefreshRegion(regionId);
     })
     .on('click', '[data-compose-place]', function () {
@@ -274,7 +282,7 @@ export function bindMomentsComposeAndOverlays({
         composePlaceText = customTxt || rid;
         updateComposePlaceButtonUI();
       }
-      p$('#fx-mom-region-sheet').removeClass('is-open');
+      closeFxSheet('#fx-mom-region-sheet');
     })
     .on('keydown', '#fx-mom-custom-place-input', function (ev) {
       if (ev.key === 'Enter') {
@@ -284,30 +292,17 @@ export function bindMomentsComposeAndOverlays({
     });
 
   p$('#fx-moments-compose-fab').on('click', () => toggleComposeDrawer(true));
-  p$('#fx-mom-compose-shell, #fx-mom-compose-close').on('click', (e) => {
-    if (e.target === p$('#fx-mom-compose-shell')[0] || p$(e.target).closest('#fx-mom-compose-close').length) {
-      toggleComposeDrawer(false);
-    }
+
+  bindToggleSearchBar({
+    btnSel: '#fx-moments-search-btn',
+    barSel: '#fx-mom-search-bar',
+    inputSel: '#fx-mom-search-input',
+    clearSel: '#fx-mom-search-clear',
+    focusDelay: 160,
+    onSearch: () => applyMomentsSearchFilter(),
+    onToggle: () => { if (typeof onSyncScrollHeader === 'function') onSyncScrollHeader(); },
   });
-  p$('#fx-main-panel').on('click', '#fx-moments-search-btn', (e) => {
-    e.stopPropagation();
-    const $bar = p$('#fx-mom-search-bar');
-    const willOpen = !$bar.hasClass('is-open');
-    $bar.toggleClass('is-open', willOpen);
-    p$('#fx-moments-search-btn').toggleClass('is-active', willOpen);
-    p$('#fx-main-panel').toggleClass('fx-moments-scrolled', willOpen || (p$('#fx-mom-scroll')[0]?.scrollTop || 0) > 142);
-    if (willOpen) {
-      setTimeout(() => p$('#fx-mom-search-input')[0]?.focus(), 160);
-    } else {
-      p$('#fx-mom-search-input').val('');
-      applyMomentsSearchFilter();
-    }
-  });
-  p$('#fx-mom-search-input').on('input', applyMomentsSearchFilter);
-  p$('#fx-mom-search-clear').on('click', () => {
-    p$('#fx-mom-search-input').val('').trigger('focus');
-    applyMomentsSearchFilter();
-  });
+
   p$('#fx-mom-pop-digest').on('click', () => openMomentsDigestModal());
   p$('#fx-mom-pop-cover').on('click', () => openCoverActionSheet());
 
@@ -317,21 +312,16 @@ export function bindMomentsComposeAndOverlays({
     else p$('#fx-mom-cover-input')[0]?.click();
   });
   p$('#fx-mom-sheet-pick').on('click', () => {
-    p$('#fx-mom-cover-sheet').removeClass('is-open');
+    closeFxSheet('#fx-mom-cover-sheet');
     p$('#fx-mom-cover-input')[0]?.click();
   });
   p$('#fx-mom-sheet-remove').on('click', async () => {
-    p$('#fx-mom-cover-sheet').removeClass('is-open');
+    closeFxSheet('#fx-mom-cover-sheet');
     await clearMomentsCover();
     hasCustomCover = false;
     p$('#fx-mom-cover-img').attr('src', '').hide();
     p$('#fx-mom-set-cover-thumb').attr('src', '').hide();
     notify('info', '已移除背景图片');
-  });
-  p$('#fx-mom-sheet-cancel, #fx-mom-cover-sheet').on('click', (e) => {
-    if (e.target === p$('#fx-mom-cover-sheet')[0] || p$(e.target).closest('#fx-mom-sheet-cancel').length) {
-      p$('#fx-mom-cover-sheet').removeClass('is-open');
-    }
   });
   p$('#fx-mom-cover-input').on('change', async function () {
     const file = this.files && this.files[0];
@@ -350,13 +340,13 @@ export function bindMomentsComposeAndOverlays({
 
   p$('#fx-mom-notif-pill').on('click', async () => {
     p$('#fx-mom-notif-body').html(buildNotifModalHtml());
-    p$('#fx-mom-notif-modal').addClass('is-open');
+    openFxModal('#fx-mom-notif-modal');
     await markMomentNotificationsRead();
     updateDiscoverBadge();
   });
   p$('#fx-mom-notif-body').on('click', '[data-jump-post]', function () {
     const pid = p$(this).attr('data-jump-post');
-    p$('#fx-mom-notif-modal').removeClass('is-open');
+    closeFxModal('#fx-mom-notif-modal');
     const card = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${pid}"]`)[0];
     if (card) {
       card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -365,8 +355,6 @@ export function bindMomentsComposeAndOverlays({
       p$(card).addClass('is-flash');
     }
   });
-  p$('[data-close-mom-modal]').on('click', function () { p$(this).closest('.fx-mom-modal-mask').removeClass('is-open'); });
-  p$('.fx-mom-modal-mask').on('click', function (e) { if (e.target === this) p$(this).removeClass('is-open'); });
 
   p$('#fx-mom-aud-toggle').on('click', () => p$('#fx-mom-compose-audience').toggleClass('is-expanded'));
   p$('#fx-mom-compose-cancel').on('click', () => {
@@ -444,12 +432,6 @@ export function bindMomentsComposeAndOverlays({
       }
     } catch (err) {
       notify('error', err?.message || '发布动态失败');
-    }
-  });
-
-  p$('#fx-mom-lightbox, #fx-mom-lightbox-close').on('click', (e) => {
-    if (e.target === p$('#fx-mom-lightbox')[0] || p$(e.target).closest('#fx-mom-lightbox-close').length) {
-      p$('#fx-mom-lightbox').removeClass('is-open');
     }
   });
 

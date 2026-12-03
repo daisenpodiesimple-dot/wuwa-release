@@ -1,4 +1,4 @@
-/* ===== 发现页「匿名论坛」沉浸式渐变头部、头像升起动效与公共悬浮双球样式 ===== */
+/* ===== 发现页「索拉论坛」沉浸式渐变头部、头像升起动效与公共悬浮双球样式 ===== */
 
 #fx-view-forum {
   --frm-ease-spatial: cubic-bezier(0.22, 1.08, 0.36, 1);
@@ -10,7 +10,7 @@
   --frm-surface-elev: rgba(255, 255, 255, 0.86);
   --frm-card-border: rgba(15, 23, 42, 0.055);
   --frm-hairline: rgba(15, 23, 42, 0.06);
-  --frm-thread-line: rgba(87, 107, 149, 0.28);
+  --frm-thread-line: #d3dbe6;
   --frm-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 6px 18px rgba(15, 23, 42, 0.035);
   --frm-glass: rgba(255, 255, 255, 0.62);
   --frm-glass-strong: rgba(255, 255, 255, 0.86);
@@ -27,7 +27,7 @@
   --frm-surface-elev: rgba(34, 38, 48, 0.86);
   --frm-card-border: rgba(255, 255, 255, 0.065);
   --frm-hairline: rgba(255, 255, 255, 0.07);
-  --frm-thread-line: rgba(139, 166, 204, 0.3);
+  --frm-thread-line: #3c4454;
   --frm-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   --frm-glass: rgba(255, 255, 255, 0.08);
   --frm-glass-strong: rgba(36, 42, 54, 0.86);

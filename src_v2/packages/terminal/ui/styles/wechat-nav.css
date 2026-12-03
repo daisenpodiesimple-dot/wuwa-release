@@ -144,6 +144,22 @@
   pointer-events: none;
   animation: fxPopCollapse 0.15s cubic-bezier(0.4, 0, 0.85, 0.25) forwards;
 }
+#fx-main-panel.fx-has-popover-open .fx-header {
+  z-index: var(--fx-z-popover, 60);
+  cursor: default;
+}
+#fx-main-panel.fx-has-popover-open,
+#fx-main-panel.fx-has-popover-open .fx-view,
+#fx-main-panel.fx-has-popover-open #fx-bottom-tabs {
+  cursor: default;
+}
+#fx-main-panel.fx-has-popover-open .fx-view,
+#fx-main-panel.fx-has-popover-open #fx-bottom-tabs,
+#fx-main-panel.fx-has-popover-open .fx-statusbar,
+#fx-main-panel.fx-has-popover-open #fx-global-status,
+#fx-main-panel.fx-has-popover-open .fx-hdr-icon-btn:not([data-popover-target]) {
+  pointer-events: none !important;
+}
 .fx-hdr-popover::before {
   content: "";
   position: absolute;

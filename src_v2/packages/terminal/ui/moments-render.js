@@ -28,6 +28,7 @@ import {
 } from '../core/moments-planner.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hasPendingMomentsTask } from '../core/moments-engine.js';
+import { hydrateMediaImages } from './kit/media.js';
 
 const SCENE_PALETTES = [
   ['#1d2a44', '#5b8def', '#93c5fd', '#38bdf8'],
@@ -177,7 +178,7 @@ export function buildReplyDrawerInnerHtml(postId, replyTarget = '') {
           `<div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>` +
           `<input type="text" class="fx-mom-reply-input fx-tok-input" maxlength="500" placeholder="${targetName ? `回复 ${escHtml(targetName)}...` : '写一句评论...'}">` +
         `</div>` +
-        `<button type="button" class="fx-mom-reply-emoji-btn" data-mom-emoji-trigger="reply" data-post-id="${escHtml(postId)}" title="插入表情包"><i class="fa-regular fa-face-smile"></i></button>` +
+        `<button type="button" class="fx-mom-reply-emoji-btn" data-mom-emoji-trigger="reply" data-emoji-trigger="1" data-post-id="${escHtml(postId)}" title="插入表情包"><i class="fa-regular fa-face-smile"></i></button>` +
         `<button type="button" class="fx-mom-reply-send" data-post-id="${escHtml(postId)}">发送</button>` +
       `</div>` +
     `</div>`
@@ -185,17 +186,7 @@ export function buildReplyDrawerInnerHtml(postId, replyTarget = '') {
 }
 
 export function hydrateMomentPhotos($root) {
-  $root.find('img[data-mom-media-id]').each(function () {
-    const imgEl = this;
-    const mediaId = imgEl.getAttribute('data-mom-media-id');
-    if (!mediaId || imgEl.dataset.loaded === '1') return;
-    loadMomentMediaUrl(mediaId).then((url) => {
-      if (url && imgEl.isConnected) {
-        imgEl.src = url;
-        imgEl.dataset.loaded = '1';
-      }
-    }).catch(() => {});
-  });
+  hydrateMediaImages($root, 'data-mom-media-id', loadMomentMediaUrl);
 }
 
 export function updateDiscoverBadge() {

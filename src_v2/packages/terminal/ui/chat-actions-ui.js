@@ -31,7 +31,7 @@ import {
   fxExitBatchMode,
   fxBatchDelete,
 } from '../core/send-delete.js';
-import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
+import { createDynamicModal, closeFxModal } from './kit/overlay.js';
 import { formatChatMediaSummary } from './chat-media-render.js';
 import {
   insertMentionToken,
@@ -286,25 +286,15 @@ export async function fxEditTime(charKey, msgId) {
   if (!p$) return;
   const msg = (getFeixunLogs()[charKey] || []).find((m) => m.msgId === msgId);
   if (!msg) return;
-  const modalId = 'fx-edit-time-modal';
-  p$('#' + modalId).remove();
-  p$('#fx-main-panel').append(`
-    <div class="fx-modal fx-set-scope" id="${modalId}" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
-      <div class="fx-modal-content fx-set-shell">
-        <button type="button" class="fx-prof-close fx-et-cancel" title="关闭" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-        <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>编辑消息时间</h3></div><span class="rule"></span></div>
-        <div class="fx-modal-body fx-set-body">
-          <div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">时间原文</span><span class="ln"></span></div><div class="fx-set-card" style="padding:12px 14px;"><div class="fx-set-field"><span class="f-lbl">该条消息显示的游戏内时间</span><input type="text" id="fx-et-input" class="fx-set-input" value="${escHtml(msg.gameTime || '')}"></div></div></div>
-          <div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">格式说明</span><span class="ln"></span></div><div class="fx-set-cap">标准格式：新历N年 M月D日 周X HH:MM<br>示例：新历624年 2月3日 周一 04:05</div></div>
-        </div>
-        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;"><button type="button" class="fx-set-done fx-et-confirm">确认</button></div>
-      </div>
-    </div>
-  `);
-  const $m = p$('#' + modalId);
-  openFxModal($m);
-  $m.on('click', (ev) => { if (ev.target === $m[0]) closeFxModal($m, { remove: true }); });
-  $m.find('.fx-et-cancel').on('click', () => closeFxModal($m, { remove: true }));
+  const $m = createDynamicModal({
+    id: 'fx-edit-time-modal',
+    title: '编辑消息时间',
+    bodyHtml:
+      `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">时间原文</span><span class="ln"></span></div><div class="fx-set-card" style="padding:12px 14px;"><div class="fx-set-field"><span class="f-lbl">该条消息显示的游戏内时间</span><input type="text" id="fx-et-input" class="fx-set-input" value="${escHtml(msg.gameTime || '')}"></div></div></div>` +
+      `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">格式说明</span><span class="ln"></span></div><div class="fx-set-cap">标准格式：新历N年 M月D日 周X HH:MM<br>示例：新历624年 2月3日 周一 04:05</div></div>`,
+    footerHtml: '<button type="button" class="fx-set-done fx-et-confirm">确认</button>',
+  });
+  if (!$m) return;
   $m.find('.fx-et-confirm').on('click', () => {
     const newTime = String(p$('#fx-et-input').val() || '').trim();
     if (!newTime) { notify('warning', '时间不能为空'); return; }

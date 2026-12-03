@@ -102,7 +102,10 @@ import {
 } from './ui/chat-view-ui.js';
 import { setPendingAttachment } from './ui/chat-composer-ui.js';
 import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
-import { fxRenderEmojiPanel } from './ui/emoji-panel-ui.js';
+import { fxRenderEmojiPanel, fxCloseEmojiPanel, bindEmojiPanelOutsideClick } from './ui/emoji-panel-ui.js';
+import { closeMentionPopup } from './ui/chat-mention-ui.js';
+import { bindGlobalOverlayHandlers } from './ui/kit/overlay.js';
+import { bindGlobalInlineEmojiRetry } from './ui/kit/media.js';
 import { bindGroupModalsEvents } from './ui/group-modals-ui.js';
 import { bindSettingsModalsEvents } from './ui/settings-modals-ui.js';
 import { renderCheckpointsMonitor } from './ui/mainline-settings-ui.js';
@@ -116,7 +119,7 @@ import {
   renderMeTab,
   bindMeTabEvents,
 } from './ui/me-tab-ui.js';
-import { bindRootTabSwipe } from './ui/tab-swipe.js';
+import { bindRootTabSwipe, bindSwipeBackViews } from './ui/tab-swipe.js';
 import {
   showCgViewer,
   destroyCgViewer,
@@ -313,7 +316,14 @@ async function bootTerminalRuntime() {
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
   bindMeTabEvents(disposables);
+  bindGlobalOverlayHandlers(disposables, {
+    closeEmojiPanel: fxCloseEmojiPanel,
+    closeMentionPanel: closeMentionPopup,
+  });
+  bindEmojiPanelOutsideClick(disposables);
+  bindGlobalInlineEmojiRetry();
   bindRootTabSwipe(disposables);
+  bindSwipeBackViews(disposables);
   initCgHostObservers(disposables);
   initMainlineSmsCardObserver(disposables);
   initMainlineCoordinator(disposables, registerHostEvent, myProactiveVer);
