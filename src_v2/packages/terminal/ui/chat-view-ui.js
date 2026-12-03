@@ -42,7 +42,7 @@ import {
 } from '../core/send-delete.js';
 import { switchSubView, updateFloatingBallBadge, updateCurrentTimeBarUI } from './shell-layout.js';
 import { renderContactList } from './contact-list-ui.js';
-import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons, fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
+import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons, fxRestoreEmojiPanelToChat, fxOpenAnchoredEmojiPanel } from './emoji-panel-ui.js';
 import { refreshGroupHeaderUI } from './group-modals-ui.js';
 import { updateChatRelBarUI } from './chat-rel-bar-ui.js';
 import {
@@ -442,21 +442,23 @@ export function bindChatViewEvents(disposables) {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); p$('#fx-send-btn').trigger('click'); }
     });
 
-  p$('#fx-emoji-toggle').on('click', (e) => {
+  p$('#fx-emoji-toggle').on('click', function (e) {
     e.stopPropagation();
-    fxRestoreEmojiPanelToChat();
     const $ep = p$('#fx-emoji-panel');
-    if ($ep.is(':visible')) $ep.hide();
-    else {
-      closeMentionPopup();
-      closePlusDrawer();
-      uiState.emojiManageMode = false;
-      fxRenderEmojiPanel(uiState.currentChatChar);
-      $ep.css('display', 'flex').show();
+    if ($ep.is(':visible') && !$ep.hasClass('is-moments-picker')) {
+      fxRestoreEmojiPanelToChat();
+      return;
     }
+    fxRestoreEmojiPanelToChat();
+    closeMentionPopup();
+    closePlusDrawer();
+    uiState.emojiManageMode = false;
+    fxOpenAnchoredEmojiPanel(this, () => fxRenderEmojiPanel(uiState.currentChatChar));
   });
   disposables.listen(doc, 'click', (e) => {
-    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal, [data-mom-emoji-trigger]').length) p$('#fx-emoji-panel').fadeOut(150);
+    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal, [data-mom-emoji-trigger], [data-frm-action="open-emoji"], [data-frm-action="compose-emoji"]').length) {
+      p$('#fx-emoji-panel').fadeOut(150);
+    }
     if (!p$(e.target).closest('#fx-mention-panel, #fx-input').length) closeMentionPopup();
   });
 

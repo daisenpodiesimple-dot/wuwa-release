@@ -139,9 +139,13 @@ function resolveTargetViewInfo() {
   }
   if (uiState.activeRootTab === 'cg') return { id: 'fx-view-cg', title: 'CG图鉴', depth: 0 };
   if (uiState.activeRootTab === 'discover') {
-    return uiState.activeDiscoverSubView === 'moments'
-      ? { id: 'fx-view-moments', title: '好友动态', depth: 1 }
-      : { id: 'fx-view-discover', title: '发现', depth: 0 };
+    if (uiState.activeDiscoverSubView === 'moments') {
+      return { id: 'fx-view-moments', title: '好友动态', depth: 1 };
+    }
+    if (uiState.activeDiscoverSubView === 'forum') {
+      return { id: 'fx-view-forum', title: '匿名论坛', depth: 1 };
+    }
+    return { id: 'fx-view-discover', title: '发现', depth: 0 };
   }
   if (uiState.activeRootTab === 'me') return { id: 'fx-view-me', title: '我', depth: 0 };
   const sub = uiState.activeSubView || 'list';
@@ -170,8 +174,8 @@ export function syncHeaderAndViews() {
   lastNavViewId = target.id;
   lastNavDepth = target.depth;
 
-  const wasImmersive = $panel.hasClass('fx-moments-immersive');
-  const willBeImmersive = target.id === 'fx-view-moments';
+  const wasImmersive = $panel.hasClass('fx-moments-immersive') || $panel.hasClass('fx-forum-immersive');
+  const willBeImmersive = target.id === 'fx-view-moments' || target.id === 'fx-view-forum';
   const suppressHdrTrans = wasImmersive !== willBeImmersive;
   if (suppressHdrTrans) $panel.addClass('fx-no-hdr-trans');
   const releaseHdrTrans = () => {
@@ -196,9 +200,9 @@ export function syncHeaderAndViews() {
     p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab);
   });
   p$('.fx-view').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
-  $panel.removeClass('fx-moments-immersive fx-moments-scrolled');
+  $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail');
   const hideHdr = () => {
-    p$('#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, #cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, #fx-moments-refresh-btn, #fx-moments-plus-btn').hide();
+    p$('#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, #cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, #fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn').hide();
     p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
   };
   const activateTarget = () => {
@@ -241,8 +245,16 @@ export function syncHeaderAndViews() {
       $panel.addClass('fx-moments-immersive');
       p$('#fx-bottom-tabs').hide();
       setHeaderTitle(target.title);
-      p$('#fx-back-btn, #fx-moments-refresh-btn, #fx-moments-plus-btn').show();
+      p$('#fx-back-btn, #fx-moments-plus-btn').show();
+      p$('#fx-moments-search-btn').show().toggleClass('is-active', p$('#fx-mom-search-bar').hasClass('is-open'));
       uiHooks.renderMomentsView();
+    } else if (uiState.activeDiscoverSubView === 'forum') {
+      activateTarget();
+      $panel.addClass('fx-forum-immersive');
+      p$('#fx-bottom-tabs').hide();
+      setHeaderTitle(target.title);
+      p$('#fx-back-btn, #fx-forum-search-btn, #fx-forum-plus-btn').show();
+      uiHooks.renderForumView();
     } else {
       activateTarget();
       p$('#fx-bottom-tabs').css('display', 'flex');
@@ -313,6 +325,12 @@ export function handleHeaderBack() {
     syncHeaderAndViews();
     return;
   }
+  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
+    if (uiHooks.handleForumBack()) return;
+    uiState.activeDiscoverSubView = null;
+    syncHeaderAndViews();
+    return;
+  }
   if (
     uiState.activeRootTab === 'feixun' &&
     uiState.activeSubView === 'chat' &&
@@ -379,24 +397,12 @@ function detectUnauthOpeningState() {
   try {
     const msg0 = apiGetChatMessages(0);
     const msgLatest = apiGetChatMessages(-1);
-    if (msg0 && msg0.length > 0) {
-      const firstMsg = String(msg0[0].message || '');
-      if (
-        firstMsg.includes('【鸣潮封面】') ||
-        firstMsg.includes('data-opening-index-panel') ||
-        firstMsg.includes('AI_HIDE_OPENING_INDEX_START')
-      ) {
-        return true;
-      }
-      if (
-        firstMsg.includes('[角色创建与故事开场]') &&
-        msgLatest &&
-        msgLatest.length > 0 &&
-        msgLatest[0].message_id <= 1
-      ) {
-        return true;
-      }
+    const firstMsg = String(msg0?.[0]?.message || '');
+    if (!firstMsg) return false;
+    if (firstMsg.includes('【鸣潮封面】') || firstMsg.includes('data-opening-index-panel') || firstMsg.includes('AI_HIDE_OPENING_INDEX_START')) {
+      return true;
     }
+    if (firstMsg.includes('[角色创建与故事开场]') && msgLatest?.[0]?.message_id <= 1) return true;
   } catch { /* ignore */ }
   return false;
 }

@@ -105,7 +105,6 @@
 }
 
 /* 好友动态弹窗 / 底部菜单 / 抽屉 / 评论框同步升级为同源舒展曲线 */
-.fx-mom-compose-shell,
 .fx-mom-reply-wrap,
 .fx-mom-notif-wrap {
   transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
@@ -138,6 +137,10 @@
   from { opacity: 0; transform: translateY(10px) scale(0.965); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes fxFloatPanelDownIn {
+  from { opacity: 0; transform: translateY(-10px) scale(0.965); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 @keyframes fxFloatPanelCenterIn {
   from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
@@ -149,12 +152,12 @@
 #fx-panel-reset-pill:active { transform: scale(0.95) !important; }
 #fx-emoji-panel,
 #fx-mention-panel {
-  transform-origin: bottom left;
-  animation: fxFloatPanelIn 0.26s var(--fx-ease-out);
-}
-#fx-view-moments #fx-emoji-panel.is-moments-picker {
   transform-origin: bottom center;
-  animation: fxFloatPanelCenterIn 0.26s var(--fx-ease-out);
+  animation: fxFloatPanelIn 0.24s var(--fx-ease-out);
+}
+#fx-emoji-panel.is-below {
+  transform-origin: top center;
+  animation: fxFloatPanelDownIn 0.24s var(--fx-ease-out);
 }
 .fx-emoji-preview { animation: fxFloatPanelCenterIn 0.18s var(--fx-ease-out); }
 

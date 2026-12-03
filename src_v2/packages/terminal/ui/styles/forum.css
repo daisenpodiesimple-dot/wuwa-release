@@ -1,0 +1,288 @@
+/* ===== 发现页「匿名论坛」沉浸式渐变头部、头像升起动效与公共悬浮双球样式 ===== */
+
+#fx-view-forum {
+  --frm-ease-spatial: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --frm-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --frm-ease-effects: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --frm-accent: #4a9eff;
+  --frm-accent-soft: rgba(74, 158, 255, 0.12);
+  --frm-surface: #ffffff;
+  --frm-surface-elev: rgba(255, 255, 255, 0.86);
+  --frm-card-border: rgba(15, 23, 42, 0.055);
+  --frm-hairline: rgba(15, 23, 42, 0.06);
+  --frm-thread-line: rgba(87, 107, 149, 0.28);
+  --frm-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --frm-glass: rgba(255, 255, 255, 0.62);
+  --frm-glass-strong: rgba(255, 255, 255, 0.86);
+  --frm-glass-border: rgba(255, 255, 255, 0.78);
+  --frm-avatar-rim: rgba(255, 255, 255, 0.76);
+  --frm-sheet-grad: linear-gradient(180deg, rgba(245, 246, 250, 0.92) 0%, var(--fx-bg, #f5f6fa) 28px);
+  --fx-fab-grad: linear-gradient(135deg, #4b9eff 0%, #2f7ef2 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(47, 126, 242, 0.34);
+  position: relative; overflow: hidden; background: var(--fx-bg);
+}
+
+#fx-main-panel[data-theme="dark"] #fx-view-forum {
+  --frm-surface: #222630;
+  --frm-surface-elev: rgba(34, 38, 48, 0.86);
+  --frm-card-border: rgba(255, 255, 255, 0.065);
+  --frm-hairline: rgba(255, 255, 255, 0.07);
+  --frm-thread-line: rgba(139, 166, 204, 0.3);
+  --frm-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --frm-glass: rgba(255, 255, 255, 0.08);
+  --frm-glass-strong: rgba(36, 42, 54, 0.86);
+  --frm-glass-border: rgba(255, 255, 255, 0.13);
+  --frm-avatar-rim: rgba(255, 255, 255, 0.12);
+  --frm-sheet-grad: linear-gradient(180deg, rgba(30, 32, 38, 0.9) 0%, var(--fx-bg, #1e2026) 28px);
+}
+
+#fx-view-forum[data-forum="huanglong"] {
+  --frm-accent: #2c9684; --frm-accent-soft: rgba(44, 150, 132, 0.13);
+  --fx-fab-grad: linear-gradient(135deg, #34a895 0%, #247e6e 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(36, 126, 110, 0.34);
+}
+#fx-view-forum[data-forum="rinascita"] {
+  --frm-accent: #3d7be0; --frm-accent-soft: rgba(61, 123, 224, 0.13);
+  --fx-fab-grad: linear-gradient(135deg, #4b8af0 0%, #3164c7 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(49, 100, 199, 0.35);
+}
+#fx-view-forum[data-forum="lahai"] {
+  --frm-accent: #6c63df; --frm-accent-soft: rgba(108, 99, 223, 0.13);
+  --fx-fab-grad: linear-gradient(135deg, #7c72f0 0%, #564dc8 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(86, 77, 200, 0.35);
+}
+#fx-view-forum[data-forum="blackshores"] {
+  --frm-accent: #2e84b8; --frm-accent-soft: rgba(46, 132, 184, 0.14);
+  --fx-fab-grad: linear-gradient(135deg, #3c97ce 0%, #216b9b 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(33, 107, 155, 0.36);
+}
+
+.fx-discover-forum-group { margin-top: 10px; }
+.fx-discover-forum-ico { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* 沉浸式透明悬浮顶栏（独立合成层防止移动端滚顶回弹时闪烁） */
+#fx-main-panel.fx-forum-immersive .fx-header {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 32;
+  background: transparent !important; border-bottom-color: transparent !important;
+  transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+#fx-main-panel.fx-forum-immersive.fx-forum-scrolled .fx-header,
+#fx-main-panel.fx-forum-immersive.fx-forum-in-detail .fx-header,
+#fx-main-panel.fx-forum-immersive.fx-has-global-status .fx-header {
+  background: var(--fx-header-bg) !important; border-bottom-color: var(--fx-border) !important;
+}
+#fx-main-panel.fx-forum-immersive #fx-global-status { position: absolute; top: var(--fx-hdr-h, 66px); left: 0; right: 0; z-index: 31; }
+#fx-main-panel .fx-frm-hdr-btn { width: 32px !important; height: 32px !important; }
+
+/* 复用全局 #fx-emoji-panel：仅咕咕河豚纯净模式（隐藏搜索/刷新/底部Tab/收藏星标） */
+#fx-emoji-panel.is-simple-picker .fx-emoji-header-right,
+#fx-emoji-panel.is-simple-picker .fx-emoji-search-wrap,
+#fx-emoji-panel.is-simple-picker .fx-emoji-up-drawer,
+#fx-emoji-panel.is-simple-picker .fx-emoji-footer,
+#fx-emoji-panel.is-simple-picker .fx-emoji-card-fav {
+  display: none !important;
+}
+#fx-emoji-panel.is-simple-picker .fx-emoji-header {
+  padding-bottom: 6px;
+}
+
+@keyframes fxFrmCardIn { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes fxFrmSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes fxFrmPulse { 0%, 100% { opacity: 0.65; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+
+.fx-frm-list-screen {
+  position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  transition: transform 0.34s var(--frm-ease-out), filter 0.34s var(--frm-ease-effects);
+  will-change: transform;
+}
+.fx-frm-list-screen.is-receded { transform: translate3d(-24px, 0, 0) scale(0.985); filter: brightness(0.92); }
+#fx-main-panel[data-theme="dark"] .fx-frm-list-screen.is-receded { filter: brightness(0.75); }
+
+/* 5 层柔光渐变天幕 */
+.fx-frm-atmo-backdrop { position: absolute; top: 0; left: 0; right: 0; height: 296px; pointer-events: none; z-index: 0; overflow: hidden; }
+.fx-frm-atmo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.48s var(--frm-ease-effects); will-change: opacity; }
+.fx-frm-atmo-layer.is-active { opacity: 1; }
+
+.fx-frm-atmo-all {
+  background: radial-gradient(120% 78% at 14% 0%, rgba(126, 178, 255, 0.34) 0%, transparent 64%),
+    radial-gradient(96% 72% at 88% 8%, rgba(154, 198, 245, 0.28) 0%, transparent 62%),
+    linear-gradient(180deg, #dde9fa 0%, #eaf1fb 52%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-huanglong {
+  background: radial-gradient(115% 84% at 18% 0%, rgba(54, 176, 152, 0.38) 0%, transparent 66%),
+    radial-gradient(88% 72% at 88% 12%, rgba(212, 180, 112, 0.26) 0%, transparent 62%),
+    linear-gradient(180deg, #cceae3 0%, #e4f3ef 54%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-rinascita {
+  background: radial-gradient(112% 84% at 14% 0%, rgba(76, 134, 242, 0.40) 0%, transparent 65%),
+    radial-gradient(94% 76% at 88% 8%, rgba(235, 192, 112, 0.34) 0%, transparent 62%),
+    linear-gradient(180deg, #d3e3fc 0%, #eaeef9 55%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-lahai {
+  background: radial-gradient(112% 82% at 16% 0%, rgba(124, 108, 240, 0.38) 0%, transparent 66%),
+    radial-gradient(92% 74% at 88% 10%, rgba(92, 188, 248, 0.30) 0%, transparent 62%),
+    linear-gradient(180deg, #dcdafc 0%, #ececfc 54%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-blackshores {
+  background: radial-gradient(116% 84% at 16% 0%, rgba(50, 146, 206, 0.38) 0%, transparent 66%),
+    radial-gradient(90% 72% at 86% 12%, rgba(96, 168, 212, 0.26) 0%, transparent 60%),
+    linear-gradient(180deg, #cfe3f2 0%, #e4eff7 54%, var(--fx-bg) 100%);
+}
+
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-all {
+  background: radial-gradient(115% 82% at 16% 0%, rgba(78, 134, 224, 0.34) 0%, transparent 65%),
+    radial-gradient(90% 70% at 88% 10%, rgba(88, 128, 188, 0.22) 0%, transparent 62%),
+    linear-gradient(180deg, #1b2434 0%, #171c27 54%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-huanglong {
+  background: radial-gradient(115% 84% at 18% 0%, rgba(42, 162, 140, 0.38) 0%, transparent 66%),
+    radial-gradient(88% 72% at 88% 12%, rgba(196, 158, 86, 0.20) 0%, transparent 62%),
+    linear-gradient(180deg, #132c28 0%, #152122 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-rinascita {
+  background: radial-gradient(115% 84% at 16% 0%, rgba(68, 126, 232, 0.42) 0%, transparent 66%),
+    radial-gradient(90% 74% at 88% 10%, rgba(218, 174, 92, 0.25) 0%, transparent 62%),
+    linear-gradient(180deg, #162440 0%, #171d2c 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-lahai {
+  background: radial-gradient(115% 84% at 16% 0%, rgba(124, 108, 240, 0.42) 0%, transparent 66%),
+    radial-gradient(90% 74% at 88% 10%, rgba(72, 176, 242, 0.24) 0%, transparent 62%),
+    linear-gradient(180deg, #211d40 0%, #191a2a 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-blackshores {
+  background: radial-gradient(116% 84% at 16% 0%, rgba(44, 142, 206, 0.42) 0%, transparent 66%),
+    radial-gradient(88% 72% at 86% 12%, rgba(84, 162, 204, 0.22) 0%, transparent 60%),
+    linear-gradient(180deg, #112638 0%, #141d29 55%, var(--fx-bg) 100%);
+}
+
+.fx-frm-scroll {
+  position: relative; z-index: 5; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding-top: var(--fx-hdr-h, 68px); display: flex; flex-direction: column; scroll-behavior: smooth;
+  overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+}
+.fx-frm-scroll::-webkit-scrollbar { width: 4px; }
+.fx-frm-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 999px; }
+
+/* 搜索栏：去除外层框线，保持与飞讯/图鉴完全一致的纯净胶囊输入框 */
+.fx-frm-search-bar { background: transparent !important; border-bottom: none !important; }
+#fx-main-panel .fx-frm-search-bar .fx-top-search-input {
+  background-color: var(--frm-glass-strong) !important;
+  border-color: var(--frm-glass-border) !important;
+  backdrop-filter: blur(10px);
+}
+
+/* 顶部论坛舞台：4 格总览 <-> Hero 头像升起 */
+.fx-frm-stage { position: relative; padding: 8px 14px 16px; flex-shrink: 0; }
+.fx-frm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fx-frm-stage.is-hero .fx-frm-grid { display: none; }
+
+#fx-main-panel .fx-frm-grid-card {
+  appearance: none; border: none !important; background: transparent !important;
+  padding: 6px 2px 4px !important; margin: 0 !important; border-radius: 16px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--fx-text);
+  transition: transform 0.22s var(--frm-ease-out);
+}
+#fx-main-panel .fx-frm-grid-card:hover { transform: translateY(-2px); }
+#fx-main-panel .fx-frm-grid-card:active { transform: scale(0.93); }
+
+.fx-frm-logo-orb {
+  position: relative; width: 54px; height: 54px; border-radius: 18px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--frm-glass-strong);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1), inset 0 1px 0 var(--frm-avatar-rim);
+  backdrop-filter: blur(12px);
+  transition: transform 0.26s var(--frm-ease-spatial), box-shadow 0.24s var(--frm-ease-effects);
+}
+.fx-frm-logo-orb img { width: 38px; height: 38px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12)); }
+#fx-main-panel[data-theme="dark"] .fx-frm-logo-orb img { filter: brightness(1.08) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45)); }
+.fx-frm-logo-orb.is-huanglong { background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(210, 240, 233, 0.86)); }
+.fx-frm-logo-orb.is-rinascita { background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(218, 232, 255, 0.86)); }
+.fx-frm-logo-orb.is-lahai { background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(226, 224, 255, 0.86)); }
+.fx-frm-logo-orb.is-blackshores { background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(210, 232, 246, 0.86)); }
+#fx-main-panel[data-theme="dark"] .fx-frm-logo-orb.is-huanglong { background: linear-gradient(145deg, rgba(38, 72, 66, 0.9), rgba(24, 44, 42, 0.9)); }
+#fx-main-panel[data-theme="dark"] .fx-frm-logo-orb.is-rinascita { background: linear-gradient(145deg, rgba(38, 58, 96, 0.9), rgba(25, 36, 60, 0.9)); }
+#fx-main-panel[data-theme="dark"] .fx-frm-logo-orb.is-lahai { background: linear-gradient(145deg, rgba(54, 48, 96, 0.9), rgba(32, 30, 58, 0.9)); }
+#fx-main-panel[data-theme="dark"] .fx-frm-logo-orb.is-blackshores { background: linear-gradient(145deg, rgba(28, 60, 86, 0.9), rgba(20, 38, 54, 0.9)); }
+
+.fx-frm-grid-name { font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; color: var(--fx-text); white-space: nowrap; }
+.fx-frm-grid-sub { font-size: calc(10.5px * var(--fx-font-scale, 1)); color: var(--fx-time); margin-top: -4px; }
+
+.fx-frm-hero { display: none; flex-direction: column; gap: 13px; }
+.fx-frm-stage.is-hero .fx-frm-hero { display: flex; }
+.fx-frm-hero-top { display: flex; align-items: center; gap: 13px; padding: 2px 2px 0; }
+.fx-frm-hero-avatar {
+  position: relative; width: 60px; height: 60px; border-radius: 20px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18), inset 0 1px 0 var(--frm-avatar-rim);
+  will-change: transform;
+}
+.fx-frm-hero-avatar::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 24px;
+  background: radial-gradient(circle, var(--frm-accent-soft) 0%, transparent 72%);
+  z-index: -1; animation: fxFrmPulse 3.6s ease-in-out infinite;
+}
+.fx-frm-hero-avatar img { width: 43px; height: 43px; object-fit: contain; }
+.fx-frm-hero-info { flex: 1; min-width: 0; animation: fxFrmCardIn 0.32s var(--frm-ease-out) both; }
+.fx-frm-hero-title { font-size: calc(19px * var(--fx-font-scale, 1)); font-weight: 700; color: var(--fx-text); line-height: 1.24; }
+.fx-frm-hero-desc { margin-top: 3px; font-size: calc(12px * var(--fx-font-scale, 1)); color: var(--fx-time); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 底部 4 个论坛胶囊等分自适应面板宽度，超长文字自动省略号不溢出 */
+.fx-frm-hero-dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+#fx-main-panel .fx-frm-dock-pill {
+  min-width: 0; width: 100%; border: 1px solid transparent !important; background: var(--frm-glass) !important;
+  color: var(--fx-text) !important; backdrop-filter: blur(10px);
+  padding: 5px 6px !important; margin: 0 !important; border-radius: 999px;
+  font-size: calc(10.8px * var(--fx-font-scale, 1)); font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; opacity: 0.84;
+  transition: transform 0.16s var(--frm-ease-out), background 0.22s var(--frm-ease-effects), opacity 0.2s ease, border-color 0.2s ease;
+}
+#fx-main-panel .fx-frm-dock-pill span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#fx-main-panel .fx-frm-dock-pill:active { transform: scale(0.94); }
+#fx-main-panel .fx-frm-dock-pill.is-active {
+  background: var(--frm-glass-strong) !important; color: var(--frm-accent) !important;
+  font-weight: 700; opacity: 1; border-color: var(--frm-glass-border) !important; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+.fx-frm-dock-ico { width: 15px; height: 15px; flex-shrink: 0; object-fit: contain; display: block; pointer-events: none; }
+
+/* 圆角无缝承接板 */
+.fx-frm-sheet {
+  position: relative; flex: 1; background: var(--frm-sheet-grad);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.04), inset 0 1px 0 var(--frm-avatar-rim);
+  padding: 12px 12px 92px; min-height: 420px; transition: transform 0.34s var(--frm-ease-out);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-sheet { box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.fx-frm-feed { display: flex; flex-direction: column; gap: 10px; }
+
+/* ===== 公共右下角悬浮双球（匿名论坛 & 好友动态共享） ===== */
+.fx-fab-stack {
+  position: absolute; right: 15px; bottom: 18px; z-index: 22;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.fx-fab-stack.is-hidden { opacity: 0; pointer-events: none; transform: translate3d(0, 14px, 0) scale(0.9); }
+#fx-main-panel .fx-fab-mini {
+  width: 40px; height: 40px; padding: 0 !important; margin: 0 !important; border-radius: 50%;
+  border: 1px solid var(--fx-border) !important;
+  background: var(--fx-header-bg) !important; color: var(--fx-text) !important;
+  backdrop-filter: blur(12px); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 0.16s cubic-bezier(0.23, 1, 0.32, 1), color 0.18s ease;
+}
+#fx-main-panel .fx-fab-mini:hover { transform: translateY(-2px); color: #4a9eff !important; }
+#fx-main-panel .fx-fab-mini:active { transform: scale(0.9); }
+#fx-main-panel .fx-fab-mini.is-spinning svg { animation: fxFrmSpin 0.72s linear infinite; }
+#fx-main-panel .fx-fab-mini.is-spin-once svg { animation: fxFrmSpin 0.56s cubic-bezier(0.23, 1, 0.32, 1); }
+
+#fx-main-panel .fx-fab-primary {
+  width: 48px; height: 48px; padding: 0 !important; margin: 0 !important; border-radius: 50%; border: none !important;
+  background: var(--fx-fab-grad, linear-gradient(135deg, #4b9eff 0%, #2f7ef2 100%)) !important;
+  color: #ffffff !important; box-shadow: var(--fx-fab-shadow, 0 8px 22px rgba(47, 126, 242, 0.34));
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1.08, 0.36, 1), background 0.35s ease;
+}
+#fx-main-panel .fx-fab-primary:hover { transform: translateY(-2px) scale(1.03); }
+#fx-main-panel .fx-fab-primary:active { transform: scale(0.91); }

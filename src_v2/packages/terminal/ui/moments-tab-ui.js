@@ -29,10 +29,12 @@ import {
 } from '../core/moments-engine.js';
 import { syncHeaderAndViews, openTerminalToChat, switchRootTab } from './shell-layout.js';
 import { toggleHdrPopover } from './drag-tabs-helper.js';
+import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
 import {
   fxRenderEmojiPanel,
   fxSetEmojiPickerContext,
   fxRestoreEmojiPanelToChat,
+  fxOpenAnchoredEmojiPanel,
 } from './emoji-panel-ui.js';
 import {
   hydrateMomentPhotos,
@@ -48,6 +50,7 @@ import {
   openMomentsDigestModal,
   openRefreshRegionSheet,
   updateComposeAudienceUI,
+  applyMomentsSearchFilter,
   bindMomentsComposeAndOverlays,
 } from './moments-compose-ui.js';
 import momentsViewHtml from './templates/moments-view.html';
@@ -75,35 +78,17 @@ function showMomentsToast(msg, keepOpen = false) {
   }
 }
 
-function insertTextAtCursor(el, text) {
-  if (!el) return;
-  const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
-  const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
-  el.value = el.value.slice(0, start) + text + el.value.slice(end);
-  const pos = start + text.length;
-  try { el.setSelectionRange(pos, pos); } catch { /* ignore */ }
-  el.focus();
-}
-
-function openSharedEmojiPicker(explicitMembers, targetEl) {
+function openSharedEmojiPicker(explicitMembers, targetEl, triggerEl) {
   const p$ = getJQ();
   if (!p$) return;
-  const $ep = p$('#fx-emoji-panel');
-  const $view = p$('#fx-view-moments');
-  if (!$ep.length || !$view.length) return;
-  if ($ep.parent()[0] === $view[0] && $ep.is(':visible')) {
-    $ep.fadeOut(140);
-    return;
-  }
   fxSetEmojiPickerContext({
     explicitMembers,
-    onPick: (tag) => insertTextAtCursor(targetEl, tag),
+    onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag),
   });
   uiState.emojiManageMode = false;
   uiState.emojiTabsExpanded = false;
-  $ep.addClass('is-moments-picker').appendTo($view);
-  fxRenderEmojiPanel('group_moments', true);
-  $ep.css('display', 'flex').hide().fadeIn(140);
+  p$('#fx-emoji-panel').addClass('is-moments-picker').removeClass('is-simple-picker');
+  fxOpenAnchoredEmojiPanel(triggerEl, () => fxRenderEmojiPanel('group_moments', true));
 }
 
 function syncScrollHeaderState() {
@@ -117,7 +102,8 @@ function syncScrollHeaderState() {
   }
   if (uiState.activeRootTab !== 'discover' || uiState.activeDiscoverSubView !== 'moments' || uiState.activeOverlayView) return;
   const el = p$('#fx-mom-scroll')[0];
-  $panel.toggleClass('fx-moments-scrolled', Boolean(el && el.scrollTop > 142));
+  const searchOpen = p$('#fx-mom-search-bar').hasClass('is-open');
+  $panel.toggleClass('fx-moments-scrolled', Boolean(searchOpen || (el && el.scrollTop > 142)));
 }
 
 function refreshSyncChipsInPlace() {
@@ -168,6 +154,7 @@ function setCardReplyDrawerState(postId, open, targetAuthor = '', commentId = ''
   const $wrap = $card.find(`.fx-mom-reply-wrap[data-reply-wrap="${postId}"]`);
   const $inner = $wrap.find('.fx-mom-reply-inner');
   $inner.html(buildReplyDrawerInnerHtml(postId, targetAuthor));
+  bindEmojiTokenInput($inner.find('.fx-mom-reply-input')[0]);
   $card.find('[data-mom-action="comment"]').addClass('is-active');
   if (commentId) $card.find(`.fx-mom-comment-row[data-mom-comment-id="${commentId}"]`).addClass('is-replying');
   void $wrap[0]?.offsetHeight;
@@ -237,7 +224,9 @@ export function renderMomentsView() {
   uiState.pendingMomentsScrollTop = null;
   const $stream = p$('#fx-mom-stream');
   $stream.html(buildMomentsStreamHtml(plan, { activeReplyPostId, activeReplyTarget, activeReplyCommentId }));
+  $stream.find('.fx-mom-reply-input').each(function () { bindEmojiTokenInput(this); });
   hydrateMomentPhotos($stream);
+  applyMomentsSearchFilter();
   if (scrollEl && targetTop > 0) {
     const prevBeh = scrollEl.style.scrollBehavior;
     scrollEl.style.scrollBehavior = 'auto';
@@ -290,6 +279,7 @@ export function mountAndBindMomentsUI() {
   if (tplPopover) p$('.fx-header-main').append(tplPopover.innerHTML);
   if (tplViews) p$('#fx-bottom-tabs').before(tplViews.innerHTML);
   p$('#fx-view-set-moments').attr('data-theme', p$('#fx-main-panel').attr('data-theme') || 'light');
+  bindEmojiTokenInput(p$('#fx-mom-compose-text')[0]);
 
   p$('#fx-discover-open-moments').on('click', () => { openMomentsSubView().catch(() => {}); });
   p$('#fx-main-panel').on('click', '#fx-moments-refresh-btn', (e) => {
@@ -448,7 +438,7 @@ export function mountAndBindMomentsUI() {
         members.push(activeReplyTarget);
       }
       const inp = p$(this).closest('.fx-mom-reply-box').find('.fx-mom-reply-input')[0];
-      openSharedEmojiPicker(members, inp);
+      openSharedEmojiPicker(members, inp, this);
     })
     .on('click', '.fx-mom-reply-send', function () {
       const postId = p$(this).attr('data-post-id');

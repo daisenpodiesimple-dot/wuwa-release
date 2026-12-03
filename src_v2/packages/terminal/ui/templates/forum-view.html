@@ -1,0 +1,216 @@
+<!-- 匿名论坛独立模板片段：复用终端顶栏、搜索栏、底部 Sheet 与全局表情面板（咕咕河豚纯净模式） -->
+<template id="fx-tpl-forum-discover-cell">
+  <div class="fx-me-group fx-discover-forum-group">
+    <button type="button" class="fx-me-cell fx-discover-forum-cell" id="fx-discover-open-forum">
+      <span class="fx-discover-forum-ico" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
+          <rect x="2.5" y="3.5" width="19" height="14.5" rx="4.5" fill="#4a9eff"/>
+          <path d="M8.5 17.5L5.8 20.6a.6.6 0 0 1-1-.45v-3.2" fill="#4a9eff"/>
+          <circle cx="8.6" cy="10.7" r="1.35" fill="#ffffff"/>
+          <circle cx="12" cy="10.7" r="1.35" fill="#ffffff"/>
+          <circle cx="15.4" cy="10.7" r="1.35" fill="#ffffff"/>
+        </svg>
+      </span>
+      <span class="fx-me-label">匿名论坛</span>
+      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
+    </button>
+  </div>
+</template>
+
+<template id="fx-tpl-forum-hdr-btns">
+  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-forum-search-btn" title="搜索帖子" style="display:none;">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="M20 20l-3.8-3.8"/>
+    </svg>
+  </button>
+  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-forum-plus-btn" title="更多" style="display:none;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.75"/>
+      <circle cx="12" cy="12" r="1.75"/>
+      <circle cx="19" cy="12" r="1.75"/>
+    </svg>
+  </button>
+</template>
+
+<template id="fx-tpl-forum-popover">
+  <div class="fx-hdr-popover" id="fx-forum-popover">
+    <button type="button" class="fx-popover-item" id="fx-frm-pop-persona">
+      <i class="fa-solid fa-mask"></i>
+      <span>我的马甲</span>
+    </button>
+  </div>
+</template>
+
+<template id="fx-tpl-forum-views">
+  <div class="fx-view" id="fx-view-forum" data-forum="all">
+    <div class="fx-frm-list-screen" id="fx-frm-list-screen">
+      <div class="fx-frm-atmo-backdrop" aria-hidden="true">
+        <div class="fx-frm-atmo-layer fx-frm-atmo-all is-active" data-atmo="all"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-huanglong" data-atmo="huanglong"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-rinascita" data-atmo="rinascita"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-lahai" data-atmo="lahai"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-blackshores" data-atmo="blackshores"></div>
+      </div>
+
+      <div class="fx-frm-scroll" id="fx-frm-scroll">
+        <div class="fx-top-search-bar fx-frm-search-bar" id="fx-frm-search-bar">
+          <div class="fx-top-search-inner">
+            <div class="fx-top-search-box">
+              <i class="fa-solid fa-magnifying-glass fx-top-search-ico"></i>
+              <input type="text" class="fx-top-search-input" id="fx-frm-search-input" placeholder="搜索帖子、回复、作者或属地...">
+              <span class="fx-top-search-clear" id="fx-frm-search-clear" style="display:none;">✕</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-frm-stage" id="fx-frm-stage">
+          <div class="fx-frm-grid" id="fx-frm-grid"></div>
+          <div class="fx-frm-hero" id="fx-frm-hero">
+            <div class="fx-frm-hero-top">
+              <div class="fx-frm-hero-avatar" id="fx-frm-hero-avatar">
+                <img id="fx-frm-hero-avatar-img" src="" alt="">
+              </div>
+              <div class="fx-frm-hero-info" id="fx-frm-hero-info">
+                <div class="fx-frm-hero-title" id="fx-frm-hero-title"></div>
+                <div class="fx-frm-hero-desc" id="fx-frm-hero-desc"></div>
+              </div>
+            </div>
+            <div class="fx-frm-hero-dock" id="fx-frm-hero-dock"></div>
+          </div>
+        </div>
+
+        <div class="fx-frm-sheet" id="fx-frm-sheet">
+          <div class="fx-frm-feed" id="fx-frm-feed"></div>
+        </div>
+      </div>
+
+      <!-- 公共右下角悬浮双球（刷新 + 写帖笔尖图标） -->
+      <div class="fx-fab-stack" id="fx-frm-fab-stack">
+        <button type="button" class="fx-fab-mini" id="fx-frm-fab-refresh" data-frm-action="open-refresh" title="刷新帖子">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <button type="button" class="fx-fab-primary" id="fx-frm-fab-compose" data-frm-action="open-compose" title="发布新帖">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"/>
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 帖子详情侧滑层 -->
+    <div class="fx-frm-detail-screen" id="fx-frm-detail-screen" aria-hidden="true">
+      <div class="fx-frm-detail-scroll" id="fx-frm-detail-scroll"></div>
+      <div class="fx-frm-reply-dock" id="fx-frm-reply-dock">
+        <div class="fx-frm-reply-target" id="fx-frm-reply-target">
+          <span id="fx-frm-reply-target-text"></span>
+          <button type="button" class="fx-frm-reply-cancel" data-frm-action="clear-reply-target">取消</button>
+        </div>
+        <div class="fx-frm-reply-row">
+          <button type="button" class="fx-frm-reply-persona" id="fx-frm-reply-persona-btn" title="切换马甲与 IP 属地"></button>
+          <div class="fx-frm-reply-input-wrap">
+            <div class="fx-tok-wrap is-single-line">
+              <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
+              <input type="text" class="fx-frm-reply-input fx-tok-input" id="fx-frm-reply-input" maxlength="500" placeholder="写一句回复..." autocomplete="off">
+            </div>
+            <button type="button" class="fx-frm-emoji-btn" id="fx-frm-reply-emoji" data-frm-action="open-emoji" title="咕咕河豚表情">
+              <i class="fa-regular fa-face-smile"></i>
+            </button>
+          </div>
+          <button type="button" class="fx-frm-send-btn" id="fx-frm-reply-send" data-frm-action="submit-reply">发送</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 复用公共底部 Sheet：选择刷新论坛与属地 -->
+    <div class="fx-mom-sheet-mask" id="fx-frm-refresh-sheet">
+      <div class="fx-mom-sheet-panel fx-mom-region-panel">
+        <div class="fx-mom-region-hdr">
+          <span>选择刷新论坛</span>
+          <button type="button" class="fx-mom-modal-close" data-frm-action="close-refresh">✕</button>
+        </div>
+        <div class="fx-mom-region-body" id="fx-frm-refresh-body"></div>
+      </div>
+    </div>
+
+    <!-- 复用公共底部 Sheet：发布新帖 -->
+    <div class="fx-mom-sheet-mask" id="fx-frm-compose-sheet">
+      <div class="fx-mom-sheet-panel fx-mom-region-panel">
+        <div class="fx-mom-region-hdr">
+          <span>发布新帖</span>
+          <button type="button" class="fx-mom-modal-close" data-frm-action="close-compose">✕</button>
+        </div>
+        <div class="fx-mom-region-body">
+          <button type="button" class="fx-frm-persona-bar" id="fx-frm-compose-persona"></button>
+          <div class="fx-frm-compose-forums" id="fx-frm-compose-forums"></div>
+          <input type="text" class="fx-frm-c-title" id="fx-frm-compose-title" maxlength="80" placeholder="帖子标题...">
+          <div class="fx-tok-wrap fx-tok-wrap-area">
+            <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
+            <textarea class="fx-mom-compose-input fx-tok-input" id="fx-frm-compose-text" rows="4" maxlength="1200" placeholder="写点什么..."></textarea>
+          </div>
+          <div class="fx-mom-compose-bar">
+            <div class="fx-mom-compose-tools">
+              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-photo" title="添加照片">
+                <i class="fa-regular fa-image"></i><span>相册图片</span>
+              </button>
+              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-scene" title="文字描述配图">
+                <i class="fa-solid fa-camera"></i><span>文字配图</span>
+              </button>
+              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-emoji" title="插入咕咕河豚表情">
+                <i class="fa-regular fa-face-smile"></i><span>表情</span>
+              </button>
+            </div>
+            <div class="fx-mom-compose-submit">
+              <button type="button" class="fx-mom-cancel-btn" data-frm-action="close-compose">取消</button>
+              <button type="button" class="fx-mom-publish-btn" data-frm-action="submit-post">发布</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 复用公共底部 Sheet：我的马甲（匿名昵称 + IP 属地自动识别/手动设置） -->
+    <div class="fx-mom-sheet-mask fx-frm-persona-mask" id="fx-frm-persona-sheet">
+      <div class="fx-mom-sheet-panel fx-mom-region-panel">
+        <div class="fx-mom-region-hdr">
+          <span>我的马甲</span>
+          <button type="button" class="fx-mom-modal-close" id="fx-frm-persona-close">✕</button>
+        </div>
+        <div class="fx-mom-region-body">
+          <div class="fx-frm-persona-sec">
+            <div class="fx-frm-ip-lbl">匿名昵称 <em>*</em></div>
+            <div class="fx-frm-persona-nick-row">
+              <input type="text" class="fx-frm-ip-input" id="fx-frm-persona-nick" maxlength="20" placeholder="输入匿名昵称...">
+              <button type="button" class="fx-frm-rand-btn" id="fx-frm-persona-rand-nick" title="随机换一个昵称"><i class="fa-solid fa-dice"></i><span>随机</span></button>
+            </div>
+          </div>
+          <div class="fx-frm-persona-sec">
+            <div class="fx-frm-ip-lbl">IP 属地 <em>*</em></div>
+            <button type="button" class="fx-frm-persona-auto" id="fx-frm-persona-auto-btn">
+              <span class="fx-frm-persona-auto-left">
+                <i class="fa-solid fa-location-crosshairs"></i>
+                <div>
+                  <div class="fx-frm-persona-auto-title">自动识别当前所在地</div>
+                  <div class="fx-frm-persona-auto-sub" id="fx-frm-persona-auto-sub">跟随当前位置变量</div>
+                </div>
+              </span>
+              <span class="fx-frm-persona-auto-tag">自动</span>
+            </button>
+            <input type="text" class="fx-frm-ip-input" id="fx-frm-persona-ip" maxlength="20" placeholder="或手动输入自定义 IP 属地（必填）">
+            <div class="fx-frm-ip-chips" id="fx-frm-persona-ip-presets"></div>
+          </div>
+          <div class="fx-mom-compose-bar" style="justify-content:flex-end;">
+            <div class="fx-mom-compose-submit">
+              <button type="button" class="fx-mom-cancel-btn" id="fx-frm-persona-cancel">取消</button>
+              <button type="button" class="fx-mom-publish-btn" id="fx-frm-persona-save">保存</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

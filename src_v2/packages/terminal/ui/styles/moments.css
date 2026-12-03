@@ -64,7 +64,8 @@
 
 /* 主视图与顶部大封面（244px + 圆形跨边头像） */
 #fx-view-moments { position: relative; background: var(--fx-mom-card-bg); overflow: hidden; }
-.fx-mom-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 32px; scroll-behavior: smooth; }
+.fx-mom-search-bar { position: absolute; top: var(--fx-hdr-h, 66px); left: 0; right: 0; z-index: 30; }
+.fx-mom-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px; scroll-behavior: smooth; }
 .fx-mom-scroll::-webkit-scrollbar { width: 4px; }
 .fx-mom-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 2px; }
 
@@ -127,14 +128,8 @@
 .fx-mom-notif-pill img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
 .fx-mom-notif-pill i { font-size: 10px; opacity: 0.65; }
 
-/* 平滑展开的发动态抽屉 */
-.fx-mom-compose-shell {
-  display: grid; grid-template-rows: 0fr; opacity: 0; pointer-events: none;
-  transition: grid-template-rows 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-}
-.fx-mom-compose-shell.is-open { grid-template-rows: 1fr; opacity: 1; pointer-events: auto; }
-.fx-mom-compose-inner { overflow: hidden; min-height: 0; }
-.fx-mom-compose { padding: 12px 16px; border-top: 1px solid var(--fx-border); border-bottom: 1px solid var(--fx-border); background: var(--fx-mom-subtle-bg); }
+/* 底部上滑发动态 Sheet 内表单（复用 .fx-mom-sheet-mask / .fx-mom-sheet-panel） */
+.fx-mom-compose { padding: 12px 16px 14px; background: var(--fx-mom-card-bg); max-height: 70vh; overflow-y: auto; }
 #fx-main-panel .fx-mom-compose-input {
   width: 100%; box-sizing: border-box; resize: vertical; min-height: 70px; max-height: 180px;
   padding: 9px 11px !important; border-radius: 9px !important; border: 1px solid var(--fx-border) !important;
@@ -370,12 +365,6 @@
 }
 .fx-mom-comment-row:hover .fx-mom-c-del { opacity: 0.85; }
 #fx-main-panel .fx-mom-c-del:hover { opacity: 1 !important; color: #e53e3e !important; }
-
-/* 复用现有表情包面板在动态页的悬浮定位 */
-#fx-view-moments #fx-emoji-panel.is-moments-picker {
-  position: absolute !important; left: 50% !important; bottom: 14px !important;
-  transform: translateX(-50%); z-index: 80 !important;
-}
 
 /* 封面底部 ActionSheet、摘要/互动弹窗、真实照片灯箱与设置缩略图 */
 .fx-mom-sheet-mask, .fx-mom-modal-mask, .fx-mom-lightbox {

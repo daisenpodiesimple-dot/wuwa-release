@@ -55,7 +55,9 @@ export function updateCurrentTimeBarUI() {
   if (!$bar.length) return;
   const curTime = getCurrentGameTime();
   const isValid = fxValidateTime(curTime);
-  p$('#fx-current-time-text').text(curTime || '未知时间');
+  const hhmm = isValid ? (String(curTime || '').match(/(\d{1,2}:\d{2})/)?.[1] || '') : '';
+  p$('#fx-current-time-text').text(hhmm || curTime || '未知时间');
+  $bar.attr('title', curTime ? `${curTime}（点击修改当前游戏时间）` : '点击修改当前游戏时间');
   p$('#fx-current-time-warn').toggle(!isValid);
   $bar.toggleClass('fx-time-bar-invalid', !isValid);
 }

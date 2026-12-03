@@ -21,6 +21,7 @@ const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
 let customEmojiCtx = null;
+let lastEmojiAnchorEl = null;
 
 export function fxSetEmojiPickerContext(ctx) {
   customEmojiCtx = ctx || null;
@@ -29,13 +30,53 @@ export function fxSetEmojiPickerContext(ctx) {
 export function fxRestoreEmojiPanelToChat() {
   const p$ = getJQ();
   customEmojiCtx = null;
+  lastEmojiAnchorEl = null;
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
-  const $inputArea = p$('#fx-view-chat .fx-input-area');
-  if ($ep.length && $inputArea.length && $ep.parent()[0] !== $inputArea[0]) {
-    $ep.removeClass('is-moments-picker').hide();
-    $inputArea.find('#fx-mention-panel').before($ep);
+  if ($ep.length) {
+    $ep.removeClass('is-moments-picker is-simple-picker is-below').hide();
   }
+}
+
+/** 统一锚点弹出：默认按钮上方居中，横向不超窗，上方空间不足时翻至按钮下方 */
+export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
+  const p$ = getJQ();
+  const $ep = p$?.('#fx-emoji-panel');
+  const $host = p$?.('#fx-main-panel');
+  if (!$ep?.length || !$host?.length) return false;
+  if ($ep.is(':visible') && triggerEl && lastEmojiAnchorEl === triggerEl) {
+    $ep.fadeOut(130);
+    lastEmojiAnchorEl = null;
+    return false;
+  }
+  if ($ep.parent()[0] !== $host[0]) $ep.appendTo($host);
+  lastEmojiAnchorEl = triggerEl || null;
+  if (typeof renderFn === 'function') renderFn();
+
+  $ep.css({ display: 'flex', visibility: 'hidden', left: '8px', top: '8px', bottom: 'auto', right: 'auto' });
+  const hRect = $host[0].getBoundingClientRect();
+  const pw = $ep[0].offsetWidth || Math.min(306, Math.max(220, hRect.width - 16));
+  const ph = $ep[0].offsetHeight || 294;
+  const pad = 8;
+  const gap = 8;
+  let left = Math.max(pad, (hRect.width - pw) / 2);
+  let top = Math.max(pad, hRect.height - ph - 58);
+  let isBelow = false;
+
+  if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
+    const bRect = triggerEl.getBoundingClientRect();
+    left = Math.max(pad, Math.min(hRect.width - pw - pad, bRect.left + bRect.width / 2 - hRect.left - pw / 2));
+    const above = bRect.top - hRect.top - pad;
+    const below = hRect.bottom - bRect.bottom - pad;
+    isBelow = above < ph + gap && below > above;
+    top = isBelow
+      ? Math.min(hRect.height - ph - pad, bRect.bottom - hRect.top + gap)
+      : Math.max(pad, bRect.top - hRect.top - ph - gap);
+  }
+  $ep.toggleClass('is-below', isBelow)
+    .css({ left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, bottom: 'auto', right: 'auto', visibility: '' })
+    .hide().fadeIn(140);
+  return true;
 }
 
 export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
@@ -88,14 +129,25 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
 
   const $panel = p$('#fx-emoji-panel');
   const fxEmojiMap = getFxEmojiMap();
+  const simpleGroupId = String(customEmojiCtx?.simpleGroupId || '').trim();
+  const isSimpleMode = Boolean(simpleGroupId);
+  $panel.toggleClass('is-simple-picker', isSimpleMode);
   const explicitMembers = customEmojiCtx?.explicitMembers ?? null;
   const activeList = fxGetActiveEmojiGroups(chatKey, explicitMembers);
   const allGroups = fxEmojiMap && Array.isArray(fxEmojiMap.groups) ? fxEmojiMap.groups : FX_EMBEDDED_EMOJI_MAP.groups;
   const manualSet = new Set(fxGetManualEmojiGroups());
   const activeIds = new Set(activeList.map((x) => x.group.id));
-  const tabsSignature = activeList.map((x) => x.group.id).join('|') + '@' + ((fxEmojiMap && fxEmojiMap.version) || '');
+  const tabsSignature =
+    (isSimpleMode ? `simple:${simpleGroupId}` : activeList.map((x) => x.group.id).join('|')) +
+    '@' + ((fxEmojiMap && fxEmojiMap.version) || '');
 
-  if (
+  if (isSimpleMode) {
+    uiState.emojiManageMode = false;
+    uiState.emojiSearchOpen = false;
+    uiState.emojiSearchQuery = '';
+    uiState.emojiTabsExpanded = false;
+    uiState.activeEmojiTabId = simpleGroupId;
+  } else if (
     !uiState.activeEmojiTabId ||
     (uiState.activeEmojiTabId !== '__recent__' && uiState.activeEmojiTabId !== '__fav__' && !activeIds.has(uiState.activeEmojiTabId))
   ) {
@@ -276,7 +328,17 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
   }
 
   let itemsToRender = [];
-  if (isSearching) {
+  if (isSimpleMode) {
+    const simpleGroup = allGroups.find((g) => g && g.id === simpleGroupId) || activeList[0]?.group || null;
+    $panel.find('#fx-emoji-hdr-title').text(simpleGroup ? `${simpleGroup.name} (${simpleGroup.items.length})` : '暂无可用表情');
+    $panel.find('#fx-emoji-hdr-tag').text('');
+    if (simpleGroup) {
+      itemsToRender = simpleGroup.items.map((it) => {
+        const fk = `${simpleGroup.name}-${it.name}`;
+        return { fullKey: fk, shortName: it.name, origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file) };
+      });
+    }
+  } else if (isSearching) {
     itemsToRender = buildSearchResults(allGroups, activeIds, uiState.emojiSearchQuery);
     const lockedCnt = itemsToRender.filter((x) => x.isLocked).length;
     $panel.find('#fx-emoji-hdr-title').text(`搜索结果 (${itemsToRender.length})`);
@@ -358,29 +420,31 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
         lockBadge.innerHTML = LOCK_SVG;
         slot.appendChild(lockBadge);
       }
-      const isCardFav = panelFavSet.has(it.fullKey);
-      const favBtn = docObj.createElement('button');
-      favBtn.type = 'button';
-      favBtn.className = 'fx-emoji-card-fav' + (isCardFav ? ' is-fav' : '');
-      favBtn.title = isCardFav ? '取消收藏' : '加入收藏';
-      favBtn.innerHTML = `<i class="${isCardFav ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
-      favBtn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        const res = await fxToggleFavoriteEmoji(it.fullKey);
-        if (res.added) panelFavSet.add(it.fullKey);
-        else panelFavSet.delete(it.fullKey);
-        fxSyncChatEmojiFavButtons(it.fullKey, res.added);
-        notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${it.fullKey}」` : `已取消收藏「${it.fullKey}」`);
-        if (uiState.activeEmojiTabId === '__fav__' && !isSearching) {
-          hidePreview();
-          fxRenderEmojiPanel(chatKey, false);
-        } else {
-          favBtn.classList.toggle('is-fav', res.added);
-          favBtn.title = res.added ? '取消收藏' : '加入收藏';
-          favBtn.innerHTML = `<i class="${res.added ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
-        }
-      });
-      slot.appendChild(favBtn);
+      if (!isSimpleMode) {
+        const isCardFav = panelFavSet.has(it.fullKey);
+        const favBtn = docObj.createElement('button');
+        favBtn.type = 'button';
+        favBtn.className = 'fx-emoji-card-fav' + (isCardFav ? ' is-fav' : '');
+        favBtn.title = isCardFav ? '取消收藏' : '加入收藏';
+        favBtn.innerHTML = `<i class="${isCardFav ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
+        favBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          const res = await fxToggleFavoriteEmoji(it.fullKey);
+          if (res.added) panelFavSet.add(it.fullKey);
+          else panelFavSet.delete(it.fullKey);
+          fxSyncChatEmojiFavButtons(it.fullKey, res.added);
+          notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${it.fullKey}」` : `已取消收藏「${it.fullKey}」`);
+          if (uiState.activeEmojiTabId === '__fav__' && !isSearching) {
+            hidePreview();
+            fxRenderEmojiPanel(chatKey, false);
+          } else {
+            favBtn.classList.toggle('is-fav', res.added);
+            favBtn.title = res.added ? '取消收藏' : '加入收藏';
+            favBtn.innerHTML = `<i class="${res.added ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
+          }
+        });
+        slot.appendChild(favBtn);
+      }
       const label = docObj.createElement('div');
       label.className = 'fx-emoji-label';
       label.textContent = it.shortName;
@@ -399,7 +463,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
           return;
         }
         hidePreview();
-        fxRecordRecentEmoji(it.fullKey);
+        if (!isSimpleMode) fxRecordRecentEmoji(it.fullKey);
         const tag = `[表情: ${fxNormalizeEmojiName(it.fullKey)}]`;
         if (customEmojiCtx && typeof customEmojiCtx.onPick === 'function') {
           customEmojiCtx.onPick(tag);

@@ -22,6 +22,8 @@ import settingsTabsExtraCss from './ui/styles/settings-tabs-extra.css';
 import cgGalleryCss from './ui/styles/cg-gallery.css';
 import mainlineSmsCss from './ui/styles/mainline-sms.css';
 import momentsCss from './ui/styles/moments.css';
+import forumCss from './ui/styles/forum.css';
+import forumDetailCss from './ui/styles/forum-detail.css';
 import chatComposerCss from './ui/styles/chat-composer.css';
 import chatMediaCardsCss from './ui/styles/chat-media-cards.css';
 import motionCss from './ui/styles/motion.css';
@@ -127,6 +129,11 @@ import {
   mountAndBindMomentsUI,
 } from './ui/moments-tab-ui.js';
 import {
+  renderForumView,
+  handleForumBack,
+  mountAndBindForumUI,
+} from './ui/forum-tab-ui.js';
+import {
   openMomentsSettingsView,
   bindMomentsSettingsEvents,
 } from './ui/moments-settings-ui.js';
@@ -155,6 +162,8 @@ registerTerminalUiHooks({
   renderMeTab,
   renderDiscoverTab,
   renderMomentsView,
+  renderForumView,
+  handleForumBack,
   updateDiscoverBadge,
   openMomentsSettingsView,
   renderCheckpointsMonitor,
@@ -268,7 +277,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${motionCss}`;
+  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -298,6 +307,7 @@ async function bootTerminalRuntime() {
   bindChatViewEvents(disposables);
   bindGroupModalsEvents();
   mountAndBindMomentsUI();
+  mountAndBindForumUI();
   bindSettingsModalsEvents();
   bindMomentsSettingsEvents();
   bindApiAndSummaryModalsEvents(disposables);

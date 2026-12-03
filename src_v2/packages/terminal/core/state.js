@@ -83,7 +83,7 @@ export const uiState = {
   pendingTabSwipeDir: '',
   /** 飞讯内部子视图：'list' | 'chat' | 'add-char' */
   activeSubView: 'list',
-  /** 发现页内部子视图：null | 'moments' */
+  /** 发现页内部子视图：null | 'moments' | 'forum' */
   activeDiscoverSubView: null,
   /** 从好友动态跳入聊天时的返回目标（保留原滚动位置） */
   chatReturnTarget: null,
@@ -139,6 +139,8 @@ export const uiHooks = {
   renderMeTab: () => {},
   renderDiscoverTab: () => {},
   renderMomentsView: () => {},
+  renderForumView: () => {},
+  handleForumBack: () => false,
   updateDiscoverBadge: () => {},
   openMomentsSettingsView: () => {},
   renderCheckpointsMonitor: () => {},

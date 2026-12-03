@@ -12,6 +12,7 @@ import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import {
   makeUniqueMomentId,
   getMomentsConfig,
+  getMomentsStore,
   markMomentNotificationsRead,
   addPlayerMomentPost,
 } from '../core/moments-store.js';
@@ -195,13 +196,40 @@ export function toggleComposeDrawer(forceOpen) {
   const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !$shell.hasClass('is-open');
   $shell.toggleClass('is-open', nextOpen);
   if (nextOpen) {
-    const scrollEl = p$('#fx-mom-scroll')[0];
-    if (scrollEl) scrollEl.scrollTo({ top: 130, behavior: 'smooth' });
-    setTimeout(() => p$('#fx-mom-compose-text')[0]?.focus(), 120);
+    setTimeout(() => p$('#fx-mom-compose-text')[0]?.focus(), 180);
   } else {
     p$('#fx-mom-compose-audience').removeClass('is-expanded');
     p$('#fx-emoji-panel.is-moments-picker').fadeOut(120);
   }
+}
+
+export function applyMomentsSearchFilter() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const q = String(p$('#fx-mom-search-input').val() || '').trim().toLowerCase();
+  p$('#fx-mom-search-clear').toggle(Boolean(q));
+  const postMap = new Map((getMomentsStore().posts || []).map((x) => [x.id, x]));
+  p$('#fx-mom-stream .fx-mom-card').each(function () {
+    if (!q) { p$(this).show(); return; }
+    const pid = p$(this).attr('data-post-id');
+    const post = postMap.get(pid);
+    const parts = [p$(this).text()];
+    if (post) {
+      parts.push(
+        post.author, resolveMomentActorName(post.author), post.text,
+        post.place, post.regionTag, post.scene, post.imageCaption, post.time
+      );
+      (post.likes || []).forEach((k) => parts.push(k, resolveMomentActorName(k)));
+      (post.comments || []).forEach((c) => {
+        parts.push(
+          c.author, resolveMomentActorName(c.author),
+          c.replyTo, c.replyTo ? resolveMomentActorName(c.replyTo) : '',
+          c.text, c.time
+        );
+      });
+    }
+    p$(this).toggle(parts.filter(Boolean).join(' ').toLowerCase().includes(q));
+  });
 }
 
 export function bindMomentsComposeAndOverlays({
@@ -255,7 +283,31 @@ export function bindMomentsComposeAndOverlays({
       }
     });
 
-  p$('#fx-mom-pop-compose').on('click', () => toggleComposeDrawer(true));
+  p$('#fx-moments-compose-fab').on('click', () => toggleComposeDrawer(true));
+  p$('#fx-mom-compose-shell, #fx-mom-compose-close').on('click', (e) => {
+    if (e.target === p$('#fx-mom-compose-shell')[0] || p$(e.target).closest('#fx-mom-compose-close').length) {
+      toggleComposeDrawer(false);
+    }
+  });
+  p$('#fx-main-panel').on('click', '#fx-moments-search-btn', (e) => {
+    e.stopPropagation();
+    const $bar = p$('#fx-mom-search-bar');
+    const willOpen = !$bar.hasClass('is-open');
+    $bar.toggleClass('is-open', willOpen);
+    p$('#fx-moments-search-btn').toggleClass('is-active', willOpen);
+    p$('#fx-main-panel').toggleClass('fx-moments-scrolled', willOpen || (p$('#fx-mom-scroll')[0]?.scrollTop || 0) > 142);
+    if (willOpen) {
+      setTimeout(() => p$('#fx-mom-search-input')[0]?.focus(), 160);
+    } else {
+      p$('#fx-mom-search-input').val('');
+      applyMomentsSearchFilter();
+    }
+  });
+  p$('#fx-mom-search-input').on('input', applyMomentsSearchFilter);
+  p$('#fx-mom-search-clear').on('click', () => {
+    p$('#fx-mom-search-input').val('').trigger('focus');
+    applyMomentsSearchFilter();
+  });
   p$('#fx-mom-pop-digest').on('click', () => openMomentsDigestModal());
   p$('#fx-mom-pop-cover').on('click', () => openCoverActionSheet());
 
@@ -321,7 +373,7 @@ export function bindMomentsComposeAndOverlays({
     clearPendingPhoto();
     clearPendingScene();
     resetComposePlace();
-    p$('#fx-mom-compose-text').val('');
+    p$('#fx-mom-compose-text').val('').trigger('input');
     toggleComposeDrawer(false);
   });
   p$('#fx-mom-pick-photo').on('click', () => p$('#fx-mom-photo-input')[0]?.click());
@@ -355,9 +407,9 @@ export function bindMomentsComposeAndOverlays({
     }
   });
   p$('#fx-mom-photo-remove').on('click', () => clearPendingPhoto());
-  p$('#fx-mom-toggle-emoji').on('click', (e) => {
+  p$('#fx-mom-toggle-emoji').on('click', function (e) {
     e.stopPropagation();
-    openSharedEmojiPicker([], p$('#fx-mom-compose-text')[0]);
+    openSharedEmojiPicker([], p$('#fx-mom-compose-text')[0], this);
   });
   p$('#fx-mom-toggle-place').on('click', () => {
     openComposePlaceSheet();
@@ -381,7 +433,7 @@ export function bindMomentsComposeAndOverlays({
       clearPendingPhoto();
       clearPendingScene();
       resetComposePlace();
-      p$('#fx-mom-compose-text').val('');
+      p$('#fx-mom-compose-text').val('').trigger('input');
       toggleComposeDrawer(false);
       syncMomentsToWorldbookIfNeeded().catch(() => {});
       uiState.momentsStatusText = '动态已发布';

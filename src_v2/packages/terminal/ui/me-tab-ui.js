@@ -417,12 +417,12 @@ export function bindMeTabEvents(disposables) {
   p$('#fx-reset-general-defaults').on('click', async () => { await runResetGeneralSettings(); });
   p$('#fx-reset-feixun-defaults').on('click', async () => { await runResetFeixunSettings(); });
 
-  // 为内嵌设置页面、关于页与添加角色页提供触屏右滑返回
+  // 为内嵌设置页面、关于页、添加角色页、好友动态与匿名论坛提供触屏右滑返回
   let sx = 0;
   let sy = 0;
-  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-api, #fx-view-about, #fx-view-add-char, #fx-view-moments')
+  p$('#fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-api, #fx-view-about, #fx-view-add-char, #fx-view-moments, #fx-view-forum')
     .on('touchstart', (e) => {
-      if (p$(e.target).is('input[type="range"]')) { sx = 99999; return; }
+      if (p$(e.target).is('input, textarea, select')) { sx = 99999; return; }
       sx = e.changedTouches[0].screenX;
       sy = e.changedTouches[0].screenY;
     })

@@ -91,7 +91,7 @@ function resolveAuthorAvatarHtml(authorKey, clickable = false) {
   return `<div class="${cls}"${attrs}><span class="fx-mom-avatar-fallback">${initial}</span></div>`;
 }
 
-function buildScenePhotoHtml(post) {
+export function buildScenePhotoHtml(post) {
   const seed = hashSeed(`${post.id}|${post.scene}`);
   const pal = SCENE_PALETTES[seed % SCENE_PALETTES.length];
   const x1 = 15 + (seed % 30);
@@ -173,7 +173,10 @@ export function buildReplyDrawerInnerHtml(postId, replyTarget = '') {
         ? `<div class="fx-mom-reply-target"><span>回复 ${escHtml(targetName)}</span><button type="button" class="fx-mom-reply-target-clear" title="改为直接评论动态">✕</button></div>`
         : '') +
       `<div class="fx-mom-reply-row">` +
-        `<input type="text" class="fx-mom-reply-input" maxlength="500" placeholder="${targetName ? `回复 ${escHtml(targetName)}...` : '写一句评论...'}">` +
+        `<div class="fx-tok-wrap is-single-line is-mom-reply">` +
+          `<div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>` +
+          `<input type="text" class="fx-mom-reply-input fx-tok-input" maxlength="500" placeholder="${targetName ? `回复 ${escHtml(targetName)}...` : '写一句评论...'}">` +
+        `</div>` +
         `<button type="button" class="fx-mom-reply-emoji-btn" data-mom-emoji-trigger="reply" data-post-id="${escHtml(postId)}" title="插入表情包"><i class="fa-regular fa-face-smile"></i></button>` +
         `<button type="button" class="fx-mom-reply-send" data-post-id="${escHtml(postId)}">发送</button>` +
       `</div>` +
@@ -237,7 +240,7 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
   const posts = plan.posts || [];
   if (posts.length === 0) {
     const emptyText = plan.friends.length > 0
-      ? '这里还很安静。点右上角刷新看看好友动态，或在「+」菜单里发一条。'
+      ? '这里还很安静。点右下角刷新看看好友动态，或点右下角相机按钮发一条。'
       : '发下来的日常会留在这里。解锁好友后，大家就能互相看到新动态。';
     return `<div class="fx-mom-empty">${escHtml(emptyText)}</div>`;
   }
