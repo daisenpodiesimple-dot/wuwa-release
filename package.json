@@ -21,7 +21,8 @@
     "github:push": "node .zcode/push-github.mjs",
     "push": "node tavern_sync/tavern_sync.mjs push WuWa_MVU",
     "pull": "node tavern_sync/tavern_sync.mjs pull WuWa_MVU",
-    "bundle": "node tavern_sync/tavern_sync.mjs bundle WuWa_MVU"
+    "bundle": "node tavern_sync/tavern_sync.mjs bundle WuWa_MVU",
+    "export:cloud": "node .zcode/export-cloud-card.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

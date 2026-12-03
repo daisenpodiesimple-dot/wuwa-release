@@ -19,6 +19,11 @@ import {
 import { deletePhysicalFeixunMessages } from './physical-sync.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
 import {
+  summarizeMessagesRelDeltas,
+  formatRelDeltaText,
+  rollbackFeixunRelationDeltas,
+} from './relation-sync.js';
+import {
   fxGetQuietPending,
   fxConsumeQuietPending,
   handleQuietSendMessage,
@@ -94,18 +99,22 @@ export async function fxBatchDelete() {
     return;
   }
   const ids = Array.from(sel);
+  const idSet = new Set(ids);
+  const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
   const affectedSums = findAffectedSummaries(charKey, ids);
+  const relSummary = summarizeMessagesRelDeltas(targetMsgs);
+  const relHint = relSummary.hasChange
+    ? `\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`
+    : '';
   if (affectedSums.length > 0) {
     const okDel = hostConfirm(
-      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
+      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
     );
     if (!okDel) return;
-  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。`)) {
+  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}`)) {
     return;
   }
 
-  const idSet = new Set(ids);
-  const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
   fxPurgePendingLogs(charKey, idSet);
 
   const p$ = getJQ();
@@ -159,6 +168,8 @@ export async function fxBatchDelete() {
         if (a) a.scrollTop = curSt;
       }
       await deletePhysicalFeixunMessages(charKey, targetMsgs);
+      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, targetMsgs);
+      if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
       await dispatchFeixunSync();
     } catch (err) {
       console.warn('[终端] 批量删除后台落盘或清理异常:', err);
@@ -180,18 +191,39 @@ export async function fxEditMessage(charKey, msgId) {
   }
   const removedMessages = logs.slice(runStart);
   const userTexts = [];
+  let restoredAttachment = null;
   for (let i = runStart; i < logs.length; i++) {
-    if (logs[i].isUser && logs[i].type !== 'poke') userTexts.push(logs[i].content);
-    else break;
+    const item = logs[i];
+    if (item.isUser && item.type !== 'poke') {
+      if (!restoredAttachment && item.type === 'photo' && item.photo) {
+        restoredAttachment = {
+          type: 'photo',
+          desc: item.photo.desc || '',
+          place: item.photo.place || '',
+          imageId: item.photo.imageId || '',
+        };
+      } else if (!restoredAttachment && item.type === 'location' && item.location?.place) {
+        restoredAttachment = {
+          type: 'location',
+          place: item.location.place,
+        };
+      } else {
+        userTexts.push(item.content);
+      }
+    } else break;
   }
-  const rawText = userTexts.join('\n') || logs[targetIndex].content;
+  const rawText = userTexts.join('\n');
   const affectedSums = findAffectedSummaries(
     charKey,
     removedMessages.map((m) => m.msgId)
   );
+  const relSummary = summarizeMessagesRelDeltas(removedMessages);
   let confirmMsg =
     '确定要撤回此消息及其之后的所有回复，并重新编辑吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
   if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
+  if (relSummary.hasChange) {
+    confirmMsg += `\n\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`;
+  }
   if (!hostConfirm(confirmMsg)) return;
 
   const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
@@ -206,6 +238,7 @@ export async function fxEditMessage(charKey, msgId) {
     while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
       p$('#fx-chat-area').children().last().remove();
     }
+    if (restoredAttachment) uiHooks.setPendingAttachment(restoredAttachment);
     const $input = p$('#fx-input');
     $input.val(rawText).trigger('input');
     try {
@@ -241,6 +274,8 @@ export async function fxEditMessage(charKey, msgId) {
         uiHooks.renderChatMessages(charKey, false);
       }
       await deletePhysicalFeixunMessages(charKey, removedMessages);
+      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, removedMessages);
+      if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
       await dispatchFeixunSync();
     } catch (e) {
       console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);

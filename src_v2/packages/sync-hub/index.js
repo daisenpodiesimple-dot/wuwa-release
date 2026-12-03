@@ -18,6 +18,7 @@ import {
   dispatchSyncPrefsChangedEvent,
   getHostWin,
   getJQ,
+  getSharedSyncLock,
   readSyncStorage,
   showChangelogPopup,
   toast,
@@ -132,12 +133,24 @@ async function bootSyncHub() {
 
   async function runSyncCheck({ manual = false } = {}) {
     if (disposed) return null;
-    if (hubState.isSyncing) {
+    const sharedLock = getSharedSyncLock();
+    if (sharedLock.worldbookUpdating) {
+      if (manual) toast('info', '世界书正在更新中，请稍候…');
+      return null;
+    }
+    if (sharedLock.popupOpen) {
+      if (manual) toast('info', '已有更新窗口处于打开状态，请先处理当前窗口');
+      return null;
+    }
+    if (hubState.isSyncing || sharedLock.syncing) {
       if (manual) toast('info', '正在检查更新，请稍候…');
       return null;
     }
 
     hubState.isSyncing = true;
+    sharedLock.syncing = true;
+    sharedLock.syncingAt = Date.now();
+    let handedOffToReloadedSelf = false;
     try {
       if (manual) {
         toast('info', '正在检查更新…');
@@ -155,8 +168,13 @@ async function bootSyncHub() {
       const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
 
       const selfUpdated = manual ? await scriptRes.reloadSelfIfNeeded() : false;
+      if (disposed || selfUpdated) {
+        // 若云端同步脚本自身完成热重载，新实例会接管后续世界书检查与弹窗，旧实例立即交接退出，避免弹出双窗口
+        handedOffToReloadedSelf = true;
+        return null;
+      }
+
       const updatedItems = [...bootUpdatedScripts, ...scriptRes.updatedNames];
-      if (selfUpdated) updatedItems.push('云端同步');
       if (regexRes.updated) updatedItems.push('正则');
       if (varChanged) updatedItems.push('变量结构');
       const uniqueUpdated = Array.from(new Set(updatedItems));
@@ -168,8 +186,10 @@ async function bootSyncHub() {
         changelog: fullChangelog,
       });
 
-      if (!wbRes.popupShown) {
-        if (uniqueUpdated.length > 0) {
+      if (!wbRes.popupShown && !disposed) {
+        if (wbRes.status === 'auto-installed') {
+          // 首次进入自动导入世界书已完成，不额外弹出更新日志窗打扰开局
+        } else if (uniqueUpdated.length > 0) {
           const shouldPopup = manual || isAutoChangelogEnabled();
           if (shouldPopup) {
             const { html, plainText } = buildChangelogPopupContent({
@@ -184,7 +204,7 @@ async function bootSyncHub() {
               onMuteChange: !manual ? (muted) => setAutoChangelogEnabled(!muted) : null,
             });
           }
-        } else if (manual && wbRes.status === 'up-to-date') {
+        } else if (manual && (wbRes.status === 'up-to-date' || wbRes.status === 'rebound-up-to-date')) {
           toast('success', '当前已是最新版本');
         }
       }
@@ -199,6 +219,10 @@ async function bootSyncHub() {
       return null;
     } finally {
       hubState.isSyncing = false;
+      if (!handedOffToReloadedSelf || sharedLock.syncing) {
+        sharedLock.syncing = false;
+        sharedLock.syncingAt = 0;
+      }
     }
   }
 
@@ -259,23 +283,13 @@ async function bootSyncHub() {
     eventCleanups
   );
 
-  if (typeof tavern_events !== 'undefined' && tavern_events?.CHARACTER_PAGE_LOADED) {
-    registerSafeEvent(
-      tavern_events.CHARACTER_PAGE_LOADED,
-      () => {
-        cleanupLegacyScriptButtons();
-        runSyncCheck({ manual: false });
-      },
-      eventCleanups
-    );
-  }
-
   if ($ && typeof window !== 'undefined') {
     $(window).on('unload.wuwaSyncHubV2 pagehide.wuwaSyncHubV2', () => {
       runtimeInstance.teardown();
     });
   }
 
+  // 仅在进入角色卡（脚本挂载）瞬间执行一次自动检查；卡内日常交互不再自动触发，仅支持手动点击更新按钮
   startupTimer = setTimeout(() => {
     startupTimer = null;
     runSyncCheck({ manual: false });

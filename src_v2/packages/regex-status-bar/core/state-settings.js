@@ -8,6 +8,7 @@ import { STATUS_BAR_GLOBAL_SETTINGS_KEY } from '../../../shared/contracts/mvu-ke
 export const state = {
   lastActiveTabBtn: null,
   currentActiveChar: null,
+  charSubTab: 'bond',
   isCharNavExpanded: false,
   isInjectionEnabled: false,
   tabRendered: {

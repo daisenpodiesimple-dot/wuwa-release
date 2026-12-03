@@ -1,12 +1,13 @@
 /**
  * @file profile-store.js
- * @description 主角自设个人档案（聊天变量 `主角档案`，与开场白互通）读取、展示卡片与编辑保存
+ * @description 主角双通道个人档案：动态资料写入楼层 `stat_data.玩家`，静态锚点写入聊天变量 `主角档案`
  */
 
-import { CHAT_PROTAGONIST_PROFILE_KEY } from '../../../shared/contracts/mvu-keys.js';
+import { CHAT_PROTAGONIST_PROFILE_KEY, markUserIdentityEdit } from '../../../shared/contracts/mvu-keys.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { PF_ATTR_OPTIONS } from '../data/portraits.js';
 import { triggerRerender, toast } from './state-settings.js';
+import { getEditData, saveMvuAndRender } from './mvu-editors.js';
 
 let profileCache = { val: null, at: 0 };
 let pfSchemeState = '官方';
@@ -35,74 +36,27 @@ export async function getProfileCached() {
 }
 
 function profileModeTag(m) {
-  return m === '自定义漂泊者'
-    ? '自定义漂泊者'
-    : m === '共鸣者'
-      ? '共鸣者'
-      : m === '完全自定义'
-        ? '完全自定义'
-        : m;
+  return m === '自定义漂泊者' ? '自定义漂泊者' : m === '共鸣者' ? '共鸣者' : m === '完全自定义' ? '完全自定义' : m || '默认';
 }
 
-export function buildProfileCard(P) {
-  if (!P || !P.模式 || P.模式 === '原著漂泊者') return null;
-  const B = P.基础信息 || {};
-  const C = P.战斗信息 || {};
-  const safe2 = (v, d) => (v !== undefined && v !== null && v !== '' ? v : d || '--');
+export function buildProfileExtraRows(P, player = {}) {
+  const mode = P?.模式 || (player.是否是漂泊者 === false ? '原创角色' : '原著漂泊者');
   let rows = '';
-  rows += '<div class="row"><span class="label">姓名</span><span class="val">' + escHtml(safe2(B.姓名)) + '</span></div>';
-  rows += '<div class="row"><span class="label">身份</span><span class="val">' + escHtml(safe2(B.身份)) + '</span></div>';
-  if (B.势力归属) {
-    rows += '<div class="row"><span class="label">势力</span><span class="val">' + escHtml(B.势力归属) + '</span></div>';
+  if (player.势力归属) rows += `<div class="row"><span class="label">势力</span><span class="val editable-text" data-action="edit-user-field" data-field="势力归属" title="点击修改势力归属">${escHtml(player.势力归属)}</span></div>`;
+  if (player.年龄) rows += `<div class="row"><span class="label">年龄</span><span class="val editable-text" data-action="edit-user-field" data-field="年龄" title="点击修改年龄">${escHtml(player.年龄)}</span></div>`;
+  if (player.外貌) rows += `<div class="row"><span class="label">外貌</span><span class="val">${escHtml(player.外貌)}</span></div>`;
+  if (player.性格) rows += `<div class="row"><span class="label">性格</span><span class="val editable-text" data-action="edit-user-field" data-field="性格" title="点击修改性格">${escHtml(player.性格)}</span></div>`;
+  if (player.战力级别) rows += `<div class="row"><span class="label">战力级别</span><span class="val editable-text" data-action="edit-user-field" data-field="战力级别" title="点击修改战力级别">${escHtml(player.战力级别)}</span></div>`;
+  if (player.常用武器) rows += `<div class="row"><span class="label">常用武器</span><span class="val editable-text" data-action="edit-user-field" data-field="常用武器" title="点击修改常用武器">${escHtml(player.常用武器)}</span></div>`;
+  if (player.声痕位置) rows += `<div class="row"><span class="label">声痕位置</span><span class="val">${escHtml(player.声痕位置)}</span></div>`;
+  if (P?.静态补充设定) {
+    rows += `<div class="row"><span class="label">补充设定</span><span class="val editable-text" data-action="open-profile-edit" title="点击查看或编辑补充设定">${escHtml(P.静态补充设定.length > 36 ? P.静态补充设定.slice(0, 36) + '…' : P.静态补充设定)}</span></div>`;
   }
-  if (B.年龄) {
-    rows += '<div class="row"><span class="label">年龄</span><span class="val">' + escHtml(B.年龄) + '</span></div>';
+  const scheme = P?.战力方案 || P?.战斗信息?.战力方案 || '官方';
+  if (mode === '自定义漂泊者' && scheme === '官方') {
+    rows += '<div class="row"><span class="label">战力方案</span><span class="val" style="color:var(--accent-color)">官方漂泊者战力</span></div>';
   }
-
-  let combat = '';
-  const PFsch = C.战力方案 || (C.保留官方战力 === false ? '自填' : '官方');
-  if (P.模式 === '自定义漂泊者' && PFsch === '官方') {
-    combat =
-      '<div class="row"><span class="label">战力设定</span><span class="val" style="color:var(--accent-color)">官方漂泊者战力（随剧情解锁）</span></div>';
-  } else {
-    const attrs = (C.共鸣属性 || []).filter((a) => a && a.属性);
-    if (attrs.length) {
-      const badges = attrs
-        .map(
-          (a) =>
-            '<span class="item-tag" style="border-color:var(--accent-color)" title="' +
-            escHtml(a.能力 || '') +
-            '">' +
-            escHtml(a.属性) +
-            '</span>'
-        )
-        .join('');
-      combat +=
-        '<div class="row"><span class="label">共鸣属性</span><span class="val" style="display:flex;flex-wrap:wrap;gap:3px">' +
-        badges +
-        '</span></div>';
-    }
-    if (C.战力级别) {
-      combat += '<div class="row"><span class="label">战力级别</span><span class="val">' + escHtml(C.战力级别) + '</span></div>';
-    }
-    if (C.武器类别 || C.常用武器) {
-      combat +=
-        '<div class="row"><span class="label">武器</span><span class="val">' +
-        escHtml([C.武器类别, C.常用武器].filter(Boolean).join(' · ')) +
-        '</span></div>';
-    }
-    if (C.声痕位置) {
-      combat += '<div class="row"><span class="label">声痕</span><span class="val">' + escHtml(C.声痕位置) + '</span></div>';
-    }
-  }
-  return (
-    '<div class="data-block"><div class="block-header" style="cursor:pointer" data-action="open-profile-edit" title="点击编辑完整档案">个人档案 · ' +
-    escHtml(profileModeTag(P.模式)) +
-    '<span class="edit-hint">✏️ 点击编辑</span></div>' +
-    rows +
-    combat +
-    '</div>'
-  );
+  return rows;
 }
 
 function pfRenderAttrs(attrs) {
@@ -110,17 +64,8 @@ function pfRenderAttrs(attrs) {
   attrs.forEach((a, i) => {
     const opts =
       '<option value="">未选择</option>' +
-      PF_ATTR_OPTIONS.map(
-        (o) => '<option value="' + o + '"' + (a.属性 === o ? ' selected' : '') + '>' + o + '</option>'
-      ).join('');
-    html +=
-      '<div class="pf-attr-row" data-i="' +
-      i +
-      '"><select class="pf-input pf-attr-sel">' +
-      opts +
-      '</select><input type="text" class="pf-input pf-attr-abl" placeholder="能力描述" value="' +
-      escHtml(a.能力 || '') +
-      '"><button type="button" class="pf-attr-del" data-action="pf-attr-del">✕</button></div>';
+      PF_ATTR_OPTIONS.map((o) => `<option value="${o}"${a.属性 === o ? ' selected' : ''}>${o}</option>`).join('');
+    html += `<div class="pf-attr-row" data-i="${i}"><select class="pf-input pf-attr-sel">${opts}</select><input type="text" class="pf-input pf-attr-abl" placeholder="能力描述" value="${escHtml(a.能力 || '')}"><button type="button" class="pf-attr-del" data-action="pf-attr-del">✕</button></div>`;
   });
   $('#pf-attrs').html(html);
 }
@@ -137,16 +82,10 @@ function pfCollectAttrs() {
     .filter((a) => a.属性);
 }
 
-function pfCombatVisible(P) {
-  if (!P) return false;
-  if (P.模式 === '共鸣者') return true;
-  if (P.模式 === '自定义漂泊者') return pfSchemeState === '自填';
-  return false;
-}
-
 export function pfUpdateCombatVis() {
   const P = profileCache.val;
-  $('#pf-combat').toggle(pfCombatVisible(P));
+  const visible = !P || P.模式 === '共鸣者' || P.模式 === '原创角色' || (P.模式 === '自定义漂泊者' && pfSchemeState === '自填');
+  $('#pf-combat').toggle(visible);
 }
 
 export function pfSetScheme(s) {
@@ -157,27 +96,36 @@ export function pfSetScheme(s) {
 }
 
 export async function openProfileEdit() {
-  const P = await readChatProfile(true);
-  if (!P || !P.模式 || P.模式 === '原著漂泊者') {
-    toast.info('当前扮演原著漂泊者，没有自设档案。');
-    return;
-  }
+  const P = (await readChatProfile(true)) || {};
+  const sd = await getEditData();
+  const u = sd.玩家 || {};
   const B = P.基础信息 || {};
   const C = P.战斗信息 || {};
-  $('#pf-mode').text(profileModeTag(P.模式));
+  let mode = P.模式 || (u.是否是漂泊者 === false ? '完全自定义' : '原著漂泊者');
+  if (mode === '原著漂泊者') {
+    const ok = confirm(
+      '当前为「原著漂泊者」模式（沿用官方外形与战力）。\n\n若继续编辑自设档案，将切换为「自定义漂泊者」模式；如只想修改性别、穿着或身份设定，请直接点击档案面板对应条目。\n\n是否切换为「自定义漂泊者」并打开档案编辑？'
+    );
+    if (!ok) return;
+    mode = '自定义漂泊者';
+    profileCache = { val: { ...P, 模式: '自定义漂泊者' }, at: Date.now() };
+  }
+
+  $('#pf-mode').text(profileModeTag(mode));
   $('#pf-name').val(B.姓名 || '');
-  $('#pf-gender').val(['男', '女', '未知'].includes(B.性别) ? B.性别 : '男');
-  $('#pf-age').val(B.年龄 || '');
-  $('#pf-identity').val(B.身份 || '');
-  $('#pf-faction').val(B.势力归属 || '');
-  $('#pf-look').val(B.外貌 || '');
-  $('#pf-persona').val(B.性格 || '');
-  $('#pf-extra').val(B.补充 || '');
-  pfSchemeState = (C.战力方案 || (C.保留官方战力 === false ? '自填' : '官方')) === '官方' ? '官方' : '自填';
-  $('#pf-scheme-wrap').toggle(P.模式 === '自定义漂泊者');
+  $('#pf-gender').val(['男', '女', '未知'].includes(u.性别 || B.性别) ? (u.性别 || B.性别) : '男');
+  $('#pf-age').val(u.年龄 || B.年龄 || '');
+  $('#pf-identity').val(u.身份与额外设定 || B.身份 || '');
+  $('#pf-faction').val(u.势力归属 || B.势力归属 || '');
+  $('#pf-look').val(u.外貌 || B.外貌 || '');
+  $('#pf-persona').val(u.性格 || B.性格 || '');
+  $('#pf-extra').val(P.静态补充设定 || B.补充 || '');
+
+  pfSchemeState = (P.战力方案 || C.战力方案 || (C.保留官方战力 === false ? '自填' : '官方')) === '官方' ? '官方' : '自填';
+  $('#pf-scheme-wrap').toggle(mode === '自定义漂泊者');
   pfSetScheme(pfSchemeState);
 
-  const power = C.战力级别 || '';
+  const power = u.战力级别 || C.战力级别 || '';
   if (['轻波级', '巨浪级', '怒涛级', '海啸级'].includes(power)) {
     $('#pf-power').val(power);
     $('#pf-power-custom').hide().val('');
@@ -189,9 +137,17 @@ export async function openProfileEdit() {
     $('#pf-power-custom').hide().val('');
   }
   $('#pf-weapon-type').val(C.武器类别 || '');
-  $('#pf-weapon').val(C.常用武器 || '');
-  $('#pf-tacet').val(C.声痕位置 || '');
-  pfRenderAttrs((C.共鸣属性 || []).map((a) => ({ 属性: a.属性 || '', 能力: a.能力 || '' })));
+  $('#pf-weapon').val(u.常用武器 || C.常用武器 || '');
+  $('#pf-tacet').val(u.声痕位置 || C.声痕位置 || '');
+
+  const abilityEntries = Object.entries(u.共鸣能力 || {}).map(([k, v]) => {
+    const attrM = String(v).match(/属性\[([^\]]+)\]/);
+    return { 属性: attrM ? attrM[1] : k, 能力: String(v) };
+  });
+  const initAttrs = abilityEntries.length
+    ? abilityEntries
+    : (C.共鸣属性 || []).map((a) => ({ 属性: a.属性 || '', 能力: a.能力 || '' }));
+  pfRenderAttrs(initAttrs);
   pfUpdateCombatVis();
   $('#profile-edit-overlay').addClass('show');
 }
@@ -216,72 +172,72 @@ export function pfAddAttr() {
 
 export async function profileEditSave() {
   try {
-    const P = JSON.parse(JSON.stringify(profileCache.val || {}));
-    if (!P.模式) {
-      toast.error('档案模式缺失，请从开场白重新创建。');
-      return;
-    }
+    const oldP = JSON.parse(JSON.stringify(profileCache.val || {}));
     const powerSel = $('#pf-power').val() || '';
-    P.基础信息 = {
-      姓名: ($('#pf-name').val() || '').toString().trim() || (P.基础信息 && P.基础信息.姓名) || '',
-      性别: $('#pf-gender').val() || '男',
-      年龄: ($('#pf-age').val() || '').toString().trim(),
-      身份: ($('#pf-identity').val() || '').toString().trim(),
-      势力归属: ($('#pf-faction').val() || '').toString().trim(),
-      外貌: ($('#pf-look').val() || '').toString().trim(),
-      性格: ($('#pf-persona').val() || '').toString().trim(),
-      补充: ($('#pf-extra').val() || '').toString().trim(),
-    };
-    P.战斗信息 = {
-      战力方案: P.模式 === '自定义漂泊者' ? pfSchemeState : P.模式 === '共鸣者' ? '自填' : '无',
-      保留官方战力: P.模式 === '自定义漂泊者' && pfSchemeState === '官方',
-      共鸣属性: pfCollectAttrs(),
-      战力级别:
-        powerSel === '其他'
-          ? ($('#pf-power-custom').val() || '').toString().trim() || '其他'
-          : powerSel,
-      武器类别: $('#pf-weapon-type').val() || '',
-      常用武器: ($('#pf-weapon').val() || '').toString().trim(),
-      声痕位置: ($('#pf-tacet').val() || '').toString().trim(),
-    };
+    const powerVal = powerSel === '其他' ? ($('#pf-power-custom').val() || '').toString().trim() || '其他' : powerSel;
+    const genderVal = $('#pf-gender').val() || '男';
+    const ageVal = ($('#pf-age').val() || '').toString().trim();
+    const idVal = ($('#pf-identity').val() || '').toString().trim();
+    const factionVal = ($('#pf-faction').val() || '').toString().trim();
+    const lookVal = ($('#pf-look').val() || '').toString().trim();
+    const personaVal = ($('#pf-persona').val() || '').toString().trim();
+    const staticNote = ($('#pf-extra').val() || '').toString().trim();
+    const weaponType = $('#pf-weapon-type').val() || '';
+    const weaponText = ($('#pf-weapon').val() || '').toString().trim();
+    const weaponCombined = [weaponType, weaponText].filter(Boolean).join(' · ');
+    const tacetVal = ($('#pf-tacet').val() || '').toString().trim();
+    const attrs = pfCollectAttrs();
 
-    let gv = typeof getVariables === 'function' ? getVariables : null;
-    let rv = typeof replaceVariables === 'function' ? replaceVariables : null;
-    if (!gv && window.parent && window.parent.TavernHelper) gv = window.parent.TavernHelper.getVariables;
-    if (!rv && window.parent && window.parent.TavernHelper) rv = window.parent.TavernHelper.replaceVariables;
+    // 1. 动态资料直接写入楼层 stat_data.玩家（AI 可读可改、随楼层回溯）
+    const mvuData = await saveMvuAndRender((md) => {
+      const p = md.stat_data.玩家;
+      p.性别 = genderVal;
+      if (idVal) {
+        p.身份与额外设定 = idVal;
+        markUserIdentityEdit();
+      }
+      if (ageVal) p.年龄 = ageVal; else delete p.年龄;
+      if (factionVal) p.势力归属 = factionVal; else delete p.势力归属;
+      if (lookVal) p.外貌 = lookVal; else delete p.外貌;
+      if (personaVal) p.性格 = personaVal; else delete p.性格;
+      if (powerVal) p.战力级别 = powerVal; else delete p.战力级别;
+      if (weaponCombined) p.常用武器 = weaponCombined; else delete p.常用武器;
+      if (tacetVal) p.声痕位置 = tacetVal; else delete p.声痕位置;
+      const abMap = {};
+      attrs.forEach((a, idx) => {
+        const key = a.属性 + (attrs.length > 1 ? `${idx + 1}` : '');
+        abMap[key] = a.能力.includes('|') ? a.能力 : `属性[${a.属性}] | 共鸣能力 | ${a.能力 || '待补充'} | 熟练`;
+      });
+      p.共鸣能力 = abMap;
+    });
+
+    // 2. 静态锚点（模式 / 战力方案 / 静态补充设定）写入聊天变量 主角档案（供世界书 EJS 读取）
+    const nextChatProfile = {
+      模式: oldP.模式 || (mvuData.stat_data.玩家.是否是漂泊者 === false ? '原创角色' : '自定义漂泊者'),
+      战力方案: (oldP.模式 === '自定义漂泊者') ? pfSchemeState : '自填',
+      静态补充设定: staticNote,
+    };
+    let gv = typeof getVariables === 'function' ? getVariables : window.parent?.TavernHelper?.getVariables;
+    let rv = typeof replaceVariables === 'function' ? replaceVariables : window.parent?.TavernHelper?.replaceVariables;
     if (gv && rv) {
       const vars = (await gv({ type: 'chat' })) || {};
-      vars[CHAT_PROTAGONIST_PROFILE_KEY] = P;
+      vars[CHAT_PROTAGONIST_PROFILE_KEY] = nextChatProfile;
       await rv(vars, { type: 'chat' });
-    } else {
-      let iaf = typeof insertOrAssignVariables === 'function' ? insertOrAssignVariables : null;
-      if (!iaf && window.parent && window.parent.TavernHelper) {
-        iaf = window.parent.TavernHelper.insertOrAssignVariables;
-      }
-      if (!iaf) {
-        toast.error('当前环境不支持写入聊天变量。');
-        return;
-      }
-      await iaf({ [CHAT_PROTAGONIST_PROFILE_KEY]: P }, { type: 'chat' });
     }
-    profileCache = { val: P, at: Date.now() };
+    profileCache = { val: nextChatProfile, at: Date.now() };
     $('#profile-edit-overlay').removeClass('show');
     toast.success('个人档案已更新');
-    triggerRerender();
+    triggerRerender(mvuData.stat_data);
   } catch (e) {
     toast.error('档案保存失败: ' + e.message);
   }
 }
 
 export function bindProfileModalEvents() {
-  $('#pf-power')
-    .off('change')
-    .on('change', function () {
-      $('#pf-power-custom').toggle($(this).val() === '其他');
-    });
-  $('#profile-edit-overlay')
-    .off('click')
-    .on('click', function (e) {
-      if (e.target === this) profileEditClose();
-    });
+  $('#pf-power').off('change').on('change', function () {
+    $('#pf-power-custom').toggle($(this).val() === '其他');
+  });
+  $('#profile-edit-overlay').off('click').on('click', function (e) {
+    if (e.target === this) profileEditClose();
+  });
 }

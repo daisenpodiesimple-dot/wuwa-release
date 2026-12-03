@@ -79,6 +79,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.fx-me-av-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#fx-main-panel .fx-me-preset-av-btn,
+#fx-main-panel .fx-me-preset-av-btn:hover,
+#fx-main-panel .fx-me-preset-av-btn:active,
+#fx-main-panel .fx-me-preset-av-btn:focus {
+  padding: 2px 8px !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 158, 255, 0.38) !important;
+  background: rgba(74, 158, 255, 0.1) !important;
+  color: #3b8ee8 !important;
+  font-size: calc(11px * var(--fx-font-scale, 1));
+  font-family: inherit;
+  cursor: pointer;
+  outline: none !important;
+  box-shadow: none !important;
+  flex-shrink: 0;
+}
+#fx-main-panel[data-theme="dark"] .fx-me-preset-av-btn,
+#fx-main-panel[data-theme="dark"] .fx-me-preset-av-btn:hover {
+  color: #7db9ff !important;
+  background: rgba(92, 168, 255, 0.14) !important;
+}
 #fx-main-panel .fx-me-del-av-btn,
 #fx-main-panel .fx-me-del-av-btn:hover,
 #fx-main-panel .fx-me-del-av-btn:active,
@@ -172,7 +200,12 @@
   align-items: center;
   justify-content: center;
   font-size: 13px;
+  line-height: 1;
   flex-shrink: 0;
+}
+.fx-me-ico i {
+  display: block;
+  line-height: 1;
 }
 .fx-me-ico.is-indigo { color: #6366f1; background: rgba(99, 102, 241, 0.12); }
 .fx-me-ico.is-blue { color: #3b82f6; background: rgba(59, 130, 246, 0.12); }
@@ -186,6 +219,8 @@
 .fx-me-label {
   flex: 1;
   min-width: 0;
+  line-height: 1.2;
+  transform: translateY(-0.5px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -193,6 +228,7 @@
 .fx-me-val {
   font-size: calc(12px * var(--fx-font-scale, 1));
   font-weight: 400;
+  line-height: 1.2;
   color: var(--fx-time);
   max-width: 120px;
   overflow: hidden;
@@ -201,6 +237,7 @@
 }
 .fx-me-arrow {
   font-size: 11.5px;
+  line-height: 1;
   color: var(--fx-time);
   opacity: 0.7;
   flex-shrink: 0;
@@ -232,7 +269,7 @@
 }
 
 .fx-about-scroll {
-  padding-bottom: 24px;
+  padding: 0 0 24px !important;
 }
 .fx-about-hero {
   display: flex;

@@ -65,16 +65,58 @@ function syncFrameHeight() {
   }
 }
 
-function setDepRowState(key, ok, labelOk = '就绪', labelFail = '未就绪') {
+const coverState = {
+  initAt: Date.now(),
+  wbOk: false,
+  wbBusy: false,
+  wbSyncState: 'idle',
+  entering: false,
+};
+
+function getSyncLock() {
+  try {
+    return getHostWin()?.__WUWA_V2_RUNTIME__?.__syncHubLock || null;
+  } catch {
+    return null;
+  }
+}
+
+function setDepRowState(key, state, labelOk = '就绪', labelFail = '未就绪', labelLoading = '导入中') {
   const dot = document.getElementById(`dot-${key}`);
   const tag = document.getElementById(`tag-${key}`);
-  if (!dot || !tag) return ok;
-  dot.classList.remove('ok', 'fail');
-  tag.classList.remove('ok', 'fail');
-  dot.classList.add(ok ? 'ok' : 'fail');
-  tag.classList.add(ok ? 'ok' : 'fail');
-  tag.textContent = ok ? labelOk : labelFail;
-  return ok;
+  const isOk = state === true || state === 'ok';
+  const isLoading = state === 'loading';
+  if (!dot || !tag) return isOk;
+  dot.classList.remove('ok', 'fail', 'loading');
+  tag.classList.remove('ok', 'fail', 'loading');
+  if (isOk) {
+    dot.classList.add('ok');
+    tag.classList.add('ok');
+    tag.textContent = labelOk;
+  } else if (isLoading) {
+    dot.classList.add('loading');
+    tag.classList.add('loading');
+    tag.textContent = labelLoading;
+  } else {
+    dot.classList.add('fail');
+    tag.classList.add('fail');
+    tag.textContent = labelFail;
+  }
+  return isOk;
+}
+
+function syncEnterButtonState() {
+  const chk = /** @type {HTMLInputElement | null} */ (document.getElementById('wc-agree-chk'));
+  const enterBtn = document.getElementById('wc-enter-btn');
+  if (!enterBtn || coverState.entering) return;
+  const agreed = Boolean(chk && chk.checked);
+  if (coverState.wbBusy) {
+    enterBtn.classList.add('disabled');
+    enterBtn.textContent = '正在导入世界书…';
+  } else {
+    enterBtn.classList.toggle('disabled', !agreed);
+    enterBtn.textContent = '踏入索拉里斯';
+  }
 }
 
 function runEnvironmentChecks() {
@@ -85,18 +127,37 @@ function runEnvironmentChecks() {
   const mvuOk = Boolean(hostWin?.Mvu && typeof hostWin.Mvu.getMvuData === 'function');
   if (setDepRowState('mvu', mvuOk)) okCount++;
 
-  // 2. 世界书绑定
+  // 2. 世界书绑定（同时核验主世界书真实存在于酒馆世界书列表，防止悬空绑定误判）
   let wbOk = false;
   try {
     const getCharWb = getTavernApi('getCharWorldbookNames');
+    const getAllWb = getTavernApi('getWorldbookNames');
     if (getCharWb) {
       const bound = getCharWb('current');
-      wbOk = Boolean(bound && bound.primary);
+      const primary = bound && typeof bound.primary === 'string' ? bound.primary.trim() : '';
+      if (primary) {
+        if (getAllWb) {
+          const allNames = getAllWb();
+          wbOk = Array.isArray(allNames) ? allNames.includes(primary) : true;
+        } else {
+          wbOk = true;
+        }
+      }
     }
   } catch {
     // ignore
   }
-  if (setDepRowState('wb', wbOk, '已绑定', '未绑定')) okCount++;
+  const syncLock = getSyncLock();
+  const isWbDownloading =
+    !wbOk &&
+    (coverState.wbSyncState === 'downloading' ||
+      Boolean(syncLock && (syncLock.worldbookUpdating || syncLock.worldbookStatus === 'downloading')) ||
+      (coverState.wbSyncState !== 'error' && Date.now() - coverState.initAt < 3000));
+  coverState.wbOk = wbOk;
+  coverState.wbBusy = isWbDownloading;
+  if (setDepRowState('wb', wbOk ? 'ok' : isWbDownloading ? 'loading' : 'fail', '已绑定', '未绑定', '导入中')) {
+    okCount++;
+  }
 
   // 3. 剧情控制台
   const storyCount = hostWin?.WuWaShared?.STORY_MAP?.length || 0;
@@ -128,15 +189,20 @@ function runEnvironmentChecks() {
     if (okCount === 6) {
       summaryEl.textContent = '✓ 环境检测通过';
       summaryEl.classList.add('ok');
+    } else if (isWbDownloading) {
+      summaryEl.textContent = '正在自动导入世界书，请稍候…';
+      summaryEl.classList.add('warn');
     } else {
       summaryEl.textContent = `已就绪 ${okCount}/6 项`;
       summaryEl.classList.add('warn');
     }
   }
+  syncEnterButtonState();
   syncFrameHeight();
 }
 
 async function handleEnterOpeningHall(btn) {
+  coverState.entering = true;
   btn.classList.add('disabled');
   btn.textContent = '正在加载...';
   try {
@@ -165,9 +231,20 @@ async function handleEnterOpeningHall(btn) {
   } catch (err) {
     console.error('[WuWa Cover] 翻页失败:', err);
     showToast('error', `进入失败：${err?.message || err}`);
-    btn.classList.remove('disabled');
-    btn.textContent = '踏入索拉里斯';
+    coverState.entering = false;
+    syncEnterButtonState();
   }
+}
+
+function triggerWorldbookRetry() {
+  const hub = getHostWin()?.__WUWA_V2_SYNC_HUB__;
+  if (hub && typeof hub.runSyncCheck === 'function') {
+    coverState.wbSyncState = 'downloading';
+    runEnvironmentChecks();
+    hub.runSyncCheck({ manual: true });
+    return true;
+  }
+  return false;
 }
 
 function initCover() {
@@ -211,10 +288,9 @@ function initCover() {
 
   if (chk && enterBtn) {
     chk.checked = savedAgreed;
-    enterBtn.classList.toggle('disabled', !savedAgreed);
+    syncEnterButtonState();
     chk.addEventListener('change', () => {
       const ok = Boolean(chk.checked);
-      enterBtn.classList.toggle('disabled', !ok);
       try {
         const store = getHostWin()?.localStorage || localStorage;
         if (ok) store.setItem(AGREE_KEY, '1');
@@ -222,15 +298,56 @@ function initCover() {
       } catch {
         // ignore
       }
+      syncEnterButtonState();
     });
     enterBtn.addEventListener('click', () => {
-      if (!chk.checked) return;
+      if (!chk.checked || coverState.wbBusy) return;
+      runEnvironmentChecks();
+      if (!coverState.wbOk) {
+        if (triggerWorldbookRetry()) {
+          showToast('info', '世界书尚未导入，正在自动获取…');
+          return;
+        }
+      }
       handleEnterOpeningHall(enterBtn);
     });
   }
 
   if (recheckBtn) {
-    recheckBtn.addEventListener('click', () => runEnvironmentChecks());
+    recheckBtn.addEventListener('click', () => {
+      runEnvironmentChecks();
+      if (!coverState.wbOk && !coverState.wbBusy) {
+        triggerWorldbookRetry();
+      }
+    });
+  }
+
+  const hostWin = getHostWin();
+  if (hostWin && typeof hostWin.addEventListener === 'function') {
+    const onWbStatus = (ev) => {
+      const st = ev?.detail?.state || 'idle';
+      coverState.wbSyncState = st;
+      runEnvironmentChecks();
+    };
+    const onWbSynced = () => {
+      coverState.wbSyncState = 'ready';
+      runEnvironmentChecks();
+      setTimeout(runEnvironmentChecks, 400);
+    };
+    hostWin.addEventListener('wuwa:worldbook-sync-status', onWbStatus);
+    hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
+    window.addEventListener(
+      'pagehide',
+      () => {
+        try {
+          hostWin.removeEventListener('wuwa:worldbook-sync-status', onWbStatus);
+          hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
+        } catch {
+          // ignore
+        }
+      },
+      { once: true }
+    );
   }
 
   if (typeof ResizeObserver !== 'undefined' && shell) {
@@ -238,9 +355,10 @@ function initCover() {
     ro.observe(shell);
   }
 
+  coverState.initAt = Date.now();
   runEnvironmentChecks();
   setTimeout(runEnvironmentChecks, 1200);
-  setTimeout(runEnvironmentChecks, 3000);
+  setTimeout(runEnvironmentChecks, 3200);
   setTimeout(runEnvironmentChecks, 6000);
 }
 

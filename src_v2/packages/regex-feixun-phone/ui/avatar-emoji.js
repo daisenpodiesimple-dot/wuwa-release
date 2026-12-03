@@ -5,9 +5,12 @@
 
 import { getFeixunAssets } from '../../../shared/contracts/feixun-assets.js';
 import {
+  buildFeixunSceneStyleVars,
   cleanFeixunMessageText,
   FX_EMOJI_ONLY_RE,
   FX_EMOJI_TAG_RE,
+  parseFeixunPhotoTag,
+  parseFeixunLocationTag,
 } from '../../../shared/contracts/feixun-log-format.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 
@@ -102,6 +105,49 @@ export function renderUserAvatarHtml(extraClass) {
  */
 export function renderMessageContent(rawContent) {
   const clean = cleanFeixunMessageText(rawContent);
+  const photo = parseFeixunPhotoTag(clean);
+  if (photo) {
+    const styleVar = buildFeixunSceneStyleVars(photo.desc);
+    const badgeText = photo.place || '照片';
+    const badgeSvg = photo.place
+      ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"/></svg>'
+      : '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>';
+    return {
+      html:
+        `<div class="fxp-photo-card" style="${styleVar}">` +
+          `<div class="fxp-photo-blur"></div><div class="fxp-photo-scrim"></div>` +
+          `<span class="fxp-photo-badge">${badgeSvg}<span>${escHtml(badgeText)}</span></span>` +
+          `<div class="fxp-photo-text">${escHtml(photo.desc)}</div>` +
+        `</div>`,
+      isEmojiOnly: false,
+      isMediaCard: true,
+    };
+  }
+  const loc = parseFeixunLocationTag(clean);
+  if (loc) {
+    return {
+      html:
+        `<div class="fxp-loc-card">` +
+          `<div class="fxp-loc-head"><div class="fxp-loc-title">${escHtml(loc.place)}</div></div>` +
+          `<div class="fxp-loc-map" aria-hidden="true">` +
+            `<svg viewBox="0 0 260 110" preserveAspectRatio="xMidYMid slice">` +
+              `<rect class="fxp-lm-land" width="260" height="110"/>` +
+              `<path class="fxp-lm-park" d="M-4,72 Q34,54 66,76 T134,88 L134,114 L-4,114 Z"/>` +
+              `<path class="fxp-lm-park" d="M168,-4 L264,-4 L264,44 Q224,52 196,30 T168,-4 Z"/>` +
+              `<path class="fxp-lm-water" d="M-8,28 Q56,42 118,20 T268,36 L268,48 Q194,30 120,34 T-8,40 Z"/>` +
+              `<g class="fxp-lm-blocks"><rect x="18" y="8" width="28" height="14" rx="3"/><rect x="54" y="6" width="22" height="16" rx="3"/><rect x="148" y="48" width="32" height="18" rx="3"/><rect x="192" y="58" width="38" height="16" rx="3"/><rect x="86" y="48" width="24" height="16" rx="3"/><rect x="150" y="76" width="28" height="18" rx="3"/></g>` +
+              `<path class="fxp-lm-road-sub" d="M80,-4 L68,114 M186,-4 L172,114 M-4,66 L264,54"/>` +
+              `<path class="fxp-lm-road-main" d="M-6,96 C62,76 116,58 144,34 C166,15 204,10 266,2"/>` +
+              `<path class="fxp-lm-road-accent" d="M126,-4 L138,114"/>` +
+            `</svg>` +
+            `<svg class="fxp-loc-pin" viewBox="0 0 28 36" width="24" height="30"><path d="M14 1.5C7.1 1.5 1.5 7.05 1.5 13.9c0 9.05 11.2 19.65 11.68 20.1a1.2 1.2 0 0 0 1.64 0C15.3 33.55 26.5 22.95 26.5 13.9 26.5 7.05 20.9 1.5 14 1.5Z" fill="#07c160" stroke="#ffffff" stroke-width="1.8"/><circle cx="14" cy="13.5" r="4.8" fill="#ffffff"/></svg>` +
+          `</div>` +
+        `</div>`,
+      isEmojiOnly: false,
+      isMediaCard: true,
+    };
+  }
+
   const isEmojiOnly = FX_EMOJI_ONLY_RE.test(clean);
   const assets = getFeixunAssets();
   const emojiRe = new RegExp(FX_EMOJI_TAG_RE.source, 'g');
@@ -140,6 +186,7 @@ export function renderMessageContent(rawContent) {
   return {
     html: out || escHtml(clean),
     isEmojiOnly: isEmojiOnly && hasResolvedImg,
+    isMediaCard: false,
   };
 }
 

@@ -9,6 +9,9 @@
   padding: 4px 12px 7px;
   box-sizing: border-box;
 }
+#fx-main-panel.fx-in-chat .fx-header-main {
+  grid-template-columns: 68px minmax(0, 1fr) 68px;
+}
 .fx-header-side {
   display: flex;
   align-items: center;
@@ -45,6 +48,10 @@
   text-overflow: ellipsis;
   max-width: 100%;
   margin-top: 1px;
+}
+#fx-header-sign.fx-marquee {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
 }
 
 /* 顶栏图标按钮（彻底隔离酒馆全局 button 点击泛白/描边/底色与 hover 位移抖动） */
@@ -246,6 +253,7 @@
   border: 1px solid var(--fx-border) !important;
   background-color: var(--fx-input-field) !important;
   color: var(--fx-text) !important;
+  font-family: inherit !important;
   font-size: calc(12.5px * var(--fx-font-scale, 1));
   outline: none !important;
   box-shadow: none !important;
@@ -264,7 +272,6 @@
   z-index: 2;
 }
 .fx-top-search-clear:hover { color: var(--fx-text); }
-#fx-contact-container { padding-top: 8px; }
 
 .cg-char-tabs,
 .cg-form-tabs,
@@ -322,7 +329,7 @@
   position: relative;
   font-family: inherit;
   -webkit-tap-highlight-color: transparent;
-  transition: color 0.15s ease;
+  transition: none;
 }
 #fx-main-panel[data-theme="dark"] .fx-bottom-tab,
 #fx-main-panel[data-theme="dark"] .fx-bottom-tab:hover,

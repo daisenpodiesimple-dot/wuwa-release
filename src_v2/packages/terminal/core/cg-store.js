@@ -212,12 +212,13 @@ export async function refreshAffections() {
     if (!stat) stat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data;
     if (!stat) return;
     const next = {};
-    for (const src of [stat.女性角色, stat.羁绊列表]) {
+    for (const src of [stat.角色, stat.女性角色, stat.羁绊列表]) {
       if (!src || typeof src !== 'object') continue;
       for (const [k, v] of Object.entries(src)) {
         const m = matchCGCharacter(k);
-        if (m && v && v.好感度 != null && next[m] === undefined) {
-          const n = Number(v.好感度);
+        const rawFav = v?.对主角关系?.好感度 ?? v?.好感度;
+        if (m && rawFav != null && next[m] === undefined) {
+          const n = Number(rawFav);
           if (!Number.isNaN(n)) next[m] = n;
         }
       }

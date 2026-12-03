@@ -1,5 +1,8 @@
 <div class="fx-modal fx-set-scope" id="fx-group-modal">
   <div class="fx-modal-content fx-set-shell">
+    <button type="button" class="fx-prof-close" id="fx-cancel-group" title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>发起群聊</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-sec">
@@ -8,11 +11,17 @@
       </div>
       <div class="fx-set-sec">
         <div class="fx-set-sec-head"><span class="dot"></span><span class="t">选择成员</span><span class="ln"></span></div>
-        <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-group-members-list"></div></div>
+        <div class="fx-set-card" style="padding: 8px 8px 6px;">
+          <div class="fx-member-search-box">
+            <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
+            <input type="text" id="fx-group-member-search" class="fx-member-search-input" placeholder="搜索联系人...">
+            <span class="fx-member-search-clear" id="fx-group-member-search-clear" style="display:none;">✕</span>
+          </div>
+          <div class="fx-set-list" id="fx-group-members-list"></div>
+        </div>
       </div>
     </div>
-    <div class="fx-modal-footer fx-set-foot">
-      <button type="button" class="fx-set-btn" id="fx-cancel-group">取消</button>
+    <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
       <button type="button" class="fx-set-done" id="fx-confirm-group">确认创建</button>
     </div>
   </div>
@@ -20,6 +29,9 @@
 
 <div class="fx-modal fx-set-scope" id="fx-sig-modal">
   <div class="fx-modal-content fx-set-shell">
+    <button type="button" class="fx-prof-close" id="fx-sig-cancel" title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>个性签名</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-sec">
@@ -31,36 +43,38 @@
     </div>
     <div class="fx-modal-footer fx-set-foot">
       <button type="button" class="fx-set-btn" id="fx-sig-clear">清空</button>
-      <div style="display:flex; gap:8px;">
-        <button type="button" class="fx-set-btn" id="fx-sig-cancel">取消</button>
-        <button type="button" class="fx-set-done" id="fx-sig-save">保存</button>
-      </div>
+      <button type="button" class="fx-set-done" id="fx-sig-save">保存</button>
     </div>
   </div>
 </div>
 
 <div class="fx-modal fx-set-scope" id="fx-summary-modal">
   <div class="fx-modal-content fx-set-shell">
+    <button type="button" class="fx-prof-close" id="fx-close-summary" title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>记忆归档日志</h3></div><span class="rule"></span></div>
-    <div class="fx-modal-body fx-set-body">
+    <div class="fx-modal-body fx-set-body" style="padding-bottom:16px;">
       <div class="fx-set-sec">
         <div class="fx-set-sec-head">
           <span class="dot"></span><span class="t">归档条目</span><span class="ln"></span>
-          <button type="button" class="fx-set-btn" id="fx-refresh-summary" title="重新扫描并强行触发归档"><i class="fa-solid fa-rotate-right" style="margin-right:5px;"></i>重新扫描</button>
-          <button type="button" class="fx-set-btn" id="fx-reset-summaries" title="删除当前聊天全部归档，回退所有消息的总结状态并自动重新归档"><i class="fa-solid fa-trash-can" style="margin-right:5px;"></i>全部重置</button>
+        </div>
+        <div class="fx-summary-ops">
+          <button type="button" class="fx-set-btn" id="fx-refresh-summary" title="重新扫描并强行触发归档"><i class="fa-solid fa-rotate-right"></i><span>重新扫描</span></button>
+          <button type="button" class="fx-set-btn danger" id="fx-reset-summaries" title="删除当前聊天全部归档，回退所有消息的总结状态并自动重新归档"><i class="fa-solid fa-trash-can"></i><span>全部重置</span></button>
         </div>
         <div class="fx-set-cap">聊天记录达到阈值后会自动打包成归档摘要。点击条目正文可手动修改总结内容；删除归档会把原消息退回「未总结」状态。</div>
         <div id="fx-summary-list"></div>
       </div>
-    </div>
-    <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
-      <button type="button" class="fx-set-done" id="fx-close-summary">完成</button>
     </div>
   </div>
 </div>
 
 <div class="fx-modal fx-set-scope" id="fx-proactive-wl-modal">
   <div class="fx-modal-content fx-set-shell">
+    <button type="button" class="fx-prof-close" data-close-fx-modal title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息白名单</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-cap">勾选可主动给你发飞讯的角色（在场角色本次会被自动排除）。</div>
@@ -72,6 +86,9 @@
 
 <div class="fx-modal fx-set-scope" id="fx-proactive-bl-modal">
   <div class="fx-modal-content fx-set-shell">
+    <button type="button" class="fx-prof-close" data-close-fx-modal title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息黑名单</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-cap">只列出当前可触发主动消息的角色（白名单成员不可拉黑）。勾选即禁止其主动发信。</div>
@@ -81,39 +98,51 @@
   </div>
 </div>
 
-<div class="fx-modal fx-set-scope" id="fx-group-mgr-modal">
-  <div class="fx-modal-content fx-set-shell">
-    <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>群聊管理</h3></div><span class="rule"></span></div>
-    <div class="fx-modal-body fx-set-body">
-      <div class="fx-set-sec">
-        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">群名称</span><span class="ln"></span></div>
-        <div class="fx-set-card" style="padding: 10px 12px; display: flex; gap: 8px; align-items: center;">
-          <input type="text" id="fx-grm-name-input" class="fx-set-input" style="flex: 1;">
-          <button type="button" class="fx-set-btn fx-btn-primary" id="fx-grm-name-save">保存</button>
+<div class="fx-modal" id="fx-group-mgr-modal">
+  <div class="fx-modal-content fx-prof-card">
+    <button type="button" class="fx-prof-close" id="fx-grm-close" title="关闭" aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="fx-prof-scroll">
+      <div class="fx-prof-hero" id="fx-grm-profile"></div>
+      <div class="fx-prof-divider"></div>
+      <div class="fx-prof-actions" id="fx-grm-ops"></div>
+      <div class="fx-prof-divider"></div>
+      <div class="fx-prof-section">
+        <span class="fx-prof-label">群名称</span>
+        <div class="fx-grm-name-row">
+          <input type="text" id="fx-grm-name-input" class="fx-prof-sig-input" placeholder="输入群聊名称">
+          <button type="button" class="fx-prof-save-btn fx-grm-save-btn" id="fx-grm-name-save">保存</button>
         </div>
       </div>
-      <div class="fx-set-sec">
-        <div class="fx-set-sec-head"><span class="dot"></span><span class="t">成员管理</span><span class="ln"></span></div>
-        <div class="fx-set-card" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;">
-          <div style="display: flex; gap: 8px;">
-            <button type="button" class="fx-set-btn fx-btn-primary" id="fx-grm-tab-invite" style="flex: 1;">邀请新成员</button>
-            <button type="button" class="fx-set-btn" id="fx-grm-tab-kick" style="flex: 1;">请出群成员</button>
+      <div class="fx-prof-divider"></div>
+      <div class="fx-prof-section">
+        <span class="fx-prof-label">成员管理</span>
+        <div class="fx-grm-tab-bar">
+          <button type="button" class="fx-grm-tab-btn is-on" id="fx-grm-tab-invite">邀请新成员</button>
+          <button type="button" class="fx-grm-tab-btn" id="fx-grm-tab-kick">请出群成员</button>
+        </div>
+        <div id="fx-grm-invite-view" class="fx-grm-member-view">
+          <div class="fx-member-search-box">
+            <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
+            <input type="text" id="fx-grm-invite-search" class="fx-member-search-input" placeholder="搜索可邀请的联系人...">
+            <span class="fx-member-search-clear" id="fx-grm-invite-search-clear" style="display:none;">✕</span>
           </div>
-          <div id="fx-grm-invite-view" style="display: flex; flex-direction: column; gap: 8px;">
-            <div class="fx-set-cap">选择要邀请进入群聊的联系人：</div>
-            <div class="fx-set-list" id="fx-grm-invite-list"></div>
+          <div class="fx-grm-member-list" id="fx-grm-invite-list"></div>
+        </div>
+        <div id="fx-grm-kick-view" class="fx-grm-member-view" style="display: none;">
+          <div class="fx-member-search-box">
+            <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
+            <input type="text" id="fx-grm-kick-search" class="fx-member-search-input" placeholder="搜索群成员...">
+            <span class="fx-member-search-clear" id="fx-grm-kick-search-clear" style="display:none;">✕</span>
           </div>
-          <div id="fx-grm-kick-view" style="display: none; flex-direction: column; gap: 8px;">
-            <div class="fx-set-cap">选择要请出群聊的成员：</div>
-            <div class="fx-set-list" id="fx-grm-kick-list"></div>
-          </div>
+          <div class="fx-grm-member-list" id="fx-grm-kick-list"></div>
         </div>
       </div>
     </div>
-    <div class="fx-modal-footer fx-set-foot">
-      <button type="button" class="fx-set-btn" id="fx-grm-close">取消</button>
-      <button type="button" class="fx-set-done" id="fx-grm-invite-confirm">确认邀请</button>
-      <button type="button" class="fx-set-done" id="fx-grm-kick-confirm" style="display: none;">确认请出</button>
+    <div class="fx-prof-save-bar">
+      <button type="button" class="fx-prof-save-btn" id="fx-grm-invite-confirm">确认邀请</button>
+      <button type="button" class="fx-prof-save-btn is-danger" id="fx-grm-kick-confirm" style="display: none;">确认请出</button>
     </div>
   </div>
 </div>

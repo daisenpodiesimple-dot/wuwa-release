@@ -50,7 +50,13 @@ export function parseLogText(playerName, rawBody) {
       const content = msgMatch[3];
 
       if (senderRaw === '系统') {
-        cur.messages.push({ type: 'poke', time, sender: '系统', content });
+        const isRel = content.startsWith('【关系变动已结算】');
+        cur.messages.push({
+          type: isRel ? 'rel' : 'poke',
+          time,
+          sender: '系统',
+          content,
+        });
         continue;
       }
 

@@ -127,6 +127,7 @@
   --s-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
 }
 .fx-set-scope .fx-set-shell {
+  position: relative;
   width: 100%; max-width: 100%;
   max-height: calc(100% - 6px);
   display: flex; flex-direction: column;
@@ -138,11 +139,13 @@
   box-shadow: var(--s-shadow);
   box-sizing: border-box;
 }
-.fx-set-scope .fx-set-head { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px 20px 14px; }
+.fx-set-scope .fx-set-head { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px 38px 14px; }
 .fx-set-scope .fx-set-head .rule { width: 28px; height: 1px; background: var(--s-line); flex: none; }
 .fx-set-scope .fx-set-head .ttl { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .fx-set-scope .fx-set-head .ttl h3 { margin: 0; font-size: calc(15.5px * var(--fx-font-scale, 1)); font-weight: 700; letter-spacing: 0.28em; text-indent: 0.28em; color: var(--s-text); }
-.fx-set-scope .fx-set-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; max-height: none; margin-bottom: 0; padding: 0 16px 8px; overscroll-behavior: contain; }
+.fx-set-scope .fx-set-body { flex: 1; min-height: 0; overflow-x: hidden; display: flex; flex-direction: column; gap: 20px; max-height: none; margin-bottom: 0; padding: 0 16px 8px; overscroll-behavior: contain; }
+.fx-summary-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.fx-summary-ops .fx-set-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 7px 10px; }
 .fx-set-scope .fx-set-sec { display: flex; flex-direction: column; }
 .fx-set-scope .fx-set-sec-head { display: flex; align-items: center; gap: 9px; padding: 0 4px; }
 .fx-set-scope .fx-set-sec-head .dot { width: 5px; height: 5px; border-radius: 50%; flex: none; background: var(--s-gold); }

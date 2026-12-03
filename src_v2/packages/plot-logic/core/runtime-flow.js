@@ -7,7 +7,6 @@ import { computeNextStoryStep, getStoryDisplayString, getStoryMap } from '../dat
 import {
   TERM_COND_ADVANCE,
   TERM_COND_JUMP,
-  buildAdvancedEventFields,
   buildAiAdvanceTransPrompt,
   buildAiJumpTransPrompt,
 } from '../data/attitude-prompts.js';
@@ -56,7 +55,7 @@ function scheduleAiJumpFlow(data, hooks) {
         syncInjections(processedData);
         await replaceMvuMessage(currentMvuData, -1);
         hooks.onUiUpdate?.(processedData);
-        toast('success', `剧情已初始化至: ${processedData.剧情显示}`);
+        toast('success', `剧情已初始化至: ${processedData.剧情?.剧情显示 || ''}`);
       } catch (err) {
         console.error(err);
       }
@@ -94,11 +93,12 @@ function scheduleAiJumpFlow(data, hooks) {
           targetPS !== undefined && targetPS !== null ? targetPS : false;
 
         const tempProcessed = calculateStoryLogic(cloneDeep(currentStatData));
-        const newTitle = tempProcessed.剧情显示;
+        const newTitle = tempProcessed.剧情?.剧情显示 || '';
 
         currentStatData._trans_depth = currentDepth;
         currentStatData._trans_prompt = buildAiJumpTransPrompt(oldTitle, newTitle);
-        currentStatData.章节终止条件 = TERM_COND_JUMP;
+        if (!currentStatData.剧情 || typeof currentStatData.剧情 !== 'object') currentStatData.剧情 = {};
+        currentStatData.剧情.章节终止条件 = TERM_COND_JUMP;
 
         const processedData = calculateStoryLogic(currentStatData);
         currentMvuData.stat_data = processedData;
@@ -139,7 +139,7 @@ function scheduleAiAdvanceFlow(data, hooks) {
     }
 
     const storyMap = getStoryMap();
-    const reason = data.章节终止条件 || '（未指定原因）';
+    const reason = data.剧情?.章节终止条件 || '（未指定原因）';
     const preCurMajor = data._storyState ? data._storyState.majorVerIdx : 0;
     const preCurPart = data._storyState ? data._storyState.partIdx : 0;
     const preWasPS = data._storyState ? data._storyState.isPostScript : false;
@@ -220,6 +220,12 @@ function scheduleAiAdvanceFlow(data, hooks) {
         }
         const newTitle = getStoryDisplayString(nextMajor, nextPart, nextPS, storyMap);
 
+        if (!currentStatData.剧情 || typeof currentStatData.剧情 !== 'object') {
+          currentStatData.剧情 = {};
+        }
+        if (!currentStatData.剧情.主线进度 || typeof currentStatData.剧情.主线进度 !== 'object') {
+          currentStatData.剧情.主线进度 = {};
+        }
         if (jumpNextVersion) {
           currentStatData.指令 = {
             推进剧情: null,
@@ -228,14 +234,11 @@ function scheduleAiAdvanceFlow(data, hooks) {
             修改后日谈模式为: null,
             重置高潮计数_角色名: null,
           };
-          currentStatData.已完成的上一个事件 = currentStatData.当前演绎事件 || '无';
-          currentStatData.已完成的上一个事件节点 = currentStatData.当前演绎事件节点 || '无';
-          Object.assign(currentStatData, buildAdvancedEventFields(newTitle));
         }
 
         currentStatData._trans_depth = currentDepth;
         currentStatData._trans_prompt = buildAiAdvanceTransPrompt(oldTitle, newTitle);
-        currentStatData.章节终止条件 = TERM_COND_ADVANCE;
+        currentStatData.剧情.章节终止条件 = TERM_COND_ADVANCE;
 
         const processedData = calculateStoryLogic(currentStatData);
         currentMvuData.stat_data = processedData;
@@ -288,16 +291,17 @@ export async function runLogicFlow(vars, persist = false, hooks = {}) {
     syncInjections(processedData);
     hooks.onUiUpdate?.(processedData);
 
+    const processedTitle = processedData.剧情?.剧情显示;
     if (
       persist &&
-      processedData.剧情显示 &&
-      processedData.剧情显示 !== 'Database Missing' &&
-      processedData.剧情显示 !== 'Data Error'
+      processedTitle &&
+      processedTitle !== 'Database Missing' &&
+      processedTitle !== 'Data Error'
     ) {
       plotRuntimeState.isPersisting = true;
       try {
         await replaceMvuMessage(vars, -1);
-        console.log('[StoryCtrl] 剧情显示已写回存储:', processedData.剧情显示);
+        console.log('[StoryCtrl] 剧情显示已写回存储:', processedTitle);
       } catch (err) {
         console.warn('[StoryCtrl] 剧情显示写回失败', err);
       } finally {
@@ -332,16 +336,19 @@ export async function runHeartbeatTick(hooks) {
   try {
     const mvuData = await readMvuMessage(-1);
     if (mvuData && mvuData.stat_data) {
-      const title = mvuData.stat_data.剧情显示;
+      const plot = mvuData.stat_data.剧情 || {};
+      const title = plot.剧情显示;
       const st = mvuData.stat_data._storyState || {};
-      const psStale = String(mvuData.stat_data.是否为后日谈) !== String(Boolean(st.isPostScript));
+      const psStale = Boolean(plot.是否为后日谈) !== Boolean(st.isPostScript);
+      const weightMirrorStale = plot.剧情权重 !== mvuData.stat_data.剧情权重;
       const needFix =
         mvuData.stat_data._storyState &&
         (!title ||
           title === '初始化中...' ||
           title === 'Data Error' ||
-          !mvuData.stat_data.剧情权重 ||
-          psStale);
+          !plot.剧情权重 ||
+          psStale ||
+          weightMirrorStale);
       if (needFix && !plotRuntimeState.isLogicUpdating && !plotRuntimeState.isPersisting) {
         await runLogicFlow(mvuData, true, hooks);
       }

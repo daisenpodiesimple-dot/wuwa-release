@@ -118,7 +118,47 @@ export function closeHdrPopover($pop, immediate = false) {
   el._fxPopCloseTimer = setTimeout(() => {
     el._fxPopCloseTimer = null;
     $pop.removeClass('is-closing');
-  }, 155);
+  }, 205);
+}
+
+/**
+ * 以统一丝滑缩放淡入动效打开终端弹窗
+ */
+export function openFxModal(target) {
+  const p$ = getJQ();
+  if (!p$) return;
+  const $m = typeof target === 'string' ? p$(target) : p$(target);
+  if (!$m.length) return;
+  const el = $m[0];
+  if (el._fxModalCloseTimer) {
+    clearTimeout(el._fxModalCloseTimer);
+    el._fxModalCloseTimer = null;
+  }
+  $m.css('display', 'flex');
+  void el.offsetHeight;
+  $m.addClass('is-open');
+}
+
+/**
+ * 以统一丝滑缩放淡出动效关闭终端弹窗（可选淡出后销毁动态节点）
+ */
+export function closeFxModal(target, { remove = false } = {}) {
+  const p$ = getJQ();
+  if (!p$) return;
+  const $m = typeof target === 'string' ? p$(target) : p$(target);
+  if (!$m.length) return;
+  const el = $m[0];
+  if (el._fxModalCloseTimer) {
+    clearTimeout(el._fxModalCloseTimer);
+    el._fxModalCloseTimer = null;
+  }
+  $m.removeClass('is-open');
+  if (remove) {
+    el._fxModalCloseTimer = setTimeout(() => {
+      el._fxModalCloseTimer = null;
+      $m.remove();
+    }, 260);
+  }
 }
 
 /**
@@ -169,4 +209,43 @@ export function toggleHdrPopover($pop, $triggerBtn) {
   }
 
   $pop.removeClass('is-closing').addClass('is-open');
+}
+
+/**
+ * 为复选成员列表绑定关键字过滤与清除按钮（保留已勾选状态）
+ */
+export function applyMemberSearchFilter(p$, listSel, query) {
+  const $list = p$(listSel);
+  const q = String(query || '').trim().toLowerCase();
+  const $items = $list.find('.fx-modal-char');
+  $list.find('.fx-member-search-empty').remove();
+  if (!$items.length) return;
+  let visibleCount = 0;
+  $items.each(function () {
+    const name = String(p$(this).attr('data-search-name') || '');
+    const hit = !q || name.includes(q);
+    p$(this).toggle(hit);
+    if (hit) visibleCount++;
+  });
+  if (q && visibleCount === 0) {
+    $list.append('<div class="fx-member-search-empty">未找到匹配的联系人</div>');
+  }
+}
+
+export function resetMemberSearch(p$, inputSel, clearSel, listSel) {
+  p$(inputSel).val('');
+  p$(clearSel).hide();
+  applyMemberSearchFilter(p$, listSel, '');
+}
+
+export function bindMemberSearch(p$, inputSel, clearSel, listSel) {
+  p$(inputSel).on('input', function () {
+    const val = String(p$(this).val() || '');
+    p$(clearSel).toggle(Boolean(val));
+    applyMemberSearchFilter(p$, listSel, val);
+  });
+  p$(clearSel).on('click', () => {
+    resetMemberSearch(p$, inputSel, clearSel, listSel);
+    try { p$(inputSel)[0]?.focus(); } catch { /* ignore */ }
+  });
 }

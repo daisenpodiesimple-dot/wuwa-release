@@ -1,0 +1,241 @@
+/* ===== 聊天照片卡（复用动态氛围光晕）、仿微信位置卡、照片/位置发送弹窗与灯箱 ===== */
+
+/* 聊天区照片卡（复用动态样式，微调适配聊天气泡区） */
+.fx-msg-bubble-media {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  max-width: 100%;
+}
+.fx-chat-scene-photo {
+  margin-top: 0 !important;
+  width: min(232px, 100%) !important;
+  min-height: 128px !important;
+  cursor: pointer !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.fx-chat-scene-photo:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2); }
+.fx-chat-scene-photo .fx-mom-scene-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fx-chat-photo-real { margin-top: 0 !important; max-width: 224px !important; }
+.fx-chat-photo-real .fx-mom-photo-img { max-width: 224px !important; max-height: 236px !important; }
+
+/* 聊天区位置卡片（仿微信顶部单行地名 + 精致抽象矢量地图） */
+.fx-loc-card {
+  width: min(236px, 100%);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  text-align: left;
+  user-select: text;
+}
+#fx-main-panel[data-theme="dark"] .fx-loc-card {
+  background: #1f2533;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
+}
+.fx-loc-card-head { padding: 10px 12px 9px; }
+.fx-loc-card-title {
+  font-size: calc(13.5px * var(--fx-font-scale, 1));
+  font-weight: 600;
+  color: #18202c;
+  line-height: 1.4;
+  word-break: break-word;
+}
+#fx-main-panel[data-theme="dark"] .fx-loc-card-title { color: #f1f5f9; }
+
+.fx-loc-map {
+  position: relative;
+  width: 100%;
+  height: 98px;
+  overflow: hidden;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+#fx-main-panel[data-theme="dark"] .fx-loc-map { border-top-color: rgba(255, 255, 255, 0.06); }
+.fx-loc-map-svg { width: 100%; height: 100%; display: block; }
+.fx-lm-land { fill: #f1f4f8; }
+.fx-lm-park { fill: #d8edd9; }
+.fx-lm-water { fill: #cfe5fc; }
+.fx-lm-blocks rect { fill: #e3e8ef; }
+.fx-lm-road-sub { stroke: #ffffff; stroke-width: 3; fill: none; }
+.fx-lm-road-main { stroke: #fde08d; stroke-width: 5; fill: none; stroke-linecap: round; }
+.fx-lm-road-accent { stroke: #ffffff; stroke-width: 4.5; fill: none; }
+
+#fx-main-panel[data-theme="dark"] .fx-lm-land { fill: #252c3b; }
+#fx-main-panel[data-theme="dark"] .fx-lm-park { fill: #223934; }
+#fx-main-panel[data-theme="dark"] .fx-lm-water { fill: #1d3550; }
+#fx-main-panel[data-theme="dark"] .fx-lm-blocks rect { fill: #2d3648; }
+#fx-main-panel[data-theme="dark"] .fx-lm-road-sub { stroke: #384357; }
+#fx-main-panel[data-theme="dark"] .fx-lm-road-main { stroke: #7a6534; }
+#fx-main-panel[data-theme="dark"] .fx-lm-road-accent { stroke: #3d485e; }
+
+.fx-loc-pin-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -62%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.fx-loc-pin-shadow {
+  position: absolute;
+  bottom: -2px;
+  width: 14px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.25);
+  filter: blur(1px);
+}
+.fx-loc-pin-pulse {
+  position: absolute;
+  bottom: -5px;
+  width: 24px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(7, 193, 96, 0.24);
+}
+.fx-loc-pin-svg { position: relative; z-index: 2; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22)); }
+
+/* 发送照片 / 位置轻弹窗内表单样式 */
+.fx-cp-shell { max-width: 372px !important; }
+.fx-cp-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 14px !important; }
+.fx-cp-field { display: flex; flex-direction: column; gap: 6px; }
+.fx-cp-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-cp-lbl { font-size: 12px; font-weight: 600; color: var(--fx-time); }
+.fx-cp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-input-field);
+  color: var(--fx-text);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 76px;
+  outline: none;
+}
+.fx-cp-textarea:focus { border-color: #4a9eff; }
+.fx-cp-quick-loc,
+.fx-cp-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 158, 255, 0.35);
+  background: rgba(74, 158, 255, 0.1);
+  color: #4a9eff;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.fx-cp-quick-loc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-cp-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-input-bg);
+}
+.fx-cp-preview-box img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+.fx-cp-preview-tip { flex: 1; font-size: 11.5px; color: var(--fx-time); line-height: 1.45; }
+.fx-cp-preview-rm {
+  width: 24px; height: 24px; border: none; border-radius: 50%; background: transparent;
+  color: var(--fx-time); cursor: pointer; flex-shrink: 0;
+}
+.fx-cp-preview-rm:hover { color: #e53e3e; background: rgba(229, 62, 62, 0.1); }
+
+.fx-cl-world-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(7, 193, 96, 0.35);
+  background: rgba(7, 193, 96, 0.08);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.fx-cl-world-btn:hover { background: rgba(7, 193, 96, 0.14); border-color: rgba(7, 193, 96, 0.55); }
+.fx-cl-world-ico {
+  width: 34px; height: 34px; border-radius: 10px; background: #07c160; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0;
+}
+.fx-cl-world-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fx-cl-world-lbl { font-size: 11px; color: var(--fx-time); }
+.fx-cl-world-val { font-size: 13.5px; font-weight: 600; color: var(--fx-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-cl-world-act { font-size: 11.5px; font-weight: 600; color: #07c160; flex-shrink: 0; }
+
+/* 聊天照片灯箱 */
+#fx-chat-lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 260;
+  background: rgba(8, 12, 20, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+#fx-chat-lightbox.is-open { opacity: 1; pointer-events: auto; }
+#fx-chat-lightbox-stage {
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.fx-chat-lb-img {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 12px;
+  object-fit: contain;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.fx-chat-lb-place {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14); color: #f8fafc; font-size: 12px;
+}
+.fx-chat-lb-cap {
+  max-width: 320px; text-align: center; color: #e2e8f0; font-size: 13px; line-height: 1.55;
+  padding: 6px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.65);
+}
+.fx-chat-lb-scene { width: min(312px, 86vw) !important; min-height: 196px !important; margin: 0 !important; }
+.fx-chat-lb-scene .fx-mom-scene-text { display: block !important; -webkit-line-clamp: unset !important; font-size: 14px !important; line-height: 1.7 !important; }
+#fx-chat-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

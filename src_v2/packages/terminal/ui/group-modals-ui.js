@@ -30,13 +30,28 @@ import {
   getKnownCharSet,
   getRoverStatus,
   getDisplayName,
+  fxResolveAvatar,
 } from '../core/time-quote.js';
+import {
+  getContactFlags,
+  togglePinContact,
+  toggleBottomContact,
+  dissolveGroupChat,
+} from '../core/contact-ops.js';
 import { generateGroupAvatar } from '../core/group-assets-bridge.js';
 import { enqueueTask } from '../core/task-queue.js';
-import { buildContactList } from './contact-list-ui.js';
+import {
+  openFxModal,
+  closeFxModal,
+  resetMemberSearch,
+  bindMemberSearch,
+} from './drag-tabs-helper.js';
 
 function getSortedUnlockedChars(excludeList = []) {
   const plotW = getCurrentPlotWeight();
+  const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
+  const mvuRoles = mvuStat['角色'] || {};
+  const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
   const forced = chatVars.fx_forced_unlocks || [];
   const knownSet = getKnownCharSet();
@@ -56,7 +71,11 @@ function getSortedUnlockedChars(excludeList = []) {
       if (!ok) return;
     }
     const data = FEIXUN_DB.characters[key];
-    if (plotW > data.plotWeight || forced.includes(key) || knownSet.has(key)) {
+    const contactVal = mvuRoles[key]?.['联系方式'];
+    const unlocked = isRoverPlayer
+      ? plotW > data.plotWeight || contactVal === true || forced.includes(key) || knownSet.has(key)
+      : contactVal === true || forced.includes(key);
+    if (unlocked) {
       available.push({
         key,
         data,
@@ -89,26 +108,7 @@ export function refreshGroupHeaderUI(groupId) {
     }
   }, 400);
 
-  const $mentionPanel = p$('#fx-mention-panel').empty().hide();
-  const $allItem = p$('<div class="fx-mention-item" style="color:#4a9eff;font-weight:bold;border-bottom:1px solid var(--fx-border);margin-bottom:3px;">@所有人</div>');
-  $allItem.on('click', () => {
-    const $input = p$('#fx-input');
-    $input.val(($input.val() || '') + '@所有人 ').trigger('input');
-    $mentionPanel.hide();
-  });
-  $mentionPanel.append($allItem);
-  (group.members || []).forEach((m) => {
-    if (m !== getPlayerName()) {
-      const dName = getDisplayName(m);
-      const $mItem = p$(`<div class="fx-mention-item">@${escHtml(dName)}</div>`);
-      $mItem.on('click', () => {
-        const $input = p$('#fx-input');
-        $input.val(($input.val() || '') + `@${dName} `).trigger('input');
-        $mentionPanel.hide();
-      });
-      $mentionPanel.append($mItem);
-    }
-  });
+  p$('#fx-mention-panel').empty().hide();
 }
 
 function triggerRandomGroupReaction(groupId) {
@@ -133,19 +133,116 @@ function triggerRandomGroupReaction(groupId) {
   });
 }
 
+let activeGrmGroupId = null;
+
+function updateGrmConfirmBtn(p$, mode) {
+  const checked = mode === 'invite' ? p$('#fx-grm-invite-list input:checked').length : p$('#fx-grm-kick-list input:checked').length;
+  const $btn = mode === 'invite' ? p$('#fx-grm-invite-confirm') : p$('#fx-grm-kick-confirm');
+  $btn.prop('disabled', checked === 0).css({ opacity: checked > 0 ? 1 : 0.4, cursor: checked > 0 ? 'pointer' : 'not-allowed' });
+}
+
+function populateInviteList(p$, groupId) {
+  const group = getFeixunGroups()[groupId];
+  const $list = p$('#fx-grm-invite-list').empty();
+  const available = getSortedUnlockedChars(group?.members || []);
+  if (available.length === 0) {
+    $list.append('<div class="fx-member-search-empty">没有可邀请的联系人</div>');
+    resetMemberSearch(p$, '#fx-grm-invite-search', '#fx-grm-invite-search-clear', '#fx-grm-invite-list');
+    updateGrmConfirmBtn(p$, 'invite');
+    return;
+  }
+  available.forEach((c) => {
+    const dName = getDisplayName(c.key);
+    $list.append(`<label class="fx-modal-char" data-search-name="${escHtml(dName.toLowerCase())}"><input type="checkbox" value="${escHtml(c.key)}"><img src="${escHtml(c.data.avatar)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;"><span>${escHtml(dName)}</span></label>`);
+  });
+  resetMemberSearch(p$, '#fx-grm-invite-search', '#fx-grm-invite-search-clear', '#fx-grm-invite-list');
+  $list.find('input[type=checkbox]').on('change', () => updateGrmConfirmBtn(p$, 'invite'));
+  updateGrmConfirmBtn(p$, 'invite');
+}
+
+function populateKickList(p$, groupId) {
+  const group = getFeixunGroups()[groupId];
+  const $list = p$('#fx-grm-kick-list').empty();
+  const kickable = (group?.members || []).filter((m) => m !== getPlayerName());
+  if (kickable.length === 0) {
+    $list.append('<div class="fx-member-search-empty">没有可请出的成员</div>');
+    resetMemberSearch(p$, '#fx-grm-kick-search', '#fx-grm-kick-search-clear', '#fx-grm-kick-list');
+    updateGrmConfirmBtn(p$, 'kick');
+    return;
+  }
+  kickable.forEach((m) => {
+    const dName = getDisplayName(m);
+    const av = FEIXUN_DB.characters[m]?.avatar || '';
+    $list.append(`<label class="fx-modal-char" data-search-name="${escHtml(dName.toLowerCase())}"><input type="checkbox" value="${escHtml(m)}">${av ? `<img src="${escHtml(av)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;">` : ''}<span>${escHtml(dName)}</span></label>`);
+  });
+  resetMemberSearch(p$, '#fx-grm-kick-search', '#fx-grm-kick-search-clear', '#fx-grm-kick-list');
+  $list.find('input[type=checkbox]').on('change', () => updateGrmConfirmBtn(p$, 'kick'));
+  updateGrmConfirmBtn(p$, 'kick');
+}
+
+function renderGroupMgrProfile(p$, groupId) {
+  const group = getFeixunGroups()[groupId];
+  if (!group) return;
+  const avatar = fxResolveAvatar(groupId) || getDefaultAvatarBase64();
+  const members = group.members || [];
+  const memberText = members.map((m) => getDisplayName(m)).join('、');
+  p$('#fx-grm-profile').html(`
+    <img class="fx-prof-avatar" src="${escHtml(avatar)}" alt="">
+    <div class="fx-prof-head-meta">
+      <div class="fx-prof-name-row">
+        <span class="fx-prof-name">${escHtml(group.name || '未命名群聊')}</span>
+        <span class="fx-gender-badge is-male">${members.length} 人</span>
+      </div>
+      <div class="fx-prof-sign">${escHtml(memberText || '暂无成员')}</div>
+    </div>
+  `);
+}
+
+function renderGroupMgrOps(p$, groupId) {
+  const cur = getContactFlags(groupId);
+  p$('#fx-grm-ops').html(`
+    <button type="button" class="fx-prof-act-btn${cur.isPinned ? ' is-active' : ''}" data-grm-op="pin"><i class="fa-solid fa-thumbtack"></i><span>${cur.isPinned ? '取消置顶' : '置顶聊天'}</span></button>
+    <button type="button" class="fx-prof-act-btn${cur.isBottom ? ' is-active' : ''}" data-grm-op="bottom"><i class="fa-solid fa-arrow-down"></i><span>${cur.isBottom ? '取消沉底' : '沉底收纳'}</span></button>
+    <button type="button" class="fx-prof-act-btn is-full is-danger" data-grm-op="dissolve"><i class="fa-solid fa-trash-can"></i><span>解散群聊</span></button>
+  `);
+}
+
+export function openGroupMgrModal(groupId) {
+  const p$ = getJQ();
+  if (!p$ || !groupId || !String(groupId).startsWith('group_')) return;
+  const group = getFeixunGroups()[groupId];
+  if (!group) return;
+  activeGrmGroupId = groupId;
+  renderGroupMgrProfile(p$, groupId);
+  renderGroupMgrOps(p$, groupId);
+  p$('#fx-grm-tab-invite').addClass('is-on');
+  p$('#fx-grm-tab-kick').removeClass('is-on');
+  p$('#fx-grm-invite-view, #fx-grm-invite-confirm').show();
+  p$('#fx-grm-kick-view, #fx-grm-kick-confirm').hide();
+  populateInviteList(p$, groupId);
+  p$('#fx-grm-name-input').val(group.name || '');
+  openFxModal('#fx-group-mgr-modal');
+}
+
 export function bindGroupModalsEvents() {
   const p$ = getJQ();
   if (!p$) return;
+
+  bindMemberSearch(p$, '#fx-group-member-search', '#fx-group-member-search-clear', '#fx-group-members-list');
+  bindMemberSearch(p$, '#fx-grm-invite-search', '#fx-grm-invite-search-clear', '#fx-grm-invite-list');
+  bindMemberSearch(p$, '#fx-grm-kick-search', '#fx-grm-kick-search-clear', '#fx-grm-kick-list');
 
   // 发起群聊
   p$('#fx-show-create-group').on('click', () => {
     const $list = p$('#fx-group-members-list').empty();
     const availableChars = getSortedUnlockedChars();
     availableChars.forEach((c) => {
-      $list.append(`<label class="fx-modal-char"><input type="checkbox" value="${escHtml(c.key)}"><img src="${escHtml(c.data.avatar)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;"><span>${escHtml(getDisplayName(c.key))}</span></label>`);
+      const dName = getDisplayName(c.key);
+      $list.append(`<label class="fx-modal-char" data-search-name="${escHtml(dName.toLowerCase())}"><input type="checkbox" value="${escHtml(c.key)}"><img src="${escHtml(c.data.avatar)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;"><span>${escHtml(dName)}</span></label>`);
     });
+    resetMemberSearch(p$, '#fx-group-member-search', '#fx-group-member-search-clear', '#fx-group-members-list');
     p$('#fx-group-name').val('');
-    p$('#fx-group-modal').css('display', 'flex');
+    openFxModal('#fx-group-modal');
     const $confirmBtn = p$('#fx-confirm-group');
     $confirmBtn.addClass('fx-disabled').css({ opacity: 0.4, cursor: 'not-allowed' });
     const validate = () => {
@@ -156,7 +253,7 @@ export function bindGroupModalsEvents() {
     p$('#fx-group-name').off('input.fxGrp').on('input.fxGrp', validate);
   });
 
-  p$('#fx-cancel-group').on('click', () => p$('#fx-group-modal').hide());
+  p$('#fx-cancel-group').on('click', () => closeFxModal('#fx-group-modal'));
   p$('#fx-confirm-group').on('click', async function () {
     const $btn = p$(this);
     if ($btn.prop('disabled')) return;
@@ -192,9 +289,9 @@ export function bindGroupModalsEvents() {
         });
         await apiInsertOrAssignVariables({ fx_groups: allGroups, feixun_logs: allLogs }, { type: 'chat' });
       });
-      p$('#fx-group-modal').hide();
+      closeFxModal('#fx-group-modal');
       notify('success', '群聊创建成功！');
-      buildContactList();
+      uiHooks.buildContactList();
 
       generateGroupAvatar(members).then(async (avatarBase64) => {
         if (!avatarBase64 || avatarBase64 === groupData.avatar) return;
@@ -205,7 +302,7 @@ export function bindGroupModalsEvents() {
             await saveFeixunGroups(freshGroups);
           }
         });
-        if (!uiState.currentChatChar) buildContactList();
+        if (!uiState.currentChatChar) uiHooks.buildContactList();
       }).catch(() => {});
     } finally {
       $btn.prop('disabled', false);
@@ -213,100 +310,88 @@ export function bindGroupModalsEvents() {
   });
 
   // 群聊管理
-  let fxGrmGroupId = null;
-  const updateGrmConfirmBtn = (mode) => {
-    const checked = mode === 'invite' ? p$('#fx-grm-invite-list input:checked').length : p$('#fx-grm-kick-list input:checked').length;
-    const $btn = mode === 'invite' ? p$('#fx-grm-invite-confirm') : p$('#fx-grm-kick-confirm');
-    $btn.prop('disabled', checked === 0).css({ opacity: checked > 0 ? 1 : 0.4, cursor: checked > 0 ? 'pointer' : 'not-allowed' });
-  };
-
-  const populateInviteList = (groupId) => {
-    const group = getFeixunGroups()[groupId];
-    const $list = p$('#fx-grm-invite-list').empty();
-    const available = getSortedUnlockedChars(group?.members || []);
-    if (available.length === 0) {
-      $list.append('<div style="font-size:12px; color:var(--fx-time); padding:8px;">没有可邀请的联系人。</div>');
-      updateGrmConfirmBtn('invite');
-      return;
-    }
-    available.forEach((c) => {
-      $list.append(`<label class="fx-modal-char"><input type="checkbox" value="${escHtml(c.key)}"><img src="${escHtml(c.data.avatar)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;"><span>${escHtml(getDisplayName(c.key))}</span></label>`);
-    });
-    $list.find('input[type=checkbox]').on('change', () => updateGrmConfirmBtn('invite'));
-    updateGrmConfirmBtn('invite');
-  };
-
-  const populateKickList = (groupId) => {
-    const group = getFeixunGroups()[groupId];
-    const $list = p$('#fx-grm-kick-list').empty();
-    const kickable = (group?.members || []).filter((m) => m !== getPlayerName());
-    if (kickable.length === 0) {
-      $list.append('<div style="font-size:12px; color:var(--fx-time); padding:8px;">没有可请出的成员。</div>');
-      updateGrmConfirmBtn('kick');
-      return;
-    }
-    kickable.forEach((m) => {
-      const av = FEIXUN_DB.characters[m]?.avatar || '';
-      $list.append(`<label class="fx-modal-char"><input type="checkbox" value="${escHtml(m)}">${av ? `<img src="${escHtml(av)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;">` : ''}<span>${escHtml(getDisplayName(m))}</span></label>`);
-    });
-    $list.find('input[type=checkbox]').on('change', () => updateGrmConfirmBtn('kick'));
-    updateGrmConfirmBtn('kick');
-  };
-
   p$('#fx-group-mgr-btn').on('click', () => {
     if (!uiState.currentChatChar || !uiState.currentChatChar.startsWith('group_')) return;
-    fxGrmGroupId = uiState.currentChatChar;
-    p$('#fx-grm-tab-invite').addClass('fx-btn-primary');
-    p$('#fx-grm-tab-kick').removeClass('fx-btn-primary');
-    p$('#fx-grm-invite-view, #fx-grm-invite-confirm').show();
-    p$('#fx-grm-kick-view, #fx-grm-kick-confirm').hide();
-    populateInviteList(fxGrmGroupId);
-    p$('#fx-grm-name-input').val(getFeixunGroups()[fxGrmGroupId]?.name || '');
-    p$('#fx-group-mgr-modal').css('display', 'flex');
+    openGroupMgrModal(uiState.currentChatChar);
   });
 
-  p$('#fx-grm-close').on('click', () => p$('#fx-group-mgr-modal').hide());
+  p$('#fx-group-mgr-modal').on('click', function (ev) {
+    if (ev.target === this) closeFxModal('#fx-group-mgr-modal');
+  });
+  p$('#fx-grm-close').on('click', () => closeFxModal('#fx-group-mgr-modal'));
+
+  p$('#fx-grm-ops').on('click', '[data-grm-op]', async function () {
+    const op = p$(this).attr('data-grm-op');
+    if (!activeGrmGroupId) return;
+    if (op === 'pin') {
+      await togglePinContact(activeGrmGroupId);
+      renderGroupMgrOps(p$, activeGrmGroupId);
+      uiHooks.buildContactList();
+    } else if (op === 'bottom') {
+      await toggleBottomContact(activeGrmGroupId);
+      renderGroupMgrOps(p$, activeGrmGroupId);
+      uiHooks.buildContactList();
+    } else if (op === 'dissolve') {
+      const targetId = activeGrmGroupId;
+      const ok = await dissolveGroupChat(targetId);
+      if (ok) {
+        activeGrmGroupId = null;
+        closeFxModal('#fx-group-mgr-modal');
+        if (uiState.currentChatChar === targetId) {
+          uiState.currentChatChar = null;
+          uiHooks.renderContactList();
+        } else {
+          uiHooks.buildContactList();
+        }
+      }
+    }
+  });
+
   p$('#fx-grm-name-save').on('click', async () => {
     const newName = String(p$('#fx-grm-name-input').val() || '').trim();
     if (!newName) { notify('warning', '群名称不能为空'); return; }
     const allGroups = getFeixunGroups();
-    const group = allGroups[fxGrmGroupId];
+    const group = allGroups[activeGrmGroupId];
     if (!group) return;
     const oldName = group.name || '';
-    if (newName === oldName) { p$('#fx-group-mgr-modal').hide(); return; }
+    if (newName === oldName) { closeFxModal('#fx-group-mgr-modal'); return; }
     group.name = newName;
     await saveFeixunGroups(allGroups);
     await withStoreLock(async () => {
       const allLogs = getFeixunLogs();
-      if (allLogs[fxGrmGroupId]) {
-        allLogs[fxGrmGroupId].push({
-          msgId: getNextMsgId(allLogs[fxGrmGroupId]), globalMsgId: generateUUID(), timestamp: Date.now(),
+      if (allLogs[activeGrmGroupId]) {
+        allLogs[activeGrmGroupId].push({
+          msgId: getNextMsgId(allLogs[activeGrmGroupId]), globalMsgId: generateUUID(), timestamp: Date.now(),
           gameTime: getCurrentGameTime(), isUser: false, senderName: '系统',
           content: `群聊名称已由"${oldName}"修改为"${newName}"。`, type: 'poke', isInjected: false, injectedFloorId: null,
         });
         await saveFeixunLogs(allLogs);
       }
     });
-    p$('#fx-header-title').text(newName);
-    refreshGroupHeaderUI(fxGrmGroupId);
-    if (uiState.currentChatChar === fxGrmGroupId) uiHooks.renderChatMessages(fxGrmGroupId, true);
-    p$('#fx-group-mgr-modal').hide();
+    if (uiState.currentChatChar === activeGrmGroupId) {
+      p$('#fx-header-title').text(newName);
+      refreshGroupHeaderUI(activeGrmGroupId);
+      uiHooks.renderChatMessages(activeGrmGroupId, true);
+    }
+    renderGroupMgrProfile(p$, activeGrmGroupId);
+    uiHooks.buildContactList();
+    closeFxModal('#fx-group-mgr-modal');
     notify('success', '群名称已修改');
   });
 
   p$('#fx-grm-tab-invite').on('click', () => {
-    p$('#fx-grm-tab-invite').addClass('fx-btn-primary');
-    p$('#fx-grm-tab-kick').removeClass('fx-btn-primary');
+    p$('#fx-grm-tab-invite').addClass('is-on');
+    p$('#fx-grm-tab-kick').removeClass('is-on');
     p$('#fx-grm-invite-view, #fx-grm-invite-confirm').show();
     p$('#fx-grm-kick-view, #fx-grm-kick-confirm').hide();
-    populateInviteList(fxGrmGroupId);
+    populateInviteList(p$, activeGrmGroupId);
   });
   p$('#fx-grm-tab-kick').on('click', () => {
-    p$('#fx-grm-tab-kick').addClass('fx-btn-primary');
-    p$('#fx-grm-tab-invite').removeClass('fx-btn-primary');
+    p$('#fx-grm-tab-kick').addClass('is-on');
+    p$('#fx-grm-tab-invite').removeClass('is-on');
     p$('#fx-grm-kick-view, #fx-grm-kick-confirm').show();
     p$('#fx-grm-invite-view, #fx-grm-invite-confirm').hide();
-    populateKickList(fxGrmGroupId);
+    populateKickList(p$, activeGrmGroupId);
   });
 
   p$('#fx-grm-invite-confirm').on('click', async function () {
@@ -314,7 +399,7 @@ export function bindGroupModalsEvents() {
     const selected = [];
     p$('#fx-grm-invite-list input:checked').each(function () { selected.push(p$(this).val()); });
     if (selected.length === 0) return;
-    const groupId = fxGrmGroupId;
+    const groupId = activeGrmGroupId;
     const allGroups = getFeixunGroups();
     const group = allGroups[groupId];
     if (!group) return;
@@ -331,9 +416,10 @@ export function bindGroupModalsEvents() {
       });
       await saveFeixunLogs(allLogs);
     });
-    p$('#fx-group-mgr-modal').hide();
+    closeFxModal('#fx-group-mgr-modal');
     notify('success', `已邀请 ${selected.length} 位新成员入群。`);
     if (uiState.currentChatChar === groupId) { uiHooks.renderChatMessages(groupId, true); refreshGroupHeaderUI(groupId); }
+    uiHooks.buildContactList();
     triggerRandomGroupReaction(groupId);
   });
 
@@ -342,7 +428,7 @@ export function bindGroupModalsEvents() {
     const selected = [];
     p$('#fx-grm-kick-list input:checked').each(function () { selected.push(p$(this).val()); });
     if (selected.length === 0) return;
-    const groupId = fxGrmGroupId;
+    const groupId = activeGrmGroupId;
     const allGroups = getFeixunGroups();
     const group = allGroups[groupId];
     if (!group) return;
@@ -359,9 +445,10 @@ export function bindGroupModalsEvents() {
       });
       await saveFeixunLogs(allLogs);
     });
-    p$('#fx-group-mgr-modal').hide();
+    closeFxModal('#fx-group-mgr-modal');
     notify('success', `已请出 ${selected.length} 位成员。`);
     if (uiState.currentChatChar === groupId) { uiHooks.renderChatMessages(groupId, true); refreshGroupHeaderUI(groupId); }
+    uiHooks.buildContactList();
     triggerRandomGroupReaction(groupId);
   });
 }

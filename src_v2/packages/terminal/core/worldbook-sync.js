@@ -22,6 +22,7 @@ import {
   fxWashEmojiTags,
 } from './time-quote.js';
 import { syncAllPendingFeixunRecords } from './physical-sync.js';
+import { buildMomentsMainlineDigest } from './moments-planner.js';
 
 let lastCheckedUid = null;
 let isCleaningWb = false;
@@ -161,6 +162,14 @@ export async function syncFeixunToWorldbook() {
       }
       contentStr += '\n';
     });
+    // 仅当「飞讯正文联动」关闭时，才由世界书同步通道兜底承载好友动态摘要，杜绝双重重复注入
+    if (cfg.mainline_linkage?.enabled === false) {
+      const momentsDigest = buildMomentsMainlineDigest();
+      if (momentsDigest) {
+        hasData = true;
+        contentStr += `${momentsDigest}\n\n`;
+      }
+    }
     contentStr += '</Feixun_Chat_History>\n---';
 
     if (!hasData) return;
@@ -201,6 +210,14 @@ export async function syncFeixunToWorldbook() {
     sharedQueue.lastWbSyncSig = syncSig;
   } catch (e) {
     console.error('[终端] 世界书同步失败', e);
+  }
+}
+
+export async function syncMomentsToWorldbookIfNeeded() {
+  const cfg = getFxGlobalConfig();
+  if (cfg.mainline_linkage?.enabled !== false) return;
+  if (cfg.inject_mode === 'worldbook' || cfg.inject_mode === 'both') {
+    await syncFeixunToWorldbook();
   }
 }
 

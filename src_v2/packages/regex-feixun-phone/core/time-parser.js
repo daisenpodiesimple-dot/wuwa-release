@@ -7,10 +7,10 @@
 import { getFeixunAssets } from '../../../shared/contracts/feixun-assets.js';
 
 const FX_MONTH_DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const GAME_TIME_RE = /^第(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/;
+const GAME_TIME_RE = /^(新历|第)(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/;
 
 /**
- * 解析索拉里斯时间字符串，如 "第1年 5月12日 周三 14:30"
+ * 解析索拉里斯时间字符串，如 "新历624年 5月12日 周三 14:30"（同时兼容旧存档 "第1年 ..."）
  * @param {string} timeStr
  */
 export function parseGameTime(timeStr) {
@@ -19,13 +19,14 @@ export function parseGameTime(timeStr) {
   const m = s.match(GAME_TIME_RE);
   if (!m) return null;
 
-  const year = parseInt(m[1], 10);
-  const month = parseInt(m[2], 10);
-  const day = parseInt(m[3], 10);
-  const weekday = m[4] || '';
-  const hasClock = m[5] !== undefined && m[6] !== undefined;
-  const hour = hasClock ? parseInt(m[5], 10) : 0;
-  const minute = hasClock ? parseInt(m[6], 10) : 0;
+  const era = m[1];
+  const year = parseInt(m[2], 10);
+  const month = parseInt(m[3], 10);
+  const day = parseInt(m[4], 10);
+  const weekday = m[5] || '';
+  const hasClock = m[6] !== undefined && m[7] !== undefined;
+  const hour = hasClock ? parseInt(m[6], 10) : 0;
+  const minute = hasClock ? parseInt(m[7], 10) : 0;
 
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
     return null;
@@ -39,7 +40,7 @@ export function parseGameTime(timeStr) {
   const totalMinutes = totalDays * 1440 + hour * 60 + minute;
   const hhmm = hasClock ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : '';
 
-  return { year, month, day, weekday, hasClock, hour, minute, hhmm, totalDays, totalMinutes, raw: s };
+  return { era, year, month, day, weekday, hasClock, hour, minute, hhmm, totalDays, totalMinutes, raw: s };
 }
 
 /**
@@ -57,7 +58,7 @@ export function formatShortGameTime(parsed, nowParsed) {
     if (diffDays >= 1 && diffDays <= 6) return `${diffDays}天前${clockPart}`;
     if (parsed.year === nowParsed.year && diffDays > 6) return `${parsed.month}月${parsed.day}日${clockPart}`;
   }
-  return `第${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
+  return `${parsed.era || '新历'}${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
 }
 
 /**

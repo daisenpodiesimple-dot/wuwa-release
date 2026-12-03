@@ -207,7 +207,8 @@ export function createOrUpdateUI(data) {
 
     $('#btn-advance').on('click', () => triggerManualCommand({ 推进剧情: true }));
     $('#btn-toggle-ps').on('click', () => {
-      const isPS = plotRuntimeState.lastUiData?.是否为后日谈 === 'true';
+      const psVal = plotRuntimeState.lastUiData?.剧情?.是否为后日谈;
+      const isPS = psVal === true || psVal === 'true';
       triggerManualCommand({ 修改后日谈模式为: !isPS });
     });
     $('#btn-jump-open').on('click', () =>
@@ -223,14 +224,16 @@ export function createOrUpdateUI(data) {
 
   if (data) {
     plotRuntimeState.lastUiData = data;
-    const isPSNow = data.是否为后日谈 === 'true';
-    $('#ui-story-title').text(data.剧情显示 || '初始化中...');
+    const plot = data.剧情 || {};
+    const isPSNow = plot.是否为后日谈 === true || plot.是否为后日谈 === 'true';
+    $('#ui-story-title').text(plot.剧情显示 || '初始化中...');
     $('#ui-postscript-stat')
       .text(isPSNow ? '后日谈' : '主线')
       .toggleClass('d', !isPSNow)
       .toggleClass('g', isPSNow);
     $('#btn-toggle-ps-text').html(isPSNow ? '强制退出<br>后日谈' : '强制进入<br>后日谈');
-    $('#ui-weight').text(data.剧情权重 !== undefined ? data.剧情权重 : '--');
+    const weightVal = plot.剧情权重 !== undefined ? plot.剧情权重 : data.剧情权重;
+    $('#ui-weight').text(weightVal !== undefined ? weightVal : '--');
 
     const isLocked = Boolean(data._trans_prompt);
     const $trans = $('#ui-trans-stat');

@@ -5,6 +5,7 @@
 
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
+  getHostWin,
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from './host-env.js';
@@ -12,6 +13,7 @@ import { uiState } from './state.js';
 import {
   getFxGlobalConfig,
   saveFxGlobalConfig,
+  getFeixunLogs,
 } from './storage-config.js';
 
 export function getProactiveConfig() {
@@ -24,6 +26,7 @@ export function getProactiveConfig() {
   if (!g) g = {};
   if (typeof g.enabled === 'undefined') g.enabled = true;
   if (typeof g.mode === 'undefined') g.mode = 'default';
+  if (!['all', 'female', 'male'].includes(g.gender_filter)) g.gender_filter = 'all';
   if (!Array.isArray(g.whitelist)) g.whitelist = [];
   if (!Array.isArray(g.blacklist)) g.blacklist = [];
   if (typeof g.floor_gap !== 'number') g.floor_gap = 6;
@@ -51,6 +54,7 @@ export async function saveProactiveConfig(s) {
     const gCfg = {
       enabled: s.enabled,
       mode: s.mode,
+      gender_filter: ['all', 'female', 'male'].includes(s.gender_filter) ? s.gender_filter : 'all',
       whitelist: s.whitelist,
       blacklist: s.blacklist,
       affinity_threshold: s.affinity_threshold,
@@ -78,7 +82,7 @@ export async function saveProactiveConfig(s) {
 export function getFemaleCharMap() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['女性角色']) return mvuData.stat_data['女性角色'];
+    if (mvuData?.stat_data?.['角色']) return mvuData.stat_data['角色'];
   } catch {
     // ignore
   }
@@ -89,48 +93,62 @@ export function isFeixunCharValid(name) {
   return Boolean(FEIXUN_DB.characters && FEIXUN_DB.characters[name]);
 }
 
+export function getCharGender(name, rolesOverride = null) {
+  const dbGender = FEIXUN_DB.characters?.[name]?.gender;
+  if (dbGender === '女' || dbGender === '男') return dbGender;
+  const roles = rolesOverride || getFemaleCharMap();
+  const mvuGender = roles?.[name]?.['性别'];
+  if (mvuGender === '女' || mvuGender === '男') return mvuGender;
+  return '未知';
+}
+
+export function matchesGenderFilter(name, genderFilter, rolesOverride = null) {
+  if (!genderFilter || genderFilter === 'all') return true;
+  const g = getCharGender(name, rolesOverride);
+  if (genderFilter === 'female') return g === '女';
+  if (genderFilter === 'male') return g === '男';
+  return true;
+}
+
 export function getCharAffinity(name) {
-  const femaleChars = getFemaleCharMap();
-  const cd = femaleChars[name];
+  const roles = getFemaleCharMap();
+  const cd = roles[name];
   if (!cd) return { value: 20, isReal: false };
-  const raw = cd.好感度;
+  const raw = cd.对主角关系?.好感度;
   if (raw === undefined || raw === null || raw === '') return { value: 20, isReal: false };
   const n = Number(raw);
   if (Number.isNaN(n)) return { value: 20, isReal: false };
-  return { value: Math.max(0, Math.min(100, n)), isReal: n !== 20 };
+  return { value: Math.max(0, Math.min(100, n)), isReal: true };
 }
 
 export function buildProactiveCandidates(config) {
   uiState.proactiveSkippedByAffinity = 0;
-  const femaleChars = getFemaleCharMap();
+  const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
+  const roles = mvuStat['角色'] || {};
   const whitelist = config.whitelist || [];
   const blacklist = config.blacklist || [];
+  const genderFilter = config.gender_filter || 'all';
   const th = typeof config.affinity_threshold === 'number' ? config.affinity_threshold : 50;
 
   if (config.mode === 'custom') {
     return whitelist.filter((name) => {
       if (blacklist.includes(name) || !isFeixunCharValid(name)) return false;
-      const cd = femaleChars[name];
+      if (!matchesGenderFilter(name, genderFilter, roles)) return false;
+      const cd = roles[name];
       return !(cd && cd.是否在场 === true);
     });
   }
 
-  let knownNames = [];
-  try {
-    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (Array.isArray(mvuData?.stat_data?._已知角色名单)) {
-      knownNames = mvuData.stat_data._已知角色名单.slice();
-    }
-  } catch {
-    // ignore
-  }
-  if (knownNames.length === 0) knownNames = Object.keys(femaleChars);
+  let knownNames = Object.keys(roles);
   knownNames = Array.from(new Set(knownNames.concat(whitelist)));
 
   const filtered = knownNames.filter((name) => {
     if (!isFeixunCharValid(name) || blacklist.includes(name)) return false;
-    const cd = femaleChars[name];
-    return !(cd && cd.是否在场 === true);
+    if (!matchesGenderFilter(name, genderFilter, roles)) return false;
+    const cd = roles[name];
+    if (cd && cd.是否在场 === true) return false;
+    if (!whitelist.includes(name) && cd?.联系方式 !== true) return false;
+    return true;
   });
 
   return filtered.filter((name) => {
@@ -140,6 +158,83 @@ export function buildProactiveCandidates(config) {
     if (!ok) uiState.proactiveSkippedByAffinity++;
     return ok;
   });
+}
+
+function readLatestMvuForContact() {
+  try {
+    const hw = getHostWin();
+    const mvu = hw?.Mvu || globalThis.Mvu || null;
+    if (mvu && typeof mvu.getMvuData === 'function') {
+      const data = mvu.getMvuData({ type: 'message', message_id: -1 });
+      if (data?.stat_data) return { mvu, data };
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const raw = apiGetVariables({ type: 'message', message_id: -1 });
+    if (raw?.stat_data) return { mvu: null, data: raw };
+  } catch {
+    // ignore
+  }
+  return { mvu: null, data: null };
+}
+
+async function persistMvuContactUpdate(mvu, mvuData) {
+  try {
+    if (mvu && typeof mvu.replaceMvuData === 'function') {
+      await mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    await apiInsertOrAssignVariables({ stat_data: mvuData.stat_data }, { type: 'message', message_id: -1 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureMvuContactTrue(charKeys) {
+  const list = (Array.isArray(charKeys) ? charKeys : [charKeys]).filter(
+    (k) => k && !String(k).startsWith('group_')
+  );
+  if (list.length === 0) return false;
+  const { mvu, data } = readLatestMvuForContact();
+  const roles = data?.stat_data?.['角色'];
+  if (!roles || typeof roles !== 'object') return false;
+  let changed = false;
+  for (const key of list) {
+    if (roles[key] && typeof roles[key] === 'object' && roles[key]['联系方式'] !== true) {
+      roles[key]['联系方式'] = true;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  return persistMvuContactUpdate(mvu, data);
+}
+
+export async function syncChattedContactsForRover() {
+  const { mvu, data } = readLatestMvuForContact();
+  const sd = data?.stat_data;
+  if (!sd || sd['玩家']?.['是否是漂泊者'] === false) return false;
+  const roles = sd['角色'];
+  if (!roles || typeof roles !== 'object') return false;
+  const logs = getFeixunLogs() || {};
+  let changed = false;
+  for (const key of Object.keys(roles)) {
+    const role = roles[key];
+    if (!role || typeof role !== 'object' || role['联系方式'] === true) continue;
+    const arr = logs[key];
+    if (Array.isArray(arr) && arr.length > 0) {
+      role['联系方式'] = true;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  return persistMvuContactUpdate(mvu, data);
 }
 
 export function pickProactiveChar(candidates, config) {

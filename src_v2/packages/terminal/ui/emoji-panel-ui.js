@@ -19,6 +19,24 @@ import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
+let customEmojiCtx = null;
+
+export function fxSetEmojiPickerContext(ctx) {
+  customEmojiCtx = ctx || null;
+}
+
+export function fxRestoreEmojiPanelToChat() {
+  const p$ = getJQ();
+  customEmojiCtx = null;
+  if (!p$) return;
+  const $ep = p$('#fx-emoji-panel');
+  const $inputArea = p$('#fx-view-chat .fx-input-area');
+  if ($ep.length && $inputArea.length && $ep.parent()[0] !== $inputArea[0]) {
+    $ep.removeClass('is-moments-picker').hide();
+    $inputArea.find('#fx-mention-panel').before($ep);
+  }
+}
+
 export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
   const p$ = getJQ();
   if (!fullKey || !p$) return;
@@ -69,7 +87,8 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
 
   const $panel = p$('#fx-emoji-panel');
   const fxEmojiMap = getFxEmojiMap();
-  const activeList = fxGetActiveEmojiGroups(chatKey);
+  const explicitMembers = customEmojiCtx?.explicitMembers ?? null;
+  const activeList = fxGetActiveEmojiGroups(chatKey, explicitMembers);
   const allGroups = fxEmojiMap && Array.isArray(fxEmojiMap.groups) ? fxEmojiMap.groups : FX_EMBEDDED_EMOJI_MAP.groups;
   const manualSet = new Set(fxGetManualEmojiGroups());
   const activeIds = new Set(activeList.map((x) => x.group.id));
@@ -251,7 +270,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
 
   const $body = $panel.find('#fx-emoji-body').empty();
   if (uiState.emojiManageMode) {
-    renderEmojiManagerBody($panel, $body, chatKey, allGroups, manualSet, preserveMgrState, populateTabsBar);
+    renderEmojiManagerBody($panel, $body, chatKey, allGroups, manualSet, preserveMgrState, populateTabsBar, explicitMembers);
     return;
   }
 
@@ -380,8 +399,13 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
         }
         hidePreview();
         fxRecordRecentEmoji(it.fullKey);
-        const $input = p$('#fx-input');
-        $input.val(($input.val() || '') + `[表情: ${fxNormalizeEmojiName(it.fullKey)}]`).trigger('input');
+        const tag = `[表情: ${fxNormalizeEmojiName(it.fullKey)}]`;
+        if (customEmojiCtx && typeof customEmojiCtx.onPick === 'function') {
+          customEmojiCtx.onPick(tag);
+        } else {
+          const $input = p$('#fx-input');
+          $input.val(($input.val() || '') + tag).trigger('input');
+        }
         p$('#fx-emoji-panel').hide();
       });
       frag.appendChild(card);

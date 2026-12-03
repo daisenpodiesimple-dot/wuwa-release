@@ -1,0 +1,200 @@
+/* ===== 飞讯一级界面：WhatsApp iOS 风格无缝列表、缩进分割线与经典红点 ===== */
+
+#fx-view-list { overflow-y: auto; background: var(--fx-list-item-bg); }
+#fx-contact-container { padding: 0 0 12px 0; background: transparent; }
+
+.fx-contact-item {
+  --fx-row-ring: var(--fx-list-item-bg);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 16px;
+  min-height: 70px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.16s ease;
+}
+.fx-contact-item::after {
+  content: "";
+  position: absolute;
+  left: 80px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--fx-border);
+  opacity: 0.55;
+  transform: scaleY(0.5);
+  transform-origin: bottom;
+  pointer-events: none;
+}
+.fx-contact-item:last-child::after { display: none; }
+
+/* 置顶行叠加极淡区分底色，明暗双主题与透明毛玻璃均协调 */
+.fx-contact-item.is-pinned { --fx-row-ring: #f2f5fa; background: rgba(15, 23, 42, 0.036); }
+#fx-main-panel[data-theme="dark"] .fx-contact-item.is-pinned { --fx-row-ring: #2d3440; background: rgba(255, 255, 255, 0.042); }
+
+.fx-contact-item:hover { background: var(--fx-list-item-hover); transform: none !important; box-shadow: none !important; }
+.fx-contact-item:active { background: rgba(74, 158, 255, 0.09); transform: none !important; }
+#fx-main-panel[data-theme="dark"] .fx-contact-item:active { background: rgba(92, 168, 255, 0.12); }
+.fx-contact-item.fx-locked { opacity: 0.52 !important; filter: grayscale(48%); }
+
+/* 左侧圆形头像（52px）+ 右上角经典红点 + 未解锁右下角锁徽章 */
+.fx-ci-avatar-wrap { position: relative; width: 52px; height: 52px; flex-shrink: 0; }
+.fx-avatar-list {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  background: rgba(128, 138, 152, 0.12);
+}
+.fx-ci-avatar-wrap.is-typing .fx-avatar-list {
+  box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 3.6px rgba(74, 158, 255, 0.72);
+  animation: fxCiTypingRing 1.8s ease-in-out infinite;
+}
+@keyframes fxCiTypingRing {
+  0%, 100% { box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 3.4px rgba(74, 158, 255, 0.45); }
+  50% { box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 4px rgba(74, 158, 255, 0.92); }
+}
+
+.fx-ci-avatar-wrap .fx-unread-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fa5151;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 2px var(--fx-row-ring);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fx-ci-lock-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--fx-header-bg);
+  border: 1px solid var(--fx-border);
+  color: var(--fx-time);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 中右主体区：严格两行垂直对齐 */
+.fx-ci-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.fx-ci-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.fx-ci-title-group { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+
+#fx-view-list .fx-contact-name {
+  margin: 0;
+  font-size: calc(15.5px * var(--fx-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--fx-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+/* 群聊标识：柔和淡蓝小胶囊 + 单色群组矢量图标 */
+.fx-group-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(74, 158, 255, 0.14);
+  color: #3b8ee8;
+  flex-shrink: 0;
+  line-height: 1;
+}
+#fx-main-panel[data-theme="dark"] .fx-group-badge { background: rgba(92, 168, 255, 0.18); color: #7ab8ff; }
+
+.fx-forced-flag { display: inline-flex; align-items: center; color: #38b2ac; opacity: 0.72; flex-shrink: 0; }
+
+.fx-ci-time {
+  flex-shrink: 0;
+  font-size: calc(11px * var(--fx-font-scale, 1));
+  line-height: 1.25;
+  color: var(--fx-time);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fx-ci-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 20px; }
+.fx-ci-preview {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(13px * var(--fx-font-scale, 1));
+  line-height: 1.35;
+  color: var(--fx-time);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-ci-preview.is-msg { color: var(--fx-text); opacity: 0.64; }
+#fx-main-panel[data-theme="dark"] .fx-ci-preview.is-msg { opacity: 0.68; }
+.fx-ci-preview.is-sign { color: var(--fx-time); opacity: 0.85; }
+.fx-ci-typing { color: #4a9eff; font-weight: 500; opacity: 1; }
+#fx-main-panel[data-theme="dark"] .fx-ci-typing { color: #5ca8ff; }
+
+/* 右下角常驻预留位：置顶/沉底微标 + 双端统一常态可见 ··· 按钮 */
+.fx-ci-meta-right { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 22px; }
+.fx-ci-state-ico { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font-size: 11px; color: var(--fx-time); opacity: 0.72; flex-shrink: 0; }
+.fx-ci-state-ico.is-pin i { transform: rotate(38deg); display: block; }
+
+#fx-main-panel .fx-ci-more-btn,
+#fx-main-panel .fx-ci-more-btn:hover,
+#fx-main-panel .fx-ci-more-btn:active,
+#fx-main-panel .fx-ci-more-btn:focus,
+#fx-main-panel .fx-ci-more-btn:focus-visible {
+  width: 26px;
+  height: 22px;
+  padding: 0 !important;
+  margin: 0 -2px 0 0 !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--fx-time) !important;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.56;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+#fx-main-panel .fx-ci-more-btn:hover,
+#fx-main-panel .fx-ci-more-btn:active {
+  opacity: 1 !important;
+  color: var(--fx-text) !important;
+  background: rgba(128, 138, 152, 0.16) !important;
+}

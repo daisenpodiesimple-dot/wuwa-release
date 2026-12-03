@@ -5,7 +5,7 @@
 
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
 import { SWITCHER_CONFIG, publishSwitcherConfig } from './data/config.js';
-import { getHostDoc, getJQ, ensureJqueryDraggable } from './core/host-env.js';
+import { getHostDoc, getHostWin, getJQ, ensureJqueryDraggable } from './core/host-env.js';
 import {
   runtimeState,
   registerUiHooks,
@@ -46,6 +46,7 @@ async function bootWorldbookCtrl() {
   let btnEventName = null;
   let btnEventHandler = null;
   let btnEventSub = null;
+  let wbSyncedCleanup = null;
   let disposed = false;
 
   const handleWindowUnload = () => {
@@ -61,6 +62,14 @@ async function bootWorldbookCtrl() {
       // ignore
     }
     resetRuntimeTransientState();
+    if (typeof wbSyncedCleanup === 'function') {
+      try {
+        wbSyncedCleanup();
+      } catch {
+        // ignore
+      }
+      wbSyncedCleanup = null;
+    }
 
     try {
       if (btnEventSub && typeof btnEventSub.stop === 'function') {
@@ -140,6 +149,16 @@ async function bootWorldbookCtrl() {
       }
     };
     btnEventSub = evtOnFn(btnEventName, btnEventHandler);
+  }
+
+  const hostWin = getHostWin();
+  if (hostWin && typeof hostWin.addEventListener === 'function') {
+    const onWbSynced = () => {
+      if (disposed) return;
+      masterLoop();
+    };
+    hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
+    wbSyncedCleanup = () => hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
   }
 
   clearInterval(runtimeState.masterLoopTimer);

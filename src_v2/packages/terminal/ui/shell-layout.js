@@ -4,6 +4,7 @@
  */
 
 import {
+  getHostWin,
   getJQ,
   safeLocalStorage,
   apiInsertOrAssignVariables,
@@ -16,8 +17,11 @@ import { dispatchFeixunSync } from '../core/worldbook-sync.js';
 import { fxExitBatchMode } from '../core/send-delete.js';
 import { LS_THEME } from '../data/cg-embedded-map.js';
 import { cgState, writeGlobalCgConfig, refreshAffections } from '../core/cg-store.js';
+import { ensureMainlineCharsUnlocked } from '../core/mainline-sync-store.js';
+import { renderAllMainlineSmsCards } from '../core/mainline-sms-cards.js';
 import {
   fxApplyTerminalIcon,
+  syncFloatingBallElevation,
   updateFloatingBallBadge,
   fxSyncResetPill,
   fxApplyPanelPosition,
@@ -31,6 +35,7 @@ import {
   fxEditGlobalCurrentTime,
 } from './shell-statusbar.js';
 import { closeAllHdrPopovers } from './drag-tabs-helper.js';
+import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 
 export {
   fxApplyTerminalIcon,
@@ -90,7 +95,9 @@ export function fxApplyAppearanceConfig(override) {
   p$('#fx-float-close-btn').css('display', hideBackdrop ? 'inline-flex' : 'none');
   if ($panel.is(':visible')) {
     p$('#fx-backdrop').toggleClass('fx-backdrop-show', !hideBackdrop);
-    fxApplyPanelPosition();
+    fxApplyPanelPosition({ hideBackdrop });
+  } else {
+    fxSyncResetPill(true);
   }
   fxApplyTerminalIcon(override);
 }
@@ -106,6 +113,7 @@ export function applyUnifiedTheme(nextTheme, persist = true) {
     if (uiState.floatingBall) uiState.floatingBall.attr('data-theme', theme);
     fxApplyAppearanceConfig();
   }
+  renderAllMainlineSmsCards(false);
   if (persist) {
     try { safeLocalStorage()?.setItem(LS_THEME, theme); } catch { /* ignore */ }
     apiInsertOrAssignVariables({ fx_theme_mode: theme }, { type: 'global' }).catch(() => {});
@@ -113,17 +121,93 @@ export function applyUnifiedTheme(nextTheme, persist = true) {
   }
 }
 
+let lastNavViewId = '';
+let lastNavDepth = 0;
+
+function resolveTargetViewInfo() {
+  const fromMomentsChat = uiState.chatReturnTarget?.type === 'moments';
+  if (uiState.activeOverlayView) {
+    const map = {
+      'set-general': { id: 'fx-view-set-general', title: '通用设置' },
+      'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
+      'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
+      api: { id: 'fx-view-api', title: '独立 API 设置' },
+      about: { id: 'fx-view-about', title: '关于角色卡' },
+    };
+    const info = map[uiState.activeOverlayView] || { id: 'fx-view-set-general', title: '设置' };
+    return { ...info, depth: fromMomentsChat ? 3 : 2 };
+  }
+  if (uiState.activeRootTab === 'cg') return { id: 'fx-view-cg', title: 'CG图鉴', depth: 0 };
+  if (uiState.activeRootTab === 'discover') {
+    return uiState.activeDiscoverSubView === 'moments'
+      ? { id: 'fx-view-moments', title: '好友动态', depth: 1 }
+      : { id: 'fx-view-discover', title: '发现', depth: 0 };
+  }
+  if (uiState.activeRootTab === 'me') return { id: 'fx-view-me', title: '我', depth: 0 };
+  const sub = uiState.activeSubView || 'list';
+  if (sub === 'chat') {
+    return { id: 'fx-view-chat', title: getDisplayName(uiState.currentChatChar || ''), depth: fromMomentsChat ? 2 : 1 };
+  }
+  if (sub === 'add-char') return { id: 'fx-view-add-char', title: '添加角色', depth: 1 };
+  return { id: 'fx-view-list', title: '飞讯', depth: 0 };
+}
+
 export function syncHeaderAndViews() {
   const p$ = getJQ();
   if (!p$) return;
   closeAllHdrPopovers(true);
+  fxRestoreEmojiPanelToChat();
+  const $panel = p$('#fx-main-panel');
+  const target = resolveTargetViewInfo();
+  $panel.toggleClass('fx-in-chat', target.id === 'fx-view-chat');
+  const isFirstNav = !lastNavViewId;
+  const viewChanged = lastNavViewId !== target.id;
+  const swipeDir = uiState.pendingTabSwipeDir;
+  uiState.pendingTabSwipeDir = '';
+  const tabAnim = swipeDir === 'next' ? 'fx-anim-tab-next' : swipeDir === 'prev' ? 'fx-anim-tab-prev' : 'fx-anim-tab-in';
+  const animCls = isFirstNav || !viewChanged ? '' : target.depth > lastNavDepth ? 'fx-anim-slide-in' : target.depth < lastNavDepth ? 'fx-anim-slide-back' : tabAnim;
+  syncFloatingBallElevation(uiState.activeOverlayView === 'set-general' && $panel.is(':visible'));
+  lastNavViewId = target.id;
+  lastNavDepth = target.depth;
+
+  const wasImmersive = $panel.hasClass('fx-moments-immersive');
+  const willBeImmersive = target.id === 'fx-view-moments';
+  const suppressHdrTrans = wasImmersive !== willBeImmersive;
+  if (suppressHdrTrans) $panel.addClass('fx-no-hdr-trans');
+  const releaseHdrTrans = () => {
+    if (!suppressHdrTrans) return;
+    void $panel[0]?.offsetHeight;
+    const hw = getHostWin();
+    const raf = hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+    raf(() => raf(() => $panel.removeClass('fx-no-hdr-trans')));
+  };
+  const setHeaderTitle = (nextTitle) => {
+    const $t = p$('#fx-header-title');
+    const prev = $t.text();
+    $t.text(nextTitle);
+    if (!suppressHdrTrans && viewChanged && prev !== nextTitle) {
+      $t.removeClass('fx-title-swap');
+      void $t[0]?.offsetWidth;
+      $t.addClass('fx-title-swap');
+    }
+  };
+
   p$('.fx-bottom-tab').each(function () {
     p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab);
   });
-  p$('.fx-view').removeClass('active fx-anim-fade-up');
+  p$('.fx-view').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
+  $panel.removeClass('fx-moments-immersive fx-moments-scrolled');
   const hideHdr = () => {
-    p$('#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, #cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn').hide();
+    p$('#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, #cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, #fx-moments-refresh-btn, #fx-moments-plus-btn').hide();
     p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
+  };
+  const activateTarget = () => {
+    const $v = p$(`#${target.id}`);
+    $v.addClass('active');
+    if (animCls) {
+      void $v[0]?.offsetWidth;
+      $v.addClass(animCls);
+    }
   };
 
   if (uiState.activeOverlayView) {
@@ -131,39 +215,41 @@ export function syncHeaderAndViews() {
     hideHdr();
     p$('#fx-bottom-tabs').hide();
     p$('#fx-back-btn').show();
-    if (uiState.activeOverlayView === 'set-general') {
-      p$('#fx-header-title').text('通用设置');
-      p$('#fx-view-set-general').addClass('active fx-anim-fade-up');
-    } else if (uiState.activeOverlayView === 'set-feixun') {
-      p$('#fx-header-title').text('飞讯设置');
-      p$('#fx-view-set-feixun').addClass('active fx-anim-fade-up');
-    } else if (uiState.activeOverlayView === 'api') {
-      p$('#fx-header-title').text('独立 API 设置');
-      p$('#fx-view-api').addClass('active fx-anim-fade-up');
-    } else if (uiState.activeOverlayView === 'about') {
-      p$('#fx-header-title').text('关于角色卡');
-      p$('#fx-view-about').addClass('active fx-anim-fade-up');
-    }
+    setHeaderTitle(target.title);
+    activateTarget();
+    releaseHdrTrans();
     return;
   }
 
   if (uiState.activeRootTab === 'cg') {
     if (uiState.batchMode) fxExitBatchMode();
-    p$('#fx-view-cg').addClass('active fx-anim-fade-up');
+    activateTarget();
     p$('#fx-bottom-tabs').css('display', 'flex');
-    p$('#fx-header-title').text('CG图鉴');
+    setHeaderTitle(target.title);
     hideHdr();
     p$('#cg-header-search-btn').show().toggleClass('is-active', p$('#cg-search-bar').hasClass('is-open'));
     p$('#cg-header-plus-btn').show();
+    releaseHdrTrans();
     return;
   }
 
   if (uiState.activeRootTab === 'discover') {
     if (uiState.batchMode) fxExitBatchMode();
-    p$('#fx-view-discover').addClass('active fx-anim-fade-up');
-    p$('#fx-bottom-tabs').css('display', 'flex');
-    p$('#fx-header-title').text('发现');
     hideHdr();
+    if (uiState.activeDiscoverSubView === 'moments') {
+      activateTarget();
+      $panel.addClass('fx-moments-immersive');
+      p$('#fx-bottom-tabs').hide();
+      setHeaderTitle(target.title);
+      p$('#fx-back-btn, #fx-moments-refresh-btn, #fx-moments-plus-btn').show();
+      uiHooks.renderMomentsView();
+    } else {
+      activateTarget();
+      p$('#fx-bottom-tabs').css('display', 'flex');
+      setHeaderTitle(target.title);
+      uiHooks.renderDiscoverTab();
+    }
+    releaseHdrTrans();
     return;
   }
 
@@ -171,33 +257,35 @@ export function syncHeaderAndViews() {
     if (uiState.batchMode) fxExitBatchMode();
     hideHdr();
     p$('#fx-bottom-tabs').css('display', 'flex');
-    p$('#fx-header-title').text('我');
-    p$('#fx-view-me').addClass('active fx-anim-fade-up');
+    setHeaderTitle(target.title);
+    activateTarget();
     uiHooks.renderMeTab();
+    releaseHdrTrans();
     return;
   }
 
   const sub = uiState.activeSubView || 'list';
   if (sub !== 'chat' && uiState.batchMode) fxExitBatchMode();
-  p$(`#fx-view-${sub}`).addClass('active fx-anim-fade-up');
+  activateTarget();
   hideHdr();
+  setHeaderTitle(target.title);
 
   if (sub === 'list') {
     p$('#fx-bottom-tabs').css('display', 'flex');
-    p$('#fx-header-title').text('飞讯');
     p$('#fx-header-search-btn').show().toggleClass('is-active', p$('#fx-list-search-bar').hasClass('is-open'));
     p$('#fx-header-plus-btn').show();
   } else if (sub === 'chat') {
     const ck = uiState.currentChatChar || '';
+    const isGroup = ck.startsWith('group_');
     p$('#fx-bottom-tabs').hide();
-    p$('#fx-header-title').text(getDisplayName(ck));
     p$('#fx-back-btn, #fx-header-sign, #fx-chat-more-btn').show();
-    p$('#fx-group-mgr-btn').toggle(ck.startsWith('group_'));
+    p$('#fx-group-mgr-btn').toggle(isGroup);
+    p$('#fx-char-tags-btn').toggle(!isGroup && Boolean(ck));
   } else if (sub === 'add-char') {
     p$('#fx-bottom-tabs').hide();
-    p$('#fx-header-title').text('添加角色');
     p$('#fx-back-btn').show();
   }
+  releaseHdrTrans();
 }
 
 export function handleHeaderBack() {
@@ -220,6 +308,27 @@ export function handleHeaderBack() {
     }
     return;
   }
+  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
+    uiState.activeDiscoverSubView = null;
+    syncHeaderAndViews();
+    return;
+  }
+  if (
+    uiState.activeRootTab === 'feixun' &&
+    uiState.activeSubView === 'chat' &&
+    uiState.chatReturnTarget?.type === 'moments'
+  ) {
+    const savedTop = Number(uiState.chatReturnTarget.scrollTop) || 0;
+    uiState.chatReturnTarget = null;
+    uiState.currentChatChar = null;
+    uiState.activeSubView = 'list';
+    uiState.activeRootTab = 'discover';
+    uiState.activeDiscoverSubView = 'moments';
+    uiState.pendingMomentsScrollTop = savedTop;
+    syncHeaderAndViews();
+    return;
+  }
+  uiState.chatReturnTarget = null;
   uiState.currentChatChar = null;
   uiHooks.renderContactList();
 }
@@ -239,6 +348,7 @@ export function switchRootTab(nextTab) {
   clearThinkPolling();
   const hadOverlay = Boolean(uiState.activeOverlayView);
   uiState.activeOverlayView = null;
+  uiState.chatReturnTarget = null;
   if (target === 'cg') {
     if (uiState.activeRootTab === 'cg' && !hadOverlay) return;
     uiState.activeRootTab = 'cg';
@@ -247,8 +357,9 @@ export function switchRootTab(nextTab) {
     return;
   }
   if (target === 'discover') {
-    if (uiState.activeRootTab === 'discover' && !hadOverlay) return;
+    if (uiState.activeRootTab === 'discover' && !hadOverlay && !uiState.activeDiscoverSubView) return;
     uiState.activeRootTab = 'discover';
+    uiState.activeDiscoverSubView = null;
     syncHeaderAndViews();
     return;
   }
@@ -326,10 +437,25 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
   updateGlobalBannerUI();
 }
 
+export async function openTerminalToChat(targetKey, opts = {}) {
+  if (!targetKey) return;
+  if (!targetKey.startsWith('group_')) {
+    await ensureMainlineCharsUnlocked([targetKey]);
+  }
+  uiState.chatReturnTarget = opts?.returnToMoments
+    ? { type: 'moments', scrollTop: Math.max(0, Number(opts.momentsScrollTop) || 0) }
+    : null;
+  openTerminalPanel({ tab: 'feixun', skipUnauth: false });
+  await uiHooks.openChat(targetKey);
+}
+
 export async function executeCloseTerminal() {
   sharedQueue.maskedCharKey = null;
   clearThinkPolling();
   uiState.activeOverlayView = null;
+  uiState.chatReturnTarget = null;
+  uiState.pendingMomentsScrollTop = null;
+  syncFloatingBallElevation(false);
   await dispatchFeixunSync();
   const p$ = getJQ();
   if (!p$) return;
@@ -338,7 +464,9 @@ export async function executeCloseTerminal() {
   $panel.removeClass('fx-anim-up').addClass('fx-anim-down');
   p$('#fx-backdrop').removeClass('fx-backdrop-show');
   fxSyncResetPill(true);
-  setTimeout(() => $panel.hide().removeClass('fx-anim-down'), 250);
+  lastNavViewId = '';
+  lastNavDepth = 0;
+  setTimeout(() => $panel.hide().removeClass('fx-anim-down'), 270);
   uiState.currentChatChar = null;
   fxExitBatchMode();
 }

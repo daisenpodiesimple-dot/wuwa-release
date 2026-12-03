@@ -74,11 +74,12 @@ export function findAltPortrait(name) {
 }
 
 /**
- * 好感度 → 态度标签映射（与逻辑核心中 getAttitudeByFavorability 严格对齐）
+ * 好感度 → 态度简写标签映射（与逻辑核心中 getAttitudeByFavorability 严格对齐）
  * @param {number | string} favorability
+ * @param {boolean} [isBond]
  * @returns {{ text: string, cls: string }}
  */
-export function getAttitudeTag(favorability) {
+export function getAttitudeTag(favorability, isBond = true) {
   const fav = Number(favorability) || 0;
   if (fav < 10) return { text: '排斥', cls: 'att-hostile' };
   if (fav < 20) return { text: '生疏', cls: 'att-distant' };
@@ -87,8 +88,14 @@ export function getAttitudeTag(favorability) {
   if (fav < 50) return { text: '熟络', cls: 'att-familiar' };
   if (fav < 60) return { text: '好感', cls: 'att-fond' };
   if (fav < 70) return { text: '在意', cls: 'att-mindful' };
+  if (!isBond) {
+    if (fav < 80) return { text: '知交', cls: 'att-crush' };
+    if (fav < 90) return { text: '挚友', cls: 'att-close' };
+    if (fav < 100) return { text: '生死之交', cls: 'att-attached' };
+    return { text: '至交', cls: 'att-devoted' };
+  }
   if (fav < 80) return { text: '心动', cls: 'att-crush' };
-  if (fav < 90) return { text: '亲近', cls: 'att-close' };
-  if (fav < 100) return { text: '眷恋', cls: 'att-attached' };
+  if (fav < 90) return { text: '倾心', cls: 'att-close' };
+  if (fav < 100) return { text: '爱慕', cls: 'att-attached' };
   return { text: '挚爱', cls: 'att-devoted' };
 }

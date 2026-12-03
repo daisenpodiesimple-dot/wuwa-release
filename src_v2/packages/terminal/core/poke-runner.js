@@ -63,7 +63,7 @@ ${getAntiMechPrompt()}
 直接输出你的回复（必须包含 <time> 标签）。`;
 
   try {
-    let aiResponse = await safeGenerate(prompt, targetName, task.taskId, charKey, 'auto');
+    let aiResponse = await safeGenerate(prompt, targetName, task.taskId, targetName, 'auto');
     if (sharedQueue.activeTaskId !== task.taskId) return;
     aiResponse = stripThinkTags(aiResponse);
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);

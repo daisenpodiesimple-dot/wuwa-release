@@ -28,6 +28,7 @@ import {
   generateGroupAvatar,
   registerTerminalFeixunAssets,
 } from './group-assets-bridge.js';
+import { formatRelDeltaText } from './relation-sync.js';
 
 export { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets };
 
@@ -125,6 +126,12 @@ export function formatConsolidatedRecordsText(recordsMap) {
       } else {
         const sender = r.isUser ? userName : getDisplayName(r.senderName);
         lines.push(`[${t}] ${sender}${fxFormatQuoteForPrompt(r.replyTo)}: ${body}`);
+        if (!r.isUser && r.relDelta) {
+          const deltaTxt = formatRelDeltaText(r.relDelta);
+          if (deltaTxt) {
+            lines.push(`[${t}] 系统: 【关系变动已结算】${sender} ${deltaTxt}`);
+          }
+        }
       }
     });
 
@@ -147,7 +154,9 @@ export async function syncAllPendingFeixunRecords() {
   const panelOpen = Boolean(uiHooks.isPanelVisible());
   Object.keys(allLogs).forEach((key) => {
     if (sharedQueue.maskedCharKey === key) return;
-    const unInjected = (allLogs[key] || []).filter((m) => !m.isInjected && panelOpen);
+    const unInjected = (allLogs[key] || []).filter(
+      (m) => !m.isInjected && m.source !== 'main' && panelOpen
+    );
     if (unInjected.length > 0) {
       pendingMap[key] = unInjected;
       hasPending = true;

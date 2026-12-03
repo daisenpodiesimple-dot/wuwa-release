@@ -25,6 +25,7 @@ import {
 } from './time-quote.js';
 import { extractMentions } from './group-assets-bridge.js';
 import { enqueueTask } from './task-queue.js';
+import { ensureMvuContactTrue } from './proactive-candidates.js';
 
 function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis)
@@ -50,16 +51,10 @@ export function fxConsumeQuietPending(charKey) {
   return alive;
 }
 
-export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
-  if (!chatKey || !Array.isArray(parts) || parts.length === 0) return;
-  const userName = getPlayerName();
-  const gameTime = getCurrentGameTime();
-  const curLogs = (getFeixunLogs()[chatKey] || []).slice();
-  const entries = [];
-  const quietRecords = [];
-  for (let pi = 0; pi < parts.length; pi++) {
-    const content = String(parts[pi] || '').trim();
-    if (!content) continue;
+function buildUserLogEntry(part, curLogs, userName, gameTime) {
+  if (part && typeof part === 'object') {
+    const content = String(part.content || '').trim();
+    if (!content) return null;
     const entry = {
       msgId: getNextMsgId(curLogs),
       globalMsgId: generateUUID(),
@@ -68,10 +63,40 @@ export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
       isUser: true,
       senderName: userName,
       content,
-      type: 'text',
+      type: part.type || 'text',
       isInjected: false,
       injectedFloorId: null,
     };
+    if (part.photo) entry.photo = { ...part.photo };
+    if (part.location) entry.location = { ...part.location };
+    return entry;
+  }
+  const content = String(part || '').trim();
+  if (!content) return null;
+  return {
+    msgId: getNextMsgId(curLogs),
+    globalMsgId: generateUUID(),
+    timestamp: Date.now(),
+    gameTime,
+    isUser: true,
+    senderName: userName,
+    content,
+    type: 'text',
+    isInjected: false,
+    injectedFloorId: null,
+  };
+}
+
+export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
+  if (!chatKey || !Array.isArray(parts) || parts.length === 0) return;
+  const userName = getPlayerName();
+  const gameTime = getCurrentGameTime();
+  const curLogs = (getFeixunLogs()[chatKey] || []).slice();
+  const entries = [];
+  const quietRecords = [];
+  for (let pi = 0; pi < parts.length; pi++) {
+    const entry = buildUserLogEntry(parts[pi], curLogs, userName, gameTime);
+    if (!entry) continue;
     if (entries.length === 0 && replyTo) entry.replyTo = replyTo;
     curLogs.push(entry);
     entries.push(entry);
@@ -82,6 +107,7 @@ export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
   sharedQueue.quietPending[chatKey].push(...quietRecords);
   fxAppendLogsOptimistic(chatKey, entries);
   uiHooks.renderChatMessages(chatKey, true, entries.length);
+  if (!chatKey.startsWith('group_')) ensureMvuContactTrue(chatKey).catch(() => {});
 }
 
 function buildGroupReplyQueue(combinedText, group, config, isDice = false) {
@@ -176,6 +202,7 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
   if (replyTo) entry.replyTo = replyTo;
   fxAppendLogsOptimistic(charKey, [entry]);
   uiHooks.renderChatMessages(charKey, true);
+  ensureMvuContactTrue(charKey).catch(() => {});
 
   const config = getFxGlobalConfig();
   enqueueTask({
@@ -256,30 +283,25 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
   const curLogs = (getFeixunLogs()[chatKey] || []).slice();
   const entries = [];
   const batchIds = [...quietBatchIds];
+  const partTexts = [];
   for (let pi = 0; pi < parts.length; pi++) {
-    const entry = {
-      msgId: getNextMsgId(curLogs),
-      globalMsgId: generateUUID(),
-      timestamp: Date.now(),
-      gameTime,
-      isUser: true,
-      senderName: userName,
-      content: parts[pi].trim(),
-      type: 'text',
-      isInjected: false,
-      injectedFloorId: null,
-    };
-    if (pi === 0 && replyTo) entry.replyTo = replyTo;
+    const entry = buildUserLogEntry(parts[pi], curLogs, userName, gameTime);
+    if (!entry) continue;
+    if (entries.length === 0 && replyTo) entry.replyTo = replyTo;
     curLogs.push(entry);
     entries.push(entry);
     batchIds.push(entry.globalMsgId);
+    partTexts.push(entry.content);
   }
+  if (entries.length === 0) return;
   fxAppendLogsOptimistic(chatKey, entries);
   uiHooks.renderChatMessages(chatKey, true, entries.length);
+  if (!chatKey.startsWith('group_')) ensureMvuContactTrue(chatKey).catch(() => {});
 
   if (chatKey.startsWith('group_')) {
     const group = await sanitizeGroup(chatKey);
-    const combinedText = quietText ? `${quietText}\n${parts.join('\n')}` : parts.join('\n');
+    const joinedParts = partTexts.join('\n');
+    const combinedText = quietText ? `${quietText}\n${joinedParts}` : joinedParts;
     const replyQueue = buildGroupReplyQueue(combinedText, group, config, false);
     dispatchGroupTasks(chatKey, group, replyQueue, gameTime, config, batchIds);
   } else {

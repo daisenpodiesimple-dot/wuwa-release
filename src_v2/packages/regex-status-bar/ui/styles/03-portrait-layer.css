@@ -76,6 +76,14 @@ body.mvu-minimal .mvu-minimal-hide { display: none !important; }
     -webkit-backdrop-filter: blur(4px) saturate(1.05);
     background: rgba(255, 255, 255, 0.4);
 }
+.char-rel-badge.portrait-blur-box {
+    background: color-mix(in srgb, var(--accent-color) 20%, rgba(15, 20, 30, 0.35));
+    border-color: color-mix(in srgb, var(--accent-color) 62%, transparent);
+}
+.light-mode .char-rel-badge.portrait-blur-box {
+    background: color-mix(in srgb, var(--accent-color) 12%, rgba(255, 255, 255, 0.62));
+    border-color: color-mix(in srgb, var(--accent-color) 58%, transparent);
+}
 #page-chars { position: relative; }
 .tide-card.portrait-active .char-hero-header { padding-top: var(--portrait-ui-offset, 80px); }
 /* 立绘专注眼睛按钮：角色选择栏下方，继承 char-tool-btn 圈样式，独立于内容层（focus 时不被隐藏） */
@@ -132,10 +140,11 @@ body.mvu-minimal .mvu-minimal-hide { display: none !important; }
 
 /* 专注模式：隐藏牵绊页文字内容层和角色选择栏，只留立绘 */
 .tide-card.portrait-focus .char-portrait-content { opacity: 0; pointer-events: none; }
+.tide-card.portrait-focus .char-subtab-bar,
 .tide-card.portrait-focus .char-nav-shell,
 .tide-card.portrait-focus .char-scroll-nav { opacity: 0; pointer-events: none; }
 .char-portrait-content { transition: opacity 0.3s ease; }
-.char-scroll-nav { transition: opacity 0.3s ease; }
+.char-subtab-bar, .char-nav-shell, .char-scroll-nav { transition: opacity 0.3s ease; }
 /* 立绘左右边缘渐变过渡：用 CSS 变量精确匹配图片边缘位置 */
 .char-portrait-layer::before {
     content: '';
@@ -177,6 +186,7 @@ body.light-mode .char-portrait-layer::after {
     display: none;
 }
 /* 黑夜模式下立绘背景提亮灰字（白天模式保持原深灰不动） */
+body:not(.light-mode) .tide-card.portrait-active .char-psych-quote,
 body:not(.light-mode) .tide-card.portrait-active .psych-box { color: #f1f5f9; }
 body:not(.light-mode) .tide-card.portrait-active .bc-label { color: #d5dde8; }
 body:not(.light-mode) .tide-card.portrait-active .sc-content { color: #eef2f7; }
@@ -185,7 +195,8 @@ body:not(.light-mode) .tide-card.portrait-active .sc-content .editable-text { co
 body:not(.light-mode) .tide-card.portrait-active .wb-list .val { color: #f1f5f9; }
 body:not(.light-mode) .tide-card.portrait-active .wb-list .label { color: #d5dde8; }
 body:not(.light-mode) .tide-card.portrait-active .log-content { color: #f1f5f9 !important; }
-/* 黑夜模式下全局提亮牵绊页灰字（不限立绘背景） */
+/* 黑夜模式下全局提亮角色页灰字（不限立绘背景） */
+body:not(.light-mode) .char-psych-quote,
 body:not(.light-mode) .psych-box { color: #f1f5f9; }
 body:not(.light-mode) .st-offline { color: #cbd5e1; }
 body:not(.light-mode) .bc-label { color: #d5dde8; }

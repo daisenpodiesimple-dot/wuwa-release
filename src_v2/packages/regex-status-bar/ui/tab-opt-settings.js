@@ -26,7 +26,9 @@ export function renderOptTab() {
   const opts = parseOptions(rawContent);
 
   try {
-    const isPS = String(getData().是否为后日谈 || '').toLowerCase() === 'true';
+    const sd = getData() || {};
+    const isPS =
+      String(sd.剧情?.是否为后日谈 ?? sd._storyState?.isPostScript ?? sd.是否为后日谈 ?? '').toLowerCase() === 'true';
     if (!isPS) {
       opts.push({
         html: '<span class="opt-fast-tag">⏩（快速推进）直接推进至下一个主线事件</span>',

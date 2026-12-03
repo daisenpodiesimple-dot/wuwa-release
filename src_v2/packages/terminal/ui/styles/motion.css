@@ -1,0 +1,361 @@
+/* ===== 终端全局统一动效系统（舒展丝滑减速曲线、层级转场、全弹窗双向淡入淡出、平滑抽屉与轻触反馈） ===== */
+
+#fx-main-panel,
+#cg-viewer,
+#fx-panel-reset-pill {
+  --fx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fx-ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-dur-fast: 0.2s;
+  --fx-dur-mid: 0.32s;
+}
+
+/* 主面板与遮罩：舒展轻缩放浮现 / 丝滑收起 */
+#fx-backdrop {
+  transition: opacity 0.32s ease, visibility 0.32s ease, backdrop-filter 0.32s ease, -webkit-backdrop-filter 0.32s ease;
+}
+@keyframes fxPanelFadeUp {
+  from { opacity: 0; transform: translateY(14px) scale(0.962); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fxPanelFadeDown {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(12px) scale(0.968); }
+}
+.fx-anim-up { animation: fxPanelFadeUp 0.36s var(--fx-ease-out) forwards; }
+.fx-anim-down { animation: fxPanelFadeDown 0.26s cubic-bezier(0.32, 0, 0.67, 0) forwards !important; }
+
+/* 语义化页面转场：平级 Tab 舒展淡入 / 深入二级右滑推入 / 返回上级左滑带回 */
+@keyframes fxTabFadeIn {
+  from { opacity: 0; transform: translateY(5px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fxTabSlideNext {
+  from { opacity: 0.14; transform: translate3d(42px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fxTabSlidePrev {
+  from { opacity: 0.14; transform: translate3d(-42px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fxSlideInRight {
+  from { opacity: 0.16; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes fxSlideInLeft {
+  from { opacity: 0.2; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes fxFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fxTitleSwap {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fx-anim-tab-in { animation: fxTabFadeIn 0.3s var(--fx-ease-out) forwards; }
+.fx-anim-tab-next { animation: fxTabSlideNext 0.32s var(--fx-ease-out) forwards; }
+.fx-anim-tab-prev { animation: fxTabSlidePrev 0.32s var(--fx-ease-out) forwards; }
+.fx-anim-slide-in { animation: fxSlideInRight 0.34s var(--fx-ease-out) forwards; }
+.fx-anim-slide-back { animation: fxSlideInLeft 0.32s var(--fx-ease-out) forwards; }
+.fx-anim-fade-up { animation: fxFadeUp 0.28s var(--fx-ease-out) forwards; }
+.fx-anim-fade-up-delayed { animation: fxFadeUp 0.28s var(--fx-ease-out) 0.16s both; }
+.fx-title-swap { animation: fxTitleSwap 0.26s var(--fx-ease-out); }
+
+/* 顶栏气泡菜单与顶部搜索条：同步拉顺减速曲线 */
+.fx-hdr-popover.is-open { animation: fxPopExpand 0.26s var(--fx-ease-out) forwards; }
+.fx-hdr-popover.is-closing { animation: fxPopCollapse 0.2s cubic-bezier(0.32, 0, 0.67, 0) forwards; }
+.fx-top-search-bar {
+  transition: grid-template-rows 0.3s var(--fx-ease-out), opacity 0.24s ease, border-color 0.24s ease;
+}
+
+/* 底部四 Tab 激活图标轻弹 + 平滑过渡 */
+@keyframes fxTabIconPop {
+  0% { transform: scale(0.84); }
+  52% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+.fx-bottom-tab.active .fx-bottom-tab-icon-wrap {
+  animation: fxTabIconPop 0.34s var(--fx-ease-out);
+}
+.fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
+
+/* 全终端所有 .fx-modal 统一双向丝滑缩放淡入与淡出（与好友动态弹窗一致） */
+.fx-modal {
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0s linear 0.24s;
+}
+.fx-modal > .fx-modal-content {
+  opacity: 0;
+  transform: translateY(14px) scale(0.952);
+  transition: transform 0.32s var(--fx-ease-out), opacity 0.24s ease;
+}
+.fx-modal.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.28s ease, visibility 0s linear 0s;
+}
+.fx-modal.is-open > .fx-modal-content {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* 好友动态弹窗 / 底部菜单 / 抽屉 / 评论框同步升级为同源舒展曲线 */
+.fx-mom-compose-shell,
+.fx-mom-reply-wrap,
+.fx-mom-notif-wrap {
+  transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
+}
+.fx-mom-sheet-mask,
+.fx-mom-modal-mask,
+.fx-mom-lightbox {
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+.fx-mom-sheet-panel,
+.fx-mom-modal-card,
+.fx-mom-lightbox-stage {
+  transition: transform 0.32s var(--fx-ease-out);
+}
+
+/* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
+@keyframes fxStatusBarIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fxBarRevealUp {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fxPillRiseIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fxFloatPanelIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.965); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fxFloatPanelCenterIn {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+#fx-global-status { animation: fxStatusBarIn 0.28s var(--fx-ease-out); }
+#fx-reply-bar,
+#fx-batch-bar { animation: fxBarRevealUp 0.26s var(--fx-ease-out); }
+#fx-panel-reset-pill.fx-reset-show { animation: fxPillRiseIn 0.28s var(--fx-ease-out); }
+#fx-panel-reset-pill:active { transform: scale(0.95) !important; }
+#fx-emoji-panel,
+#fx-mention-panel {
+  transform-origin: bottom left;
+  animation: fxFloatPanelIn 0.26s var(--fx-ease-out);
+}
+#fx-view-moments #fx-emoji-panel.is-moments-picker {
+  transform-origin: bottom center;
+  animation: fxFloatPanelCenterIn 0.26s var(--fx-ease-out);
+}
+.fx-emoji-preview { animation: fxFloatPanelCenterIn 0.18s var(--fx-ease-out); }
+
+/* 好友动态表情悬浮放大预览浮窗（默认上方，空间不足自动翻转下方） */
+.fx-mom-emoji-hover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 88;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 168px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--fx-bg);
+  border: 1px solid var(--fx-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px) scale(0.94);
+  transition: opacity 0.18s ease, transform 0.22s var(--fx-ease-out), visibility 0s linear 0.18s;
+}
+.fx-mom-emoji-hover.is-below {
+  transform: translateY(-6px) scale(0.94);
+}
+.fx-mom-emoji-hover.is-show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.18s ease, transform 0.22s var(--fx-ease-out), visibility 0s linear 0s;
+}
+.fx-mom-emoji-hover img {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  border-radius: 8px;
+  display: block;
+}
+.fx-mom-emoji-hover-name {
+  font-size: 11.5px;
+  color: var(--fx-text);
+  text-align: center;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+/* 聊天「回到底部」按钮：平滑弹出与悬浮轻抬 */
+#fx-scroll-bottom-btn {
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px) scale(0.86);
+  transition: opacity 0.24s ease, transform 0.28s var(--fx-ease-out), visibility 0s linear 0.28s, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+#fx-scroll-bottom-btn.is-show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.24s ease, transform 0.28s var(--fx-ease-out), visibility 0s linear 0s, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+#fx-scroll-bottom-btn.is-show:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: rgba(74, 158, 255, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+#fx-scroll-bottom-btn.is-show:active { transform: scale(0.92); }
+
+/* 通用网格折叠抽屉（用于独立 API 字段、手动思维链选择、CG 进度面板与角色抽屉） */
+.fx-fold-shell,
+.cg-panel-drawer,
+.cg-char-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
+}
+.fx-fold-shell.is-open,
+.cg-mode-panel.is-open .cg-panel-drawer,
+.cg-char-tabs-shell.is-expanded .cg-char-drawer {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.fx-fold-inner,
+.cg-panel-drawer-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.fx-fold-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 8px;
+}
+.fx-fold-content.is-compact { gap: 4px; padding: 2px 0 10px; }
+
+/* 联系人列表、聊天室、「发现」与「我」统一轻触反馈 */
+.fx-msg-avatar { transition: transform 0.22s var(--fx-ease-out); }
+.fx-msg-avatar:not(.fx-msg-avatar-mine):hover { transform: scale(1.04); }
+
+.fx-icon-btn { transition: color var(--fx-dur-fast) ease, transform 0.2s var(--fx-ease-out), opacity var(--fx-dur-fast) ease; }
+.fx-icon-btn:hover { transform: scale(1.08); }
+.fx-icon-btn:active { transform: scale(0.88); }
+
+#fx-main-panel .fx-me-cell {
+  transition: background var(--fx-dur-fast) ease, opacity var(--fx-dur-fast) ease;
+}
+#fx-main-panel .fx-me-cell:not(.fx-me-cell-static):active { opacity: 0.82; }
+.fx-me-arrow { transition: transform 0.22s var(--fx-ease-out), opacity var(--fx-dur-fast) ease; }
+#fx-main-panel .fx-me-cell:not(.fx-me-cell-static):hover .fx-me-arrow {
+  transform: translateX(2.5px);
+  opacity: 0.95;
+}
+.fx-me-avatar-wrap { transition: border-color 0.22s ease, transform 0.22s var(--fx-ease-out); }
+.fx-me-avatar-wrap:hover { transform: scale(1.025); }
+.fx-me-avatar-wrap:active { transform: scale(0.97); }
+#fx-main-panel .fx-me-del-av-btn { transition: background var(--fx-dur-fast) ease, transform 0.16s var(--fx-ease-out); }
+#fx-main-panel .fx-me-del-av-btn:active { transform: scale(0.94); }
+
+/* 所有设置控件与按钮统一轻弹手感 */
+.fx-set-scope .fx-set-btn,
+.fx-set-scope .fx-seg button,
+.fx-btn,
+.fx-num-btn {
+  transition: color var(--fx-dur-fast) ease, background var(--fx-dur-fast) ease, border-color var(--fx-dur-fast) ease, transform 0.16s var(--fx-ease-out);
+}
+.fx-set-scope .fx-set-btn:active,
+.fx-set-scope .fx-seg button:active,
+.fx-btn:active,
+#fx-main-panel .fx-icon-opt:active { transform: scale(0.96); }
+.fx-set-scope .fx-set-slider::-webkit-slider-thumb {
+  transition: transform 0.2s var(--fx-ease-out), box-shadow 0.2s ease;
+}
+.fx-set-scope .fx-set-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 4px var(--s-acc-soft);
+}
+.fx-slider,
+.fx-slider:before { transition: 0.28s var(--fx-ease-out); }
+.fx-emoji-tab,
+.fx-emoji-card,
+#fx-main-panel .fx-emoji-up-chip {
+  transition: background var(--fx-dur-fast) ease, border-color var(--fx-dur-fast) ease, color var(--fx-dur-fast) ease, transform 0.16s var(--fx-ease-out);
+}
+.fx-emoji-tab:active,
+.fx-emoji-card:active,
+#fx-main-panel .fx-emoji-up-chip:active { transform: scale(0.94); }
+
+/* CG 图鉴页：平滑展开进度抽屉、进度条过渡、卡片浮现与全屏看图器工具栏入场 */
+.cg-panel-bar { transition: background var(--fx-dur-fast) ease; }
+.cg-panel-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.28s var(--fx-ease-out), color var(--fx-dur-fast) ease;
+}
+.cg-mode-panel.is-open .cg-panel-arrow { transform: rotate(90deg); color: var(--cg-accent); }
+.cg-char-bar i { transition: width 0.42s var(--fx-ease-out); }
+.cg-mode-seg button,
+.cg-chip { transition: color var(--fx-dur-fast) ease, background 0.24s var(--fx-ease-out), border-color var(--fx-dur-fast) ease, box-shadow 0.24s ease, transform 0.16s var(--fx-ease-out); }
+.cg-mode-seg button:active,
+.cg-chip:active { transform: scale(0.96); }
+@keyframes fxCgItemIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.968); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.cg-grid.cg-grid-anim .cg-item { animation: fxCgItemIn 0.28s var(--fx-ease-out) both; }
+.cg-item {
+  transition: transform 0.24s var(--fx-ease-out), box-shadow 0.24s ease, border-color 0.22s ease;
+}
+.cg-item.unlocked:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+  border-color: rgba(74, 158, 255, 0.45);
+}
+.cg-item.unlocked:active { transform: scale(0.97); }
+#cg-viewer { transition: opacity 0.3s ease, visibility 0.3s ease; }
+.cg-v-nav,
+#cg-v-scene-name {
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.26s ease, transform 0.3s var(--fx-ease-out);
+}
+#cg-viewer.open .cg-v-nav,
+#cg-viewer.open #cg-v-scene-name {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fx-main-panel *,
+  #fx-main-panel,
+  #cg-viewer,
+  #fx-panel-reset-pill {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

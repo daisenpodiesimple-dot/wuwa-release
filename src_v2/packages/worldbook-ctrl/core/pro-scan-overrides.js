@@ -24,38 +24,38 @@ export function parsePresentFlag(rawVal) {
   return Boolean(rawVal);
 }
 
-export function matchFemalePresence(char, femaleChars) {
+export function matchFemalePresence(char, allRoles) {
   const proKeys =
     char.proStrategy && Array.isArray(char.proStrategy.keys) ? char.proStrategy.keys : [];
   let isPresent = false;
   let affinity = 40;
 
   if (proKeys.length > 0) {
-    const femaleNames = Object.keys(femaleChars);
-    for (const name of femaleNames) {
+    const roleNames = Object.keys(allRoles);
+    for (const name of roleNames) {
       const nameLower = name.toLowerCase();
       if (proKeys.some((key) => typeof key === 'string' && nameLower.includes(key.toLowerCase()))) {
-        const charData = femaleChars[name];
+        const charData = allRoles[name];
         const charPresent = parsePresentFlag(getByPath(charData, '是否在场', false));
         if (charPresent) {
           isPresent = true;
-          const charAffinity = Number(getByPath(charData, '好感度', 40)) || 40;
+          const charAffinity = Number(getByPath(charData, '对主角关系.好感度', 40)) || 40;
           if (charAffinity > affinity) affinity = charAffinity;
         }
       }
     }
   } else {
     const charName = char.coreKey;
-    let charData = femaleChars[charName];
+    let charData = allRoles[charName];
     if (!charData) {
-      const fuzzyKey = Object.keys(femaleChars).find(
+      const fuzzyKey = Object.keys(allRoles).find(
         (key) => key.includes(charName) || charName.includes(key)
       );
-      if (fuzzyKey) charData = femaleChars[fuzzyKey];
+      if (fuzzyKey) charData = allRoles[fuzzyKey];
     }
     if (charData) {
       isPresent = parsePresentFlag(getByPath(charData, '是否在场', false));
-      affinity = Number(getByPath(charData, '好感度', 40)) || 40;
+      affinity = Number(getByPath(charData, '对主角关系.好感度', 40)) || 40;
     }
   }
   return { isPresent, affinity, proKeys };
@@ -160,11 +160,11 @@ export async function logicScanFloorZero(localData) {
     if (latestMsg.message_id !== 0) return false;
 
     const floorZeroVars = latestMsg.data || {};
-    const femaleChars = getByPath(floorZeroVars, 'stat_data.女性角色') || {};
+    const allRoles = getByPath(floorZeroVars, 'stat_data.角色') || {};
 
     let hasPresent = false;
-    for (const charName of Object.keys(femaleChars)) {
-      if (parsePresentFlag(getByPath(femaleChars[charName], '是否在场', false))) {
+    for (const charName of Object.keys(allRoles)) {
+      if (parsePresentFlag(getByPath(allRoles[charName], '是否在场', false))) {
         hasPresent = true;
         break;
       }
@@ -198,7 +198,7 @@ export async function logicScanFloorZero(localData) {
       if (char.simpTrad === 'trad' && mode === 'simp') return;
       if (char.isPinned) return;
 
-      const { isPresent } = matchFemalePresence(char, femaleChars);
+      const { isPresent } = matchFemalePresence(char, allRoles);
       if (isPresent) {
         if (!char.proEnabled && char.proUid) ops.push({ uid: char.proUid, enable: true });
         if (char.liteEnabled && char.liteUid) ops.push({ uid: char.liteUid, enable: false });

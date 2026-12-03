@@ -22,13 +22,14 @@ import {
 } from './storage-config.js';
 import { fxImgMemCache } from './image-cache.js';
 
-const FX_TIME_REGEX = /^第\d+年\s*\d+月\d+日/;
+const FX_TIME_REGEX = /^(?:新历|第)\d+年\s*\d+月\d+日/;
 const FX_MONTH_DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function getCurrentGameTime() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['当前时间']) return mvuData.stat_data['当前时间'];
+    const t = mvuData?.stat_data?.['世界']?.['当前时间'] || mvuData?.stat_data?.['当前时间'];
+    if (t) return t;
   } catch {
     // ignore
   }
@@ -43,16 +44,17 @@ export function fxParseGameTime(timeStr) {
   if (!fxValidateTime(timeStr)) return null;
   const s = timeStr.trim();
   const m = s.match(
-    /^第(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/
+    /^(新历|第)(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/
   );
   if (!m) return null;
-  const year = parseInt(m[1], 10);
-  const month = parseInt(m[2], 10);
-  const day = parseInt(m[3], 10);
-  const weekday = m[4] || '';
-  const hasClock = m[5] !== undefined && m[6] !== undefined;
-  const hour = hasClock ? parseInt(m[5], 10) : 0;
-  const minute = hasClock ? parseInt(m[6], 10) : 0;
+  const era = m[1];
+  const year = parseInt(m[2], 10);
+  const month = parseInt(m[3], 10);
+  const day = parseInt(m[4], 10);
+  const weekday = m[5] || '';
+  const hasClock = m[6] !== undefined && m[7] !== undefined;
+  const hour = hasClock ? parseInt(m[6], 10) : 0;
+  const minute = hasClock ? parseInt(m[7], 10) : 0;
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
     return null;
   }
@@ -64,6 +66,7 @@ export function fxParseGameTime(timeStr) {
     ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
     : '';
   return {
+    era,
     year,
     month,
     day,
@@ -89,7 +92,7 @@ export function fxFormatShortGameTime(parsed, nowParsed) {
       return `${parsed.month}月${parsed.day}日${clockPart}`;
     }
   }
-  return `第${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
+  return `${parsed.era || '新历'}${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
 }
 
 export function fxShouldShowTimeDivider(
@@ -138,7 +141,10 @@ export async function fxResolveAiExtractedTime(aiResponse, charKey) {
     try {
       const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
       if (mvuData?.stat_data) {
-        mvuData.stat_data['当前时间'] = rawExtracted;
+        if (!mvuData.stat_data['世界'] || typeof mvuData.stat_data['世界'] !== 'object') {
+          mvuData.stat_data['世界'] = {};
+        }
+        mvuData.stat_data['世界']['当前时间'] = rawExtracted;
         await apiInsertOrAssignVariables(mvuData, { type: 'message', message_id: -1 });
       }
     } catch {
@@ -201,8 +207,9 @@ export function fxParseAiQuotePrefix(rawText, visibleLogs) {
 export function getCurrentPlotWeight() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['剧情权重'] !== undefined) {
-      return Number(mvuData.stat_data['剧情权重']);
+    const w = mvuData?.stat_data?.['剧情']?.['剧情权重'] ?? mvuData?.stat_data?.['剧情权重'];
+    if (w !== undefined) {
+      return Number(w);
     }
   } catch {
     // ignore
@@ -211,7 +218,7 @@ export function getCurrentPlotWeight() {
 }
 
 export function fxResolveAvatar(charKey) {
-  if (charKey === '秧秧' && getCurrentPlotWeight() > 3503) {
+  if (charKey === '秧秧' && getCurrentPlotWeight() > 3502) {
     const cached = fxImgMemCache.get(FX_YY_NEW_AVATAR);
     if (cached) return cached;
     return FX_YY_NEW_AVATAR;
@@ -225,7 +232,7 @@ export function fxResolveAvatar(charKey) {
 }
 
 export function fxResolveSignature(charKey) {
-  if (charKey === '秧秧' && getCurrentPlotWeight() > 3503) return FX_YY_NEW_SIGNATURE;
+  if (charKey === '秧秧' && getCurrentPlotWeight() > 3502) return FX_YY_NEW_SIGNATURE;
   if (FEIXUN_DB.characters[charKey]) return FEIXUN_DB.characters[charKey].signature;
   if (String(charKey || '').startsWith('group_')) {
     const group = getFeixunGroups()[charKey];
@@ -237,8 +244,8 @@ export function fxResolveSignature(charKey) {
 export function getKnownCharSet() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    const arr = mvuData?.stat_data?.['_已知角色名单'];
-    if (Array.isArray(arr)) return new Set(arr);
+    const roles = mvuData?.stat_data?.['角色'];
+    if (roles && typeof roles === 'object') return new Set(Object.keys(roles));
   } catch {
     // ignore
   }
@@ -248,7 +255,9 @@ export function getKnownCharSet() {
 export function getRoverStatus() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['NPC漂泊者']) return mvuData.stat_data['NPC漂泊者'];
+    if (mvuData?.stat_data?.['世界']?.['NPC漂泊者']) {
+      return mvuData.stat_data['世界']['NPC漂泊者'];
+    }
   } catch {
     // ignore
   }
@@ -258,8 +267,8 @@ export function getRoverStatus() {
 export function getUserIdentityInfo() {
   try {
     const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['主角信息']?.['身份与额外设定']) {
-      return mvuData.stat_data['主角信息']['身份与额外设定'];
+    if (mvuData?.stat_data?.['玩家']?.['身份与额外设定']) {
+      return mvuData.stat_data['玩家']['身份与额外设定'];
     }
   } catch {
     // ignore

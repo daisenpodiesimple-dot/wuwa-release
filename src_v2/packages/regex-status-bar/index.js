@@ -8,11 +8,13 @@ import * as settings from './core/state-settings.js';
 import { openPortraitDB, loadAllCustomPortraits } from './core/portrait-db.js';
 import { bindPortraitResize } from './core/portrait-pool-edges.js';
 import * as mvuMain from './core/mvu-editors.js';
+import * as mvuPlot from './core/mvu-editors-plot.js';
 import * as mvuChar from './core/mvu-editors-char.js';
 import * as profile from './core/profile-store.js';
 import { renderHeader, renderUserTab, renderStoryTab } from './ui/tab-user-story.js';
 import {
   renderCharsTab,
+  switchCharSubTab,
   syncPortraitActive,
   togglePortraitFocus,
   onSwitchPortrait,
@@ -63,6 +65,8 @@ export function render(forcedData) {
   }
 }
 
+const ALL_THEMES = 'theme-blue theme-purple theme-pink theme-slate theme-green theme-yellow';
+
 export function switchTab(id, btn, theme) {
   const card = $('.tide-card');
   const isSameBtn = $(btn).hasClass('active');
@@ -72,7 +76,8 @@ export function switchTab(id, btn, theme) {
   $('.tab-page').removeClass('active');
   $(`#${id}`).addClass('active');
   $('.nav-btn').removeClass('active');
-  $('body').removeClass('theme-blue theme-purple theme-pink theme-green theme-yellow').addClass(theme);
+  const resolvedTheme = id === 'page-chars' && state.charSubTab === 'companion' ? 'theme-slate' : theme;
+  $('body').removeClass(ALL_THEMES).addClass(resolvedTheme);
   syncGearActive(false);
 
   if (isSameBtn && isExpanded) {
@@ -102,7 +107,7 @@ export function openSettings(e) {
   $('.tab-page').removeClass('active');
   $('.nav-btn').removeClass('active');
   $('#page-settings').addClass('active');
-  $('body').removeClass('theme-blue theme-purple theme-pink theme-green theme-yellow').addClass('theme-yellow');
+  $('body').removeClass(ALL_THEMES).addClass('theme-yellow');
   state.lastActiveTabBtn = null;
   syncPortraitActive();
 
@@ -124,6 +129,8 @@ function bindGlobalDelegation() {
     // 状态页动作
     'manage-item': (_e, el) => mvuMain.manageItem(el.dataset.item || ''),
     'add-item': () => mvuMain.addItem(),
+    'manage-ability': (_e, el) => mvuMain.manageAbility(el.dataset.ability || ''),
+    'add-ability': () => mvuMain.addAbility(),
     'edit-affection': (_e, el) => mvuChar.editAffection(el.dataset.char || ''),
     'edit-user-gender': () => mvuMain.editUserGender(),
     'edit-user-rover': () => mvuMain.editUserRover(),
@@ -135,6 +142,20 @@ function bindGlobalDelegation() {
     // 剧情页动作
     'edit-goal': () => mvuMain.editGoal(),
     'edit-story-var': (_e, el) => mvuMain.editStoryVar(el.dataset.key || '', el.dataset.label || ''),
+    'add-plot-event': () => mvuPlot.addPlotEvent(),
+    'toggle-plot-event': (_e, el) => mvuPlot.togglePlotEventStatus(el.dataset.key || ''),
+    'edit-plot-event': (_e, el) => mvuPlot.editPlotEvent(el.dataset.key || ''),
+    'delete-plot-event': (_e, el) => mvuPlot.deletePlotEvent(el.dataset.key || ''),
+    'delete-all-plot-events': () => mvuPlot.deleteAllPlotEvents(),
+    'add-plot-divergence': () => mvuPlot.addPlotDivergence(),
+    'edit-plot-divergence': (_e, el) => mvuPlot.editPlotDivergence(el.dataset.key || ''),
+    'delete-plot-divergence': (_e, el) => mvuPlot.deletePlotDivergence(el.dataset.key || ''),
+    'delete-all-plot-divergences': () => mvuPlot.deleteAllPlotDivergences(),
+    'add-appointment': () => mvuMain.addAppointment(),
+    'edit-appointment': (_e, el) => mvuMain.editAppointment(el.dataset.key || ''),
+    'toggle-appointment': (_e, el) => mvuMain.toggleAppointmentStatus(el.dataset.key || ''),
+    'delete-appointment': (_e, el) => mvuMain.deleteAppointment(el.dataset.key || ''),
+    'delete-all-appointments': () => mvuMain.deleteAllAppointments(),
     'add-trigger': () => mvuMain.addTrigger(),
     'edit-trigger': (_e, el) => mvuMain.editTrigger(Number(el.dataset.idx)),
     'delete-trigger': (_e, el) => mvuMain.deleteTrigger(Number(el.dataset.idx)),
@@ -144,14 +165,21 @@ function bindGlobalDelegation() {
     'delete-foreshadow': (_e, el) => mvuMain.deleteForeshadow(Number(el.dataset.idx)),
     'delete-all-foreshadows': () => mvuMain.deleteAllForeshadows(),
 
-    // 牵绊页动作
+    // 角色页（牵绊 / 同伴）动作
+    'switch-char-subtab': (_e, el) => switchCharSubTab(el.dataset.subtab || 'bond'),
     'toggle-portrait-focus': (e) => togglePortraitFocus(e),
     'switch-portrait': (e) => onSwitchPortrait(e),
+    'toggle-char-private': (_e, el) => mvuChar.toggleCharPrivateModule(el.dataset.char || ''),
+    'toggle-char-contact': (_e, el) => mvuChar.toggleCharContact(el.dataset.char || ''),
+    'edit-rel-axis': (_e, el) => mvuChar.editRelationAxis(el.dataset.char || '', el.dataset.axis || '好感度'),
+    'edit-char-field': (_e, el) => mvuChar.editCharField(el.dataset.char || '', el.dataset.field || ''),
+    'edit-char-rel': (_e, el) => mvuChar.editCharRelField(el.dataset.char || '', el.dataset.field || ''),
+    'edit-char-wear': (_e, el) => mvuChar.editCharWearField(el.dataset.char || '', el.dataset.slot || ''),
     'reset-character': (_e, el) => mvuChar.resetCharacter(el.dataset.char || ''),
     'delete-character': (_e, el) => mvuChar.deleteCharacter(el.dataset.char || ''),
     'edit-char-presence': (_e, el) => mvuChar.editCharPresence(el.dataset.char || ''),
     'toggle-char-sex': (_e, el) => mvuChar.toggleCharSexStatus(el.dataset.char || ''),
-    'edit-virgin-status': (_e, el) => mvuChar.editVirginStatus(el.dataset.char || ''),
+    'edit-first-night': (_e, el) => mvuChar.editFirstNightStatus(el.dataset.char || ''),
     'reset-clothing': (_e, el) => mvuChar.resetClothing(el.dataset.char || ''),
     'edit-char-item': (_e, el) => mvuChar.editCharItem(el.dataset.char || ''),
     'edit-char-secret': (_e, el) => mvuChar.editCharSecret(el.dataset.char || '', el.dataset.field || ''),
@@ -166,6 +194,7 @@ function bindGlobalDelegation() {
     'toggle-injection': (e) => optSettings.toggleInjection(e),
     'reset-viewport-height': (e) => optSettings.resetViewportHeight(e),
     'edit-location': () => mvuMain.editLocation(),
+    'edit-weather': () => mvuMain.editWeather(),
     'edit-time': () => mvuMain.editTime(),
     'toggle-action-ui': (e) =>
       optSettings.toggleActionUi(e, () => switchTab('page-user', $('.nav-btn').first()[0], 'theme-blue')),
@@ -273,10 +302,12 @@ async function init() {
     .off('click dblclick')
     .on('click dblclick', '.head-editable', function (e) {
       e.stopPropagation();
-      const isLoc = $(this).closest('#head-loc').length > 0;
+      const field = this.dataset.headField || ($(this).closest('#head-loc').length > 0 ? 'loc' : 'time');
       if (e.type === 'dblclick') {
         if (fxHeadClickTimer) { clearTimeout(fxHeadClickTimer); fxHeadClickTimer = null; }
-        if (isLoc) mvuMain.editLocation();
+        if (field === 'weather') mvuMain.editWeather();
+        else if (field === 'env') mvuMain.editEnvState();
+        else if (field === 'loc') mvuMain.editLocation();
         else mvuMain.editTime();
         return;
       }

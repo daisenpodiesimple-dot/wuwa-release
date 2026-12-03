@@ -67,7 +67,7 @@ export async function shouldBlockRoverEntries() {
     const chatVars = await getChatVars();
     if (getByPath(chatVars, '主角档案.模式') === '自定义漂泊者') {
       const msgVars = await getMessageVars(-1);
-      const npcVar = getByPath(msgVars, 'stat_data.NPC漂泊者.是否存在');
+      const npcVar = getByPath(msgVars, 'stat_data.世界.NPC漂泊者.是否存在');
       const npcExists = !(
         npcVar === false ||
         (typeof npcVar === 'string' &&
@@ -83,14 +83,14 @@ export async function shouldBlockRoverEntries() {
 }
 
 /**
- * 读取剧情显示 + 即将进行的下一个事件节点，用于绿灯预扫描
+ * 读取剧情显示 + 主线下一节点，用于绿灯预扫描
  */
 export async function getFullContextVar() {
   try {
     const vars = await getMessageVars(-1);
     if (vars && vars.stat_data) {
-      const display = getByPath(vars, 'stat_data.剧情显示', '');
-      const next = getByPath(vars, 'stat_data.即将进行的下一个事件节点', '');
+      const display = getByPath(vars, 'stat_data.剧情.剧情显示', '');
+      const next = getByPath(vars, 'stat_data.剧情.主线进度.下一节点', '');
       return `${display}\n${next}`;
     }
   } catch {
@@ -106,7 +106,7 @@ export async function getStoryDisplayText() {
   try {
     const vars = await getMessageVars(-1);
     if (vars && vars.stat_data) {
-      return getByPath(vars, 'stat_data.剧情显示', '') || '';
+      return getByPath(vars, 'stat_data.剧情.剧情显示', '') || '';
     }
   } catch {
     // ignore

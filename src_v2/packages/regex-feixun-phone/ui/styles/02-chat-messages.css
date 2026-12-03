@@ -53,6 +53,25 @@
   border-radius: 999px;
   text-align: center;
 }
+.fxp-rel-pill span {
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.fxp-rel-pill.is-up span {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.fxp-rel-pill.is-down span {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.fxp-rel-pill.is-mixed span {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+}
 
 .fxp-row {
   display: flex;
@@ -193,3 +212,101 @@
   border-left: 2px solid var(--fx-quote-line);
   text-align: left;
 }
+
+/* 照片卡与位置卡（与终端飞讯视觉一致） */
+.fxp-bubble.is-media-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  white-space: normal;
+}
+.fxp-photo-card {
+  position: relative;
+  width: min(220px, 100%);
+  min-height: 112px;
+  border-radius: 11px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  background: var(--sc-base, #263147);
+}
+.fxp-photo-blur {
+  position: absolute;
+  inset: -16px;
+  pointer-events: none;
+  filter: blur(20px) saturate(1.18);
+  transform: scale(1.12);
+  background:
+    radial-gradient(circle at var(--sc-x1, 22%) var(--sc-y1, 24%), var(--sc-c1, #5b8def) 0%, transparent 58%),
+    radial-gradient(circle at var(--sc-x2, 82%) var(--sc-y2, 76%), var(--sc-c2, #c084fc) 0%, transparent 60%),
+    radial-gradient(circle at var(--sc-x3, 52%) var(--sc-y3, 55%), var(--sc-c3, #38bdf8) 0%, transparent 55%);
+}
+.fxp-photo-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(155deg, rgba(12, 16, 26, 0.28) 0%, rgba(12, 16, 26, 0.52) 100%);
+}
+.fxp-photo-badge {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.36);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 10px;
+}
+.fxp-photo-text {
+  position: relative;
+  z-index: 2;
+  margin: auto 0;
+  text-align: center;
+  color: #f8fafc;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.fxp-loc-card {
+  width: min(224px, 100%);
+  border-radius: 11px;
+  overflow: hidden;
+  background: #1f2533;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+  text-align: left;
+}
+.fxp-loc-head { padding: 9px 11px 8px; }
+.fxp-loc-title { font-size: 12.5px; font-weight: 600; color: #f1f5f9; line-height: 1.38; word-break: break-word; }
+.fxp-loc-map { position: relative; width: 100%; height: 86px; overflow: hidden; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.fxp-loc-map svg { width: 100%; height: 100%; display: block; }
+.fxp-lm-land { fill: #252c3b; }
+.fxp-lm-park { fill: #223934; }
+.fxp-lm-water { fill: #1d3550; }
+.fxp-lm-blocks rect { fill: #2d3648; }
+.fxp-lm-road-sub { stroke: #384357; stroke-width: 3; fill: none; }
+.fxp-lm-road-main { stroke: #7a6534; stroke-width: 5; fill: none; stroke-linecap: round; }
+.fxp-lm-road-accent { stroke: #3d485e; stroke-width: 4.5; fill: none; }
+.fxp-loc-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -62%); pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25)); }
+
+.fxp-shell[data-theme="light"] .fxp-loc-card { background: #ffffff; border-color: rgba(15, 23, 42, 0.1); box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); }
+.fxp-shell[data-theme="light"] .fxp-loc-title { color: #18202c; }
+.fxp-shell[data-theme="light"] .fxp-loc-map { border-top-color: rgba(15, 23, 42, 0.06); }
+.fxp-shell[data-theme="light"] .fxp-lm-land { fill: #f1f4f8; }
+.fxp-shell[data-theme="light"] .fxp-lm-park { fill: #d8edd9; }
+.fxp-shell[data-theme="light"] .fxp-lm-water { fill: #cfe5fc; }
+.fxp-shell[data-theme="light"] .fxp-lm-blocks rect { fill: #e3e8ef; }
+.fxp-shell[data-theme="light"] .fxp-lm-road-sub { stroke: #ffffff; }
+.fxp-shell[data-theme="light"] .fxp-lm-road-main { stroke: #fde08d; }
+.fxp-shell[data-theme="light"] .fxp-lm-road-accent { stroke: #ffffff; }

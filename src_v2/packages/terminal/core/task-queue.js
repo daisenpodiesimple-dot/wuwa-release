@@ -17,6 +17,7 @@ import {
 import {
   getUnreadCounts,
   saveUnreadCounts,
+  getFxGlobalConfig,
 } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
@@ -30,6 +31,7 @@ import {
   processGroupTask,
 } from './task-runners.js';
 import { processProactiveTask } from './proactive-engine.js';
+import { processMomentsTask } from './moments-engine.js';
 
 export async function enqueueTask(task) {
   if (sharedQueue.generationQueue.length >= 5) {
@@ -37,8 +39,10 @@ export async function enqueueTask(task) {
     return;
   }
   task.taskId = generateUUID();
-  if (task.type === 'private') {
-    let insertIdx = sharedQueue.generationQueue.findLastIndex((t) => t.type === 'private');
+  if (task.type === 'private' || task._priorityHead) {
+    let insertIdx = sharedQueue.generationQueue.findLastIndex(
+      (t) => t.type === 'private' || t._priorityHead
+    );
     insertIdx = insertIdx === -1 ? (sharedQueue.isQueueRunning ? 1 : 0) : insertIdx + 1;
     sharedQueue.generationQueue.splice(insertIdx, 0, task);
   } else {
@@ -68,6 +72,9 @@ export async function stopAllFeixunQueueTasks() {
   notify('warning', '已停止所有飞讯后台任务。');
   uiHooks.updateGlobalBannerUI();
   if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
+  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
+    uiHooks.renderMomentsView();
+  }
   checkAndEnqueueSummaries();
 }
 
@@ -78,6 +85,23 @@ export async function startQueueProcessor() {
   const producedCharsInRun = new Set();
 
   while (sharedQueue.generationQueue.length > 0 && sharedQueue.isQueueRunning) {
+    // 若未启用独立自定义 API 且主聊天正在生成，礼让等待主聊天完成，避免抢占主 API
+    const customApi = getFxGlobalConfig().fx_custom_api;
+    const usingSharedMainApi = !(customApi && customApi.enabled && customApi.apiurl);
+    if (usingSharedMainApi && sharedQueue.isMainGenerating) {
+      sharedQueue.currentTaskDesc = '等待正文回复完成...';
+      uiHooks.updateGlobalBannerUI();
+      const waitStart = Date.now();
+      while (
+        sharedQueue.isMainGenerating &&
+        sharedQueue.isQueueRunning &&
+        Date.now() - waitStart < 60000
+      ) {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      if (!sharedQueue.isQueueRunning) break;
+    }
+
     const currentTask = sharedQueue.generationQueue[0];
     sharedQueue.activeTaskId = currentTask.taskId;
     if (currentTask.type === 'group') {
@@ -86,16 +110,27 @@ export async function startQueueProcessor() {
       sharedQueue.currentTaskDesc = `${currentTask.payload.displayName || getDisplayName(currentTask.charKey)} 正在输入...`;
     } else if (currentTask.type === 'poke') {
       sharedQueue.currentTaskDesc = `${getDisplayName(currentTask.payload.targetName)} 正在输入...`;
+    } else if (currentTask.type === 'moments') {
+      const rf = currentTask.payload?.regionFilter;
+      sharedQueue.currentTaskDesc =
+        currentTask.payload?.mode === 'react'
+          ? '正在等待好友回应...'
+          : rf && rf !== 'random'
+            ? `正在刷新「${rf}」动态...`
+            : '正在刷新好友动态...';
     }
     uiHooks.updateGlobalBannerUI();
-    uiHooks.syncTypingBubbleUI(currentTask.charKey, true);
+    if (currentTask.type !== 'moments') {
+      uiHooks.syncTypingBubbleUI(currentTask.charKey, true);
+      if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
+    }
 
-    if (producedCharsInRun.has(currentTask.charKey)) {
+    if (currentTask.type !== 'moments' && producedCharsInRun.has(currentTask.charKey)) {
       await fxRunInlineSummariesIfNeeded(currentTask.charKey, currentTask.payload?.batchIds);
       if (!sharedQueue.isQueueRunning) break;
     }
 
-    if (sharedQueue.maskedCharKey !== currentTask.charKey) {
+    if (currentTask.type !== 'moments' && sharedQueue.maskedCharKey !== currentTask.charKey) {
       sharedQueue.maskedCharKey = currentTask.charKey;
       await dispatchFeixunSync();
     }
@@ -105,34 +140,43 @@ export async function startQueueProcessor() {
       else if (currentTask.type === 'group') await processGroupTask(currentTask);
       else if (currentTask.type === 'poke') await processPokeTask(currentTask);
       else if (currentTask.type === 'proactive') await processProactiveTask(currentTask);
+      else if (currentTask.type === 'moments') await processMomentsTask(currentTask);
     } catch (e) {
       console.error('[终端] 队列任务执行异常', e);
+    } finally {
+      if (typeof currentTask.onTaskRelease === 'function') {
+        try {
+          await currentTask.onTaskRelease();
+        } catch {
+          // ignore
+        }
+      }
     }
 
     if (sharedQueue.isQueueRunning && sharedQueue.activeTaskId === currentTask.taskId) {
-      producedCharsInRun.add(currentTask.charKey);
+      if (currentTask.type !== 'moments') producedCharsInRun.add(currentTask.charKey);
       sharedQueue.generationQueue.shift();
       syncSharedQueueLength();
       uiHooks.updateGlobalBannerUI();
 
-      if (uiState.currentChatChar !== currentTask.charKey) {
-        const unreads = getUnreadCounts();
+      if (currentTask.type !== 'moments') {
         const produced =
-          typeof currentTask._producedCount === 'number' && currentTask._producedCount > 0
-            ? currentTask._producedCount
-            : 1;
-        unreads[currentTask.charKey] = (unreads[currentTask.charKey] || 0) + produced;
-        await saveUnreadCounts(unreads);
-        uiHooks.updateFloatingBallBadge();
-        if (!uiState.currentChatChar) uiHooks.buildContactList();
-      } else {
-        uiHooks.renderChatMessages(uiState.currentChatChar, true);
-      }
+          typeof currentTask._producedCount === 'number' ? currentTask._producedCount : 1;
+        if (produced > 0 && uiState.currentChatChar !== currentTask.charKey) {
+          const unreads = getUnreadCounts();
+          unreads[currentTask.charKey] = (unreads[currentTask.charKey] || 0) + produced;
+          await saveUnreadCounts(unreads);
+          uiHooks.updateFloatingBallBadge();
+          if (!uiState.currentChatChar) uiHooks.buildContactList();
+        } else if (uiState.currentChatChar === currentTask.charKey) {
+          uiHooks.renderChatMessages(uiState.currentChatChar, true);
+        }
 
-      const nextTask = sharedQueue.generationQueue[0];
-      if (!nextTask || nextTask.charKey !== currentTask.charKey) {
-        sharedQueue.maskedCharKey = null;
-        await dispatchFeixunSync();
+        const nextTask = sharedQueue.generationQueue[0];
+        if (!nextTask || nextTask.charKey !== currentTask.charKey) {
+          sharedQueue.maskedCharKey = null;
+          await dispatchFeixunSync();
+        }
       }
     } else {
       sharedQueue.maskedCharKey = null;
@@ -150,5 +194,6 @@ export async function startQueueProcessor() {
   sharedQueue.currentTaskDesc = '';
   if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').removeClass('fx-generating');
   uiHooks.updateGlobalBannerUI();
+  if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
   checkAndEnqueueSummaries();
 }

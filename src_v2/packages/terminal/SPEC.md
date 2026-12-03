@@ -18,8 +18,8 @@
    - 彻底隔离酒馆全局 `button:active/:focus` 泛白样式，采用四页签扁平排版：
      1. **飞讯** (`data-root-tab="feixun"`)：气泡图标 + 文字「飞讯」+ 右上角镂空描边红点角标 `#fx-tab-unread-badge`。
      2. **CG图鉴** (`data-root-tab="cg"`)：画框图标 + 文字「CG图鉴」；切换时展示 `#fx-view-cg`，自动刷新角色好感度并渲染图鉴网格。
-     3. **发现** (`data-root-tab="discover"`)：指南针图标 + 文字「发现」；预留扩展容器 `#fx-view-discover`。
-     4. **我** (`data-root-tab="me"`)：人像图标 + 文字「我」；展示本局用户资料卡片（支持自定义 152×152 头像与一键移除头像、自定义飞讯个性签名并注入飞讯 AI 用户身份设定）、独立的「深色模式」快捷开关行，以及三个无冗余副文案的直达设置入口：`通用设置`（界面与显示、一体化终端图标与旋转角度卡片、存储空间、底部独立恢复通用默认设置）、`飞讯设置`（消息与记忆、记录注入方式、主动消息、底部独立恢复飞讯默认设置）和 `独立 API 设置`。
+     3. **发现** (`data-root-tab="discover"`)：指南针图标 + 文字「发现」+ 未读红点 `#fx-discover-badge`；一级列表提供「好友动态」入口（含最新未读发布人头像红点），点入二级「好友动态」页（`#fx-view-moments`），支持类微信顶部自定义封面与跨边个人头像、发动态（正文/本机配图/当前地点/飞讯表情）、手动看新动态与 Ticket 防重刷、单帖直接点赞/评论/回复指定人/看看回应/删除，顶栏右侧提供刷新、相机与 `+` 快捷菜单（含直达动态设置与独立 API 设置）。
+     4. **我** (`data-root-tab="me"`)：人像图标 + 文字「我」；展示本局用户资料卡片（支持自定义 152×152 头像与一键移除头像、自定义飞讯个性签名并注入飞讯 AI 用户身份设定）、独立的「深色模式」快捷开关行，以及直达设置入口：`通用设置`、`飞讯设置`、`动态设置`、`独立 API 设置`与`关于角色卡`。
    - 顶部栏 `.fx-header-main` 居中显示当前视图名称（去除「终端 · 」前缀）：
      - **飞讯列表态**：居中标题「飞讯」，右侧搜索按钮 `#fx-header-search-btn` 与加号按钮 `#fx-header-plus-btn`（动态箭头对齐 + 展开/收起动画气泡菜单：发起群聊 / 添加角色 / 飞讯设置 / 独立 API 设置）。
      - **飞讯会话态**：左侧返回按钮 `#fx-back-btn`，居中显示角色/群聊名 + 个性签名/群成员 `#fx-header-sign`，右侧 `···` 按钮 `#fx-chat-more-btn`（记忆归档日志 / 群聊管理 / 飞讯设置 / 独立 API 设置；从列表或会话点入设置后点返回直接回到原视图）。
@@ -80,13 +80,27 @@
 
 | 作用域 | 键名 | 用途 |
 |---|---|---|
-| Chat 变量 | `feixun_logs`, `fx_groups`, `fx_unread`, `fx_summaries`, `fx_wb_uid`, `fx_proactive_state`, `fx_forced_unlocks`, `fx_pinned_chars`, `fx_bottom_chars`, `fx_custom_chars`, `fx_manual_emoji_groups` | 飞讯会话数据与本局状态 |
+| Chat 变量 | `feixun_logs`, `fx_groups`, `fx_unread`, `fx_summaries`, `fx_wb_uid`, `fx_proactive_state`, `fx_forced_unlocks`, `fx_pinned_chars`, `fx_bottom_chars`, `fx_custom_chars`, `fx_manual_emoji_groups`, `fx_moments`, `fx_moments_auto_state` | 飞讯会话数据、好友动态与本局状态 |
 | Chat 变量 | `unlocked_cg`, `unlocked_cg_virtual`, `cg_cheat_unlock` | CG 图鉴真实解锁、满好感预览与作弊开关 |
 | Global 变量 | `fx_global_config`, `fx_theme_mode`, `fx_ball_position`, `fx_panel_position`, `fx_custom_chars`, `fx_emoji_map_cache`, `fx_recent_emojis`, `fx_favorite_emojis`, `fx_phone_card_prefs`, `cg_config` | 终端跨聊天全局配置与缓存 |
 | Message 变量 | `stat_data.当前时间`, `stat_data.剧情权重`, `stat_data.女性角色`, `stat_data._已知角色名单`, `stat_data.插图系统` | MVU 联动读写字段 |
 | LocalStorage | `fx_phone_card_prefs`, `cg_gallery_theme`, `CG_CACHE_EPOCH` | 本地偏好与缓存纪元戳 |
-| IndexedDB | `feixunImgCacheDB` (`images`), `wuwa_cg_cache` (`imgs`) | 飞讯头像/表情缓存、CG 大图缓存 |
-| 宿主全局挂载 | `__FX_ASSETS__`, `FeixunShared`, `openCGGallery`, `recordCGUnlock`, `cgSwitchImg`, `openCGFull`, `cgImgOnLoad`, `matchCGCharacter`, `__CG_CHARACTERS__` | 跨脚本 / 跨正则契约接口 |
+| IndexedDB | `feixunImgCacheDB` (`images`), `wuwa_cg_cache` (`imgs`), `feixunMomentsMediaDB` (`media`) | 飞讯头像/表情缓存、CG 大图缓存、动态配图与封面 |
+| 宿主全局挂载 | `__FX_ASSETS__`, `FeixunShared`, `FeixunMainline`, `openCGGallery`, `recordCGUnlock`, `cgSwitchImg`, `openCGFull`, `cgImgOnLoad`, `matchCGCharacter`, `__CG_CHARACTERS__` | 跨脚本 / 跨正则 / 世界书 EJS 契约接口 |
+| Chat 变量（联动） | `fx_checkpoints` | 正文 `<fx_timer>` 设立的待触发时间检查点队列 |
+
+---
+
+## 4.1 酒馆正文 ↔ 飞讯终端双向联动（v4.1 新增）
+
+1. **四大正文协议标签**：
+   - `<fx_msg from="..." to="..." time="...">正文</fx_msg>`：原位直发飞讯，自动补全索拉里斯标准时间，在正文水合为可同对象邻接合并的 `.fx-inline-sms-card`（带真实头像、表情包图片渲染、日夜双主题与「回信 ▸」一键跳转会话按钮），同时以 `source: 'main'` + `isInjected: true` 入库飞讯，绝不二次生成 `<feixun_log>` 楼层。
+   - `<fx_call char="..." intent="..."/>`（或 `group="..."`）：正文幕后指导飞讯 AI 结合角色 `[Pro]` 词条与表情包库生成即时来信。
+   - `<fx_timer char="..." due="..." intent="..."/>`（支持索拉里斯绝对时间与 `+30m`、`+2h`、`明天 08:00` 等相对时间，支持 `cancel="true"`）：登记至 `fx_checkpoints`，在后续轮次 `Mvu.events.VARIABLE_UPDATE_ENDED` 推进 `stat_data.当前时间` 到达目标时刻后自动唤醒飞讯 AI 履约发信（同场自动判 `<fx_skip>` 静默核销）。
+   - `<fx_group name="..." members="角色A,角色B"/>`：剧情内自动创建飞讯群聊并拼合群头像。
+2. **幽灵对账与单轮仲裁**：
+   - 监听 `MESSAGE_SWIPED` / `MESSAGE_EDITED` / `MESSAGE_DELETED` / `MESSAGE_SWIPE_DELETED` 自动撤除被重roll或删楼的 `source: 'main'` 消息、未发言新建群聊与挂起检查点，重算未读红点。
+   - 正文合理触发内置角色的联动标签时自动写入 `fx_forced_unlocks` 解锁联系人；主聊天生成期间若共用主 API 自动礼让等待；单轮按 `<fx_call>` > 到期 `<fx_timer>` > 随机主动消息仲裁。
 
 ---
 

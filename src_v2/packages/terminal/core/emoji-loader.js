@@ -109,6 +109,11 @@ export function fxEmojiImgLoadHandler(img) {
   if (!img) return;
   img.dataset.fxBroken = '0';
   img.classList.remove('fx-emoji-broken');
+  if ('origTitle' in img.dataset) {
+    if (img.dataset.origTitle) img.title = img.dataset.origTitle;
+    else img.removeAttribute('title');
+    delete img.dataset.origTitle;
+  }
   const orig = img.dataset.origSrc;
   if (orig && img.src && /^https?:\/\//i.test(img.src)) {
     fxQueueLazyEmojiCache(orig, img.src);
@@ -145,7 +150,11 @@ export function fxEmojiManualRetry(img) {
   img.dataset.fxRetry = '0';
   img.dataset.fxBroken = '0';
   img.classList.remove('fx-emoji-broken');
-  if (img.dataset.origTitle) img.title = img.dataset.origTitle;
+  if ('origTitle' in img.dataset) {
+    if (img.dataset.origTitle) img.title = img.dataset.origTitle;
+    else img.removeAttribute('title');
+    delete img.dataset.origTitle;
+  }
   img.src = `${orig.split('?')[0]}?_m=${Date.now()}`;
   return true;
 }

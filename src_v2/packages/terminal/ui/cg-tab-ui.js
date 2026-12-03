@@ -104,30 +104,27 @@ export function renderCgTab() {
       tt += s.总数;
     }
     const pct = tt > 0 ? Math.round((tu / tt) * 100) : 0;
-    ph = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-chart-simple"></i> 原解锁进度</span><span class="cg-panel-pct">${pct}%</span><span class="cg-panel-sub">${tu}/${tt} 场景</span><span class="cg-panel-arrow">${cgState.panelExpanded ? '▾' : '▸'}</span></div>`;
-    if (cgState.panelExpanded) {
-      ph += `<div class="cg-char-list">${chars.length ? chars.map((c) => {
-        const s = getCharStats(c);
-        const cp = s.总数 > 0 ? Math.round((s.已解锁 / s.总数) * 100) : 0;
-        const aff = getAffection(c);
-        return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-aff"><i class="fa-solid fa-heart"></i> ${aff}</span><span class="cg-char-bar"><i style="width:${cp}%"></i></span><span class="cg-char-num">${s.已解锁}/${s.总数}</span></div>`;
-      }).join('') : '<div class="cg-empty">无匹配角色</div>'}${chars.length ? '<div style="text-align:center;color:var(--cg-sub2);font-size:11px;padding:10px 0 4px;opacity:.8">更多角色持续更新中……</div>' : ''}</div>`;
-    }
+    ph = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-chart-simple"></i> 原解锁进度</span><span class="cg-panel-pct">${pct}%</span><span class="cg-panel-sub">${tu}/${tt} 场景</span><i class="fa-solid fa-chevron-right cg-panel-arrow"></i></div>`;
+    ph += `<div class="cg-panel-drawer"><div class="cg-panel-drawer-inner"><div class="cg-char-list">${chars.length ? chars.map((c) => {
+      const s = getCharStats(c);
+      const cp = s.总数 > 0 ? Math.round((s.已解锁 / s.总数) * 100) : 0;
+      const aff = getAffection(c);
+      return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-aff"><i class="fa-solid fa-heart"></i> ${aff}</span><span class="cg-char-bar"><i style="width:${cp}%"></i></span><span class="cg-char-num">${s.已解锁}/${s.总数}</span></div>`;
+    }).join('') : '<div class="cg-empty">无匹配角色</div>'}${chars.length ? '<div style="text-align:center;color:var(--cg-sub2);font-size:11px;padding:10px 0 4px;opacity:.8">更多角色持续更新中……</div>' : ''}</div></div></div>`;
   } else {
     let openedCount = 0;
     for (const c of allChars) if (isPreviewOpen(c)) openedCount++;
-    ph = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-key"></i> 满好感解锁</span><span class="cg-panel-sub">已开 ${openedCount} 人 · 好感≥${AFF_THRESHOLD}</span><span class="cg-panel-arrow">${cgState.panelExpanded ? '▾' : '▸'}</span></div>`;
-    if (cgState.panelExpanded) {
-      ph += `<div class="cg-char-list">${chars.length ? chars.map((c) => {
-        const s = getCharStats(c);
-        const aff = getAffection(c);
-        const canUnlock = aff >= AFF_THRESHOLD;
-        const open = isPreviewOpen(c);
-        return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-char-num">原解锁 ${s.已解锁}/${s.总数}</span><span class="cg-aff-badge${canUnlock ? ' hi' : ' lo'}"><i class="fa-solid fa-heart"></i> ${aff}</span><i class="cg-prev-ic fa-solid ${canUnlock ? 'fa-lock-open' : 'fa-lock'}" title="${canUnlock ? '满好感解锁' : '好感度不足，无法开启'}"></i><label class="cg-toggle" title="${open ? '关闭满好感解锁' : canUnlock ? '开启满好感解锁' : '好感度不足，无法开启'}"><input type="checkbox" data-char="${escHtml(c)}" ${open ? 'checked' : ''} ${canUnlock || open ? '' : 'disabled'}><span class="cg-slider"></span></label></div>`;
-      }).join('') : '<div class="cg-empty">无匹配角色</div>'}${chars.length ? '<div style="text-align:center;color:var(--cg-sub2);font-size:11px;padding:10px 0 4px;opacity:.8">更多角色持续更新中……</div>' : ''}</div>`;
-    }
+    ph = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-key"></i> 满好感解锁</span><span class="cg-panel-sub">已开 ${openedCount} 人 · 好感≥${AFF_THRESHOLD}</span><i class="fa-solid fa-chevron-right cg-panel-arrow"></i></div>`;
+    ph += `<div class="cg-panel-drawer"><div class="cg-panel-drawer-inner"><div class="cg-char-list">${chars.length ? chars.map((c) => {
+      const s = getCharStats(c);
+      const aff = getAffection(c);
+      const canUnlock = aff >= AFF_THRESHOLD;
+      const open = isPreviewOpen(c);
+      return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-char-num">原解锁 ${s.已解锁}/${s.总数}</span><span class="cg-aff-badge${canUnlock ? ' hi' : ' lo'}"><i class="fa-solid fa-heart"></i> ${aff}</span><i class="cg-prev-ic fa-solid ${canUnlock ? 'fa-lock-open' : 'fa-lock'}" title="${canUnlock ? '满好感解锁' : '好感度不足，无法开启'}"></i><label class="cg-toggle" title="${open ? '关闭满好感解锁' : canUnlock ? '开启满好感解锁' : '好感度不足，无法开启'}"><input type="checkbox" data-char="${escHtml(c)}" ${open ? 'checked' : ''} ${canUnlock || open ? '' : 'disabled'}><span class="cg-slider"></span></label></div>`;
+    }).join('') : '<div class="cg-empty">无匹配角色</div>'}${chars.length ? '<div style="text-align:center;color:var(--cg-sub2);font-size:11px;padding:10px 0 4px;opacity:.8">更多角色持续更新中……</div>' : ''}</div></div></div>`;
   }
   panel.innerHTML = ph;
+  panel.classList.toggle('is-open', Boolean(cgState.panelExpanded));
   const listAfter = panel.querySelector('.cg-char-list');
   if (listAfter && listScroll) listAfter.scrollTop = listScroll;
 
@@ -181,7 +178,15 @@ export function renderCgTab() {
       return `<div class="cg-item unlocked" data-char="${escHtml(cgState.curChar)}" data-form="${escHtml(cgState.curForm)}" data-cat="${cat}" data-scene="${escHtml(s)}" data-n="1"><img data-cg-src="${escHtml(url)}" src="${escHtml(url)}" alt="${escHtml(s)}" loading="lazy">${max > 1 ? `<div class="cg-switch">1/${max}</div>` : ''}<div class="cg-item-label">${escHtml(s)}</div></div>`;
     }).join('');
 
+  const gridKey = `${cgState.curChar || ''}::${cgState.curForm || ''}`;
+  const gridChanged = grid.dataset.cgRenderKey !== gridKey;
+  grid.dataset.cgRenderKey = gridKey;
   grid.innerHTML = sepHtml('SFW') + sectionHtml('SFW') + sepHtml('NSFW') + sectionHtml('NSFW') || '<div class="cg-empty">暂无场景</div>';
+  if (gridChanged) {
+    grid.classList.remove('cg-grid-anim');
+    void grid.offsetWidth;
+    grid.classList.add('cg-grid-anim');
+  }
   hydrateGridThumbnails();
 }
 
@@ -250,7 +255,7 @@ export function bindCgTabEvents(disposables) {
 
   p$('#cg-mode-panel').on('click', '#cg-panel-bar', () => {
     cgState.panelExpanded = !cgState.panelExpanded;
-    renderCgTab();
+    p$('#cg-mode-panel').toggleClass('is-open', cgState.panelExpanded);
   });
   p$('#cg-mode-panel').on('click', '.cg-char-row', function (e) {
     if (p$(e.target).closest('.cg-toggle').length) return;

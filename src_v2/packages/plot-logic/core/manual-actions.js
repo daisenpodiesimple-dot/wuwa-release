@@ -38,14 +38,16 @@ export const plotRuntimeState = {
  * @param {Record<string, any>} stat
  */
 export function createBackupContext(stat) {
+  const plot = stat.剧情 || {};
+  const prog = plot.主线进度 || {};
   return {
     storyState: cloneDeep(stat._storyState || { majorVerIdx: 0, partIdx: 0, isPostScript: false }),
-    currentEvent: stat.当前演绎事件,
-    currentNode: stat.当前演绎事件节点,
-    prevEvent: stat.已完成的上一个事件,
-    prevNode: stat.已完成的上一个事件节点,
-    nextNode: stat.即将进行的下一个事件节点,
-    termCondition: stat.章节终止条件,
+    currentEvent: prog.当前事件,
+    currentNode: prog.当前节点,
+    prevEvent: prog.已完成事件,
+    prevNode: prog.已完成节点,
+    nextNode: prog.下一节点,
+    termCondition: plot.章节终止条件,
   };
 }
 
@@ -54,13 +56,15 @@ export function createBackupContext(stat) {
  * @param {Record<string, any>} stat
  */
 export function restoreBackupContext(stat) {
+  if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
+  if (!stat.剧情.主线进度 || typeof stat.剧情.主线进度 !== 'object') stat.剧情.主线进度 = {};
   stat._storyState = cloneDeep(stat._backupContext.storyState);
-  stat.当前演绎事件 = stat._backupContext.currentEvent || '无';
-  stat.当前演绎事件节点 = stat._backupContext.currentNode || '无';
-  stat.已完成的上一个事件 = stat._backupContext.prevEvent || '无';
-  stat.已完成的上一个事件节点 = stat._backupContext.prevNode || '无';
-  stat.即将进行的下一个事件节点 = stat._backupContext.nextNode || '无';
-  stat.章节终止条件 = stat._backupContext.termCondition || '无';
+  stat.剧情.主线进度.当前事件 = stat._backupContext.currentEvent || '无';
+  stat.剧情.主线进度.当前节点 = stat._backupContext.currentNode || '无';
+  stat.剧情.主线进度.已完成事件 = stat._backupContext.prevEvent || '无';
+  stat.剧情.主线进度.已完成节点 = stat._backupContext.prevNode || '无';
+  stat.剧情.主线进度.下一节点 = stat._backupContext.nextNode || '无';
+  stat.剧情.章节终止条件 = stat._backupContext.termCondition || '无';
 
   stat._trans_prompt = null;
   stat._trans_depth = null;
@@ -141,7 +145,8 @@ export async function manualAction(commandObj, hooks = {}) {
       );
       stat._trans_depth = currentDepth;
       stat._trans_prompt = buildManualAdvanceTransPrompt(oldTitle, newTitle);
-      stat.章节终止条件 = TERM_COND_ADVANCE;
+      if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
+      stat.剧情.章节终止条件 = TERM_COND_ADVANCE;
     }
 
     // 2. 手动选择章节跳转
@@ -156,11 +161,12 @@ export async function manualAction(commandObj, hooks = {}) {
       }
 
       const tempResult = calculateStoryLogic(tempStat);
-      const targetTitleFull = tempResult.剧情显示;
+      const targetTitleFull = tempResult.剧情?.剧情显示 || '';
 
       stat._trans_depth = currentDepth;
       stat._trans_prompt = buildManualJumpTransPrompt(oldTitle, targetTitleFull);
-      stat.章节终止条件 = TERM_COND_JUMP;
+      if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
+      stat.剧情.章节终止条件 = TERM_COND_JUMP;
       commandObj.修改后日谈模式为 = false;
     }
 

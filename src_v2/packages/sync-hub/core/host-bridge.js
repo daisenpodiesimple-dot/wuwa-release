@@ -4,6 +4,51 @@
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
+
+const LOCK_STALE_MS = 3 * 60 * 1000;
+
+/**
+ * 获取跨实例、跨热重载共享的云端同步全局互斥锁（挂载于宿主 runtime 注册表内）
+ * 防止新旧 sync-hub 实例或多次触发并发弹出双窗口 / 并发覆盖世界书
+ */
+export function getSharedSyncLock() {
+  const hostWin = getHostWindow();
+  const rtKey = ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME;
+  let bag = null;
+  try {
+    if (hostWin) {
+      if (!hostWin[rtKey] || typeof hostWin[rtKey] !== 'object') hostWin[rtKey] = {};
+      bag = hostWin[rtKey];
+    }
+  } catch {
+    bag = null;
+  }
+  if (!bag) {
+    if (!globalThis[rtKey] || typeof globalThis[rtKey] !== 'object') globalThis[rtKey] = {};
+    bag = globalThis[rtKey];
+  }
+  if (!bag.__syncHubLock || typeof bag.__syncHubLock !== 'object') {
+    bag.__syncHubLock = {
+      syncing: false,
+      syncingAt: 0,
+      popupOpen: false,
+      popupOpenAt: 0,
+      worldbookUpdating: false,
+      worldbookUpdatingAt: 0,
+      worldbookStatus: 'idle',
+    };
+  }
+  const lock = bag.__syncHubLock;
+  const now = Date.now();
+  if (lock.syncing && lock.syncingAt && now - lock.syncingAt > LOCK_STALE_MS) lock.syncing = false;
+  if (lock.popupOpen && lock.popupOpenAt && now - lock.popupOpenAt > LOCK_STALE_MS) lock.popupOpen = false;
+  if (lock.worldbookUpdating && lock.worldbookUpdatingAt && now - lock.worldbookUpdatingAt > LOCK_STALE_MS) {
+    lock.worldbookUpdating = false;
+    lock.worldbookStatus = 'idle';
+  }
+  return lock;
+}
 
 export function getHostWin() {
   return getHostWindow();
@@ -197,29 +242,39 @@ export async function rebindPrimaryWorldbook(primaryName, additional = []) {
  * @returns {Promise<boolean>}
  */
 export async function showSyncConfirmPopup(htmlContent, plainFallbackText, btnLabels = {}) {
+  const lock = getSharedSyncLock();
+  if (lock.popupOpen) return false;
+  lock.popupOpen = true;
+  lock.popupOpenAt = Date.now();
+
   const hostWin = getHostWin();
   const okButton = btnLabels.okText || '我已备份，立即替换';
   const cancelButton = btnLabels.cancelText || '暂不更新';
 
   try {
-    const ctx = hostWin?.SillyTavern?.getContext?.();
-    const popupFn = ctx?.callGenericPopup || hostWin?.callGenericPopup;
-    const confirmType = ctx?.POPUP_TYPE?.CONFIRM ?? hostWin?.POPUP_TYPE?.CONFIRM ?? 2;
-    if (typeof popupFn === 'function') {
-      const result = await popupFn(htmlContent, confirmType, '', {
-        okButton,
-        cancelButton,
-        wide: true,
-        large: false,
-      });
-      return Boolean(result === true || result === 1);
+    try {
+      const ctx = hostWin?.SillyTavern?.getContext?.();
+      const popupFn = ctx?.callGenericPopup || hostWin?.callGenericPopup;
+      const confirmType = ctx?.POPUP_TYPE?.CONFIRM ?? hostWin?.POPUP_TYPE?.CONFIRM ?? 2;
+      if (typeof popupFn === 'function') {
+        const result = await popupFn(htmlContent, confirmType, '', {
+          okButton,
+          cancelButton,
+          wide: true,
+          large: false,
+        });
+        return Boolean(result === true || result === 1);
+      }
+    } catch (err) {
+      console.warn('[WuWa SyncHub] callGenericPopup 调用异常，回退原生 confirm:', err);
     }
-  } catch (err) {
-    console.warn('[WuWa SyncHub] callGenericPopup 调用异常，回退原生 confirm:', err);
-  }
 
-  const confirmFn = typeof confirm === 'function' ? confirm : hostWin?.confirm;
-  return typeof confirmFn === 'function' ? Boolean(confirmFn(plainFallbackText)) : false;
+    const confirmFn = typeof confirm === 'function' ? confirm : hostWin?.confirm;
+    return typeof confirmFn === 'function' ? Boolean(confirmFn(plainFallbackText)) : false;
+  } finally {
+    lock.popupOpen = false;
+    lock.popupOpenAt = 0;
+  }
 }
 
 /**
@@ -229,6 +284,11 @@ export async function showSyncConfirmPopup(htmlContent, plainFallbackText, btnLa
  * @param {{ okText?: string, muteCheckboxId?: string, onMuteChange?: (muted: boolean) => void }} [opts]
  */
 export async function showChangelogPopup(htmlContent, plainFallbackText, opts = {}) {
+  const lock = getSharedSyncLock();
+  if (lock.popupOpen) return;
+  lock.popupOpen = true;
+  lock.popupOpenAt = Date.now();
+
   const hostWin = getHostWin();
   const hostDoc = hostWin?.document || (typeof document !== 'undefined' ? document : null);
   const okButton = opts.okText || '知道了';
@@ -247,27 +307,31 @@ export async function showChangelogPopup(htmlContent, plainFallbackText, opts = 
   }
 
   try {
-    const ctx = hostWin?.SillyTavern?.getContext?.();
-    const popupFn = ctx?.callGenericPopup || hostWin?.callGenericPopup;
-    const textType = ctx?.POPUP_TYPE?.TEXT ?? hostWin?.POPUP_TYPE?.TEXT ?? 1;
-    if (typeof popupFn === 'function') {
-      await popupFn(htmlContent, textType, '', {
-        okButton,
-        wide: true,
-        large: false,
-      });
-      return;
+    try {
+      const ctx = hostWin?.SillyTavern?.getContext?.();
+      const popupFn = ctx?.callGenericPopup || hostWin?.callGenericPopup;
+      const textType = ctx?.POPUP_TYPE?.TEXT ?? hostWin?.POPUP_TYPE?.TEXT ?? 1;
+      if (typeof popupFn === 'function') {
+        await popupFn(htmlContent, textType, '', {
+          okButton,
+          wide: true,
+          large: false,
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn('[WuWa SyncHub] callGenericPopup 展示更新日志异常，回退 alert:', err);
     }
-  } catch (err) {
-    console.warn('[WuWa SyncHub] callGenericPopup 展示更新日志异常，回退 alert:', err);
+
+    const alertFn = typeof alert === 'function' ? alert : hostWin?.alert;
+    if (typeof alertFn === 'function') alertFn(plainFallbackText);
   } finally {
     if (hostDoc && muteId && onMuteChange) {
       hostDoc.removeEventListener('change', changeHandler, true);
     }
+    lock.popupOpen = false;
+    lock.popupOpenAt = 0;
   }
-
-  const alertFn = typeof alert === 'function' ? alert : hostWin?.alert;
-  if (typeof alertFn === 'function') alertFn(plainFallbackText);
 }
 
 export function dispatchSyncPrefsChangedEvent(detail) {
@@ -288,6 +352,18 @@ export function dispatchWorldbookSyncedEvent(detail) {
     const CustomEv = hostWin?.CustomEvent || (typeof CustomEvent !== 'undefined' ? CustomEvent : null);
     if (hostWin && typeof hostWin.dispatchEvent === 'function' && CustomEv) {
       hostWin.dispatchEvent(new CustomEv('wuwa:worldbook-synced', { detail }));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function dispatchWorldbookStatusEvent(detail) {
+  try {
+    const hostWin = getHostWin();
+    const CustomEv = hostWin?.CustomEvent || (typeof CustomEvent !== 'undefined' ? CustomEvent : null);
+    if (hostWin && typeof hostWin.dispatchEvent === 'function' && CustomEv) {
+      hostWin.dispatchEvent(new CustomEv('wuwa:worldbook-sync-status', { detail }));
     }
   } catch {
     // ignore

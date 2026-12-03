@@ -42,8 +42,9 @@ import {
 } from '../core/send-delete.js';
 import { switchSubView, updateFloatingBallBadge, updateCurrentTimeBarUI } from './shell-layout.js';
 import { renderContactList } from './contact-list-ui.js';
-import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons } from './emoji-panel-ui.js';
+import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons, fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 import { refreshGroupHeaderUI } from './group-modals-ui.js';
+import { updateChatRelBarUI } from './chat-rel-bar-ui.js';
 import {
   doForceScroll,
   triggerPokeShake,
@@ -55,8 +56,36 @@ import {
   fxEditTime,
   bindChatSendAndBatchBar,
 } from './chat-actions-ui.js';
+import {
+  resolveChatPhotoMeta,
+  resolveChatLocationMeta,
+  buildChatPhotoCardHtml,
+  buildChatLocationCardHtml,
+  hydrateChatPhotos,
+  openChatPhotoLightbox,
+  formatChatMediaSummary,
+} from './chat-media-render.js';
+import {
+  resetMentionState,
+  closeMentionPopup,
+  handleMentionKeydown,
+  bindChatMentionEvents,
+} from './chat-mention-ui.js';
+import {
+  closePlusDrawer,
+  clearPendingAttachment,
+  bindChatComposerEvents,
+} from './chat-composer-ui.js';
 
 export { doForceScroll, triggerPokeShake, updateSendButtonIcon };
+
+let fxWasNearBottom = true;
+
+function snapshotNearBottom(doc) {
+  const a = doc?.getElementById('fx-chat-area');
+  if (!a) return;
+  fxWasNearBottom = a.scrollHeight - a.scrollTop - a.clientHeight <= 100;
+}
 
 function buildTypingRowHtml(charKey, animateLast) {
   if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return '';
@@ -108,11 +137,9 @@ export async function openChat(charKey) {
   switchSubView('chat');
   const $signContainer = p$('#fx-header-sign');
   if (isGroup) {
-    p$('#fx-mention-toggle').show();
     refreshGroupHeaderUI(charKey);
   } else {
     const signText = fxResolveSignature(charKey) || '';
-    p$('#fx-mention-toggle, #fx-mention-panel').hide();
     $signContainer.text(signText).show().removeClass('fx-marquee');
     setTimeout(() => {
       const domNode = $signContainer[0];
@@ -125,6 +152,10 @@ export async function openChat(charKey) {
   uiState.activeEmojiTabId = null;
   uiState.emojiManageMode = false;
   p$('#fx-emoji-panel').empty().hide();
+  closePlusDrawer();
+  clearPendingAttachment();
+  resetMentionState();
+  updateChatRelBarUI(charKey);
   updateSendButtonIcon();
   renderChatMessages(charKey, false);
 }
@@ -196,22 +227,36 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     }
 
     const rawContent = String(msg.content || '').replace(/<\/?emoji>/g, '').trim();
-    const isStandaloneEmoji = /^(\[表情[：:].*?\])+$/.test(rawContent);
-    const bubbleClass = isStandaloneEmoji ? 'fx-msg-bubble fx-msg-bubble-transparent' : 'fx-msg-bubble';
-    const displayContent = escHtml(rawContent).replace(/\[表情[：:]\s*(.*?)\]/g, (fullMatch, eNameEsc) => {
-      const eName = eNameEsc.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-      const matchedKey = fxMatchEmojiKey(eName);
-      if (!matchedKey) return fullMatch;
-      const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
-      const renderSrc = fxResolveEmojiRenderSrc(origUrl);
-      const escKey = escHtml(matchedKey);
-      const isFav = favEmojiSet.has(matchedKey);
-      const starBtnHtml = !bm ? `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>` : '';
-      const imgHtml = `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji" title="${escKey}">`;
-      return isStandaloneEmoji
-        ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}<span class="fx-emoji-hover-tip">${escKey}</span></span>${starBtnHtml}</span>`
-        : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}${starBtnHtml}</span>`;
-    });
+    const photoMeta = resolveChatPhotoMeta(msg);
+    const locMeta = photoMeta ? null : resolveChatLocationMeta(msg);
+    const isStandaloneEmoji = !photoMeta && !locMeta && /^(\[表情[：:].*?\])+$/.test(rawContent);
+    const bubbleClass =
+      photoMeta || locMeta
+        ? 'fx-msg-bubble fx-msg-bubble-media'
+        : isStandaloneEmoji
+          ? 'fx-msg-bubble fx-msg-bubble-transparent'
+          : 'fx-msg-bubble';
+    let displayContent = '';
+    if (photoMeta) {
+      displayContent = buildChatPhotoCardHtml(photoMeta, msg.msgId);
+    } else if (locMeta) {
+      displayContent = buildChatLocationCardHtml(locMeta);
+    } else {
+      displayContent = escHtml(rawContent).replace(/\[表情[：:]\s*(.*?)\]/g, (fullMatch, eNameEsc) => {
+        const eName = eNameEsc.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+        const matchedKey = fxMatchEmojiKey(eName);
+        if (!matchedKey) return fullMatch;
+        const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
+        const renderSrc = fxResolveEmojiRenderSrc(origUrl);
+        const escKey = escHtml(matchedKey);
+        const isFav = favEmojiSet.has(matchedKey);
+        const starBtnHtml = !bm ? `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>` : '';
+        const imgHtml = `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji" title="${escKey}">`;
+        return isStandaloneEmoji
+          ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}<span class="fx-emoji-hover-tip">${escKey}</span></span>${starBtnHtml}</span>`
+          : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}${starBtnHtml}</span>`;
+      });
+    }
 
     const targetAvatar = isGroup ? fxResolveAvatar(msg.senderName) : fxResolveAvatar(charKey);
     const avatarHtml = isMine
@@ -225,11 +270,15 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     const hiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
     const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" style="cursor:pointer;" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${escHtml(msg.gameTime || '未知时间')}${hiddenIcon}${!isTimeValid ? ` <i class="fa-solid fa-triangle-exclamation fx-time-fix" style="color:#e53e3e; cursor:pointer;" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i>` : ''}</span>`;
     const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? timeHtml : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? timeHtml : ''}</div>`;
-    const quoteHtml = msg.replyTo && msg.replyTo.content ? `<div class="fx-msg-quote" data-char="${escHtml(charKey)}" data-target-msgid="${escHtml(msg.replyTo.msgId || '')}" title="点击定位原消息"><span class="fx-msg-quote-sender">${escHtml(getDisplayName(msg.replyTo.senderName || '未知'))}:</span>${escHtml(fxWashEmojiTags(msg.replyTo.content))}</div>` : '';
+    const washedQuote = msg.replyTo && msg.replyTo.content ? fxWashEmojiTags(msg.replyTo.content) : '';
+    const quoteDisplay = washedQuote ? (formatChatMediaSummary(washedQuote) || washedQuote) : '';
+    const quoteHtml = quoteDisplay ? `<div class="fx-msg-quote" data-char="${escHtml(charKey)}" data-target-msgid="${escHtml(msg.replyTo.msgId || '')}" title="点击定位原消息"><span class="fx-msg-quote-sender">${escHtml(getDisplayName(msg.replyTo.senderName || '未知'))}:</span>${escHtml(quoteDisplay)}</div>` : '';
     const isSel = bm && uiState.batchSelected.has(msg.msgId);
 
     $area.append(`<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}${avatarHtml}<div class="fx-msg-wrapper ${isMine ? 'mine' : 'other'}">${headerHtml}<div class="${bubbleClass}">${displayContent}</div>${quoteHtml}</div>${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}</div>`);
   }
+
+  hydrateChatPhotos($area);
 
   const typingHtml = buildTypingRowHtml(charKey, animateLast);
   if (typingHtml) $area.append(typingHtml);
@@ -250,10 +299,14 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
       }, 100);
     }
     const distFromBottom = area.scrollHeight - area.scrollTop - area.clientHeight;
-    p$('#fx-scroll-bottom-btn').css('display', distFromBottom > 200 ? 'flex' : 'none');
+    fxWasNearBottom = distFromBottom <= 100;
+    p$('#fx-scroll-bottom-btn').toggleClass('is-show', distFromBottom > 200);
   });
 
-  if (autoScroll && !bm) doForceScroll();
+  if (autoScroll && !bm) {
+    fxWasNearBottom = true;
+    doForceScroll();
+  }
 }
 
 export function bindChatViewEvents(disposables) {
@@ -321,6 +374,23 @@ export function bindChatViewEvents(disposables) {
     const el = this;
     if (el._fxTimeHideTimer) clearTimeout(el._fxTimeHideTimer);
     el._fxTimeHideTimer = setTimeout(() => { el._fxTimeHideTimer = null; p$(el).removeClass('fx-time-revealed'); }, 120);
+  }).on('click', '[data-chat-photo-open]', function (e) {
+    if (uiState.batchMode) return;
+    e.stopPropagation();
+    openChatPhotoLightbox(this);
+  }).on('click', function (e) {
+    if (uiState.batchMode) return;
+    if (p$(e.target).closest('[data-action], [data-chat-photo-open], .fx-emoji-fav-btn, .fx-msg-quote, .fx-msg-time, .fx-msg-avatar, .fx-time-divider-pill, .fx-load-more').length) return;
+    const $row = p$(e.target).closest('.fx-msg-row');
+    if (!$row.length) {
+      p$('#fx-chat-area .fx-msg-row.fx-time-revealed').removeClass('fx-time-revealed');
+      return;
+    }
+    const rowEl = $row[0];
+    p$('#fx-chat-area .fx-msg-row.fx-time-revealed').each(function () {
+      if (this !== rowEl) p$(this).removeClass('fx-time-revealed');
+    });
+    $row.toggleClass('fx-time-revealed');
   });
 
   let lastAvatarClickTime = 0;
@@ -336,7 +406,7 @@ export function bindChatViewEvents(disposables) {
     lastAvatarClickTarget = this;
   });
 
-  p$('#fx-scroll-bottom-btn').on('click', () => { $area.animate({ scrollTop: $area[0].scrollHeight }, 200); p$('#fx-scroll-bottom-btn').css('display', 'none'); });
+  p$('#fx-scroll-bottom-btn').on('click', () => { $area.animate({ scrollTop: $area[0].scrollHeight }, 200); p$('#fx-scroll-bottom-btn').removeClass('is-show'); });
 
   let touchStartX = 0;
   let touchStartY = 0;
@@ -345,37 +415,57 @@ export function bindChatViewEvents(disposables) {
       if (e.changedTouches[0].screenX - touchStartX > 60 && Math.abs(e.changedTouches[0].screenY - touchStartY) < 40) p$('#fx-back-btn').trigger('click');
     });
 
-  p$('#fx-input').on('input', function () {
-    this.style.height = 'auto';
-    this.style.height = Math.min(this.scrollHeight + 2, 120) + 'px';
-    this.style.overflowY = this.scrollHeight > 118 ? 'auto' : 'hidden';
-    doForceScroll();
-    updateSendButtonIcon();
-  }).on('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); p$('#fx-send-btn').trigger('click'); } });
+  p$('#fx-input')
+    .on('touchstart mousedown', () => snapshotNearBottom(doc))
+    .on('focus', () => {
+      closePlusDrawer();
+      if (!fxWasNearBottom || uiState.batchMode) return;
+      doForceScroll();
+      setTimeout(() => { if (fxWasNearBottom && !uiState.batchMode) doForceScroll(); }, 120);
+      setTimeout(() => { if (fxWasNearBottom && !uiState.batchMode) doForceScroll(); }, 320);
+    })
+    .on('input', function () {
+      this.style.height = 'auto';
+      const nextH = Math.min(this.scrollHeight, 116);
+      this.style.height = nextH + 'px';
+      this.style.overflowY = this.scrollHeight > 116 ? 'auto' : 'hidden';
+      if (fxWasNearBottom) doForceScroll();
+      updateSendButtonIcon();
+    })
+    .on('keydown', function (e) {
+      if (handleMentionKeydown(e, this)) return;
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); p$('#fx-send-btn').trigger('click'); }
+    });
 
   p$('#fx-emoji-toggle').on('click', (e) => {
     e.stopPropagation();
+    fxRestoreEmojiPanelToChat();
     const $ep = p$('#fx-emoji-panel');
-    const $mp = p$('#fx-mention-panel');
     if ($ep.is(':visible')) $ep.hide();
-    else { $mp.hide(); uiState.emojiManageMode = false; fxRenderEmojiPanel(uiState.currentChatChar); $ep.css('display', 'flex').show(); }
-  });
-  p$('#fx-mention-toggle').on('click', (e) => {
-    e.stopPropagation();
-    const $mp = p$('#fx-mention-panel');
-    const $ep = p$('#fx-emoji-panel');
-    if ($mp.is(':visible')) $mp.hide();
-    else { $ep.hide(); $mp.css('display', 'flex').show(); }
+    else {
+      closeMentionPopup();
+      closePlusDrawer();
+      uiState.emojiManageMode = false;
+      fxRenderEmojiPanel(uiState.currentChatChar);
+      $ep.css('display', 'flex').show();
+    }
   });
   disposables.listen(doc, 'click', (e) => {
-    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal').length) p$('#fx-emoji-panel').fadeOut(150);
-    if (!p$(e.target).closest('#fx-mention-panel, #fx-mention-toggle').length) p$('#fx-mention-panel').fadeOut(150);
+    if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-toggle, #fx-emoji-unlock-modal, [data-mom-emoji-trigger]').length) p$('#fx-emoji-panel').fadeOut(150);
+    if (!p$(e.target).closest('#fx-mention-panel, #fx-input').length) closeMentionPopup();
   });
 
+  bindChatMentionEvents();
+  bindChatComposerEvents();
   bindChatSendAndBatchBar(doc, p$);
 
+  const handleViewportResize = () => {
+    if (!uiState.currentChatChar || uiState.batchMode || !fxWasNearBottom) return;
+    doForceScroll();
+    setTimeout(() => { if (fxWasNearBottom && !uiState.batchMode) doForceScroll(); }, 140);
+  };
   if (hw.visualViewport) {
-    const scrollNear = () => { const a = doc.getElementById('fx-chat-area'); if (a && a.scrollHeight - a.scrollTop - a.clientHeight < 80) doForceScroll(); };
-    disposables.listen(hw.visualViewport, 'resize', () => { scrollNear(); setTimeout(scrollNear, 150); });
+    disposables.listen(hw.visualViewport, 'resize', handleViewportResize);
   }
+  disposables.listen(hw, 'resize', handleViewportResize);
 }

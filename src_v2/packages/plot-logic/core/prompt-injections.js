@@ -48,12 +48,17 @@ export function syncInjections(data) {
     safeUninjectPrompts([TRANS_ID, 'Chapter_Transition_Guide', 'OneOff_Transition_Guide']);
   }
 
+  const plot = data.剧情 || {};
+  const prog = plot.主线进度 || {};
+  const world = data.世界 || {};
+  const player = data.玩家 || {};
+
   // 2. 当前激活剧情章节扫描触发器（仅激活绿灯，不占 Token）
-  if (data.剧情显示 && data.剧情显示 !== 'Data Error' && data.剧情显示 !== '初始化中...') {
+  if (plot.剧情显示 && plot.剧情显示 !== 'Data Error' && plot.剧情显示 !== '初始化中...') {
     safeInjectPrompts([
       {
         id: TITLE_ID,
-        content: `当前激活的剧情章节：${data.剧情显示}`,
+        content: `当前激活的剧情章节：${plot.剧情显示}`,
         position: 'none',
         role: 'system',
         should_scan: true,
@@ -62,11 +67,11 @@ export function syncInjections(data) {
   }
 
   // 3. 所在地点扫描触发器
-  if (data.所在地点) {
+  if (world.所在地点) {
     safeInjectPrompts([
       {
         id: LOC_ID,
-        content: data.所在地点,
+        content: world.所在地点,
         position: 'none',
         role: 'system',
         should_scan: true,
@@ -75,11 +80,11 @@ export function syncInjections(data) {
   }
 
   // 4. 当前演绎事件节点预扫描触发器
-  if (data.当前演绎事件节点 && data.当前演绎事件节点 !== '无') {
+  if (prog.当前节点 && prog.当前节点 !== '无') {
     safeInjectPrompts([
       {
         id: CURRENT_NODE_ID,
-        content: `[系统预扫描]当前事件节点：${data.当前演绎事件节点}`,
+        content: `[系统预扫描]当前事件节点：${prog.当前节点}`,
         position: 'none',
         depth: 0,
         role: 'system',
@@ -91,11 +96,11 @@ export function syncInjections(data) {
   }
 
   // 5. 即将进行的下一个事件节点预扫描触发器
-  if (data.即将进行的下一个事件节点 && data.即将进行的下一个事件节点 !== '无') {
+  if (prog.下一节点 && prog.下一节点 !== '无') {
     safeInjectPrompts([
       {
         id: NEXT_NODE_ID,
-        content: `[系统预扫描]即将进行的事件节点：${data.即将进行的下一个事件节点}`,
+        content: `[系统预扫描]即将进行的事件节点：${prog.下一节点}`,
         position: 'none',
         depth: 0,
         role: 'system',
@@ -105,7 +110,7 @@ export function syncInjections(data) {
   }
 
   // 6. 漂泊者身份预扫描触发器
-  if (data.主角信息 && data.主角信息.是否是漂泊者 === true) {
+  if (player.是否是漂泊者 === true) {
     safeInjectPrompts([
       {
         id: ROVER_IDENTITY_ID,

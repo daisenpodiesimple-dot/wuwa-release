@@ -20,6 +20,11 @@ import {
   fxEmojiImgErrorHandler,
 } from '../core/emoji-loader.js';
 
+function getFloatingBallSize(cfg) {
+  const raw = typeof cfg?.terminal_ball_size === 'number' ? cfg.terminal_ball_size : getFxGlobalConfig().terminal_ball_size;
+  return Math.max(30, Math.min(100, Math.round(Number(raw) || 52)));
+}
+
 export function fxApplyTerminalIcon(override) {
   const p$ = getJQ();
   const cfg = getFxGlobalConfig();
@@ -29,6 +34,16 @@ export function fxApplyTerminalIcon(override) {
       ? override.terminal_icon_angle
       : cfg.terminal_icon_angle;
   const angle = Math.max(-180, Math.min(180, Math.round(Number(rawAngle) || 0)));
+  const ballSize = getFloatingBallSize({
+    terminal_ball_size:
+      typeof override?.terminal_ball_size === 'number'
+        ? override.terminal_ball_size
+        : cfg.terminal_ball_size,
+  });
+  const noBg =
+    typeof override?.terminal_ball_no_bg === 'boolean'
+      ? override.terminal_ball_no_bg
+      : Boolean(cfg.terminal_ball_no_bg);
   const item = resolveTerminalIconItem(iconId);
   const resolvedSrc = fxResolveEmojiRenderSrc(item.url);
 
@@ -51,27 +66,42 @@ export function fxApplyTerminalIcon(override) {
   };
 
   if (uiState.floatingBall) {
+    const ballEl = uiState.floatingBall[0];
+    if (ballEl) {
+      ballEl.style.setProperty('--fx-ball-size', `${ballSize}px`);
+    }
+    uiState.floatingBall.toggleClass('fx-ball-no-bg', noBg);
     const $inner = uiState.floatingBall.find('.fx-ball-inner');
     if ($inner.length) {
       $inner[0].style.setProperty('--fx-ball-angle', `${angle}deg`);
       syncImgEl($inner.find('.fx-ball-icon-img')[0]);
     }
+    fxClampBall();
   }
 
   if (p$) {
     const $prevBall = p$('.fx-icon-preview-ball');
     if ($prevBall.length) {
       $prevBall[0].style.setProperty('--fx-ball-angle', `${angle}deg`);
+      $prevBall.toggleClass('fx-ball-no-bg', noBg);
       syncImgEl(p$('#fx-icon-preview-img')[0]);
     }
     p$('#fx-icon-preview-name').text(item.name);
+    const angleText = angle === 0 ? '0°' : `${angle > 0 ? '+' : ''}${angle}°`;
     p$('#fx-icon-preview-angle').text(
-      angle === 0 ? '当前角度：0°' : `当前角度：${angle > 0 ? '+' : ''}${angle}°`
+      `${noBg ? '无背景 · ' : ''}${ballSize}px · ${angleText}`
     );
     p$('#fx-icon-grid .fx-icon-opt').each(function () {
       p$(this).toggleClass('is-selected', p$(this).attr('data-icon-id') === item.id);
     });
   }
+}
+
+export function syncFloatingBallElevation(elevated) {
+  if (!uiState.floatingBall) return;
+  const isElevated = Boolean(elevated);
+  uiState.floatingBall.toggleClass('fx-ball-elevated', isElevated);
+  uiState.floatingBall.css('z-index', isElevated ? 10020 : 9999);
 }
 
 export function updateFloatingBallBadge() {
@@ -110,8 +140,9 @@ function fxBallViewport() {
 export function fxClampBall(opt) {
   if (!uiState.floatingBall) return;
   const vp = fxBallViewport();
-  const maxX = Math.max(0, vp.w - 52);
-  const maxY = Math.max(0, vp.h - 52);
+  const sz = uiState.floatingBall[0]?.offsetWidth || getFloatingBallSize();
+  const maxX = Math.max(0, vp.w - sz);
+  const maxY = Math.max(0, vp.h - sz);
   const l = parseFloat(uiState.floatingBall.css('left')) || 0;
   const t = parseFloat(uiState.floatingBall.css('top')) || 0;
   const nl = Math.max(0, Math.min(l, maxX));
@@ -164,13 +195,14 @@ function fxClampPanelPos(left, top, $panel) {
   };
 }
 
-export function fxSyncResetPill(forceHide) {
+export function fxSyncResetPill(forceHide, overrideFloat) {
   const p$ = getJQ();
   if (!p$) return;
   const $pill = p$('#fx-panel-reset-pill');
   if (!$pill.length) return;
   const $panel = p$('#fx-main-panel');
-  if (!forceHide && uiState.panelCustomPos && $panel.length && $panel.is(':visible')) {
+  const isFloatMode = typeof overrideFloat === 'boolean' ? overrideFloat : Boolean(getFxGlobalConfig().hide_backdrop);
+  if (!forceHide && !isFloatMode && uiState.panelCustomPos && $panel.length && $panel.is(':visible')) {
     $pill.addClass('fx-reset-show');
     const vp = fxBallViewport();
     const hw = getHostWin();
@@ -207,7 +239,7 @@ export function fxApplyPanelPosition(opt) {
     target = fxGetDefaultPanelPos($panel);
   }
   $panel.css({ left: `${target.left}px`, top: `${target.top}px`, right: 'auto', margin: '0' });
-  fxSyncResetPill();
+  fxSyncResetPill(false, typeof opt?.hideBackdrop === 'boolean' ? opt.hideBackdrop : undefined);
 }
 
 export function fxResetPanelPosition(animate) {
@@ -292,6 +324,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
   });
 
   if (!uiState.floatingBall) {
+    const initSize = getFloatingBallSize();
     const $ball = p$('<div>')
       .attr('id', 'fx-floating-ball')
       .html(`
@@ -302,14 +335,13 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       .css({
         position: 'fixed',
         zIndex: 9999,
-        width: '52px',
-        height: '52px',
         cursor: 'pointer',
         userSelect: 'none',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
       });
+    $ball[0].style.setProperty('--fx-ball-size', `${initSize}px`);
     let savedLeft = -1;
     let savedTop = 100;
     try {
@@ -322,8 +354,8 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       }
     } catch { /* ignore */ }
     const vp = fxBallViewport();
-    if (savedLeft === -1 || savedLeft < 0 || savedLeft > vp.w - 52) savedLeft = Math.max(0, vp.w - 80);
-    if (savedTop < 0 || savedTop > vp.h - 52) savedTop = 100;
+    if (savedLeft === -1 || savedLeft < 0 || savedLeft > vp.w - initSize) savedLeft = Math.max(0, vp.w - initSize - 28);
+    if (savedTop < 0 || savedTop > vp.h - initSize) savedTop = 100;
     $ball.css({ left: `${Math.round(savedLeft)}px`, top: `${Math.round(savedTop)}px` }).attr('data-theme', cgState.theme || 'light');
 
     let isDragging = false;
@@ -335,8 +367,9 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
         start(_e, ui) { isDragging = false; startPos = { x: ui.position.left, y: ui.position.top }; },
         drag(_e, ui) {
           if (Math.abs(ui.position.left - startPos.x) > 5 || Math.abs(ui.position.top - startPos.y) > 5) isDragging = true;
-          ui.position.left = Math.max(0, Math.min(ui.position.left, hw.innerWidth - 52));
-          ui.position.top = Math.max(0, Math.min(ui.position.top, hw.innerHeight - 52));
+          const sz = $ball[0]?.offsetWidth || getFloatingBallSize();
+          ui.position.left = Math.max(0, Math.min(ui.position.left, hw.innerWidth - sz));
+          ui.position.top = Math.max(0, Math.min(ui.position.top, hw.innerHeight - sz));
         },
         stop(_e, ui) {
           if (isDragging) apiInsertOrAssignVariables({ fx_ball_position: { top: ui.position.top, left: ui.position.left } }, { type: 'global' }).catch(() => {});
@@ -345,7 +378,9 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       });
     }
     $ball.on('click', () => {
-      if (!isDragging) openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
+      if (isDragging) return;
+      if (uiState.activeOverlayView === 'set-general' && p$('#fx-main-panel').is(':visible')) return;
+      openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
     });
     p$('body').append($ball);
     uiState.floatingBall = $ball;

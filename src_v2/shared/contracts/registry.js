@@ -26,6 +26,9 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
   /** 状态栏 ↔ 剧情逻辑联动锁：标记用户主动编辑了 NPC 漂泊者，放行剧情逻辑的防篡改拦截 */
   FX_USER_NPC_EDIT: '__fxUserNpcEdit',
 
+  /** 状态栏 ↔ 剧情逻辑联动锁：标记用户主动编辑了主角身份与额外设定，放行剧情逻辑的防篡改拦截 */
+  FX_USER_IDENTITY_EDIT: '__fxUserIdentityEdit',
+
   /** 剧情数据库向全局与楼层开场白暴露的章节目录只读命名空间 */
   WUWA_SHARED: 'WuWaShared',
 
@@ -37,6 +40,9 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
 
   /** 终端（原飞讯）向宿主暴露的队列心跳只读状态 */
   FEIXUN_SHARED: 'FeixunShared',
+
+  /** 终端向世界书 EJS 与宿主暴露的正文联动只读上下文桥 */
+  FEIXUN_MAINLINE: 'FeixunMainline',
 
   /** 终端（CG图鉴模块）向开场白环境自检与正文图卡暴露的公共接口 */
   OPEN_CG_GALLERY: 'openCGGallery',

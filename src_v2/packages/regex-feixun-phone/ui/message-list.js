@@ -61,6 +61,14 @@ export function renderChannelMessages(chatEl, channel) {
       if (curParsed) lastValidTimeParsed = curParsed;
       msgsSinceLastDivider++;
 
+      if (m.type === 'rel') {
+        const display = String(m.content || '').replace(/^【关系变动已结算】\s*/, '');
+        const hasNeg = /-\d/.test(display);
+        const hasPos = /\+\d/.test(display);
+        const cls = hasPos && !hasNeg ? 'is-up' : hasNeg && !hasPos ? 'is-down' : 'is-mixed';
+        return `${divider}<div class="fxp-poke fxp-rel-pill ${cls}"><span>${escHtml(display)}</span></div>`;
+      }
+
       if (m.type === 'poke') {
         return `${divider}<div class="fxp-poke"><span>${escHtml(m.content)}</span></div>`;
       }
@@ -86,7 +94,7 @@ export function renderChannelMessages(chatEl, channel) {
               <span class="fxp-sender-name">${escHtml(m.sender)}</span>
               ${timeBadge}
             </div>
-            <div class="fxp-bubble${rendered.isEmojiOnly ? ' is-emoji-only' : ''}">${rendered.html}</div>
+            <div class="fxp-bubble${rendered.isEmojiOnly ? ' is-emoji-only' : ''}${rendered.isMediaCard ? ' is-media-card' : ''}">${rendered.html}</div>
             ${quoteHtml}
           </div>
         </div>

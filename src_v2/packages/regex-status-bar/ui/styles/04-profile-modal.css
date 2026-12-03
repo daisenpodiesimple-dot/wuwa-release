@@ -41,11 +41,6 @@
     display: inline-flex;
     gap: 4px;
     align-items: center;
-    opacity: 0.85;
-    transition: opacity 0.3s ease;
-}
-.char-hero-header:hover .char-tool-icons {
-    opacity: 1;
 }
 .char-tool-btn {
     cursor: pointer;

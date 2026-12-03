@@ -204,6 +204,17 @@ html, body {
   background: var(--wc-err);
 }
 
+.wc-dot.loading {
+  background: var(--wc-gold-bright);
+  box-shadow: 0 0 8px rgba(243, 213, 141, 0.55);
+  animation: wcPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes wcPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
 .wc-dep-name {
   flex: 1;
   color: #d1d5db;
@@ -228,6 +239,11 @@ html, body {
 .wc-dep-tag.fail {
   color: var(--wc-err);
   border-color: rgba(248, 113, 113, 0.35);
+}
+
+.wc-dep-tag.loading {
+  color: var(--wc-gold-bright);
+  border-color: rgba(214, 179, 106, 0.4);
 }
 
 .wc-dep-summary {

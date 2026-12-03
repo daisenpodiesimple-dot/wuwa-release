@@ -36,6 +36,7 @@ import {
   fxPaintSliders,
 } from './settings-modals-ui.js';
 import { syncHeaderAndViews } from './shell-layout.js';
+import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
 
 let openApiViewImpl = () => {};
 
@@ -57,7 +58,7 @@ export function bindApiAndSummaryModalsEvents(disposables) {
 
   const updateThinkUI = () => {
     const autoOn = p$('#fx-api-think-auto').is(':checked');
-    p$('#fx-api-think-manual').css('display', autoOn ? 'none' : 'flex');
+    p$('#fx-api-think-manual').toggleClass('is-open', !autoOn);
     p$('#fx-api-think-auto-info').css('display', autoOn ? 'block' : 'none');
     if (autoOn) {
       const src = fxAutoDetectModelSource();
@@ -84,7 +85,7 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     p$('#fx-api-model').val(api.model || '');
     p$('#fx-api-temp-val').val(api.temperature ?? 1);
     p$('#fx-api-temp').val(api.temperature ?? 1);
-    p$('#fx-api-fields').css('display', api.enabled ? 'flex' : 'none');
+    p$('#fx-api-fields').toggleClass('is-open', Boolean(api.enabled));
     fxPaintSliders();
     p$('#fx-api-stream').prop('checked', Boolean(api.should_stream));
     p$('#fx-api-think-auto').prop('checked', api.thinking_mode_auto !== false);
@@ -193,7 +194,7 @@ export function bindApiAndSummaryModalsEvents(disposables) {
   });
 
   p$('#fx-api-enable').on('change', function () {
-    p$('#fx-api-fields').css('display', p$(this).is(':checked') ? 'flex' : 'none');
+    p$('#fx-api-fields').toggleClass('is-open', p$(this).is(':checked'));
     saveApiSettings();
   });
   p$('#fx-api-url, #fx-api-key').on('input change', saveApiSettings);
@@ -254,12 +255,12 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     });
   };
 
-  p$('#fx-summary-btn').on('click', () => { renderSummaryList(); p$('#fx-summary-modal').css('display', 'flex'); });
-  p$('#fx-close-summary').on('click', () => p$('#fx-summary-modal').hide());
+  p$('#fx-summary-btn').on('click', () => { renderSummaryList(); openFxModal('#fx-summary-modal'); });
+  p$('#fx-close-summary').on('click', () => closeFxModal('#fx-summary-modal'));
   p$('#fx-refresh-summary').on('click', () => {
     checkAndEnqueueSummaries();
     notify('success', '已触发重新扫描，若有符合条件的数据，将自动在后台进行记忆归档。');
-    p$('#fx-summary-modal').hide();
+    closeFxModal('#fx-summary-modal');
   });
 
   p$('#fx-reset-summaries').on('click', async () => {

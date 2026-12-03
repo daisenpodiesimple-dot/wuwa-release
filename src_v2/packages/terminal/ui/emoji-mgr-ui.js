@@ -16,6 +16,7 @@ import {
   fxEmojiImgLoadHandler,
   fxEmojiImgErrorHandler,
 } from '../core/emoji-system.js';
+import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
 
 export function bindEmojiImgEvents(imgEl) {
   imgEl.addEventListener('load', () => fxEmojiImgLoadHandler(imgEl));
@@ -29,36 +30,37 @@ export function fxConfirmForceUnlockEmojiGroup(chatKey, groupId, groupName, rere
   p$('#' + modalId).remove();
   const safeName = escHtml(groupName || groupId);
   p$('#fx-main-panel').append(`
-    <div class="fx-modal fx-set-scope" id="${modalId}" style="display:flex;" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
+    <div class="fx-modal fx-set-scope" id="${modalId}" data-theme="${p$('#fx-main-panel').attr('data-theme') || 'light'}">
       <div class="fx-modal-content fx-set-shell" style="max-width:340px;">
+        <button type="button" class="fx-prof-close fx-eu-cancel" title="关闭" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>强制解锁表情组</h3></div><span class="rule"></span></div>
         <div class="fx-modal-body fx-set-body">
           <div class="fx-set-card" style="padding:12px 14px; font-size:13px; line-height:1.6;">
             表情组 <b>【${safeName}】</b> 在当前聊天中尚未解锁。<br>是否强制解锁此组表情？确认后，该组全部表情将在当前聊天中立即可用。
           </div>
         </div>
-        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end; gap:8px;">
-          <button type="button" class="fx-set-btn fx-eu-cancel">取消</button>
+        <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
           <button type="button" class="fx-set-done fx-eu-confirm">强制解锁</button>
         </div>
       </div>
     </div>
   `);
   const $m = p$('#' + modalId);
-  $m.on('click', (ev) => { ev.stopPropagation(); if (ev.target === $m[0]) $m.remove(); });
-  $m.find('.fx-eu-cancel').on('click', (ev) => { ev.stopPropagation(); $m.remove(); });
+  openFxModal($m);
+  $m.on('click', (ev) => { ev.stopPropagation(); if (ev.target === $m[0]) closeFxModal($m, { remove: true }); });
+  $m.find('.fx-eu-cancel').on('click', (ev) => { ev.stopPropagation(); closeFxModal($m, { remove: true }); });
   $m.find('.fx-eu-confirm').on('click', async (ev) => {
     ev.stopPropagation();
     const next = new Set(fxGetManualEmojiGroups());
     next.add(groupId);
     await fxSaveManualEmojiGroups([...next]);
-    $m.remove();
+    closeFxModal($m, { remove: true });
     notify('success', `已强制解锁【${groupName || groupId}】组表情包`);
     if (rerenderFn) rerenderFn(chatKey, true);
   });
 }
 
-export function renderEmojiManagerBody($panel, $body, chatKey, allGroups, manualSet, preserveMgrState, populateTabsBar) {
+export function renderEmojiManagerBody($panel, $body, chatKey, allGroups, manualSet, preserveMgrState, populateTabsBar, explicitMembers = null) {
   const p$ = getJQ();
   const docObj = getHostDoc();
   if (!p$ || !docObj) return;
@@ -76,7 +78,7 @@ export function renderEmojiManagerBody($panel, $body, chatKey, allGroups, manual
     const q = String(kw || '').trim().toLowerCase();
     const curW = Number(getCurrentPlotWeight() || 0);
     const curManualSet = new Set(fxGetManualEmojiGroups());
-    const curActiveList = fxGetActiveEmojiGroups(chatKey);
+    const curActiveList = fxGetActiveEmojiGroups(chatKey, explicitMembers);
     const frag = docObj.createDocumentFragment();
     const secManual = [];
     const secAuto = [];
@@ -99,7 +101,7 @@ export function renderEmojiManagerBody($panel, $body, chatKey, allGroups, manual
           ev.stopPropagation();
           await fxSaveManualEmojiGroups([]);
           $panel.find('#fx-emoji-hdr-tag').text('已手动 0 组');
-          const nextActive = fxGetActiveEmojiGroups(chatKey);
+          const nextActive = fxGetActiveEmojiGroups(chatKey, explicitMembers);
           $panel.attr('data-tabs-sig', nextActive.map((x) => x.group.id).join('|') + '@' + ((fxEmojiMap && fxEmojiMap.version) || ''));
           populateTabsBar($panel.find('.fx-emoji-tabs'), nextActive);
           renderMgrRows($search.val());
@@ -123,7 +125,7 @@ export function renderEmojiManagerBody($panel, $body, chatKey, allGroups, manual
           await fxSaveManualEmojiGroups([...next]);
           $row.find('.fx-emoji-mgr-meta').text(this.checked ? '已手动解锁' : g.minWeight > curW ? '剧情未解锁' : `${g.items.length}张`);
           $panel.find('#fx-emoji-hdr-tag').text(`已手动 ${next.size} 组`);
-          const nextActive = fxGetActiveEmojiGroups(chatKey);
+          const nextActive = fxGetActiveEmojiGroups(chatKey, explicitMembers);
           $panel.attr('data-tabs-sig', nextActive.map((x) => x.group.id).join('|') + '@' + ((fxEmojiMap && fxEmojiMap.version) || ''));
           populateTabsBar($panel.find('.fx-emoji-tabs'), nextActive);
         });

@@ -66,8 +66,8 @@ export async function logicScanContext(localData, roundWb) {
     }
 
     const vars = await getMessageVars(-1);
-    const femaleChars = getByPath(vars, 'stat_data.女性角色') || {};
-    const nextEventText = getByPath(vars, 'stat_data.即将进行的下一个事件节点', '') || '';
+    const allRoles = getByPath(vars, 'stat_data.角色') || {};
+    const nextEventText = getByPath(vars, 'stat_data.剧情.主线进度.下一节点', '') || '';
     const ops = [];
     const mode = SWITCHER_STATE.simpTradMode;
     const customRoverActive = await shouldBlockRoverEntries();
@@ -89,7 +89,7 @@ export async function logicScanContext(localData, roundWb) {
         return;
       }
 
-      const { isPresent, affinity, proKeys } = matchFemalePresence(char, femaleChars);
+      const { isPresent, affinity, proKeys } = matchFemalePresence(char, allRoles);
 
       let category = 'autoCandidate';
       if (char.isPinned) {
@@ -125,7 +125,7 @@ export async function logicScanContext(localData, roundWb) {
                 (k) => k.includes('漂泊者') || k.includes('男漂') || k.includes('女漂')
               );
             if (isRoverEntry) {
-              const npcRoverVar = getByPath(vars, 'stat_data.NPC漂泊者.是否存在');
+              const npcRoverVar = getByPath(vars, 'stat_data.世界.NPC漂泊者.是否存在');
               const isNpcRoverExist = !(
                 npcRoverVar === false ||
                 (typeof npcRoverVar === 'string' &&

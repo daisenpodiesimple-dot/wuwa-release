@@ -19,12 +19,12 @@ const TERMINAL_ICON_BASE =
  * 9. 小手机
  */
 export const TERMINAL_ICONS = [
-  { id: 'rover', name: '漂泊者', url: `${TERMINAL_ICON_BASE}01_rover.png` },
-  { id: 'huanglong', name: '瑝珑', url: `${TERMINAL_ICON_BASE}02_huanglong.png` },
-  { id: 'rinascita', name: '黎那汐塔', url: `${TERMINAL_ICON_BASE}03_rinascita.png` },
-  { id: 'lahai_roi', name: '拉海洛', url: `${TERMINAL_ICON_BASE}04_lahai_roi.png` },
-  { id: 'new_fed', name: '新联邦', url: `${TERMINAL_ICON_BASE}05_new_fed.png` },
-  { id: 'fractsidus', name: '残星会', url: `${TERMINAL_ICON_BASE}06_fractsidus.png` },
+  { id: 'rover', name: '漂泊者', url: `${TERMINAL_ICON_BASE}01_rover_v2.png` },
+  { id: 'huanglong', name: '瑝珑', url: `${TERMINAL_ICON_BASE}02_huanglong_v2.png` },
+  { id: 'rinascita', name: '黎那汐塔', url: `${TERMINAL_ICON_BASE}03_rinascita_v2.png` },
+  { id: 'lahai_roi', name: '拉海洛', url: `${TERMINAL_ICON_BASE}04_lahai_roi_v2.png` },
+  { id: 'new_fed', name: '新联邦', url: `${TERMINAL_ICON_BASE}05_new_fed_v2.png` },
+  { id: 'fractsidus', name: '残星会', url: `${TERMINAL_ICON_BASE}06_fractsidus_v2.png` },
   { id: 'black_shores', name: '黑海岸', url: `${TERMINAL_ICON_BASE}07_black_shores.png` },
   { id: 'feixun', name: '飞讯', url: `${TERMINAL_ICON_BASE}08_feixun.png` },
   { id: 'smartphone', name: '小手机', url: `${TERMINAL_ICON_BASE}09_smartphone.png` },

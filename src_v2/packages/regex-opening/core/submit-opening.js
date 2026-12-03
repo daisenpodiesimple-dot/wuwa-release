@@ -25,7 +25,7 @@ function safeReplace(yamlString, key, newValue) {
   return yamlString.replace(regex, (_, prefixGroup) => prefixGroup + ' ' + newValue);
 }
 
-async function forceUpdateFloorZero(config, storyLocTitle) {
+async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   const MvuObj = ST_WIN.Mvu || globalThis.Mvu;
   const TH = ST_WIN.TavernHelper || globalThis.TavernHelper;
   if (!MvuObj && !TH) {
@@ -52,19 +52,66 @@ async function forceUpdateFloorZero(config, storyLocTitle) {
   targetData._storyState.partIdx = config.partIdx;
   targetData._storyState.isPostScript = config.isPostScript;
   targetData._storyState._anchorVer = config.anchorVerStr;
-  targetData.指令 = targetData.指令 || {};
-  targetData.指令.推进剧情 = null;
-  targetData.指令.跳转版本 = null;
-  targetData.指令.修改后日谈模式为 = null;
-  targetData.剧情显示 = storyLocTitle;
-  targetData.是否为后日谈 = String(config.isPostScript);
-  targetData.主角信息 = targetData.主角信息 || {};
-  targetData.主角信息.是否是漂泊者 = config.isRover;
-  targetData.主角信息.性别 = config.myGender;
-  targetData.主角信息.身份与额外设定 = config.identity;
-  targetData.NPC漂泊者 = targetData.NPC漂泊者 || {};
-  targetData.NPC漂泊者.是否存在 = config.npcExists;
-  if (config.npcExists) targetData.NPC漂泊者.性别 = config.npcGender;
+  targetData._storyState._schemaVer = 2;
+  targetData.指令 = {
+    推进剧情: null,
+    跳转版本: null,
+    修改后日谈模式为: null,
+    重置高潮计数_角色名: null,
+  };
+
+  targetData.世界 = targetData.世界 || {};
+  if (!targetData.世界.当前时间) targetData.世界.当前时间 = '新历624年 1月1日 周一 00:00';
+  if (!targetData.世界.天气) targetData.世界.天气 = '晴朗';
+  if (!targetData.世界.环境状态) targetData.世界.环境状态 = '平静';
+  targetData.世界.NPC漂泊者 = {
+    是否存在: config.npcExists,
+    性别: config.npcExists ? config.npcGender : (targetData.世界.NPC漂泊者?.性别 || '女'),
+  };
+
+  const B = profile?.基础信息 || {};
+  const C = profile?.战斗信息 || {};
+  const player = targetData.玩家 || {};
+  player.是否是漂泊者 = config.isRover;
+  player.性别 = config.myGender;
+  player.身份与额外设定 = config.identityRaw || config.identity;
+  if (B.年龄) player.年龄 = B.年龄;
+  if (B.势力归属) player.势力归属 = B.势力归属;
+  if (B.外貌) player.外貌 = B.外貌;
+  if (B.性格) player.性格 = B.性格;
+  if (C.声痕位置) player.声痕位置 = C.声痕位置;
+  if (C.战力级别) player.战力级别 = C.战力级别;
+  const weaponStr = [C.武器类别, C.常用武器].filter(Boolean).join(' · ');
+  if (weaponStr) player.常用武器 = weaponStr;
+  const attrs = Array.isArray(C.共鸣属性) ? C.共鸣属性.filter((a) => a && a.属性) : [];
+  if (attrs.length > 0) {
+    const abMap = {};
+    attrs.forEach((a, idx) => {
+      const key = attrs.length > 1 ? `${a.属性}${idx + 1}` : a.属性;
+      abMap[key] = `属性[${a.属性}] | 共鸣能力 | ${a.能力 || '待补充'} | 熟练`;
+    });
+    player.共鸣能力 = abMap;
+  } else if (!player.共鸣能力) {
+    player.共鸣能力 = {};
+  }
+  if (!player.身体状态) player.身体状态 = '健康';
+  if (!player.物品栏) player.物品栏 = {};
+  if (!player.性爱状态) {
+    player.性爱状态 = { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0, _高潮次数上限: 5 };
+  }
+  targetData.玩家 = player;
+  if (!targetData.角色) targetData.角色 = {};
+
+  targetData.剧情 = targetData.剧情 || {};
+  targetData.剧情.剧情显示 = storyLocTitle;
+  targetData.剧情.是否为后日谈 = Boolean(config.isPostScript);
+  if (!targetData.剧情.战斗状态) targetData.剧情.战斗状态 = '非战斗';
+  if (!targetData.剧情.主线进度) targetData.剧情.主线进度 = {};
+  if (!targetData.剧情.事件) targetData.剧情.事件 = {};
+  if (!targetData.剧情.分歧) targetData.剧情.分歧 = {};
+  if (!targetData.剧情.约定) targetData.剧情.约定 = {};
+  if (!Array.isArray(targetData.剧情.剧情触发器)) targetData.剧情.剧情触发器 = [];
+  if (!Array.isArray(targetData.剧情.伏笔)) targetData.剧情.伏笔 = [];
 
   targetData = tryApplyStoryLogic(targetData);
   try {
@@ -131,8 +178,18 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
     if (finalName) $('#f-name').val(finalName);
 
     const profile = collectProfile();
-    const saved = await saveProfileToChatVar(profile);
-    if (!saved) toast.warning('未能写入聊天变量（主角档案），档案条目将保持为空。');
+    const staticProfile = {
+      模式: profile?.模式 || state.mode,
+      战力方案:
+        state.mode === '自定义漂泊者'
+          ? state.combatScheme
+          : state.mode === '共鸣者'
+            ? '自填'
+            : '无',
+      静态补充设定: String(profile?.基础信息?.补充 || '').trim(),
+    };
+    const saved = await saveProfileToChatVar(staticProfile);
+    if (!saved) toast.warning('未能写入聊天变量（主角档案），静态档案条目将保持为空。');
 
     const anchorText = formSkipped() ? '' : v('#f-identity');
     const finalIdentity =
@@ -183,6 +240,7 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
       anchorVerStr,
       isRover: isRoverMode(),
       myGender: state.myGender,
+      identityRaw: finalIdentity,
       identity: finalIdentity.replace(/"/g, '\\"'),
       npcExists,
       npcGender: state.npcGender,
@@ -191,7 +249,7 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
     const locDetail = v('#ww-location-detail').replace(/[\r\n]+/g, ' ');
     const plotExtra = v('#ww-plot-extra').replace(/[\r\n]+/g, ' ');
 
-    await forceUpdateFloorZero(config, storyLocTitle);
+    await forceUpdateFloorZero(config, storyLocTitle, profile);
 
     const updateWb = api_updateWorldbookWith();
     try {
@@ -205,17 +263,21 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
               c = safeReplace(c, 'partIdx', config.partIdx);
               c = safeReplace(c, 'isPostScript', config.isPostScript);
               c = safeReplace(c, '_anchorVer', `"${config.anchorVerStr}"`);
-              const blocks = c.split('NPC漂泊者:');
+              const blocks = c.split('\n玩家:');
               if (blocks.length > 0) {
-                blocks[0] = safeReplace(blocks[0], '是否是漂泊者', config.isRover);
-                blocks[0] = safeReplace(blocks[0], '性别', `"${config.myGender}"`);
-                blocks[0] = safeReplace(blocks[0], '身份与额外设定', `"${config.identity}"`);
+                const npcSplit = blocks[0].split('NPC漂泊者:');
+                if (npcSplit.length > 1) {
+                  npcSplit[1] = safeReplace(npcSplit[1], '是否存在', config.npcExists);
+                  npcSplit[1] = safeReplace(npcSplit[1], '性别', `"${config.npcGender}"`);
+                  blocks[0] = npcSplit.join('NPC漂泊者:');
+                }
               }
               if (blocks.length > 1) {
-                blocks[1] = safeReplace(blocks[1], '是否存在', config.npcExists);
-                blocks[1] = safeReplace(blocks[1], '性别', `"${config.npcGender}"`);
+                blocks[1] = safeReplace(blocks[1], '是否是漂泊者', config.isRover);
+                blocks[1] = safeReplace(blocks[1], '性别', `"${config.myGender}"`);
+                blocks[1] = safeReplace(blocks[1], '身份与额外设定', `"${config.identity}"`);
               }
-              return { ...entry, content: blocks.join('NPC漂泊者:') };
+              return { ...entry, content: blocks.join('\n玩家:') };
             }
             if (state.openingEntryUid !== null && entry.uid === state.openingEntryUid) {
               const schemeStr =

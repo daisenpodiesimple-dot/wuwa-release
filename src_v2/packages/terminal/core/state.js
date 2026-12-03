@@ -29,6 +29,8 @@ function getPersistentRuntimeBucket() {
       summaryQueue: [],
       isSummaryRunning: false,
       isSyncing: false,
+      isMainGenerating: false,
+      firedMainlineHashes: [],
       lastWbSyncSig: null,
       proactiveVer: 0,
     };
@@ -77,9 +79,19 @@ export async function withStoreLock(fn) {
 export const uiState = {
   /** 底部一级页签：'feixun' | 'cg' | 'discover' | 'me' */
   activeRootTab: 'feixun',
+  /** 一级页签左右滑切换方向提示：'' | 'next' | 'prev' */
+  pendingTabSwipeDir: '',
   /** 飞讯内部子视图：'list' | 'chat' | 'add-char' */
   activeSubView: 'list',
-  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'api'（支持从「我」或飞讯列表/会话打开并原路返回） */
+  /** 发现页内部子视图：null | 'moments' */
+  activeDiscoverSubView: null,
+  /** 从好友动态跳入聊天时的返回目标（保留原滚动位置） */
+  chatReturnTarget: null,
+  /** 返回好友动态后待恢复的滚动高度 */
+  pendingMomentsScrollTop: null,
+  /** 好友动态状态提示文案 */
+  momentsStatusText: '',
+  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'set-moments' | 'api' | 'about' */
   activeOverlayView: null,
   currentChatChar: null,
   pageSize: 20,
@@ -88,6 +100,7 @@ export const uiState = {
   batchCharKey: null,
   batchSelected: new Set(),
   pendingReply: null,
+  pendingAttachment: null,
   activeEmojiTabId: null,
   emojiManageMode: false,
   emojiSearchOpen: false,
@@ -114,13 +127,21 @@ export const uiHooks = {
   renderContactList: async () => {},
   openChat: async () => {},
   renderChatMessages: () => {},
+  updateChatRelBarUI: () => {},
   syncTypingBubbleUI: () => {},
   triggerPokeShake: () => {},
   updateSendButtonIcon: () => {},
+  setPendingAttachment: () => {},
   renderEmojiPanel: () => {},
   applyLiveAvatarSrc: () => {},
   renderCgTab: () => {},
   renderMeTab: () => {},
+  renderDiscoverTab: () => {},
+  renderMomentsView: () => {},
+  updateDiscoverBadge: () => {},
+  openMomentsSettingsView: () => {},
+  renderCheckpointsMonitor: () => {},
+  openTerminalToChat: async () => {},
   openCGGallery: () => {},
   showCgViewer: () => {},
   isPanelVisible: () => false,

@@ -13,11 +13,18 @@ import { DisposableStore } from '../../shared/utils/dom.js';
 import { publishCgGalleryGlobals } from '../../shared/contracts/cg-gallery-api.js';
 import { FEIXUN_DB } from './data/feixun-db.js';
 import shellChatCss from './ui/styles/shell-chat.css';
+import contactListCss from './ui/styles/contact-list.css';
+import contactProfileCss from './ui/styles/contact-profile.css';
 import wechatNavCss from './ui/styles/wechat-nav.css';
 import meTabCss from './ui/styles/me-tab.css';
 import modalsSettingsCss from './ui/styles/modals-settings.css';
 import settingsTabsExtraCss from './ui/styles/settings-tabs-extra.css';
 import cgGalleryCss from './ui/styles/cg-gallery.css';
+import mainlineSmsCss from './ui/styles/mainline-sms.css';
+import momentsCss from './ui/styles/moments.css';
+import chatComposerCss from './ui/styles/chat-composer.css';
+import chatMediaCardsCss from './ui/styles/chat-media-cards.css';
+import motionCss from './ui/styles/motion.css';
 import panelHtml from './ui/templates/panel.html';
 import settingsViewsHtml from './ui/templates/settings-views.html';
 import modalsHtml from './ui/templates/modals.html';
@@ -40,7 +47,15 @@ import { registerTerminalFeixunAssets } from './core/group-assets-bridge.js';
 import { cleanDirtyFeixunData } from './core/physical-sync.js';
 import { checkAndCleanDirtyWorldbook } from './core/worldbook-sync.js';
 import { checkAndEnqueueSummaries } from './core/summary-engine.js';
-import { checkProactiveTrigger } from './core/proactive-engine.js';
+import { syncChattedContactsForRover } from './core/proactive-candidates.js';
+import {
+  publishMainlineBridge,
+  initMainlineCoordinator,
+} from './core/mainline-coordinator.js';
+import {
+  renderAllMainlineSmsCards,
+  initMainlineSmsCardObserver,
+} from './core/mainline-sms-cards.js';
 import {
   cgState,
   recordCGUnlock,
@@ -65,6 +80,7 @@ import {
   updateGlobalBannerUI,
   updateCurrentTimeBarUI,
   syncHeaderAndViews,
+  openTerminalToChat,
   bindShellDragAndBall,
 } from './ui/shell-layout.js';
 import {
@@ -81,9 +97,12 @@ import {
   updateSendButtonIcon,
   bindChatViewEvents,
 } from './ui/chat-view-ui.js';
+import { setPendingAttachment } from './ui/chat-composer-ui.js';
+import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
 import { fxRenderEmojiPanel } from './ui/emoji-panel-ui.js';
 import { bindGroupModalsEvents } from './ui/group-modals-ui.js';
 import { bindSettingsModalsEvents } from './ui/settings-modals-ui.js';
+import { renderCheckpointsMonitor } from './ui/mainline-settings-ui.js';
 import { bindApiAndSummaryModalsEvents } from './ui/api-summary-modals-ui.js';
 import {
   renderCgTab,
@@ -94,10 +113,22 @@ import {
   renderMeTab,
   bindMeTabEvents,
 } from './ui/me-tab-ui.js';
+import { bindRootTabSwipe } from './ui/tab-swipe.js';
 import {
   showCgViewer,
   destroyCgViewer,
 } from './ui/cg-viewer-ui.js';
+import { revokeAllMomentBlobs } from './core/moments-media.js';
+import {
+  renderDiscoverTab,
+  renderMomentsView,
+  updateDiscoverBadge,
+  mountAndBindMomentsUI,
+} from './ui/moments-tab-ui.js';
+import {
+  openMomentsSettingsView,
+  bindMomentsSettingsEvents,
+} from './ui/moments-settings-ui.js';
 
 // 保留 FEIXUN_DB 引用供构建器 verifyToken 校验
 void FEIXUN_DB;
@@ -111,13 +142,21 @@ registerTerminalUiHooks({
   renderContactList,
   openChat,
   renderChatMessages,
+  updateChatRelBarUI,
   syncTypingBubbleUI: fxSyncTypingBubbleUI,
   triggerPokeShake,
   updateSendButtonIcon,
+  setPendingAttachment,
   renderEmojiPanel: fxRenderEmojiPanel,
   applyLiveAvatarSrc,
   renderCgTab,
   renderMeTab,
+  renderDiscoverTab,
+  renderMomentsView,
+  updateDiscoverBadge,
+  openMomentsSettingsView,
+  renderCheckpointsMonitor,
+  openTerminalToChat,
   openCGGallery,
   showCgViewer,
   isPanelVisible,
@@ -125,6 +164,7 @@ registerTerminalUiHooks({
 
 // 顶层 0ms 发布跨脚本/跨正则公共接口契约
 registerTerminalFeixunAssets();
+publishMainlineBridge();
 publishCgGalleryGlobals({
   openCGGallery,
   recordCGUnlock,
@@ -213,6 +253,8 @@ async function bootTerminalRuntime() {
         uiState.thinkPollTimer = null;
       }
       uiState.currentChatChar = null;
+      uiState.activeDiscoverSubView = null;
+      revokeAllMomentBlobs();
       disposables.dispose();
       purgeHostDom(doc, p$);
     },
@@ -224,7 +266,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}`;
+  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -253,11 +295,16 @@ async function bootTerminalRuntime() {
   bindContactAndAddCharEvents();
   bindChatViewEvents(disposables);
   bindGroupModalsEvents();
+  mountAndBindMomentsUI();
   bindSettingsModalsEvents();
+  bindMomentsSettingsEvents();
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
   bindMeTabEvents(disposables);
+  bindRootTabSwipe(disposables);
   initCgHostObservers(disposables);
+  initMainlineSmsCardObserver(disposables);
+  initMainlineCoordinator(disposables, registerHostEvent, myProactiveVer);
 
   const chatChangedEvent =
     (typeof tavern_events !== 'undefined' && tavern_events.CHAT_CHANGED) || 'chat_id_changed';
@@ -266,8 +313,13 @@ async function bootTerminalRuntime() {
     () => {
       if (uiState.disposed) return;
       loadCustomCharsIntoDB();
+      uiState.activeDiscoverSubView = null;
+      uiState.momentsStatusText = '';
       updateCurrentTimeBarUI();
       updateFloatingBallBadge();
+      updateDiscoverBadge();
+      renderCheckpointsMonitor();
+      renderAllMainlineSmsCards(true);
       if (isPanelVisible()) {
         uiState.activeOverlayView = null;
         if (uiState.activeRootTab === 'me') syncHeaderAndViews();
@@ -286,14 +338,13 @@ async function bootTerminalRuntime() {
     cleanDirtyFeixunData();
   }, 1000);
 
-  // 监听主聊天生成结束（主动消息触发 + 最新 AI 楼层 CG 解锁与幻觉标签自净）
+  // 监听主聊天生成结束（最新 AI 楼层 CG 解锁与幻觉标签自净；主动消息与飞讯联动统一由 initMainlineCoordinator 仲裁）
   const genEndedEvent =
     (typeof tavern_events !== 'undefined' && tavern_events.GENERATION_ENDED) || 'generation_ended';
   registerHostEvent(
     genEndedEvent,
     () => {
       if (uiState.disposed || sharedQueue.proactiveVer !== myProactiveVer) return;
-      try { checkProactiveTrigger(); } catch (e) { console.warn('[终端] 主动消息触发异常', e); }
       scanLatestForUnlocks();
     },
     disposables
@@ -338,8 +389,12 @@ async function bootTerminalRuntime() {
           if (uiState.disposed) return;
           fetchCgMap();
           refreshAffections();
+          syncChattedContactsForRover().catch(() => {});
           scanLatestForUnlocks();
           updateCurrentTimeBarUI();
+          updateDiscoverBadge();
+          if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
+          if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
         },
         disposables
       );

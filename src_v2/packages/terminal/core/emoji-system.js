@@ -245,8 +245,8 @@ function fxGetRoverPresence(gender) {
   try {
     const sd = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data;
     if (!sd) return { isPlayer: false, isNpc: false };
-    const player = sd['主角信息'];
-    const npc = sd['NPC漂泊者'];
+    const player = sd['玩家'];
+    const npc = sd['世界']?.['NPC漂泊者'];
     return {
       isPlayer: Boolean(player && player['是否是漂泊者'] === true && player['性别'] === gender),
       isNpc: Boolean(npc && npc['是否存在'] === true && npc['性别'] === gender),
@@ -321,14 +321,17 @@ export function fxGetActiveEmojiGroups(chatKey, explicitMembers = null) {
   return [...commonUnlocked, ...playerMatched, ...charMatched, ...manualExtra];
 }
 
-export function fxBuildEmojiPromptBlock(chatKey, explicitMembers = null) {
+export function fxBuildEmojiPromptBlock(chatKey, explicitMembers = null, opts = {}) {
   const active = fxGetActiveEmojiGroups(chatKey, explicitMembers);
   if (active.length === 0) return '';
+  const fmtHint = opts.plainTag
+    ? '本次动态与评论仅允许使用以下已解锁的表情包（直接写入 [表情: 名称]，无需 <emoji> 标签，严禁自造未列出的表情包）：'
+    : '本次飞讯回复仅允许使用以下已解锁的表情包（格式为 <emoji>[表情: 名称]</emoji>，严禁自造未列出的表情包）：';
   const lines = [
     '<AVAILABLE_EMOJIS>',
     '说明：以下飞讯表情包均为对应角色或小动物、声骸、吉祥物的Q版形象，由先行公约制作并发行。',
-    '选图原则：角色不必局限于使用自己专属的表情包，应根据当下情绪与语境挑选最贴合的一张；尤其可以优先或自然选用其他声骸、小动物或吉祥物类表情包。',
-    '本次飞讯回复仅允许使用以下已解锁的表情包（格式为 <emoji>[表情: 名称]</emoji>，严禁自造未列出的表情包）：',
+    '选图原则：按当下情绪自然挑选最贴合的一张；适当选用其他声骸、小动物等表情包，往往更能表达自己专属表情包传达不了的情绪。',
+    fmtHint,
   ];
   active.forEach(({ group }) => {
     const listStr = group.items

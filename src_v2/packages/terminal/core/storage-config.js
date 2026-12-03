@@ -169,13 +169,33 @@ export function createDefaultGlobalConfig() {
     proactive_notify: true,
     auto_fix_time: false,
     think_enhance: true,
+    allow_rel_change: true,
     proactive: {},
+    moments: {
+      auto_refresh: false,
+      floor_gap: 8,
+      probability: 25,
+      auto_notify: true,
+      auto_react_player: true,
+      gender_filter: 'all',
+      sync_to_mainline: true,
+      sync_limit: 5,
+      max_participants: 8,
+      posts_per_refresh: 3,
+    },
+    mainline_linkage: {
+      enabled: true,
+      allow_ai_trigger: true,
+      inline_card: true,
+    },
     panel_opacity: 100,
     ui_font_size: 13,
     panel_height_vh: 90,
     hide_backdrop: false,
     terminal_icon: DEFAULT_TERMINAL_ICON_ID,
     terminal_icon_angle: 0,
+    terminal_ball_size: 52,
+    terminal_ball_no_bg: false,
   };
 }
 
@@ -211,7 +231,18 @@ export function getFxGlobalConfig() {
       if (typeof config.proactive_notify !== 'boolean') config.proactive_notify = true;
       if (typeof config.think_enhance !== 'boolean') config.think_enhance = true;
       if (typeof config.auto_fix_time !== 'boolean') config.auto_fix_time = false;
+      if (typeof config.allow_rel_change !== 'boolean') config.allow_rel_change = true;
       if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
+      if (typeof config.moments !== 'object' || config.moments === null) {
+        config.moments = createDefaultGlobalConfig().moments;
+      }
+      if (typeof config.mainline_linkage !== 'object' || config.mainline_linkage === null) {
+        config.mainline_linkage = { enabled: true, allow_ai_trigger: true, inline_card: true };
+      } else {
+        if (typeof config.mainline_linkage.enabled !== 'boolean') config.mainline_linkage.enabled = true;
+        if (typeof config.mainline_linkage.allow_ai_trigger !== 'boolean') config.mainline_linkage.allow_ai_trigger = true;
+        if (typeof config.mainline_linkage.inline_card !== 'boolean') config.mainline_linkage.inline_card = true;
+      }
       if (typeof config.inject_depth !== 'number') config.inject_depth = 4;
       if (typeof config.panel_opacity !== 'number' || Number.isNaN(config.panel_opacity)) config.panel_opacity = 100;
       config.panel_opacity = Math.max(50, Math.min(100, Math.round(config.panel_opacity)));
@@ -225,6 +256,11 @@ export function getFxGlobalConfig() {
         config.terminal_icon_angle = 0;
       }
       config.terminal_icon_angle = Math.max(-180, Math.min(180, Math.round(config.terminal_icon_angle)));
+      if (typeof config.terminal_ball_size !== 'number' || Number.isNaN(config.terminal_ball_size)) {
+        config.terminal_ball_size = 52;
+      }
+      config.terminal_ball_size = Math.max(30, Math.min(100, Math.round(config.terminal_ball_size)));
+      config.terminal_ball_no_bg = Boolean(config.terminal_ball_no_bg);
       return config;
     }
   } catch {
@@ -260,6 +296,26 @@ export function getFxSummaries() {
 
 export async function saveFxSummaries(summariesDict) {
   await apiInsertOrAssignVariables({ fx_summaries: summariesDict }, { type: 'chat' });
+}
+
+export function getFxCheckpoints() {
+  const raw = apiGetVariables({ type: 'chat' })?.fx_checkpoints;
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveFxCheckpoints(list) {
+  const clean = Array.isArray(list) ? list : [];
+  await apiInsertOrAssignVariables({ fx_checkpoints: clean }, { type: 'chat' });
+}
+
+export function getFxFiredKeys() {
+  const raw = apiGetVariables({ type: 'chat' })?.fx_fired_calls;
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveFxFiredKeys(list) {
+  const clean = Array.isArray(list) ? list.slice(-120) : [];
+  await apiInsertOrAssignVariables({ fx_fired_calls: clean }, { type: 'chat' });
 }
 
 export function getFxUserProfile() {

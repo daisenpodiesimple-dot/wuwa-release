@@ -12,10 +12,12 @@ import {
   resolveRemoteUrl,
 } from './codec-verify.js';
 import {
+  dispatchWorldbookStatusEvent,
   dispatchWorldbookSyncedEvent,
   getAllWorldbookNames,
   getBoundWorldbooks,
   getCurrentCharIdentity,
+  getSharedSyncLock,
   readSyncStorage,
   readWorldbookEntries,
   rebindPrimaryWorldbook,
@@ -25,8 +27,82 @@ import {
   writeSyncStorage,
 } from './host-bridge.js';
 
+async function downloadAndApplyWorldbook({ wbMeta, targetBook, cloudBuild, cloudVerLabel, lock, isAutoInstall }) {
+  lock.worldbookUpdating = true;
+  lock.worldbookUpdatingAt = Date.now();
+  lock.worldbookStatus = 'downloading';
+  dispatchWorldbookStatusEvent({ state: 'downloading', bookName: targetBook, isAutoInstall });
+  try {
+    const beforeChar = getCurrentCharIdentity();
+    toast('info', isAutoInstall ? '正在自动导入世界书…' : `正在下载世界书（${cloudVerLabel}）…`);
+
+    const payloadUrl = resolveRemoteUrl(wbMeta.url, false);
+    const rawPayload = await fetchTextWithTimeout(payloadUrl, ASSET_TIMEOUT_MS, { noStore: false });
+    const cloudEntries = await decodeAndVerifyWorldbookPayload(rawPayload, {
+      encoding: wbMeta.encoding,
+      sha256: wbMeta.sha256,
+      entryCount: wbMeta.entryCount,
+    });
+
+    const afterChar = getCurrentCharIdentity();
+    if (beforeChar.charId && afterChar.charId && beforeChar.charId !== afterChar.charId) {
+      lock.worldbookStatus = 'idle';
+      dispatchWorldbookStatusEvent({ state: 'idle', bookName: targetBook });
+      toast('warning', '检测到下载期间切换了角色卡，已中止世界书写入');
+      return { status: 'aborted-char-switch', popupShown: !isAutoInstall, localBuild: 0, cloudBuild };
+    }
+
+    await replaceFullWorldbook(targetBook, cloudEntries);
+
+    const latestBound = getBoundWorldbooks();
+    if (latestBound.primary !== targetBook) {
+      await rebindPrimaryWorldbook(targetBook, latestBound.additional);
+    }
+
+    writeSyncStorage(STORAGE_KEYS.DECLINED_WB_BUILD, '');
+    lock.worldbookStatus = 'ready';
+    dispatchWorldbookStatusEvent({ state: 'ready', bookName: targetBook });
+    dispatchWorldbookSyncedEvent({
+      bookName: targetBook,
+      build: cloudBuild,
+      versionLabel: cloudVerLabel,
+      entryCount: cloudEntries.length,
+    });
+
+    toast(
+      'success',
+      isAutoInstall
+        ? `世界书已自动导入并绑定（共 ${cloudEntries.length} 条）`
+        : `主世界书《${targetBook}》已更新至 ${cloudVerLabel}（共 ${cloudEntries.length} 条）`
+    );
+    return {
+      status: isAutoInstall ? 'auto-installed' : 'updated',
+      popupShown: !isAutoInstall,
+      localBuild: cloudBuild,
+      cloudBuild,
+      versionLabel: cloudVerLabel,
+    };
+  } catch (err) {
+    lock.worldbookStatus = 'error';
+    dispatchWorldbookStatusEvent({
+      state: 'error',
+      bookName: targetBook,
+      message: err?.message || String(err),
+    });
+    if (isAutoInstall) {
+      console.warn('[WuWa SyncHub] 世界书自动导入失败:', err);
+      toast('error', '世界书自动导入失败，请点击底部「🔄 检查云端更新」重试');
+      return { status: 'auto-install-failed', popupShown: false, localBuild: 0, cloudBuild };
+    }
+    throw err;
+  } finally {
+    lock.worldbookUpdating = false;
+    lock.worldbookUpdatingAt = 0;
+  }
+}
+
 /**
- * 检查并按玩家意愿整本替换主世界书
+ * 检查、首次自动导入或按玩家意愿整本替换主世界书
  * @param {{
  *   bookName?: string,
  *   versionLabel?: string,
@@ -37,8 +113,8 @@ import {
  *   url?: string,
  *   changelog?: string
  * } | null | undefined} wbMeta
- * @param {{ manual?: boolean }} [options]
- * @returns {Promise<{ status: string, localBuild?: number, cloudBuild?: number }>}
+ * @param {{ manual?: boolean, updatedItems?: string[], changelog?: string }} [options]
+ * @returns {Promise<{ status: string, popupShown?: boolean, localBuild?: number, cloudBuild?: number, versionLabel?: string }>}
  */
 export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   if (!wbMeta || !wbMeta.url || !Number.isFinite(Number(wbMeta.build))) {
@@ -46,32 +122,85 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   }
 
   const manual = Boolean(options.manual);
+  const lock = getSharedSyncLock();
+  if (lock.worldbookUpdating) {
+    if (manual) toast('info', '世界书正在更新中，请稍候…');
+    return { status: 'busy', popupShown: true };
+  }
+  if (lock.popupOpen) {
+    if (manual) toast('info', '已有更新窗口处于打开状态，请先处理当前窗口');
+    return { status: 'popup-busy', popupShown: true };
+  }
+
   const updatedItems = Array.isArray(options.updatedItems) ? options.updatedItems : [];
   const fullChangelog = String(options.changelog || wbMeta.changelog || '').trim();
   const cloudBuild = Number(wbMeta.build);
   const cloudVerLabel = String(wbMeta.versionLabel || `build-${cloudBuild}`);
 
   const bound = getBoundWorldbooks();
-  const targetBook = bound.primary || wbMeta.bookName || DEFAULT_WORLDBOOK_NAME;
+  const defaultBookName = wbMeta.bookName || DEFAULT_WORLDBOOK_NAME;
   const allNames = getAllWorldbookNames();
-  const bookExists = allNames.includes(targetBook);
+  const primaryBound = bound.primary;
+  const primaryExists = Boolean(primaryBound && allNames.includes(primaryBound));
+  const defaultExists = allNames.includes(defaultBookName);
 
-  let localEntries = null;
-  if (bookExists) {
-    try {
-      localEntries = await readWorldbookEntries(targetBook);
-    } catch {
-      localEntries = null;
-    }
+  // 分支 1：既无有效已绑定主世界书，酒馆中也不存在默认世界书 → 首次进卡，直接自动下载导入并绑定
+  if (!primaryExists && !defaultExists) {
+    const targetBook = primaryBound || defaultBookName;
+    return await downloadAndApplyWorldbook({
+      wbMeta,
+      targetBook,
+      cloudBuild,
+      cloudVerLabel,
+      lock,
+      isAutoInstall: true,
+    });
   }
 
+  // 分支 2：未绑定主世界书（或绑定名已失效），但酒馆中已有同名世界书 → 先校验非空并自动绑定，再按版本决定是否提示更新
+  const targetBook = primaryExists ? primaryBound : defaultBookName;
+  let localEntries = null;
+  try {
+    localEntries = await readWorldbookEntries(targetBook);
+  } catch {
+    localEntries = null;
+  }
+
+  // 若本地世界书为空壳（0 条），同样直接自动导入并绑定
+  if (!Array.isArray(localEntries) || localEntries.length === 0) {
+    return await downloadAndApplyWorldbook({
+      wbMeta,
+      targetBook,
+      cloudBuild,
+      cloudVerLabel,
+      lock,
+      isAutoInstall: true,
+    });
+  }
+
+  let autoRebound = false;
+  if (!primaryExists) {
+    await rebindPrimaryWorldbook(targetBook, bound.additional);
+    autoRebound = true;
+    lock.worldbookStatus = 'ready';
+    dispatchWorldbookStatusEvent({ state: 'ready', bookName: targetBook });
+    dispatchWorldbookSyncedEvent({
+      bookName: targetBook,
+      entryCount: localEntries.length,
+    });
+  }
+
+  // 分支 3：已有世界书，比对版本印章
   const { build: localBuild, versionLabel: localVerLabel } = extractLocalWorldbookBuild(localEntries);
-  const hasHealthyEntries = Array.isArray(localEntries) && localEntries.length >= 100;
-  const isUpToDate = bookExists && hasHealthyEntries && localBuild >= cloudBuild;
+  const hasHealthyEntries = localEntries.length >= 100;
+  const isUpToDate = hasHealthyEntries && localBuild >= cloudBuild;
 
   if (isUpToDate) {
+    if (autoRebound) {
+      toast('success', `已自动绑定主世界书《${targetBook}》`);
+    }
     return {
-      status: 'up-to-date',
+      status: autoRebound ? 'rebound-up-to-date' : 'up-to-date',
       popupShown: false,
       localBuild,
       cloudBuild,
@@ -88,62 +217,38 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
 
   const { html, plainText } = buildWorldbookSyncPopupContent({
     bookName: targetBook,
-    localVersionLabel: bookExists ? localVerLabel : '未导入/未绑定',
+    localVersionLabel: localVerLabel || '旧版本',
     cloudVersionLabel: cloudVerLabel,
     entryCount: wbMeta.entryCount || 0,
     changelog: fullChangelog,
     updatedItems,
-    isReinstall: isUpToDate,
+    isReinstall: false,
   });
 
   const confirmed = await showSyncConfirmPopup(html, plainText, {
-    okText: isUpToDate ? '重新覆盖修复世界书' : '我已备份，立即整本替换',
-    cancelText: isUpToDate ? '关闭' : '暂不更新（本版不再提示）',
+    okText: '我已备份，立即整本替换',
+    cancelText: '暂不更新（本版不再提示）',
   });
 
   if (!confirmed) {
-    if (!manual && !isUpToDate) {
+    if (!manual) {
       writeSyncStorage(STORAGE_KEYS.DECLINED_WB_BUILD, String(cloudBuild));
       toast('info', `已暂缓 ${cloudVerLabel} 世界书更新，需要时可点击「🔄 检查云端更新」手动更新`);
     }
     return { status: 'cancelled', popupShown: true, localBuild, cloudBuild };
   }
 
-  // 防切卡锁（前置记录）
-  const beforeChar = getCurrentCharIdentity();
-  toast('info', `正在下载世界书（${cloudVerLabel}）…`);
-
-  const payloadUrl = resolveRemoteUrl(wbMeta.url, false);
-  const rawPayload = await fetchTextWithTimeout(payloadUrl, ASSET_TIMEOUT_MS, { noStore: false });
-  const cloudEntries = await decodeAndVerifyWorldbookPayload(rawPayload, {
-    encoding: wbMeta.encoding,
-    sha256: wbMeta.sha256,
-    entryCount: wbMeta.entryCount,
-  });
-
-  // 防切卡锁（后置复核）
-  const afterChar = getCurrentCharIdentity();
-  if (beforeChar.charId && afterChar.charId && beforeChar.charId !== afterChar.charId) {
-    toast('warning', '检测到下载期间切换了角色卡，已安全中止世界书写入');
-    return { status: 'aborted-char-switch', popupShown: true, localBuild, cloudBuild };
+  if (lock.worldbookUpdating) {
+    toast('warning', '世界书正在更新中，已忽略重复操作');
+    return { status: 'busy', popupShown: true, localBuild, cloudBuild };
   }
 
-  await replaceFullWorldbook(targetBook, cloudEntries);
-
-  // 若当前角色卡尚未绑定该主世界书，顺手自动绑定
-  const latestBound = getBoundWorldbooks();
-  if (latestBound.primary !== targetBook) {
-    await rebindPrimaryWorldbook(targetBook, latestBound.additional);
-  }
-
-  writeSyncStorage(STORAGE_KEYS.DECLINED_WB_BUILD, '');
-  dispatchWorldbookSyncedEvent({
-    bookName: targetBook,
-    build: cloudBuild,
-    versionLabel: cloudVerLabel,
-    entryCount: cloudEntries.length,
+  return await downloadAndApplyWorldbook({
+    wbMeta,
+    targetBook,
+    cloudBuild,
+    cloudVerLabel,
+    lock,
+    isAutoInstall: false,
   });
-
-  toast('success', `主世界书《${targetBook}》已更新至 ${cloudVerLabel}（共 ${cloudEntries.length} 条）！`);
-  return { status: 'updated', popupShown: true, localBuild, cloudBuild };
 }

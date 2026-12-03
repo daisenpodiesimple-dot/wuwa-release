@@ -139,6 +139,10 @@
           <i class="fa-solid fa-users-gear"></i>
           <span>群聊管理</span>
         </button>
+        <button type="button" class="fx-popover-item" id="fx-char-tags-btn" style="display:none;">
+          <i class="fa-solid fa-id-card"></i>
+          <span>角色资料</span>
+        </button>
         <button type="button" class="fx-popover-item" data-open-fx-settings>
           <i class="fa-solid fa-gear"></i>
           <span>飞讯设置</span>
@@ -167,6 +171,14 @@
   </div>
 
   <div class="fx-view" id="fx-view-chat">
+    <div id="fx-header-rel-bar" style="display:none;">
+      <span class="fx-rel-chip is-fav" data-rel-axis="fav"><i class="fx-rel-dot"></i>好感 <b class="fx-rel-val">20</b></span>
+      <span class="fx-rel-sep">·</span>
+      <span class="fx-rel-chip is-trust" data-rel-axis="trust"><i class="fx-rel-dot"></i>信任 <b class="fx-rel-val">20</b></span>
+      <span class="fx-rel-sep">·</span>
+      <span class="fx-rel-chip is-intimacy" data-rel-axis="intimacy"><i class="fx-rel-dot"></i>亲密 <b class="fx-rel-val">0</b></span>
+    </div>
+    <div id="fx-rel-toast" aria-live="polite"></div>
     <div id="fx-chat-area"></div>
     <div id="fx-scroll-bottom-btn"><i class="fa-solid fa-arrow-down"></i></div>
     <div id="fx-batch-bar" style="display:none; align-items:center; justify-content:space-between; padding:8px 12px; border-top:1px solid var(--fx-border); background:var(--fx-input-bg);">
@@ -181,14 +193,36 @@
       <div class="fx-reply-bar-text" id="fx-reply-bar-text"></div>
       <i class="fa-solid fa-xmark fx-reply-bar-close" id="fx-reply-bar-close" title="取消引用"></i>
     </div>
+    <div id="fx-attach-bar" style="display:none;"></div>
     <div class="fx-input-area">
-      <button type="button" class="fx-icon-btn" id="fx-emoji-toggle"><i class="fa-regular fa-face-smile"></i></button>
-      <button type="button" class="fx-icon-btn" id="fx-mention-toggle" style="display:none;"><i class="fa-solid fa-at"></i></button>
+      <button type="button" class="fx-icon-btn fx-plus-btn" id="fx-plus-toggle" title="更多功能" aria-label="更多功能"><i class="fa-solid fa-plus"></i></button>
       <div id="fx-emoji-panel"></div>
       <div id="fx-mention-panel"></div>
-      <textarea class="fx-input" id="fx-input" placeholder="发送飞讯..." rows="1"></textarea>
-      <button type="button" class="fx-icon-btn" id="fx-newline-btn" title="临时发送（仅发出消息，不触发回复；点右侧发送键时再触发回复）"><i class="fa-solid fa-comment-medical"></i></button>
-      <button type="button" class="fx-icon-btn" id="fx-send-btn" title="发送并触发回复"><i class="fa-solid fa-paper-plane" id="fx-send-icon"></i></button>
+      <div class="fx-input-box">
+        <div class="fx-input-mirror" id="fx-input-mirror" aria-hidden="true"></div>
+        <textarea class="fx-input" id="fx-input" placeholder="发送飞讯..." rows="1"></textarea>
+        <button type="button" class="fx-inline-emoji-btn" id="fx-emoji-toggle" title="表情包" aria-label="表情包"><i class="fa-regular fa-face-smile"></i></button>
+      </div>
+      <button type="button" class="fx-icon-btn fx-quiet-btn" id="fx-newline-btn" title="仅发出（暂不触发回复）" aria-label="仅发出"><i class="fa-solid fa-comment-medical"></i></button>
+      <button type="button" class="fx-icon-btn" id="fx-send-btn" title="发送并触发回复" aria-label="发送"><i class="fa-solid fa-paper-plane" id="fx-send-icon"></i><span class="fx-quiet-badge" id="fx-quiet-badge" style="display:none;">0</span></button>
+    </div>
+    <div id="fx-plus-drawer">
+      <div class="fx-plus-drawer-inner">
+        <div class="fx-plus-grid">
+          <button type="button" class="fx-plus-tile" id="fx-plus-photo-btn">
+            <span class="fx-plus-tile-ico"><i class="fa-regular fa-image"></i></span>
+            <span class="fx-plus-tile-lbl">照片</span>
+          </button>
+          <button type="button" class="fx-plus-tile" id="fx-plus-loc-btn">
+            <span class="fx-plus-tile-ico"><i class="fa-solid fa-location-dot"></i></span>
+            <span class="fx-plus-tile-lbl">位置</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="fx-chat-lightbox">
+      <div id="fx-chat-lightbox-stage"></div>
+      <button type="button" id="fx-chat-lightbox-close" title="关闭" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </div>
 
@@ -203,6 +237,29 @@
       <input type="file" id="fx-addchar-avatar-input" accept="image/*" style="display:none;">
       <div style="font-size:12px; color:var(--fx-time); margin:18px 0 6px;">角色名字</div>
       <input type="text" id="fx-addchar-name" placeholder="请输入角色名" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
+      <div style="font-size:12px; color:var(--fx-time); margin:13px 0 6px;">角色性别</div>
+      <select id="fx-addchar-gender" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
+        <option value="女">女</option>
+        <option value="男">男</option>
+        <option value="未知">未知</option>
+      </select>
+      <div style="font-size:12px; color:var(--fx-time); margin:13px 0 6px;">归属地区（可选）</div>
+      <select id="fx-addchar-region" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
+        <option value="">其他（暂不指定）</option>
+        <option value="今州">瑝珑 · 今州</option>
+        <option value="玄方地界">瑝珑 · 玄方地界</option>
+        <option value="明庭">瑝珑 · 明庭</option>
+        <option value="梦州">瑝珑 · 梦州</option>
+        <option value="越州">瑝珑 · 越州</option>
+        <option value="华胥研究院">瑝珑 · 华胥研究院</option>
+        <option value="黑海岸">黑海岸</option>
+        <option value="拉古那">黎那汐塔 · 拉古那</option>
+        <option value="七丘">黎那汐塔 · 七丘</option>
+        <option value="拉海洛">拉海洛</option>
+        <option value="新联邦">新联邦</option>
+        <option value="残星会">残星会</option>
+        <option value="苇原">苇原</option>
+      </select>
       <div style="font-size:12px; color:var(--fx-time); margin:13px 0 6px;">个性签名</div>
       <input type="text" id="fx-addchar-sig" placeholder="一句话个性签名（可选）" style="width:100%; box-sizing:border-box; padding:9px 11px; border-radius:8px; border:1px solid var(--fx-border); background:var(--fx-input-field); color:var(--fx-text); font-size:13px;">
       <div style="font-size:11px; color:var(--fx-time); margin:18px 0 0; padding:10px; border-radius:8px; background:var(--fx-input-bg); line-height:1.6;">
@@ -275,7 +332,10 @@
       <div class="fx-me-meta">
         <div class="fx-me-name-row">
           <span class="fx-me-name" id="fx-me-name">漂泊者</span>
-          <button type="button" class="fx-me-del-av-btn" id="fx-me-avatar-del" style="display:none;">移除头像</button>
+          <div class="fx-me-av-actions">
+            <button type="button" class="fx-me-preset-av-btn" id="fx-me-avatar-preset" style="display:none;">预设头像</button>
+            <button type="button" class="fx-me-del-av-btn" id="fx-me-avatar-del" style="display:none;">移除头像</button>
+          </div>
         </div>
         <button type="button" class="fx-me-sig-btn" id="fx-me-sig-btn" title="点击修改飞讯个性签名">
           <span class="fx-me-sig-text" id="fx-me-sig-text">添加个性签名</span>
@@ -301,6 +361,11 @@
       <button type="button" class="fx-me-cell" id="fx-me-open-feixun">
         <span class="fx-me-ico is-teal"><i class="fa-solid fa-comment-dots"></i></span>
         <span class="fx-me-label">飞讯设置</span>
+        <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
+      </button>
+      <button type="button" class="fx-me-cell" id="fx-me-open-moments">
+        <span class="fx-me-ico is-purple"><i class="fa-solid fa-compass"></i></span>
+        <span class="fx-me-label">动态设置</span>
         <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
       </button>
       <button type="button" class="fx-me-cell" id="fx-api-btn">
@@ -366,6 +431,7 @@
           <circle cx="12" cy="12" r="9" fill="currentColor"/>
           <polygon points="15.8,8.2 13.5,13.5 8.2,15.8 10.5,10.5" class="fx-tab-ico-cutout"/>
         </svg>
+        <span id="fx-discover-badge" style="display:none;"></span>
       </span>
       <span class="fx-bottom-tab-label">发现</span>
     </button>

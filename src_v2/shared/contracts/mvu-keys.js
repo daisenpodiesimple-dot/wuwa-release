@@ -35,6 +35,23 @@ export function markUserNpcRoverEdit() {
 }
 
 /**
+ * 标记用户主动修改了主角身份与额外设定（通知剧情逻辑脚本放行本次修改）
+ */
+export function markUserIdentityEdit() {
+  const now = Date.now();
+  try {
+    window[ALLOWED_GLOBAL_KEYS.FX_USER_IDENTITY_EDIT] = now;
+  } catch {
+    // ignore
+  }
+  try {
+    getHostWindow()[ALLOWED_GLOBAL_KEYS.FX_USER_IDENTITY_EDIT] = now;
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * 调用剧情逻辑脚本暴露的 calculateStoryLogic 派生修正函数（若已加载）
  * @param {Record<string, any>} statData
  * @returns {Record<string, any>}

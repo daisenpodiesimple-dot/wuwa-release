@@ -4,7 +4,7 @@
  */
 
 import {
-  FEIXUN_BYPASS_PRIME, FEIXUN_FORMAT_LOCK, FEIXUN_COT_BODY,
+  FEIXUN_BYPASS_PRIME, buildFeixunFormatLock, FEIXUN_COT_BODY, FEIXUN_COT_REL_STEP,
   FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO, FEIXUN_GEMINI_FLASH_FORMAT,
   FEIXUN_GEMINI_FLASH_ANTI_ROUTE, FEIXUN_OUTPUT_FORMAT_GEMINI, FEIXUN_OUTPUT_FORMAT_GLM,
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
@@ -81,11 +81,14 @@ export function fxThinkingMode() {
   }
 }
 
-export function buildFeixunCotPrompt(mode) {
+export function buildFeixunCotPrompt(mode, enableRel = false) {
+  const body = enableRel
+    ? FEIXUN_COT_BODY.replace('【问题10】综合调节:', `${FEIXUN_COT_REL_STEP}\n【问题10】综合调节:`)
+    : FEIXUN_COT_BODY;
   const full =
     mode === 'skip'
-      ? FEIXUN_COT_BODY + FEIXUN_COT_TAIL_SKIP
-      : FEIXUN_COT_BODY + FEIXUN_COT_TAIL_AUTO;
+      ? body + FEIXUN_COT_TAIL_SKIP
+      : body + FEIXUN_COT_TAIL_AUTO;
   try {
     if (getFxGlobalConfig().think_enhance !== false) return full;
     return full.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, '');
@@ -209,16 +212,19 @@ export async function getFeixunProEntry(charKey) {
     }
     if (entries.length === 0) return '';
 
+    const rawKey = String(charKey || '').trim();
+    const matchNames = displayName && displayName !== rawKey ? [displayName, rawKey] : [displayName || rawKey];
+
     let proEntry = entries.find((e) => {
       const comment = String(e.comment || e.name || '');
-      return comment.includes(displayName) && /\[Pro\]/i.test(comment);
+      return /\[Pro\]/i.test(comment) && matchNames.some((n) => n && comment.includes(n));
     });
 
     if (!proEntry) {
       const keywordMatches = entries.filter((e) => {
         const keys = Array.isArray(e.key) ? e.key : Array.isArray(e.keys) ? e.keys : [];
         const keyText = keys.join(' ') + ' ' + String(e.comment || '');
-        return keyText.includes(displayName);
+        return matchNames.some((n) => n && keyText.includes(n));
       });
       if (keywordMatches.length > 0) {
         proEntry = keywordMatches.find((e) => /\[Pro\]/i.test(String(e.comment || e.name || '')));
@@ -283,7 +289,8 @@ export async function safeGenerate(
   taskId,
   charKey,
   cotMode = 'auto',
-  emojiBlockText = ''
+  emojiBlockText = '',
+  enableRel = false
 ) {
   let aiResponse = '';
   let retryCount = 0;
@@ -308,13 +315,13 @@ export async function safeGenerate(
           'scenario',
           'world_info_after',
           'dialogue_examples',
-          { role: 'system', content: proEntryText },
+          ...(proEntryText ? [{ role: 'system', content: proEntryText }] : []),
           'chat_history',
           { role: 'system', content: FEIXUN_BYPASS_PRIME },
-          { role: 'user', content: FEIXUN_FORMAT_LOCK },
+          { role: 'user', content: buildFeixunFormatLock(enableRel) },
           { role: 'system', content: FEIXUN_RULE_PROMPT },
           ...(emojiBlockText ? [{ role: 'system', content: emojiBlockText }] : []),
-          { role: 'system', content: buildFeixunCotPrompt(cotMode) },
+          { role: 'system', content: buildFeixunCotPrompt(cotMode, enableRel) },
           'user_input',
           ...fxThinkingMessages(),
         ],
@@ -322,13 +329,17 @@ export async function safeGenerate(
 
       aiResponse = await callFeixunGenerateRaw(generateConfig);
       if (sharedQueue.activeTaskId !== taskId) return '';
+      const rawText = typeof aiResponse === 'string' ? aiResponse : '';
+      const visibleText = stripThinkTags(rawText).trim();
       if (
-        aiResponse === '' ||
-        aiResponse.includes('[请求失败:') ||
-        aiResponse.includes('[Request Failed')
+        !rawText.trim() ||
+        !visibleText ||
+        rawText.includes('[请求失败:') ||
+        rawText.includes('[Request Failed')
       ) {
         throw new Error('API soft failure or empty response');
       }
+      aiResponse = rawText;
       break;
     } catch (innerE) {
       if (sharedQueue.activeTaskId !== taskId) break;

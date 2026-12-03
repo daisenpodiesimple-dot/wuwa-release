@@ -1,10 +1,10 @@
 /**
  * @file schema-builder.js
- * @description MVU 核心变量结构 Zod Schema 纯构造函数（100% 等价复刻原 `变量结构.js`）
+ * @description MVU V2 二级分类变量结构 Zod Schema 纯构造函数（世界 / 玩家 / 角色 / 剧情）
  */
 
 /**
- * 使用宿主提供的 Zod (`z`) 构建完整鸣潮 MVU 变量图式
+ * 使用宿主提供的 Zod (`z`) 构建完整鸣潮 MVU V2 变量图式
  * @param {any} z
  */
 export function buildWuwaMvuSchema(z) {
@@ -17,14 +17,55 @@ export function buildWuwaMvuSchema(z) {
     return val;
   }, z.boolean());
 
+  const smartNullableBoolean = z.preprocess((val) => {
+    if (val === null || val === undefined || val === '') return null;
+    if (typeof val === 'string') {
+      const lower = val.toLowerCase().trim();
+      if (lower === 'null' || lower === 'none' || lower === '未知') return null;
+      return lower === 'true' || lower === 'yes' || lower === '1';
+    }
+    if (typeof val === 'number') return val === 1;
+    return val;
+  }, z.boolean().nullable());
+
+  const clampNumber = (min, max) =>
+    z.preprocess((val) => {
+      if (val === '' || val === null || val === undefined) return val;
+      const n = Number(val);
+      if (!Number.isFinite(n)) return val;
+      return Math.max(min, Math.min(max, Math.round(n)));
+    }, z.number().min(min).max(max));
+
   const SexStatusSchema = z
     .object({
       是否正在性爱: smartBoolean.prefault(false),
-      高潮进度: z.coerce.number().min(0).max(100).describe('0~100').prefault(0),
+      高潮进度: clampNumber(0, 100).describe('0~100').prefault(0),
       高潮计数: z.coerce.number().min(0).describe('无上限，每次高潮+1').prefault(0),
       _高潮次数上限: z.coerce.number().prefault(5).describe('显示用的参考上限，可以被超过'),
     })
     .prefault({});
+
+  const PrivateInfoSchema = z.preprocess(
+    (val) => {
+      if (!val || typeof val !== 'object' || Array.isArray(val)) return val;
+      const copy = { ...val };
+      if (copy.已经历初夜 === undefined && copy.是否经历初夜 !== undefined) {
+        copy.已经历初夜 = copy.是否经历初夜;
+      }
+      delete copy.是否经历初夜;
+      return copy;
+    },
+    z
+      .object({
+        已经历初夜: smartBoolean.prefault(false),
+        性爱经验: z.string().prefault('无'),
+        持久痕迹: z.string().prefault('无'),
+        性爱日志: z
+          .array(z.object({ 时间: z.string(), 内容: z.string(), 结果: z.string() }))
+          .prefault([]),
+      })
+      .prefault({})
+  );
 
   const InventorySchema = z
     .record(
@@ -39,18 +80,30 @@ export function buildWuwaMvuSchema(z) {
     )
     .prefault({});
 
+  const RelationSchema = z
+    .object({
+      好感度: clampNumber(0, 100).prefault(20),
+      信任度: clampNumber(0, 100).prefault(20),
+      亲密度: clampNumber(0, 100).prefault(0),
+      _对主角的态度: z
+        .string()
+        .readonly()
+        .describe('由逻辑控制器根据三轴关系数值自动派生，AI不可修改')
+        .prefault(''),
+      关系定位: z.string().prefault('陌生人'),
+      对主角的称呼: z.string().prefault(''),
+    })
+    .prefault({});
+
   const CharacterSchema = z
     .object({
-      基础信息: z
-        .object({
-          身高: z.string().prefault('未知'),
-          罩杯: z.string().prefault('未知'),
-          外貌: z.string().prefault(''),
-          是否为处女: smartBoolean.prefault(true),
-        })
-        .prefault({}),
+      性别: z.enum(['女', '男', '未知']).prefault('女'),
+      身份: z.string().prefault(''),
       是否在场: smartBoolean.prefault(false),
-      声痕位置: z.string().prefault('未知'),
+      所在地: z.string().prefault(''),
+      当前活动: z.string().prefault(''),
+      联系方式: smartNullableBoolean.prefault(null),
+      外貌与声痕: z.string().prefault(''),
       当前穿着: z
         .object({
           上装: z.string().prefault(''),
@@ -59,24 +112,13 @@ export function buildWuwaMvuSchema(z) {
           其它: z.string().prefault(''),
         })
         .prefault({}),
-      好感度: z.coerce.number().min(0).max(100).prefault(40),
-      _对主角的态度: z
-        .string()
-        .readonly()
-        .describe('由逻辑控制器根据好感度自动计算，AI不可修改')
-        .prefault(''),
-      额外信息: z.object({ 内心想法: z.string().prefault('') }).prefault({}),
-      物品: z.string().prefault(''),
-      性爱状态: SexStatusSchema,
-      私密资料: z
-        .object({
-          性爱经验: z.string().prefault('无'),
-          持久痕迹: z.string().prefault('无'),
-          性爱日志: z
-            .array(z.object({ 时间: z.string(), 内容: z.string(), 结果: z.string() }))
-            .prefault([]),
-        })
-        .prefault({}),
+      身体状态: z.string().prefault('正常'),
+      心情: z.string().prefault('平静'),
+      携带物品: z.string().prefault(''),
+      对主角关系: RelationSchema,
+      内心想法: z.string().prefault(''),
+      性爱状态: SexStatusSchema.optional(),
+      私密资料: PrivateInfoSchema.optional(),
     })
     .prefault({});
 
@@ -99,66 +141,100 @@ export function buildWuwaMvuSchema(z) {
         partIdx: z.coerce.number().prefault(0),
         isPostScript: smartBoolean.prefault(false),
         _anchorVer: z.string().optional(),
+        _schemaVer: z.number().prefault(2),
       })
-      .prefault({ majorVerIdx: 0, partIdx: 0, isPostScript: false }),
+      .prefault({ majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 }),
 
     指令: z
       .object({
         推进剧情: smartBoolean.nullable().prefault(null),
         跳转版本: z.string().nullable().prefault(null),
+        跳转版本_选项: z
+          .object({
+            v: z.number(),
+            p: z.number(),
+            ps: smartBoolean,
+          })
+          .nullable()
+          .optional()
+          .prefault(null),
         修改后日谈模式为: smartBoolean.nullable().prefault(null),
         重置高潮计数_角色名: z.string().nullable().describe('输入角色名或"主角"').prefault(null),
       })
       .prefault({}),
 
-    // Outputs - 这些变量由逻辑控制器计算，对AI只读
-    当前时间: z.string().describe('由AI维护的纯文本时间').prefault('第1年 1月1日 周一 00:00'),
-    所在地点: z.string().prefault('未知地点'),
-    剧情显示: z.string().readonly().prefault('初始化中...'),
-    剧情权重: z.number().readonly().prefault(0),
-    是否为后日谈: z.string().readonly().prefault('false'),
-
-    // Variables - AI可以读写这些
-    章节终止条件: z.string().optional(),
-    已完成的上一个事件: z.string().optional(),
-    已完成的上一个事件节点: z.string().optional(),
-    即将进行的下一个事件节点: z.string().optional(),
-    当前演绎事件: z.string().optional(),
-    当前演绎事件节点: z.string().optional(),
-    当前长期目标: z.string().optional(),
-
-    主角信息: z
+    世界: z
       .object({
-        是否是漂泊者: smartBoolean.nullable().prefault(null),
+        当前时间: z.string().describe('由AI维护的新历纯文本时间').prefault('新历624年 1月1日 周一 00:00'),
+        所在地点: z.string().prefault('未知地点'),
+        天气: z.string().prefault('晴朗'),
+        环境状态: z.string().prefault('平静'),
+        NPC漂泊者: z
+          .object({
+            是否存在: smartNullableBoolean.prefault(null),
+            性别: z.enum(['男', '女']).prefault('女'),
+          })
+          .prefault({}),
+      })
+      .prefault({}),
+
+    玩家: z
+      .object({
+        是否是漂泊者: smartNullableBoolean.prefault(null),
         性别: z.enum(['男', '女', '未知']).prefault('男'),
+        年龄: z.string().optional(),
+        势力归属: z.string().optional(),
         身份与额外设定: z.string().prefault(''),
+        外貌: z.string().optional(),
+        性格: z.string().optional(),
+        声痕位置: z.string().optional(),
+        战力级别: z.string().optional(),
+        常用武器: z.string().optional(),
+        共鸣能力: z.record(z.string(), z.string()).prefault({}),
         当前穿着: z.string().prefault(''),
-        当前状态: z.string().prefault(''),
-        性爱状态: SexStatusSchema,
+        身体状态: z.string().prefault('健康'),
+        共鸣状态: z
+          .preprocess((val) => {
+            if (typeof val === 'string') {
+              const t = val.trim();
+              if (t === '无' || t === '正常' || t === '常态') return '';
+            }
+            return val;
+          }, z.string().optional())
+          .optional(),
         物品栏: InventorySchema,
+        性爱状态: SexStatusSchema,
       })
       .prefault({}),
 
-    NPC漂泊者: z
+    角色: z.record(z.string(), CharacterSchema).prefault({}),
+
+    剧情: z
       .object({
-        是否存在: smartBoolean.nullable().prefault(null),
-        性别: z.enum(['男', '女']).prefault('女'),
+        剧情显示: z.string().readonly().prefault('初始化中...'),
+        剧情权重: z.number().readonly().prefault(0),
+        是否为后日谈: smartBoolean.readonly().prefault(false),
+        战斗状态: z.string().prefault('非战斗'),
+        当前长期目标: z.string().optional(),
+        章节终止条件: z.string().optional(),
+        主线进度: z
+          .object({
+            已完成事件: z.string().optional(),
+            已完成节点: z.string().optional(),
+            当前事件: z.string().optional(),
+            当前节点: z.string().optional(),
+            下一节点: z.string().optional(),
+          })
+          .prefault({}),
+        事件: z.record(z.string(), z.string()).prefault({}),
+        分歧: z.record(z.string(), z.string()).prefault({}),
+        约定: z.record(z.string(), z.string()).prefault({}),
+        剧情触发器: z.array(TriggerSchema).prefault([]),
+        伏笔: z.array(ForeshadowSchema).prefault([]),
       })
       .prefault({}),
 
-    女性角色: z.record(z.string(), CharacterSchema).prefault({}),
-    剧情触发器: z.array(TriggerSchema).prefault([]),
-    伏笔: z.array(ForeshadowSchema).prefault([]),
-
-    // 私有派生变量 - 由逻辑控制器计算，对AI只读
-    _现场女性角色显示: z.record(z.string(), z.any()).readonly().optional(),
-    _精简模式女性角色显示: z.record(z.string(), z.any()).readonly().optional(),
-    _精简模式主角信息显示: z.any().readonly().optional(),
-    _已知角色名单: z.array(z.string()).readonly().optional(),
-    _伏笔显示: z
-      .union([z.record(z.string(), z.any()), z.array(z.any())])
-      .readonly()
-      .describe('伏笔数组的数字键视图：键0,1,2即数组下标；伏笔为空时显示为空数组[]。AI不可修改')
-      .optional(),
+    // 只读顶层兼容镜像：与 剧情.剧情权重 同步，供 140+ 世界书 EJS 无痛读取，不展示给 AI
+    剧情权重: z.number().readonly().prefault(0),
   });
 }

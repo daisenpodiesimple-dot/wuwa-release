@@ -31,4 +31,4 @@ export const STORAGE_KEYS = Object.freeze({
 
 export const MANIFEST_TIMEOUT_MS = 8000;
 export const ASSET_TIMEOUT_MS = 30000;
-export const STARTUP_DELAY_MS = 1200;
+export const STARTUP_DELAY_MS = 500;
