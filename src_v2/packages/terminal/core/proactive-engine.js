@@ -56,6 +56,7 @@ import {
 } from './proactive-candidates.js';
 import { enqueueTask } from './task-queue.js';
 import { parseAiSmsItems, FX_MEDIA_RULE_TEXT } from './task-runners.js';
+import { appendProactiveErrorEntry, serializeProactiveDirective } from './proactive-reroll.js';
 import {
   buildFeixunRelationContext,
   shouldEnableRelSyncForChar,
@@ -319,13 +320,14 @@ export async function processProactiveTask(task) {
       (it) => it && it.content && it.content !== '...'
     );
     if (messagesToPop.length === 0) {
-      task._producedCount = 0;
+      await appendProactiveErrorEntry(charKey, displayName, '生成结果为空，未能解析出有效消息', directive);
+      task._producedCount = 1;
       if (sharedQueue.activeTaskId === task.taskId) {
         notify(
           'error',
           task._manualReport
-            ? `【${displayName}】主动消息解析失败：生成结果里没有可提取的消息，本次未发送`
-            : `【${displayName}】消息生成结果为空，本次未发送`,
+            ? `【${displayName}】主动消息解析失败：生成结果里没有可提取的消息，可在聊天窗口点击重试`
+            : `【${displayName}】消息生成结果为空，可在聊天窗口点击重试`,
           task._manualReport ? undefined : { timeOut: 8000 }
         );
       }
@@ -363,6 +365,7 @@ export async function processProactiveTask(task) {
         if (item.photo) entry.photo = item.photo;
         if (item.location) entry.location = item.location;
         if (i === 0 && appliedRelDelta) entry.relDelta = appliedRelDelta;
+        if (i === 0 && directive) entry.proactiveDirective = serializeProactiveDirective(directive, charKey);
         allLogs[charKey].push(entry);
         await saveFeixunLogs(allLogs);
       });
@@ -387,8 +390,13 @@ export async function processProactiveTask(task) {
       });
     }
   } catch (err) {
-    task._producedCount = 0;
     console.error('[终端] 主动/联动消息生成失败', err);
+    try {
+      await appendProactiveErrorEntry(charKey, displayName, err?.message || String(err), directive);
+      task._producedCount = 1;
+    } catch {
+      task._producedCount = 0;
+    }
     notify(
       'error',
       `【${displayName}】消息${task._manualReport ? '生成' : '发送'}失败：${err.message || err}`,

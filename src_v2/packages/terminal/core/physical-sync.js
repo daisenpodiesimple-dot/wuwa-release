@@ -167,7 +167,7 @@ export async function syncAllPendingFeixunRecords() {
   Object.keys(allLogs).forEach((key) => {
     if (sharedQueue.maskedCharKey === key) return;
     const unInjected = (allLogs[key] || []).filter(
-      (m) => !m.isInjected && m.source !== 'main' && panelOpen
+      (m) => !m.isInjected && m.source !== 'main' && m.type !== 'proactive_error' && panelOpen
     );
     if (unInjected.length > 0) {
       pendingMap[key] = unInjected;

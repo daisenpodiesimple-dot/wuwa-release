@@ -387,7 +387,7 @@ export function readMainlineContextForPrompt() {
       const pendingBg = [];
       Object.keys(allLogs).forEach((k) => {
         (allLogs[k] || []).slice(-6).forEach((m) => {
-          if (m && !m.isInjected && m.source !== 'main' && m.type !== 'poke') {
+          if (m && !m.isInjected && m.source !== 'main' && m.type !== 'poke' && m.type !== 'proactive_error') {
             const ch = k.startsWith('group_') ? `[群:${getDisplayName(k)}]` : `[私聊:${getDisplayName(k)}]`;
             pendingBg.push({
               ts: Number(m.timestamp) || 0,

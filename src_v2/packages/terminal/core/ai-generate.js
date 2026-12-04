@@ -347,9 +347,9 @@ export async function safeGenerate(
         !rawText.trim() ||
         !visibleText ||
         rawText.includes('[请求失败:') ||
-        rawText.includes('[Request Failed')
+        rawText.includes('[Request Failed') || rawText.includes('[API 错误]') || rawText.includes('OpenAI endpoint failed')
       ) {
-        throw new Error('API soft failure or empty response');
+        throw new Error(visibleText.slice(0, 180) || 'API soft failure or empty response');
       }
       aiResponse = rawText;
       break;
@@ -384,7 +384,7 @@ export function buildFeixunContext(charKey, logs, batchIds) {
 
   const retainCount = cfg.retain_raw_count;
   const batchSet = new Set(batchIds || []);
-  const visibleLogs = (logs || []).filter((m) => !isRedPacketClaimNotice(m));
+  const visibleLogs = (logs || []).filter((m) => m && m.type !== 'proactive_error' && !isRedPacketClaimNotice(m));
   const recentLogs =
     batchSet.size > 0
       ? visibleLogs

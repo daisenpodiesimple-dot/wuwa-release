@@ -34,6 +34,7 @@ import {
   fxEmojiManualRetry,
 } from '../core/emoji-system.js';
 import { handlePokeAction } from '../core/poke-runner.js';
+import { isProactiveErrorMsg, buildProactiveRerollBarHtml, fxRerollProactiveMessage } from '../core/proactive-reroll.js';
 import {
   updateBatchBarUI,
   fxEnterBatchMode,
@@ -247,12 +248,8 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     const rpMeta = photoMeta || locMeta || txMeta ? null : resolveChatRedPacketMeta(msg);
     const isMediaCard = Boolean(photoMeta || locMeta || txMeta || rpMeta);
     const isStandaloneEmoji = !isMediaCard && /^(\[表情[：:].*?\])+$/.test(rawContent);
-    const bubbleClass =
-      isMediaCard
-        ? 'fx-msg-bubble fx-msg-bubble-media'
-        : isStandaloneEmoji
-          ? 'fx-msg-bubble fx-msg-bubble-transparent'
-          : 'fx-msg-bubble';
+    const isErrorMsg = isProactiveErrorMsg(msg);
+    const bubbleClass = isMediaCard ? 'fx-msg-bubble fx-msg-bubble-media' : isStandaloneEmoji ? 'fx-msg-bubble fx-msg-bubble-transparent' : isErrorMsg ? 'fx-msg-bubble fx-msg-bubble-error' : 'fx-msg-bubble';
     let displayContent = '';
     if (photoMeta) {
       displayContent = buildChatPhotoCardHtml(photoMeta, msg.msgId);
@@ -288,7 +285,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
     const editTitle = isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑';
     const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${editTitle}"></i>` : '';
-    const replyBtnHtml = !bm ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
+    const replyBtnHtml = !bm && !isErrorMsg ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
     const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
     const hiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
     const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" style="cursor:pointer;" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${escHtml(msg.gameTime || '未知时间')}${hiddenIcon}${!isTimeValid ? ` <i class="fa-solid fa-triangle-exclamation fx-time-fix" style="color:#e53e3e; cursor:pointer;" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i>` : ''}</span>`;
@@ -298,7 +295,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     const quoteHtml = quoteDisplay ? `<div class="fx-msg-quote" data-char="${escHtml(charKey)}" data-target-msgid="${escHtml(msg.replyTo.msgId || '')}" title="点击定位原消息"><span class="fx-msg-quote-sender">${escHtml(getDisplayName(msg.replyTo.senderName || '未知'))}:</span>${escHtml(quoteDisplay)}</div>` : '';
     const isSel = bm && uiState.batchSelected.has(msg.msgId);
 
-    $area.append(`<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}${avatarHtml}<div class="fx-msg-wrapper ${isMine ? 'mine' : 'other'}">${headerHtml}<div class="${bubbleClass}">${displayContent}</div>${quoteHtml}</div>${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}</div>`);
+    $area.append(`<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}${avatarHtml}<div class="fx-msg-wrapper ${isMine ? 'mine' : 'other'}">${headerHtml}<div class="${bubbleClass}">${displayContent}</div>${quoteHtml}${buildProactiveRerollBarHtml(bm, isGroup, i, logs.length, charKey, msg, isErrorMsg)}</div>${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}</div>`);
   }
 
   hydrateChatPhotos($area);
@@ -353,6 +350,7 @@ export function bindChatViewEvents(disposables) {
     if (act === 'delete-msg') fxEnterBatchMode(ck, mid);
     else if (act === 'edit-msg') fxEditMessage(ck, mid);
     else if (act === 'reply-msg') fxSetPendingReply(ck, mid);
+    else if (act === 'reroll-proactive') fxRerollProactiveMessage(ck, mid);
   });
   $area.on('click', 'img.feixun-emoji', function (e) { if (fxEmojiManualRetry(this)) e.stopPropagation(); });
   $area.on('click', '.fx-emoji-fav-btn', async function (e) {

@@ -178,6 +178,15 @@
 .fx-msg-bubble { padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; word-wrap: break-word; white-space: pre-wrap; box-shadow: 0 1px 4px rgba(0,0,0,0.03); transition: background 0.3s, color 0.3s; }
 .fx-msg-wrapper.mine .fx-msg-bubble { background: var(--fx-bubble-mine); border: 1px solid var(--fx-bubble-mine-border); color: var(--fx-bubble-mine-text); border-top-right-radius: 2px; }
 .fx-msg-wrapper.other .fx-msg-bubble { background: var(--fx-bubble-other); border: 1px solid var(--fx-bubble-other-border); color: var(--fx-bubble-other-text); border-top-left-radius: 2px; }
+.fx-msg-wrapper.other .fx-msg-bubble.fx-msg-bubble-error { border-color: rgba(229, 62, 62, 0.42); background: rgba(229, 62, 62, 0.06); }
+#fx-main-panel[data-theme="dark"] .fx-msg-wrapper.other .fx-msg-bubble.fx-msg-bubble-error { border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.12); }
+.fx-proactive-reroll-bar { display: flex; align-items: center; margin-top: 6px; }
+.fx-proactive-reroll-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--fx-border); background: var(--fx-bubble-other); color: var(--fx-time); font-size: 11px; line-height: 1.4; cursor: pointer; transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease; }
+.fx-proactive-reroll-btn:hover { color: #4a9eff; border-color: rgba(74, 158, 255, 0.55); background: rgba(74, 158, 255, 0.08); }
+.fx-proactive-reroll-btn.is-error { color: #e53e3e; border-color: rgba(229, 62, 62, 0.42); background: rgba(229, 62, 62, 0.06); }
+.fx-proactive-reroll-btn.is-error:hover { color: #c53030; border-color: rgba(229, 62, 62, 0.7); background: rgba(229, 62, 62, 0.12); }
+#fx-main-panel[data-theme="dark"] .fx-proactive-reroll-btn.is-error { color: #fca5a5; border-color: rgba(248, 113, 113, 0.48); background: rgba(239, 68, 68, 0.14); }
+#fx-chat-area.fx-batch-mode .fx-proactive-reroll-bar { display: none; }
 .fx-msg-poke-wrapper { display: flex; align-items: center; justify-content: center; width: 100%; font-size: 12px; color: var(--fx-time); margin: 5px 0; position: relative; }
 .fx-poke-delete { cursor: pointer; color: #e53e3e; font-size: 12px; opacity: 0; margin-left: 8px; transition: opacity 0.2s; }
 .fx-msg-poke-wrapper:hover .fx-poke-delete { opacity: 1; }

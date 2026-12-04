@@ -191,7 +191,7 @@ export async function syncFeixunToWorldbook(chatUid = null) {
   let contentStr = '---\n<Feixun_Chat_History>\n# 飞讯聊天记录\n\n';
   Object.keys(allLogs).forEach((charKey) => {
     if (sharedQueue.maskedCharKey === charKey) return;
-    const logs = allLogs[charKey];
+    const logs = (allLogs[charKey] || []).filter((m) => m && m.type !== 'proactive_error');
     if (!logs || logs.length === 0) return;
     hasData = true;
     const displayName = getDisplayName(charKey);
