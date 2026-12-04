@@ -7,5 +7,8 @@
   "entry": "index.js",
   "verifyToken": "calculateStoryLogic",
   "localCardScriptFile": "剧情逻辑.js",
-  "sentinelInstanceId": "SL"
+  "sentinelInstanceId": "SL",
+  "tavernButtons": [
+    { "name": "🎬 剧情控制台", "visible": true }
+  ]
 }

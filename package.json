@@ -14,6 +14,7 @@
     "check:html": "node .zcode/check-html.mjs \"tavern_sync/Character/WuWa Solaris-3 MVU Edition/正则\"",
     "v2:verify": "node src_v2/tools/verify.mjs",
     "v2:build": "node src_v2/tools/build.mjs",
+    "v2:export-th": "node src_v2/tools/export-tavern.mjs",
     "v2:sync": "node src_v2/tools/build.mjs --sync-local",
     "v2:loader": "node src_v2/tools/build.mjs --install-loader",
     "v2:package": "node src_v2/tools/build.mjs --install-loader --package-release",

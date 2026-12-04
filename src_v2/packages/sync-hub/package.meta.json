@@ -6,5 +6,8 @@
   "version": "2.0.0",
   "entry": "index.js",
   "verifyToken": "__WUWA_V2_SYNC_HUB__",
-  "localCardScriptFile": "云端同步.js"
+  "localCardScriptFile": "云端同步.js",
+  "tavernButtons": [
+    { "name": "🔄 检查云端更新", "visible": true }
+  ]
 }

@@ -82,6 +82,9 @@ npm run check:html
 # 2. 仅本地编译（产出 dist_r2/ 与 dist_card/，不上传）
 npm run v2:build
 
+# 2b. 编译并导出可直接导入「酒馆助手」和「SillyTavern 正则」的 JSON 文件（协作者本地调试推荐）
+npm run v2:export-th
+
 # 3. 编译 + 安装 Loader/正则壳到本地卡片 + 打包全量发布包并一键部署至 R2 (v2-beta/)
 npm run v2:deploy:beta
 
@@ -133,7 +136,34 @@ npm run bundle        # 打包生成单文件角色卡 PNG
 
 ---
 
-## 5. UI 文案与界面设计红线
+## 5. 协作者本地开发与导入酒馆测试指南
+
+克隆本仓库后，无需任何云端密钥或本机私有同步目录，即可独立修改 `src_v2/` 下全部脚本与正则并导出至酒馆助手测试：
+
+```powershell
+# 1. 安装构建依赖（仅需 esbuild）
+npm install
+
+# 2. 修改 src_v2/packages/<包名>/ 源码后，编译并导出酒馆导入包
+npm run v2:export-th
+
+# 可选：只编译导出单个包 / 导出未压缩可读代码
+npm run v2:export-th -- terminal
+npm run v2:export-th -- --readable
+```
+
+导出产物位于 `dist_card/tavern_import/`：
+- **酒馆助手脚本**（`dist_card/tavern_import/scripts/`）：
+  - **一键全导**：在酒馆助手 →「导入」中选择 `酒馆助手脚本文件夹-鸣潮V2全量.json`，会作为一个独立文件夹导入全部 5 个完整版脚本（自带按钮配置，不走云端 Loader）。
+  - **单导 / 多选批量导**：也可按需选择单个或多个 `酒馆助手脚本-<名称>.json`。
+  - 测试时先关闭原卡内对应的旧脚本，勾选新导入脚本（或文件夹总开关）即可生效；测完删除测试文件夹即可还原。
+- **SillyTavern 正则**（`dist_card/tavern_import/regex/`）：
+  - 支持直接导入 `正则-鸣潮V2全量.json`（JSON 数组一键导入 4 条正则，开场白已自动内嵌本地完整大厅 HTML）或单个 `正则-<名称>.json`。
+  - 本地调试正则期间，建议暂时关闭原卡里的「云端同步」脚本，避免联网检查更新时将本地修改同步回线上版本。
+
+---
+
+## 6. UI 文案与界面设计红线
 
 凡是玩家在前端界面（状态栏、飞讯终端、开场大厅、剧情控制台、世界书控制、弹窗与提示）中能看到的文字与排版，必须严格遵守以下规则：
 

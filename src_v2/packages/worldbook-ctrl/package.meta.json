@@ -7,5 +7,8 @@
   "entry": "index.js",
   "verifyToken": "SWITCHER_CONFIG",
   "localCardScriptFile": "世界书控制.js",
-  "sentinelInstanceId": "WC"
+  "sentinelInstanceId": "WC",
+  "tavernButtons": [
+    { "name": "📚 世界书控制", "visible": true }
+  ]
 }
