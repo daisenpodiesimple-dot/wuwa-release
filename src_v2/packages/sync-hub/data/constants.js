@@ -25,6 +25,7 @@ export const STORAGE_KEYS = Object.freeze({
   SCRIPT_TREES_HASH: 'wuwa_v2_sync_script_trees_hash',
   VAR_SCHEMA_HASH: 'wuwa_v2_sync_var_schema_hash',
   DECLINED_WB_BUILD: 'wuwa_v2_declined_wb_build',
+  AUTO_UPDATE_DISABLED: 'wuwa_v2_auto_update_disabled',
   SILENT_AUTO_CHANGELOG: 'wuwa_v2_silent_auto_changelog',
   CACHED_CHANGELOG: 'wuwa_v2_cached_changelog',
   CACHED_VERSION_LABEL: 'wuwa_v2_cached_version_label',

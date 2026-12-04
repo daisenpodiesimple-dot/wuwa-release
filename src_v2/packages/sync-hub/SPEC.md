@@ -17,6 +17,7 @@
 | **脚本树版本缓存键** | `localStorage['wuwa_v2_sync_script_trees_hash']` | 记录上次成功同步的 `script-trees-manifest.json` SHA-256 哈希，未变动且脚本数量齐全时 0 流量跳过 |
 | **变量结构版本缓存键** | `localStorage['wuwa_v2_sync_var_schema_hash']` | 记录上次同步的 `变量结构.js` 哈希 |
 | **世界书拒绝打扰记忆键** | `localStorage['wuwa_v2_declined_wb_build']` | 玩家点击「暂不更新」后记录对应 `cloud.build`，同一构建号不再自动弹窗打扰；手动点击按钮可随时唤起 |
+| **自动更新总开关** | `localStorage['wuwa_v2_auto_update_disabled']` | 默认关闭禁用（即默认开启自动更新）；设为 `'1'` 时，5 个 R2 Loader 与云端开场白壳优先离线运行 IndexedDB 缓存，`sync-hub` 跳过进卡自动同步与按钮清理；手动检查更新时弹出防覆盖确认窗 |
 | **世界书同步完成广播** | `CustomEvent('wuwa:worldbook-synced')` | 整本替换世界书成功后在宿主 `window.parent` 派发，`plot-logic` 监听后立即重扫 `✍️` 剧情章节树刷新 `WuWaShared.STORY_MAP` |
 
 ---

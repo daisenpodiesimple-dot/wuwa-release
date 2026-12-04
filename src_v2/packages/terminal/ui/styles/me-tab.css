@@ -413,3 +413,7 @@
   color: var(--fx-time);
   line-height: 1.4;
 }
+#fx-about-auto-row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}

@@ -50,6 +50,16 @@
   var DB_NAME = 'wuwaOpeningHallV2DB';
   var STORE_NAME = 'hall';
   var CACHE_KEY = 'active_hall';
+  var AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
+
+  function isAutoUpdateDisabled() {
+    try {
+      var ls = (window.parent && window.parent.localStorage) || window.localStorage;
+      return Boolean(ls && ls.getItem(AUTO_UPDATE_DISABLED_KEY) === '1');
+    } catch (e) {
+      return false;
+    }
+  }
 
   function fitShellHeight() {
     try {
@@ -201,26 +211,30 @@
     var cached = await readCachedHall();
     var htmlToRender = null;
 
-    try {
-      var manifest = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), true, 6000);
-      if (cached && cached.hash === manifest.hash && cached.html) {
-        htmlToRender = cached.html;
-      } else {
-        var remoteHtml = await fetchWithTimeout(BASE_URL + '/' + manifest.file, false, 15000);
-        if (!remoteHtml || remoteHtml.indexOf('ww-app') === -1) {
-          throw new Error('加载内容校验失败');
+    if (isAutoUpdateDisabled() && cached && cached.html) {
+      htmlToRender = cached.html;
+    } else {
+      try {
+        var manifest = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), true, 6000);
+        if (cached && cached.hash === manifest.hash && cached.html) {
+          htmlToRender = cached.html;
+        } else {
+          var remoteHtml = await fetchWithTimeout(BASE_URL + '/' + manifest.file, false, 15000);
+          if (!remoteHtml || remoteHtml.indexOf('ww-app') === -1) {
+            throw new Error('加载内容校验失败');
+          }
+          htmlToRender = remoteHtml;
+          await writeCachedHall({ hash: manifest.hash, html: remoteHtml, savedAt: Date.now() });
         }
-        htmlToRender = remoteHtml;
-        await writeCachedHall({ hash: manifest.hash, html: remoteHtml, savedAt: Date.now() });
-      }
-    } catch (err) {
-      if (cached && cached.html) {
-        htmlToRender = cached.html;
-      } else {
-        if (titleEl) titleEl.textContent = '加载失败，请检查网络后重试';
-        if (retryBtn) retryBtn.style.display = 'inline-block';
-        fitShellHeight();
-        return;
+      } catch (err) {
+        if (cached && cached.html) {
+          htmlToRender = cached.html;
+        } else {
+          if (titleEl) titleEl.textContent = '加载失败，请检查网络后重试';
+          if (retryBtn) retryBtn.style.display = 'inline-block';
+          fitShellHeight();
+          return;
+        }
       }
     }
 

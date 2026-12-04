@@ -12,9 +12,19 @@
   const VERIFY_TOKEN = '__VERIFY_TOKEN__';
   const DB_NAME = 'wuwaHotUpdateV2BetaDB';
   const STORE_NAME = 'bundles';
+  const AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
   const MANIFEST_TIMEOUT_MS = 6000;
   const BUNDLE_TIMEOUT_MS = 15000;
   const MAX_RETRIES = 1;
+
+  function isAutoUpdateDisabled() {
+    try {
+      const ls = (window.parent && window.parent.localStorage) || window.localStorage;
+      return Boolean(ls && ls.getItem(AUTO_UPDATE_DISABLED_KEY) === '1');
+    } catch (_) {
+      return false;
+    }
+  }
 
   function logInfo(...args) {
     console.log(`[${DISPLAY_NAME} V2 Loader]`, ...args);
@@ -143,44 +153,51 @@
   let activeMeta = null;
   let loadMode = 'cache';
 
-  try {
-    const manifest = await fetchManifestShared();
-    const entry = manifest && manifest.scripts && manifest.scripts[SCRIPT_KEY];
-    if (!entry || !entry.file) throw new Error(`manifest 缺少 ${SCRIPT_KEY} 配置`);
+  if (isAutoUpdateDisabled() && cached && cached.code) {
+    codeToRun = cached.code;
+    activeMeta = cached;
+    loadMode = 'locked-cache';
+    logInfo(`已关闭自动更新，使用本地缓存 (${cached.shortHash || 'local'})`);
+  } else {
+    try {
+      const manifest = await fetchManifestShared();
+      const entry = manifest && manifest.scripts && manifest.scripts[SCRIPT_KEY];
+      if (!entry || !entry.file) throw new Error(`manifest 缺少 ${SCRIPT_KEY} 配置`);
 
-    if (cached && cached.hash === entry.hash && cached.code) {
-      codeToRun = cached.code;
-      activeMeta = { ...cached, updatedAt: entry.updatedAt || cached.updatedAt };
-      loadMode = 'cache';
-      logInfo(`命中本地缓存 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
-    } else {
-      const remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
-      const ok = await verifyHash(remoteCode, entry.hash);
-      if (!ok) throw new Error('远端脚本完整性校验失败');
-      codeToRun = remoteCode;
-      activeMeta = {
-        version: entry.version,
-        hash: entry.hash,
-        shortHash: entry.shortHash,
-        updatedAt: entry.updatedAt || new Date().toISOString(),
-        code: remoteCode,
-        savedAt: Date.now(),
-      };
-      await writeCache(activeMeta);
-      loadMode = cached ? 'updated' : 'initial';
-      logInfo(`已${cached ? '热更新' : '首次拉取'} v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
-    }
-  } catch (err) {
-    logWarn('远端检查/拉取失败，尝试回退本地缓存:', err && err.message ? err.message : err);
-    if (cached && cached.code) {
-      codeToRun = cached.code;
-      activeMeta = cached;
-      loadMode = 'fallback';
-      logInfo(`已回退至本地缓存版本 (${cached.shortHash || 'local'})`);
-    } else {
-      logWarn('无可用本地缓存，启动失败');
-      notifyUser('error', `${DISPLAY_NAME}加载失败且无本地缓存，请检查网络后刷新页面。`);
-      return;
+      if (cached && cached.hash === entry.hash && cached.code) {
+        codeToRun = cached.code;
+        activeMeta = { ...cached, updatedAt: entry.updatedAt || cached.updatedAt };
+        loadMode = 'cache';
+        logInfo(`命中本地缓存 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
+      } else {
+        const remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
+        const ok = await verifyHash(remoteCode, entry.hash);
+        if (!ok) throw new Error('远端脚本完整性校验失败');
+        codeToRun = remoteCode;
+        activeMeta = {
+          version: entry.version,
+          hash: entry.hash,
+          shortHash: entry.shortHash,
+          updatedAt: entry.updatedAt || new Date().toISOString(),
+          code: remoteCode,
+          savedAt: Date.now(),
+        };
+        await writeCache(activeMeta);
+        loadMode = cached ? 'updated' : 'initial';
+        logInfo(`已${cached ? '热更新' : '首次拉取'} v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
+      }
+    } catch (err) {
+      logWarn('远端检查/拉取失败，尝试回退本地缓存:', err && err.message ? err.message : err);
+      if (cached && cached.code) {
+        codeToRun = cached.code;
+        activeMeta = cached;
+        loadMode = 'fallback';
+        logInfo(`已回退至本地缓存版本 (${cached.shortHash || 'local'})`);
+      } else {
+        logWarn('无可用本地缓存，启动失败');
+        notifyUser('error', `${DISPLAY_NAME}加载失败且无本地缓存，请检查网络后刷新页面。`);
+        return;
+      }
     }
   }
 

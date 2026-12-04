@@ -21,6 +21,7 @@ import {
   getSharedSyncLock,
   readSyncStorage,
   showChangelogPopup,
+  showSyncConfirmPopup,
   toast,
   writeSyncStorage,
 } from './core/host-bridge.js';
@@ -80,13 +81,28 @@ async function bootSyncHub() {
   let cachedChangelog = readSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG) || '';
   let cachedVersionLabel = (readSyncStorage(STORAGE_KEYS.CACHED_VERSION_LABEL) || '').replace(/^丨+/, '');
 
+  function isAutoUpdateEnabled() {
+    return readSyncStorage(STORAGE_KEYS.AUTO_UPDATE_DISABLED) !== '1';
+  }
+
+  function setAutoUpdateEnabled(enabled) {
+    writeSyncStorage(STORAGE_KEYS.AUTO_UPDATE_DISABLED, enabled ? '' : '1');
+    dispatchSyncPrefsChangedEvent({
+      autoUpdateEnabled: Boolean(enabled),
+      autoChangelogEnabled: isAutoChangelogEnabled(),
+    });
+  }
+
   function isAutoChangelogEnabled() {
     return readSyncStorage(STORAGE_KEYS.SILENT_AUTO_CHANGELOG) !== '1';
   }
 
   function setAutoChangelogEnabled(enabled) {
     writeSyncStorage(STORAGE_KEYS.SILENT_AUTO_CHANGELOG, enabled ? '' : '1');
-    dispatchSyncPrefsChangedEvent({ autoChangelogEnabled: Boolean(enabled) });
+    dispatchSyncPrefsChangedEvent({
+      autoUpdateEnabled: isAutoUpdateEnabled(),
+      autoChangelogEnabled: Boolean(enabled),
+    });
   }
 
   function getLatestVersionInfo() {
@@ -146,6 +162,24 @@ async function bootSyncHub() {
     if (hubState.isSyncing || sharedLock.syncing) {
       if (manual) toast('info', '正在检查更新，请稍候…');
       return null;
+    }
+
+    if (!manual && !isAutoUpdateEnabled()) {
+      return null;
+    }
+    if (manual && !isAutoUpdateEnabled()) {
+      const confirmHtml =
+        '<div style="text-align:left;line-height:1.65;font-size:14px;">' +
+        '<div style="font-weight:600;margin-bottom:8px;">当前已关闭自动更新</div>' +
+        '<div>手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？</div>' +
+        '</div>';
+      const confirmPlain =
+        '当前已关闭自动更新。手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？';
+      const confirmed = await showSyncConfirmPopup(confirmHtml, confirmPlain, {
+        okText: '继续更新',
+        cancelText: '取消',
+      });
+      if (!confirmed || disposed) return null;
     }
 
     hubState.isSyncing = true;
@@ -234,6 +268,8 @@ async function bootSyncHub() {
     isSyncing: false,
     runSyncCheck,
     openChangelogViewer,
+    isAutoUpdateEnabled,
+    setAutoUpdateEnabled,
     isAutoChangelogEnabled,
     setAutoChangelogEnabled,
     getLatestVersionInfo,
@@ -270,9 +306,11 @@ async function bootSyncHub() {
 
   await mountSingletonRuntime('sync-hub', runtimeInstance);
 
-  // 自动清理历史残留的重复旧脚本按钮
-  await cleanupLegacyScriptButtons();
-  if (disposed) return;
+  // 仅开启自动更新时，清理历史残留的重复旧脚本按钮并执行进卡自动检查
+  if (isAutoUpdateEnabled()) {
+    await cleanupLegacyScriptButtons();
+    if (disposed) return;
+  }
 
   if (typeof appendInexistentScriptButtons === 'function') {
     appendInexistentScriptButtons([{ name: SYNC_BUTTON_NAME, visible: true }]);
@@ -292,11 +330,13 @@ async function bootSyncHub() {
     });
   }
 
-  // 仅在进入角色卡（脚本挂载）瞬间执行一次自动检查；卡内日常交互不再自动触发，仅支持手动点击更新按钮
-  startupTimer = setTimeout(() => {
-    startupTimer = null;
-    runSyncCheck({ manual: false });
-  }, STARTUP_DELAY_MS);
+  // 仅在开启自动更新时，进入角色卡瞬间执行一次自动检查；关闭时完全静默使用本地缓存
+  if (isAutoUpdateEnabled()) {
+    startupTimer = setTimeout(() => {
+      startupTimer = null;
+      runSyncCheck({ manual: false });
+    }, STARTUP_DELAY_MS);
+  }
 }
 
 const jq = getJQ();

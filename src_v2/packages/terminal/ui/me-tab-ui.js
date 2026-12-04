@@ -37,6 +37,7 @@ import { openCharTagsModal } from './char-tags-modal.js';
 import { openFxModal, closeFxModal } from './kit/overlay.js';
 import { cropSquareImageDataUrl } from './kit/media.js';
 
+const AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
 const SILENT_AUTO_CHANGELOG_KEY = 'wuwa_v2_silent_auto_changelog';
 const CACHED_VERSION_LABEL_KEY = 'wuwa_v2_cached_version_label';
 
@@ -47,6 +48,34 @@ function getSyncHubHandle() {
     globalThis[ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB] ||
     null
   );
+}
+
+function readAutoUpdateEnabled() {
+  const hub = getSyncHubHandle();
+  if (hub && typeof hub.isAutoUpdateEnabled === 'function') {
+    return Boolean(hub.isAutoUpdateEnabled());
+  }
+  try {
+    return safeLocalStorage()?.getItem(AUTO_UPDATE_DISABLED_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+function writeAutoUpdateEnabled(enabled) {
+  const hub = getSyncHubHandle();
+  if (hub && typeof hub.setAutoUpdateEnabled === 'function') {
+    hub.setAutoUpdateEnabled(Boolean(enabled));
+    return;
+  }
+  try {
+    const ls = safeLocalStorage();
+    if (!ls) return;
+    if (enabled) ls.removeItem(AUTO_UPDATE_DISABLED_KEY);
+    else ls.setItem(AUTO_UPDATE_DISABLED_KEY, '1');
+  } catch {
+    // ignore
+  }
 }
 
 function readAutoChangelogEnabled() {
@@ -100,8 +129,11 @@ export function renderAboutCardView() {
     $logo.attr('src', logoSrc);
   }
   const ver = readCardVersionLabel();
+  const autoUp = readAutoUpdateEnabled();
   p$('#fx-about-version').text(ver);
-  p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled());
+  p$('#fx-about-auto-update').prop('checked', autoUp);
+  p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled()).prop('disabled', !autoUp);
+  p$('#fx-about-auto-row').toggleClass('is-disabled', !autoUp);
 }
 
 export function openAboutCardView() {
@@ -276,6 +308,14 @@ export function bindMeTabEvents(disposables) {
     await hub.openChangelogViewer();
   });
 
+  p$('#fx-about-auto-update').on('change', function () {
+    const nextEnabled = Boolean(this.checked);
+    writeAutoUpdateEnabled(nextEnabled);
+    p$('#fx-about-auto-changelog').prop('disabled', !nextEnabled);
+    p$('#fx-about-auto-row').toggleClass('is-disabled', !nextEnabled);
+    notify('info', nextEnabled ? '已开启自动更新' : '已关闭自动更新，将使用本地缓存运行');
+  });
+
   p$('#fx-about-auto-changelog').on('change', function () {
     writeAutoChangelogEnabled(Boolean(this.checked));
   });
@@ -283,7 +323,10 @@ export function bindMeTabEvents(disposables) {
   const hostWin = getHostWin();
   if (hostWin && disposables) {
     disposables.listen(hostWin, 'wuwa:sync-prefs-changed', () => {
-      p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled());
+      const autoUp = readAutoUpdateEnabled();
+      p$('#fx-about-auto-update').prop('checked', autoUp);
+      p$('#fx-about-auto-changelog').prop('checked', readAutoChangelogEnabled()).prop('disabled', !autoUp);
+      p$('#fx-about-auto-row').toggleClass('is-disabled', !autoUp);
     });
     disposables.listen(hostWin, 'wuwa:worldbook-synced', () => {
       const ver = readCardVersionLabel();
