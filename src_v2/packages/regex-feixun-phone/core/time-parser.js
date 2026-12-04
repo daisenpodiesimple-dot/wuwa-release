@@ -19,8 +19,10 @@ export function parseGameTime(timeStr) {
   const m = s.match(GAME_TIME_RE);
   if (!m) return null;
 
-  const era = m[1];
-  const year = parseInt(m[2], 10);
+  const rawEra = m[1];
+  const rawYear = parseInt(m[2], 10);
+  const era = rawEra === '第' ? '新历' : rawEra;
+  const year = rawEra === '第' ? 623 + rawYear : rawYear;
   const month = parseInt(m[3], 10);
   const day = parseInt(m[4], 10);
   const weekday = m[5] || '';

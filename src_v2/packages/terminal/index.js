@@ -49,6 +49,7 @@ import { registerTerminalFeixunAssets } from './core/group-assets-bridge.js';
 import { cleanDirtyFeixunData } from './core/physical-sync.js';
 import { checkAndCleanDirtyWorldbook } from './core/worldbook-sync.js';
 import { checkAndEnqueueSummaries } from './core/summary-engine.js';
+import { migrateLegacyFeixunTimesIfNeeded } from './core/feixun-time-migration.js';
 import { syncChattedContactsForRover } from './core/proactive-candidates.js';
 import {
   publishMainlineBridge,
@@ -342,6 +343,7 @@ async function bootTerminalRuntime() {
     () => {
       if (uiState.disposed) return;
       loadCustomCharsIntoDB();
+      migrateLegacyFeixunTimesIfNeeded().catch(() => {});
       uiState.activeDiscoverSubView = null;
       uiState.momentsStatusText = '';
       uiState.forumStatusText = '';
@@ -401,7 +403,11 @@ async function bootTerminalRuntime() {
 
   // 后台异步热更新表情包清单、CG 图鉴映射与 MVU 联动
   fxSyncEmojiMap(false);
-  checkAndEnqueueSummaries();
+  migrateLegacyFeixunTimesIfNeeded()
+    .catch(() => {})
+    .finally(() => {
+      if (!uiState.disposed) checkAndEnqueueSummaries();
+    });
 
   (async () => {
     await waitMvuReadyOptional();
