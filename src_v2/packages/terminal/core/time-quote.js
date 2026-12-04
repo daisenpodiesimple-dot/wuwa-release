@@ -81,8 +81,10 @@ export function fxParseGameTime(timeStr) {
     /^(新历|第)(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/
   );
   if (!m) return null;
-  const era = m[1];
-  const year = parseInt(m[2], 10);
+  const rawEra = m[1];
+  const rawYear = parseInt(m[2], 10);
+  const era = rawEra === '第' ? '新历' : rawEra;
+  const year = rawEra === '第' ? 623 + rawYear : rawYear;
   const month = parseInt(m[3], 10);
   const day = parseInt(m[4], 10);
   const weekday = m[5] || '';
