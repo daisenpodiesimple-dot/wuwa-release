@@ -19,6 +19,7 @@ import {
   replaceMvuMessage,
   toast,
 } from './host-env.js';
+import { isV1StatData } from '../../../shared/migration/v1-to-v2.js';
 import { calculateStoryLogic } from './story-calculator.js';
 import { syncInjections } from './prompt-injections.js';
 import { createBackupContext, plotRuntimeState } from './manual-actions.js';
@@ -272,7 +273,7 @@ function scheduleAiAdvanceFlow(data, hooks) {
 export async function runLogicFlow(vars, persist = false, hooks = {}) {
   if (plotRuntimeState.isLogicUpdating || hooks.isDisposed?.()) return;
   const data = vars?.stat_data;
-  if (!data) return;
+  if (!data || isV1StatData(data)) return;
 
   if (data.指令 && (data.指令.跳转版本 || data.指令.跳转版本_选项)) {
     scheduleAiJumpFlow(data, hooks);
@@ -336,6 +337,8 @@ export async function runHeartbeatTick(hooks) {
   try {
     const mvuData = await readMvuMessage(-1);
     if (mvuData && mvuData.stat_data) {
+      // 未迁移的 V1 旧档交由 v1-migration-flow 统一迁移落盘，心跳不直接套用 V2 补算
+      if (isV1StatData(mvuData.stat_data)) return;
       const plot = mvuData.stat_data.剧情 || {};
       const title = plot.剧情显示;
       const st = mvuData.stat_data._storyState || {};

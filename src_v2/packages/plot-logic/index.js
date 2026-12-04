@@ -17,6 +17,7 @@ import {
   runHeartbeatTick,
   runLogicFlow,
 } from './core/runtime-flow.js';
+import { runV1AutoMigration } from './core/v1-migration-flow.js';
 import {
   createOrUpdateUI,
   destroyStoryUI,
@@ -58,6 +59,7 @@ function registerSafeEvent(eventName, handler, cleanups) {
 async function bootPlotLogicRuntime() {
   let disposed = false;
   let heartbeatTimer = null;
+  let migrationTimer = null;
   const eventCleanups = [];
   const $ = getJQ();
 
@@ -68,6 +70,10 @@ async function bootPlotLogicRuntime() {
       if (heartbeatTimer) {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
+      }
+      if (migrationTimer) {
+        clearTimeout(migrationTimer);
+        migrationTimer = null;
       }
       while (eventCleanups.length > 0) {
         const fn = eventCleanups.pop();
@@ -108,13 +114,39 @@ async function bootPlotLogicRuntime() {
     return;
   }
 
+  const flowHooks = {
+    onUiUpdate: createOrUpdateUI,
+    isUiVisible: isStoryUiVisible,
+    isDisposed: () => disposed,
+  };
+
+  const scheduleV1MigrationCheck = (trigger, delayMs = 350) => {
+    if (disposed) return;
+    if (migrationTimer) {
+      clearTimeout(migrationTimer);
+      migrationTimer = null;
+    }
+    migrationTimer = setTimeout(() => {
+      migrationTimer = null;
+      if (disposed) return;
+      runV1AutoMigration(flowHooks, { trigger });
+    }, delayMs);
+  };
+
   const refreshWorldbookStoryMap = async () => {
     if (disposed) return;
     await syncStoryMapFromWorldbook(readPrimaryWorldbookEntries);
   };
 
   if (typeof tavern_events !== 'undefined' && tavern_events) {
-    registerSafeEvent(tavern_events.CHAT_CHANGED, refreshWorldbookStoryMap, eventCleanups);
+    registerSafeEvent(
+      tavern_events.CHAT_CHANGED,
+      async () => {
+        await refreshWorldbookStoryMap();
+        scheduleV1MigrationCheck('chat-changed', 400);
+      },
+      eventCleanups
+    );
     registerSafeEvent(tavern_events.CHARACTER_PAGE_LOADED, refreshWorldbookStoryMap, eventCleanups);
     if (tavern_events.WORLDINFO_UPDATED) {
       registerSafeEvent(tavern_events.WORLDINFO_UPDATED, refreshWorldbookStoryMap, eventCleanups);
@@ -180,12 +212,6 @@ async function bootPlotLogicRuntime() {
     );
   }
 
-  const flowHooks = {
-    onUiUpdate: createOrUpdateUI,
-    isUiVisible: isStoryUiVisible,
-    isDisposed: () => disposed,
-  };
-
   const mvu = getMvuInstance();
   if (mvu?.events?.VARIABLE_UPDATE_ENDED) {
     registerSafeEvent(
@@ -206,6 +232,8 @@ async function bootPlotLogicRuntime() {
   heartbeatTimer = setInterval(() => {
     runHeartbeatTick(flowHooks);
   }, 1000);
+
+  scheduleV1MigrationCheck('startup', 300);
 
   if ($ && typeof window !== 'undefined') {
     $(window).on('unload.wuwaStoryV2 pagehide.wuwaStoryV2', () => {
