@@ -7,6 +7,10 @@
  *   2. `var-schema`：根 Zod Schema `z.preprocess` 防剥离兜底
  */
 
+import { hasSubstantiveV2Domains } from './v2-domain-guard.js';
+
+export { hasSubstantiveV2Domains };
+
 const V1_SIGNATURE_KEYS = [
   '主角信息',
   '女性角色',
@@ -121,6 +125,7 @@ function normalizeInventory(raw) {
 export function isV1StatData(statData) {
   if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
   if (Number(statData._storyState?._schemaVer) === 2) return false;
+  if (hasSubstantiveV2Domains(statData)) return false;
   return V1_SIGNATURE_KEYS.some((key) => Object.prototype.hasOwnProperty.call(statData, key));
 }
 
