@@ -337,7 +337,7 @@ export async function runHeartbeatTick(hooks) {
   try {
     const mvuData = await readMvuMessage(-1);
     if (mvuData && mvuData.stat_data) {
-      // 未迁移的 V1 旧档交由 v1-migration-flow 弹窗处理，心跳不得静默覆盖
+      // 未迁移的 V1 旧档交由 v1-migration-flow 统一迁移落盘，心跳不直接套用 V2 补算
       if (isV1StatData(mvuData.stat_data)) return;
       const plot = mvuData.stat_data.剧情 || {};
       const title = plot.剧情显示;

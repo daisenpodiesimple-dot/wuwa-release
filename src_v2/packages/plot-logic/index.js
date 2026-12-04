@@ -17,7 +17,7 @@ import {
   runHeartbeatTick,
   runLogicFlow,
 } from './core/runtime-flow.js';
-import { checkAndPromptV1Migration } from './core/v1-migration-flow.js';
+import { runV1AutoMigration } from './core/v1-migration-flow.js';
 import {
   createOrUpdateUI,
   destroyStoryUI,
@@ -129,7 +129,7 @@ async function bootPlotLogicRuntime() {
     migrationTimer = setTimeout(() => {
       migrationTimer = null;
       if (disposed) return;
-      checkAndPromptV1Migration(flowHooks, { trigger });
+      runV1AutoMigration(flowHooks, { trigger });
     }, delayMs);
   };
 
