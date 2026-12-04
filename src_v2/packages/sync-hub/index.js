@@ -26,6 +26,7 @@ import {
 } from './core/host-bridge.js';
 import { syncManagedRegexes, syncVarSchemaIfNeeded } from './core/regex-var-sync.js';
 import { cleanupLegacyScriptButtons, syncAllHotUpdateScripts } from './core/script-hot-sync.js';
+import { syncManagedScriptTrees } from './core/script-tree-sync.js';
 import { checkAndSyncWorldbook } from './core/worldbook-sync.js';
 import { buildChangelogPopupContent, MUTE_CHECKBOX_ID } from './ui/popup-html.js';
 
@@ -165,6 +166,7 @@ async function bootSyncHub() {
       if (disposed) return null;
 
       const regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      const scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
       const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
 
       const selfUpdated = manual ? await scriptRes.reloadSelfIfNeeded() : false;
@@ -176,6 +178,7 @@ async function bootSyncHub() {
 
       const updatedItems = [...bootUpdatedScripts, ...scriptRes.updatedNames];
       if (regexRes.updated) updatedItems.push('正则');
+      if (scriptTreeRes.updated) updatedItems.push('角色脚本');
       if (varChanged) updatedItems.push('变量结构');
       const uniqueUpdated = Array.from(new Set(updatedItems));
 

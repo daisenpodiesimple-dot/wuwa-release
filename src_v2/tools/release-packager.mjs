@@ -143,6 +143,79 @@ function encodeWorldbookXorBase64(jsonString) {
   return cipherBuf.toString('base64');
 }
 
+function mapCcv3ScriptToManagedItem(node) {
+  if (!node || typeof node !== 'object' || node.type !== 'script') return null;
+  const id = String(node.id || '').trim();
+  const name = String(node.name || '').trim();
+  if (!id || !name) return null;
+  const rawButtons = Array.isArray(node.button?.buttons)
+    ? node.button.buttons
+        .filter((b) => b && typeof b === 'object')
+        .map((b) => ({ name: String(b.name || ''), visible: Boolean(b.visible) }))
+    : [];
+  return {
+    type: 'script',
+    id,
+    name,
+    enabled: node.enabled !== false,
+    content: String(node.content || '').replace(/\r\n/g, '\n'),
+    info: String(node.info ?? ''),
+    button: {
+      enabled: node.button?.enabled !== false,
+      buttons: rawButtons,
+    },
+    data: node.data && typeof node.data === 'object' && !Array.isArray(node.data) ? node.data : {},
+    export_with: {
+      data: node.export_with?.data !== false,
+      button: node.export_with?.button !== false,
+    },
+    preserveUserToggle: true,
+  };
+}
+
+function collectCcv3Scripts(rawNodes, out = []) {
+  if (!Array.isArray(rawNodes)) return out;
+  for (const node of rawNodes) {
+    if (!node || typeof node !== 'object') continue;
+    if (node.type === 'folder' && Array.isArray(node.scripts)) {
+      collectCcv3Scripts(node.scripts, out);
+    } else if (node.type === 'script') {
+      const mapped = mapCcv3ScriptToManagedItem(node);
+      if (mapped) out.push(mapped);
+    }
+  }
+  return out;
+}
+
+function loadRemovedScriptList(workspaceRoot, activeItems) {
+  const removedConfigPath = path.join(workspaceRoot, 'src_v2', 'tools', 'removed-scripts.json');
+  if (!fs.existsSync(removedConfigPath)) return [];
+
+  const parsed = JSON.parse(fs.readFileSync(removedConfigPath, 'utf8'));
+  const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.removed) ? parsed.removed : [];
+
+  const activeIds = new Set(activeItems.map((x) => x.id).filter(Boolean));
+  const activeNames = new Set(activeItems.map((x) => x.name).filter(Boolean));
+  const seen = new Set();
+  const result = [];
+
+  for (const entry of rawList) {
+    const id = typeof entry === 'string' ? entry.trim() : String(entry?.id || '').trim();
+    const name = typeof entry === 'string' ? '' : String(entry?.name || '').trim();
+    const runtimeKey = typeof entry === 'string' ? '' : String(entry?.runtimeKey || '').trim();
+    if (!id && !name) continue;
+    if ((id && activeIds.has(id)) || (name && activeNames.has(name))) continue;
+    const dedupKey = `${id}::${name}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    const item = { id, name };
+    if (runtimeKey) item.runtimeKey = runtimeKey;
+    result.push(item);
+  }
+
+  return result;
+}
+
 function loadRemovedRegexList(workspaceRoot, activeItems) {
   const removedConfigPath = path.join(workspaceRoot, 'src_v2', 'tools', 'removed-regexes.json');
   if (!fs.existsSync(removedConfigPath)) return [];
@@ -204,6 +277,26 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
   fs.writeFileSync(path.join(regexDir, 'regex-manifest.json'), regexManifestText, 'utf8');
   const regexManifestHash = sha256hex(Buffer.from(regexManifestText, 'utf8'));
 
+  // 1.5 全量受管酒馆助手脚本树清单（支持云端新增、更新与按 removed-scripts.json 精准清理）
+  const rawTh = cardData.extensions?.tavern_helper;
+  const rawThScripts = Array.isArray(rawTh)
+    ? (rawTh.find((entry) => Array.isArray(entry) && entry[0] === 'scripts')?.[1] || [])
+    : (rawTh?.scripts || []);
+  const scriptTreeItems = collectCcv3Scripts(rawThScripts);
+  const removedScripts = loadRemovedScriptList(workspaceRoot, scriptTreeItems);
+  const scriptTreesManifest = {
+    schema: 'wuwa-script-trees-sync/v2',
+    channel: channelPrefix,
+    updatedAt: nowIso,
+    items: scriptTreeItems,
+    removed: removedScripts,
+  };
+  const scriptsDir = path.join(r2ChannelDir, 'scripts');
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  const scriptTreesManifestText = JSON.stringify(scriptTreesManifest, null, 2) + '\n';
+  fs.writeFileSync(path.join(scriptsDir, 'script-trees-manifest.json'), scriptTreesManifestText, 'utf8');
+  const scriptTreesManifestHash = sha256hex(Buffer.from(scriptTreesManifestText, 'utf8'));
+
   // 2. 主世界书转换、版本印章提取与混淆编码
   const rawEntries = cardData.character_book?.entries || [];
   const wbEntries = rawEntries.map(mapCcv3EntryToTavernHelper);
@@ -248,6 +341,11 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
       hash: regexManifestHash,
       url: `${channelPrefix}/regex/regex-manifest.json`,
     },
+    scriptTrees: {
+      count: scriptTreeItems.length,
+      hash: scriptTreesManifestHash,
+      url: `${channelPrefix}/scripts/script-trees-manifest.json`,
+    },
     worldbook: {
       bookName: cardData.character_book?.name || 'WuWa World Info MVU',
       versionLabel: wbVersionLabel,
@@ -264,12 +362,13 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
 
   fs.writeFileSync(path.join(r2ChannelDir, 'release-manifest.json'), JSON.stringify(releaseManifest, null, 2) + '\n', 'utf8');
   console.log(
-    `📚 [release] 已打包全量清单: 正则 ${regexItems.length} 条 | 世界书 ${wbEntries.length} 条 (${wbVersionLabel}, build ${wbBuild})`
+    `📚 [release] 已打包全量清单: 正则 ${regexItems.length} 条 | 脚本 ${scriptTreeItems.length} 个 | 世界书 ${wbEntries.length} 条 (${wbVersionLabel}, build ${wbBuild})`
   );
 
   return {
     cardPngPath,
     regexManifestText,
+    scriptTreesManifestText,
     wbEncodedText,
     wbFileName,
     releaseManifest,

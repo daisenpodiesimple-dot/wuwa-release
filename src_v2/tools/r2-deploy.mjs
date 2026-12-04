@@ -237,7 +237,7 @@ export async function deployBetaArtifacts({
     await uploadIfChanged(`${channelPrefix}/opening/cover.png`, coverBuf, 'image/png', 'no-cache');
   }
 
-  // 3. 全量正则清单 + 编码世界书包 + 总控 release-manifest.json
+  // 3. 全量正则清单 + 受管脚本树清单 + 编码世界书包 + 总控 release-manifest.json
   if (releasePkg) {
     await uploadIfChanged(
       `${channelPrefix}/regex/regex-manifest.json`,
@@ -246,6 +246,15 @@ export async function deployBetaArtifacts({
       'no-cache, no-store, must-revalidate',
       { isJsonManifest: true }
     );
+    if (releasePkg.scriptTreesManifestText) {
+      await uploadIfChanged(
+        `${channelPrefix}/scripts/script-trees-manifest.json`,
+        Buffer.from(releasePkg.scriptTreesManifestText, 'utf8'),
+        'application/json; charset=utf-8',
+        'no-cache, no-store, must-revalidate',
+        { isJsonManifest: true }
+      );
+    }
     await uploadIfChanged(
       `${channelPrefix}/worldbook/${releasePkg.wbFileName}`,
       Buffer.from(releasePkg.wbEncodedText, 'utf8'),
