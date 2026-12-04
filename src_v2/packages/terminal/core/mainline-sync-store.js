@@ -23,7 +23,7 @@ import {
   extractFloorStatData, parseMainlineGroups, parseMainlineProtocols, resolveFeixunGroupKey,
 } from './mainline-parser.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
-import { buildMomentsMainlineDigest } from './moments-planner.js';
+import { enqueueForumSeeds, reconcileForumSeeds } from './forum-mutations.js';
 
 export async function syncMainlineWorldbookToggle(enabled) {
   try {
@@ -209,13 +209,16 @@ export async function reconcileMainlineWindow(windowSize = 14) {
 
   const validMsgHashes = new Map();
   const validGroupHashes = new Map();
+  const validSeedHashes = new Map();
   const validMessagesToEnsure = [];
+  const validSeedsToEnsure = [];
 
   for (const m of recentMsgs) {
     if (!m || typeof m.message_id !== 'number') continue;
     if (m.role !== 'assistant') {
       validMsgHashes.set(m.message_id, new Set());
       validGroupHashes.set(m.message_id, new Set());
+      validSeedHashes.set(m.message_id, new Set());
       continue;
     }
     const statData = extractFloorStatData(m);
@@ -228,7 +231,9 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     });
     validMsgHashes.set(m.message_id, new Set(parsed.messages.map((x) => x.hash)));
     validGroupHashes.set(m.message_id, new Set(parsed.groups.map((x) => x.hash)));
+    validSeedHashes.set(m.message_id, new Set((parsed.forumSeeds || []).map((x) => x.hash)));
     parsed.messages.forEach((x) => validMessagesToEnsure.push(x));
+    (parsed.forumSeeds || []).forEach((x) => validSeedsToEnsure.push(x));
   }
 
   let logsChanged = false;
@@ -275,9 +280,13 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     if (unreadChanged) await saveUnreadCounts(unreads);
   }
 
-  // 双向幂等补齐：Swipe/编辑切回带 <fx_msg> 的楼层时自动补录缺失消息
+  // 双向幂等补齐：Swipe/编辑切回带 <fx_msg> / <fx_forum_seed> 的楼层时自动对账与补录
   if (validMessagesToEnsure.length > 0) {
     await importMainlineMessages(validMessagesToEnsure, { silentUnread: true });
+  }
+  await reconcileForumSeeds(validSeedHashes, scanStart, lastId);
+  if (validSeedsToEnsure.length > 0) {
+    await enqueueForumSeeds(validSeedsToEnsure);
   }
 
   uiHooks.renderCheckpointsMonitor();
@@ -358,8 +367,6 @@ export function readMainlineContextForPrompt() {
         );
       }
     }
-    const momentsDigest = buildMomentsMainlineDigest();
-    if (momentsDigest) lines.push(momentsDigest);
     return lines.join('\n');
   } catch { return ''; }
 }

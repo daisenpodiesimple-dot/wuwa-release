@@ -32,6 +32,7 @@ function getPersistentRuntimeBucket() {
       isMainGenerating: false,
       firedMainlineHashes: [],
       lastWbSyncSig: null,
+      wbSyncSigs: {},
       proactiveVer: 0,
     };
   }
@@ -91,7 +92,9 @@ export const uiState = {
   pendingMomentsScrollTop: null,
   /** 好友动态状态提示文案 */
   momentsStatusText: '',
-  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'set-moments' | 'api' | 'about' */
+  /** 索拉论坛状态提示文案 */
+  forumStatusText: '',
+  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'set-moments' | 'set-forum' | 'api' | 'about' */
   activeOverlayView: null,
   currentChatChar: null,
   pageSize: 20,
@@ -143,6 +146,7 @@ export const uiHooks = {
   handleForumBack: () => false,
   updateDiscoverBadge: () => {},
   openMomentsSettingsView: () => {},
+  openForumSettingsView: () => {},
   renderCheckpointsMonitor: () => {},
   openTerminalToChat: async () => {},
   openCGGallery: () => {},

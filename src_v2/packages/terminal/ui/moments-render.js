@@ -28,6 +28,7 @@ import {
 } from '../core/moments-planner.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hasPendingMomentsTask } from '../core/moments-engine.js';
+import { getForumUnreadMeta } from '../core/forum-store.js';
 import { hydrateMediaImages } from './kit/media.js';
 
 const SCENE_PALETTES = [
@@ -116,7 +117,7 @@ export function buildScenePhotoHtml(post) {
   );
 }
 
-function buildPlayerPhotoHtml(post) {
+export function buildPlayerPhotoHtml(post) {
   const placeBadgeHtml = post.place
     ? `<span class="fx-mom-photo-place-badge"><i class="fa-solid fa-location-dot"></i><span>${escHtml(post.place)}</span></span>`
     : '';
@@ -193,11 +194,14 @@ export function updateDiscoverBadge() {
   const p$ = getJQ();
   if (!p$) return;
   const { count, author, notifCount, latestNotifAuthor } = getMomentsUnreadMeta();
-  const hasAnyUnread = count > 0 || notifCount > 0;
-  p$('#fx-discover-badge').toggle(hasAnyUnread);
+  const forumUnread = getForumUnreadMeta();
+  const hasMomUnread = count > 0 || notifCount > 0;
+  const hasForumUnread = forumUnread.count > 0 || forumUnread.notifCount > 0;
+  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread);
+
   const $prev = p$('#fx-discover-mom-preview');
   if ($prev.length) {
-    if (hasAnyUnread) {
+    if (hasMomUnread) {
       const pickAuthor = author || latestNotifAuthor;
       const src =
         (pickAuthor && pickAuthor !== MOMENTS_PLAYER_TOKEN ? fxResolveAvatar(pickAuthor) : '') ||
@@ -206,6 +210,15 @@ export function updateDiscoverBadge() {
       $prev.css('display', 'inline-flex');
     } else {
       $prev.hide();
+    }
+  }
+  const $frmBadge = p$('#fx-discover-forum-badge');
+  if ($frmBadge.length) {
+    const totalFrm = forumUnread.count + forumUnread.notifCount;
+    if (totalFrm > 0) {
+      $frmBadge.text(totalFrm > 99 ? '99+' : String(totalFrm)).css('display', 'inline-flex');
+    } else {
+      $frmBadge.hide();
     }
   }
   const $notifWrap = p$('#fx-mom-notif-wrap');
@@ -219,6 +232,15 @@ export function updateDiscoverBadge() {
       $notifWrap.addClass('is-show');
     } else {
       $notifWrap.removeClass('is-show');
+    }
+  }
+  const $frmNotifWrap = p$('#fx-frm-notif-wrap');
+  if ($frmNotifWrap.length) {
+    if (forumUnread.notifCount > 0) {
+      p$('#fx-frm-notif-text').text(`收到 ${forumUnread.notifCount} 条新回复`);
+      $frmNotifWrap.addClass('is-show');
+    } else {
+      $frmNotifWrap.removeClass('is-show');
     }
   }
 }
@@ -294,13 +316,16 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
       `<article class="fx-mom-card" data-post-id="${escHtml(post.id)}">` +
         resolveAuthorAvatarHtml(post.author, true) +
         `<div class="fx-mom-body">` +
-          `<div class="fx-mom-author">${buildActorLinkHtml(post.author)}</div>` +
+          `<div class="fx-mom-head-row">` +
+            `<div class="fx-mom-author">${buildActorLinkHtml(post.author)}</div>` +
+            `<div class="fx-mom-head-sync">${syncChipHtml}</div>` +
+          `</div>` +
           (post.text ? `<div class="fx-mom-text">${renderTextWithEmojis(post.text, false)}</div>` : '') +
           photoHtml + placeHtml +
           `<div class="fx-mom-footer">` +
             `<div class="fx-mom-meta-left">` +
               `<span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>` +
-              syncChipHtml + delBtnHtml +
+              delBtnHtml +
             `</div>` +
             `<div class="fx-mom-actions">` +
               `<button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button>` +
@@ -321,13 +346,13 @@ export function buildDigestModalContent() {
   const cfg = getMomentsConfig();
   if (cfg.sync_to_mainline === false) {
     return {
-      meta: '当前已在「动态设置」中关闭正文同步，主线剧情不会读取好友动态。',
+      meta: '当前已在「动态设置」中关闭正文同步，好友动态世界书条目已自动卸载。',
       html: '<div class="fx-mom-empty" style="padding:26px 8px;">未开启正文同步</div>',
     };
   }
   const posts = getMainlineSyncedPosts();
   const modeHint = cfg.sync_prioritize_interacted ? '（优先包含你点赞或评论过的动态）' : '';
-  const meta = `已开启正文同步${modeHint}：主线最多读取 ${cfg.sync_limit} 条未排除的动态（当前命中 ${posts.length} 条）。点击动态时间旁的「正文可见」可单条排除。`;
+  const meta = `独立世界书条目同步中（深度 ${cfg.sync_depth}）${modeHint}：最多同步 ${cfg.sync_limit} 条（当前命中 ${posts.length} 条，无动态时自动卸载）。`;
   if (posts.length === 0) {
     return { meta, html: '<div class="fx-mom-empty" style="padding:26px 8px;">当前暂无同步给正文的动态</div>' };
   }

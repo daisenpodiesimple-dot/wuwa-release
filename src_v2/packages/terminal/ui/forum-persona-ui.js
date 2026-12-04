@@ -1,23 +1,21 @@
 /**
  * @file forum-persona-ui.js
- * @description 索拉论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置）统一前端控制器
+ * @description 索拉论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置）持久化前端控制器
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
-import { FORUM_IP_PRESETS, FORUM_RANDOM_NICKS } from '../data/forum-sample-data.js';
+import { FORUM_IP_PRESETS, FORUM_RANDOM_NICKS } from '../data/forum-config.js';
 import { inferRegionFromPlace, getRegionParent } from '../data/char-regions.js';
 import { getJQ, notify } from '../core/host-env.js';
 import { getCurrentWorldPlace } from '../core/time-quote.js';
+import { getForumPersonaStored, saveForumPersonaStored } from '../core/forum-store.js';
 import { openFxSheet, closeFxSheet, isFxSheetOpen } from './kit/overlay.js';
 
-const DIRECT_IPS = new Set(['今州', '玄方地界', '拉古那', '七丘', '拉海洛', '黑海岸']);
+const DIRECT_IPS = new Set([
+  '今州', '玄方地界', '明庭', '梦州', '越州', '华胥研究院',
+  '拉古那', '七丘', '拉海洛', '黑海岸',
+]);
 const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
-
-const personaState = {
-  nickname: '匿名共鸣者',
-  ipMode: 'auto', // 'auto' | 'manual'
-  manualIp: '',
-};
 
 function pickAvColor(name) {
   let h = 0;
@@ -27,11 +25,19 @@ function pickAvColor(name) {
 
 /**
  * 读取玩家当前所在地变量并自动推断论坛 IP 属地：
- * 精确命中 6 细区直接返回；瑝珑其余地区回退「瑝珑」；黎那汐塔其余地区回退「黎那汐塔」；无法识别回退「未知」
+ * 精确命中具体地名优先（乘霄山/黎乔利群岛/莉莉兰德/星炬学院/罗伊冰原/浮光林等），其次走 char-regions 推断
  */
 export function detectAutoForumIp() {
   const worldPlace = String(getCurrentWorldPlace() || '').trim();
   if (!worldPlace) return { ip: '未知', worldPlace: '' };
+  if (/乘霄山|虹镇|落泉居/.test(worldPlace)) return { ip: '乘霄山', worldPlace };
+  if (/黎乔利/.test(worldPlace)) return { ip: '黎乔利群岛', worldPlace };
+  if (/莉莉兰德/.test(worldPlace)) return { ip: '莉莉兰德', worldPlace };
+  if (/星炬/.test(worldPlace)) return { ip: '星炬学院', worldPlace };
+  if (/罗伊冰原|冰原/.test(worldPlace)) return { ip: '罗伊冰原', worldPlace };
+  if (/浮光林/.test(worldPlace)) return { ip: '浮光林', worldPlace };
+  if (/重州/.test(worldPlace)) return { ip: '重州', worldPlace };
+
   const inferred = inferRegionFromPlace(worldPlace);
   if (DIRECT_IPS.has(inferred)) return { ip: inferred, worldPlace };
   const parent = getRegionParent(inferred);
@@ -41,10 +47,11 @@ export function detectAutoForumIp() {
 }
 
 export function getForumPersona() {
+  const stored = getForumPersonaStored();
   const { ip: autoIp, worldPlace } = detectAutoForumIp();
-  const isManual = personaState.ipMode === 'manual' && Boolean(personaState.manualIp.trim());
-  const ip = isManual ? personaState.manualIp.trim() : autoIp;
-  const nickname = personaState.nickname.trim() || '匿名共鸣者';
+  const isManual = stored.ipMode === 'manual' && Boolean(stored.manualIp.trim());
+  const ip = isManual ? stored.manualIp.trim() : autoIp;
+  const nickname = stored.nickname.trim() || '匿名共鸣者';
   return { nickname, ip, ipMode: isManual ? 'manual' : 'auto', autoIp, worldPlace };
 }
 
@@ -151,7 +158,7 @@ export function bindForumPersonaEvents() {
     renderPersonaSheetChips(val, false);
   });
 
-  p$('#fx-frm-persona-save').on('click', () => {
+  p$('#fx-frm-persona-save').on('click', async () => {
     const nick = String(p$('#fx-frm-persona-nick').val() || '').trim();
     const ipVal = String(p$('#fx-frm-persona-ip').val() || '').trim();
     const isAuto = Boolean($sheet.data('draftAuto'));
@@ -165,11 +172,14 @@ export function bindForumPersonaEvents() {
       p$('#fx-frm-persona-ip')[0]?.focus();
       return;
     }
-    personaState.nickname = nick;
-    personaState.ipMode = isAuto ? 'auto' : 'manual';
-    personaState.manualIp = isAuto ? '' : ipVal;
+    await saveForumPersonaStored({
+      nickname: nick,
+      ipMode: isAuto ? 'auto' : 'manual',
+      manualIp: isAuto ? '' : ipVal,
+    });
     renderPersonaBars();
     closeForumPersonaSheet();
+    notify('success', '马甲已保存');
   });
 
   p$('#fx-frm-compose-persona, #fx-frm-reply-persona-btn').on('click', (e) => {

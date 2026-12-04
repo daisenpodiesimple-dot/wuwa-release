@@ -28,7 +28,7 @@ import {
 } from '../core/moments-engine.js';
 import { syncHeaderAndViews, openTerminalToChat, switchRootTab } from './shell-layout.js';
 import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
-import { createImmersiveScrollController } from './kit/media.js';
+import { createImmersiveScrollController, createOverlayScrollbarController } from './kit/media.js';
 import {
   fxCloseEmojiPanel,
   fxRestoreEmojiPanelToChat,
@@ -100,17 +100,15 @@ const syncImmersiveHeader = createImmersiveScrollController({
   },
 });
 
-function syncMomentsBackdropPos() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const top = Math.max(0, Number(p$('#fx-mom-scroll')[0]?.scrollTop) || 0);
-  const bg = p$('#fx-mom-cover-backdrop')[0];
-  if (bg) bg.style.transform = `translate3d(0, ${-Math.min(top, 260)}px, 0)`;
-}
+const syncMomentsScrollbar = createOverlayScrollbarController({
+  scrollSel: '#fx-mom-scroll',
+  trackSel: '#fx-mom-scrollbar',
+  thumbSel: '#fx-mom-scrollbar-thumb',
+});
 
 function syncScrollHeaderState(immediate = false) {
   syncImmersiveHeader(immediate);
-  syncMomentsBackdropPos();
+  syncMomentsScrollbar(immediate);
 }
 
 function refreshSyncChipsInPlace() {
@@ -122,15 +120,19 @@ function refreshSyncChipsInPlace() {
   plan.posts.forEach((post) => {
     const $card = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${post.id}"]`);
     if (!$card.length) return;
-    $card.find('.fx-mom-sync-chip').remove();
-    if (!syncOn) return;
+    const $slot = $card.find('.fx-mom-head-sync');
+    if (!$slot.length) return;
+    if (!syncOn) {
+      $slot.empty();
+      return;
+    }
     const isSynced = syncedSet.has(post.id);
     const chipHtml = isSynced
       ? `<button type="button" class="fx-mom-sync-chip" data-mom-action="toggle-sync" data-post-id="${post.id}" title="这条动态会同步给正文剧情，点击可设为不同步">正文可见</button>`
       : post.excludeFromMainline
         ? `<button type="button" class="fx-mom-sync-chip is-off" data-mom-action="toggle-sync" data-post-id="${post.id}" title="已手动排除出正文同步，点击恢复">已排除同步</button>`
         : '';
-    if (chipHtml) $card.find('.fx-mom-time').after(chipHtml);
+    $slot.html(chipHtml);
   });
 }
 
@@ -307,6 +309,7 @@ export function mountAndBindMomentsUI() {
     openRefreshRegionSheet();
   });
   p$('#fx-mom-scroll').on('scroll', () => syncScrollHeaderState());
+  syncMomentsScrollbar(true);
   p$('#fx-mom-hero-avatar').on('click', (e) => { e.stopPropagation(); switchRootTab('me'); });
 
   bindMomentsComposeAndOverlays({

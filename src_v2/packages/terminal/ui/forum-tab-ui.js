@@ -1,66 +1,66 @@
 /**
  * @file forum-tab-ui.js
- * @description 发现页「索拉论坛」前端挂载、沉浸式渐变与 FLIP 头像升起转场、发帖/刷新底部弹窗与详情浏览
+ * @description 发现页「索拉论坛」前端主控（地区好友解锁门禁、沉浸转场、原地展开热议栏、乱入竞猜跳飞讯与灯箱查看）
  */
 
 import forumViewHtml from './templates/forum-view.html';
-import { FORUM_CHANNELS, FORUM_CHANNEL_MAP, FORUM_SAMPLE_POSTS } from '../data/forum-sample-data.js';
-import { getHostDoc, getJQ } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
+import { getHostDoc, getJQ, notify, hostConfirm } from '../core/host-env.js';
+import { uiState, uiHooks } from '../core/state.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
+import { syncForumToWorldbook } from '../core/worldbook-sync.js';
+import { getForumConfig, getForumStore, getForumUnreadMeta, markForumRead, markForumNotificationsRead } from '../core/forum-store.js';
+import { toggleForumLike, toggleForumPostMainlineSync, deleteForumPost } from '../core/forum-mutations.js';
+import { getForumUnlockStatus, getUnlockedForumIds, getUnlockedContactSet, getMainlineSyncedForumPostIds } from '../core/forum-planner.js';
+import { hasPendingForumTask, cancelQueuedForumPostTasks } from '../core/forum-engine.js';
 import { syncHeaderAndViews } from './shell-layout.js';
-import { openFxSheet, closeFxSheet, bindToggleSearchBar } from './kit/overlay.js';
+import { openFxModal, closeFxModal, bindToggleSearchBar } from './kit/overlay.js';
 import { createImmersiveScrollController, syncPanelHeaderHeight } from './kit/media.js';
-import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
-import {
-  fxCloseEmojiPanel,
-  fxRestoreEmojiPanelToChat,
-  fxOpenScopedEmojiPicker,
-} from './emoji-panel-ui.js';
+import { bindEmojiTokenInput } from './composer-tokens.js';
 import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 import {
-  bindForumPersonaEvents,
-  openForumPersonaSheet,
-  closeForumPersonaSheet,
-  isForumPersonaSheetOpen,
-  renderPersonaBars,
+  bindForumPersonaEvents, openForumPersonaSheet, closeForumPersonaSheet,
+  isForumPersonaSheetOpen, renderPersonaBars,
 } from './forum-persona-ui.js';
 import {
-  buildForumGridHtml,
-  buildForumDockHtml,
-  buildForumFeedHtml,
-  buildForumDetailHtml,
-  buildForumPostSearchText,
-  buildForumRefreshSheetHtml,
-  buildForumComposeForumsHtml,
-  applyFlipAvatarMotion,
-  hydrateForumMediaImages,
+  setForumComposeForum, clearPendingForumPhoto, clearPendingForumScene,
+  closeForumSheets, isForumSheetOpen, openRefreshSheet,
+  bindForumComposeEvents, handleForumSheetAction,
+} from './forum-compose-ui.js';
+import {
+  getDetailPostId, resetForumDetailState, renderForumDetail, openPostDetail,
+  closePostDetail, submitDetailReply, resizeForumReplyInput, handleForumDetailAction,
+} from './forum-detail-ui.js';
+import { bindForumGuessEvents, handleForumGuessAction } from './forum-guess-ui.js';
+import {
+  buildForumGridHtml, buildForumDockHtml, buildForumHotBarHtml, buildForumFeedHtml,
+  buildForumPostSearchText, buildForumDigestModalContent, buildForumNotifModalHtml,
+  applyFlipAvatarMotion, hydrateForumMediaImages,
 } from './forum-render.js';
 
 const forumState = {
   activeForum: 'all',
-  composeForum: 'huanglong',
   searchQuery: '',
-  detailPostId: null,
-  onlyOp: false,
-  replyTargetAuthor: '',
-  replyTargetKey: '',
-  posts: FORUM_SAMPLE_POSTS.map((p) => JSON.parse(JSON.stringify(p))),
+  hotExpanded: false,
+  hotScrollLeft: 0,
 };
 
-/** 复用全局 #fx-emoji-panel，并以纯净单组模式仅展示咕咕河豚 */
-function openForumEmojiPicker(targetEl, triggerEl) {
-  fxOpenScopedEmojiPicker({
-    triggerEl,
-    chatKey: 'group_forum',
-    context: {
-      simpleGroupId: 'guguhetun',
-      onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag),
-    },
-  });
+let toastTimer = null;
+
+function showForumToast(msg) {
+  const p$ = getJQ();
+  if (!p$) return;
+  const $pill = p$('#fx-frm-toast-pill');
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (!msg) { $pill.removeClass('is-show'); return; }
+  $pill.text(msg).addClass('is-show');
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    p$('#fx-frm-toast-pill').removeClass('is-show');
+    if (uiState.forumStatusText === msg) uiState.forumStatusText = '';
+  }, 2400);
 }
 
-/** 轻量滚动顶栏状态同步（复用公共防闪烁迟滞滚动控制器） */
 const syncForumScrollHeader = createImmersiveScrollController({
   scrollSel: '#fx-frm-scroll',
   scrolledClass: 'fx-forum-scrolled',
@@ -68,7 +68,7 @@ const syncForumScrollHeader = createImmersiveScrollController({
   exitTop: 12,
   forceTop: 28,
   isViewActive: () => uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum' && !uiState.activeOverlayView,
-  isDisabled: () => Boolean(forumState.detailPostId),
+  isDisabled: () => Boolean(getDetailPostId()),
 });
 
 function syncForumHeaderChrome() {
@@ -79,13 +79,14 @@ function syncForumHeaderChrome() {
   if (uiState.activeRootTab !== 'discover' || uiState.activeDiscoverSubView !== 'forum' || uiState.activeOverlayView) {
     return;
   }
-  const inDetail = Boolean(forumState.detailPostId);
+  const detailId = getDetailPostId();
+  const inDetail = Boolean(detailId);
   $panel.toggleClass('fx-forum-in-detail', inDetail);
   syncForumScrollHeader(true);
 
   const ch = FORUM_CHANNEL_MAP[forumState.activeForum];
   if (inDetail) {
-    const post = forumState.posts.find((x) => x.id === forumState.detailPostId);
+    const post = getForumStore().posts.find((x) => x.id === detailId);
     const postCh = post ? FORUM_CHANNEL_MAP[post.forum] : null;
     p$('#fx-header-title').text(postCh ? postCh.name : '帖子详情');
     p$('#fx-forum-search-btn, #fx-forum-plus-btn').hide();
@@ -96,11 +97,29 @@ function syncForumHeaderChrome() {
   }
 }
 
-function renderForumStage() {
+function syncHotBarOverflow() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const chipsEl = p$('#fx-frm-hot-chips')[0];
+  const btnEl = p$('#fx-frm-hot-expand-btn')[0];
+  if (!chipsEl || !btnEl) return;
+  if (forumState.hotExpanded) {
+    btnEl.style.display = 'inline-flex';
+    return;
+  }
+  if (forumState.hotScrollLeft > 0) chipsEl.scrollLeft = forumState.hotScrollLeft;
+  const overflows = chipsEl.scrollWidth > chipsEl.clientWidth + 4;
+  btnEl.style.display = overflows ? 'inline-flex' : 'none';
+}
+
+function renderForumStage(unlockStatus, store) {
   const p$ = getJQ();
   if (!p$) return;
   const $view = p$('#fx-view-forum');
   const $stage = p$('#fx-frm-stage');
+  if (forumState.activeForum !== 'all' && !unlockStatus[forumState.activeForum]?.unlocked) {
+    forumState.activeForum = 'all';
+  }
   const isHero = forumState.activeForum !== 'all';
 
   $view.attr('data-forum', forumState.activeForum);
@@ -109,7 +128,7 @@ function renderForumStage() {
     p$(this).toggleClass('is-active', p$(this).attr('data-atmo') === forumState.activeForum);
   });
 
-  const $grid = p$('#fx-frm-grid').html(buildForumGridHtml());
+  const $grid = p$('#fx-frm-grid').html(buildForumGridHtml(unlockStatus, store.unreadByForum));
   hydrateForumMediaImages($grid[0]);
 
   if (isHero) {
@@ -124,75 +143,82 @@ function renderForumStage() {
     }
     p$('#fx-frm-hero-title').text(ch.name);
     p$('#fx-frm-hero-desc').text(ch.desc);
-
     const infoEl = p$('#fx-frm-hero-info')[0];
-    if (infoEl) {
-      infoEl.style.animation = 'none';
-      void infoEl.offsetWidth;
-      infoEl.style.animation = '';
-    }
-    const $dock = p$('#fx-frm-hero-dock').html(buildForumDockHtml(forumState.activeForum));
+    if (infoEl) { infoEl.style.animation = 'none'; void infoEl.offsetWidth; infoEl.style.animation = ''; }
+    const $dock = p$('#fx-frm-hero-dock').html(buildForumDockHtml(forumState.activeForum, unlockStatus));
     hydrateForumMediaImages($dock[0]);
   }
   syncForumHeaderChrome();
 }
 
-function renderForumFeed(stagger = false) {
+function renderForumNotifPill() {
   const p$ = getJQ();
   if (!p$) return;
+  const cnt = getForumUnreadMeta().notifCount || 0;
+  p$('#fx-frm-notif-wrap').toggleClass('is-show', cnt > 0);
+  if (cnt > 0) p$('#fx-frm-notif-text').text(`收到 ${cnt} 条新互动`);
+}
+
+function renderForumFeed(stagger = false, preloaded = null) {
+  const p$ = getJQ();
+  if (!p$) return;
+  const store = preloaded?.store || getForumStore();
+  const unlockStatus = preloaded?.unlockStatus || getForumUnlockStatus();
+  const unlockedIds = getUnlockedForumIds(unlockStatus);
+  const unlockedSet = new Set(unlockedIds);
+
+  renderForumNotifPill();
+  p$('#fx-frm-hot-slot').html(
+    buildForumHotBarHtml(store.hotWords, forumState.activeForum, unlockedIds, forumState.hotExpanded)
+  );
+  setTimeout(syncHotBarOverflow, 0);
+
   const q = forumState.searchQuery.trim().toLowerCase();
-  const filtered = forumState.posts.filter((post) => {
+  const filtered = (store.posts || []).filter((post) => {
+    if (!post || !unlockedSet.has(post.forum)) return false;
     if (forumState.activeForum !== 'all' && post.forum !== forumState.activeForum) return false;
     if (!q) return true;
     return buildForumPostSearchText(post).includes(q);
   });
-  const $feed = p$('#fx-frm-feed').html(buildForumFeedHtml(filtered, forumState.activeForum, stagger));
+
+  const syncOn = getForumConfig().sync_to_mainline !== false;
+  const syncedSet = syncOn ? getMainlineSyncedForumPostIds() : new Set();
+  const $feed = p$('#fx-frm-feed').html(
+    buildForumFeedHtml(filtered, forumState.activeForum, {
+      stagger, unlockedCount: unlockedIds.length, searchQuery: q, syncedSet, syncOn,
+      store, unlockedContactSet: getUnlockedContactSet(),
+    })
+  );
   hydrateForumMediaImages($feed[0]);
 }
 
-function renderForumDetail() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const post = forumState.posts.find((x) => x.id === forumState.detailPostId);
-  if (!post) return;
-  const $scroll = p$('#fx-frm-detail-scroll').html(buildForumDetailHtml(post, forumState.onlyOp, forumState.replyTargetKey));
-  hydrateForumMediaImages($scroll[0]);
-  syncReplyTargetUI();
+function doClosePostDetail() {
+  closePostDetail({
+    onAfterClose: () => {
+      renderForumFeed(false);
+      syncForumHeaderChrome();
+    },
+  });
 }
 
-function renderForumSheetOptions() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $refBody = p$('#fx-frm-refresh-body').html(buildForumRefreshSheetHtml());
-  hydrateForumMediaImages($refBody[0]);
-
-  const $cRow = p$('#fx-frm-compose-forums').html(buildForumComposeForumsHtml(forumState.composeForum));
-  hydrateForumMediaImages($cRow[0]);
-  renderPersonaBars();
-}
-
-function syncReplyTargetUI() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const hasTarget = Boolean(forumState.replyTargetAuthor);
-  p$('#fx-frm-reply-target').toggleClass('is-show', hasTarget);
-  p$('#fx-frm-detail-scroll .is-replying').removeClass('is-replying');
-  if (forumState.replyTargetKey) {
-    p$(`#fx-frm-detail-scroll [data-frm-reply-key="${forumState.replyTargetKey}"]`).addClass('is-replying');
-  }
-  if (hasTarget) {
-    p$('#fx-frm-reply-target-text').empty().append('回复 ').append(p$('<b></b>').text(forumState.replyTargetAuthor));
-    p$('#fx-frm-reply-input').attr('placeholder', `回复 ${forumState.replyTargetAuthor}...`);
-  } else {
-    p$('#fx-frm-reply-input').attr('placeholder', '写一句回复...');
-  }
+function doOpenPostDetail(postId, focusInput = false) {
+  openPostDetail(postId, focusInput, { onSyncChrome: syncForumHeaderChrome });
 }
 
 function selectForumWithMotion(nextForum, triggerEl) {
   const p$ = getJQ();
   if (!p$ || nextForum === forumState.activeForum) return;
-  const prevForum = forumState.activeForum;
+  const unlockStatus = getForumUnlockStatus();
+  if (nextForum !== 'all' && !unlockStatus[nextForum]?.unlocked) {
+    const st = unlockStatus[nextForum];
+    const ch = FORUM_CHANNEL_MAP[nextForum];
+    if (ch && st) {
+      notify('info', `需结识至少 ${st.minRequired} 位${ch.region}好友后开放${ch.name}（当前 ${st.count}/${st.minRequired}）`);
+    }
+    return;
+  }
 
+  const prevForum = forumState.activeForum;
   let sourceRect = null;
   if (nextForum !== 'all' && triggerEl) {
     const orb = triggerEl.querySelector('.fx-frm-logo-orb, .fx-frm-dock-ico');
@@ -203,9 +229,15 @@ function selectForumWithMotion(nextForum, triggerEl) {
   }
 
   forumState.activeForum = nextForum;
-  if (nextForum !== 'all') forumState.composeForum = nextForum;
-  renderForumStage();
-  renderForumFeed(true);
+  forumState.hotExpanded = false;
+  forumState.hotScrollLeft = 0;
+  if (nextForum !== 'all') {
+    setForumComposeForum(nextForum);
+    markForumRead(nextForum).then(() => uiHooks.updateDiscoverBadge()).catch(() => {});
+  }
+  const store = getForumStore();
+  renderForumStage(unlockStatus, store);
+  renderForumFeed(true, { store, unlockStatus });
 
   const targetEl =
     nextForum !== 'all'
@@ -225,82 +257,77 @@ function selectForumWithMotion(nextForum, triggerEl) {
   if (scrollEl) scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function closeForumSheets() {
-  closeForumPersonaSheet();
-  closeFxSheet('#fx-frm-refresh-sheet');
-  closeFxSheet('#fx-frm-compose-sheet');
-  fxCloseEmojiPanel(false);
-}
-
-function openPostDetail(postId, focusInput = false) {
+export function openForumDigestModal() {
   const p$ = getJQ();
   if (!p$) return;
-  closeForumSheets();
-  forumState.detailPostId = postId;
-  forumState.onlyOp = false;
-  forumState.replyTargetAuthor = '';
-  forumState.replyTargetKey = '';
-  renderForumDetail();
-  renderPersonaBars();
-  const detailScroll = p$('#fx-frm-detail-scroll')[0];
-  if (detailScroll) detailScroll.scrollTop = 0;
-  p$('#fx-frm-list-screen').addClass('is-receded');
-  p$('#fx-frm-detail-screen').addClass('is-open').attr('aria-hidden', 'false');
-  p$('#fx-frm-fab-stack').addClass('is-hidden');
-  syncForumHeaderChrome();
-  if (focusInput) setTimeout(() => p$('#fx-frm-reply-input').trigger('focus'), 320);
-}
-
-function closePostDetail() {
-  const p$ = getJQ();
-  if (!p$) return;
-  forumState.detailPostId = null;
-  forumState.replyTargetAuthor = '';
-  forumState.replyTargetKey = '';
-  fxRestoreEmojiPanelToChat();
-  p$('#fx-frm-detail-screen').removeClass('is-open').attr('aria-hidden', 'true');
-  p$('#fx-frm-list-screen').removeClass('is-receded');
-  p$('#fx-frm-fab-stack').removeClass('is-hidden');
-  renderForumFeed(false);
-  syncForumHeaderChrome();
+  const { meta, html } = buildForumDigestModalContent();
+  p$('#fx-frm-digest-meta').text(meta);
+  p$('#fx-frm-digest-body').html(html);
+  openFxModal('#fx-frm-digest-modal');
 }
 
 export function renderForumView() {
-  renderForumStage();
-  renderForumFeed(false);
+  const p$ = getJQ();
+  if (!p$ || !p$('#fx-view-forum').length) return;
+  const store = getForumStore();
+  const unlockStatus = getForumUnlockStatus();
+  p$('#fx-frm-fab-refresh').toggleClass('is-spinning', hasPendingForumTask(null));
+  renderForumStage(unlockStatus, store);
+  renderForumFeed(false, { store, unlockStatus });
   renderPersonaBars();
-  if (forumState.detailPostId) renderForumDetail();
+  uiHooks.updateDiscoverBadge();
+  if (uiState.forumStatusText && !uiState.forumStatusText.includes('正在')) {
+    showForumToast(uiState.forumStatusText);
+  }
+
+  // 从飞讯私聊返回论坛时精准恢复原帖与滚动高度
+  const ret = uiState.pendingForumReturnState;
+  if (ret) {
+    uiState.pendingForumReturnState = null;
+    const listScroll = p$('#fx-frm-scroll')[0];
+    if (listScroll && ret.listScrollTop) listScroll.scrollTop = ret.listScrollTop;
+    if (ret.detailPostId && store.posts.some((x) => x.id === ret.detailPostId)) {
+      doOpenPostDetail(ret.detailPostId, false);
+      const dScroll = p$('#fx-frm-detail-scroll')[0];
+      if (dScroll && ret.detailScrollTop) dScroll.scrollTop = ret.detailScrollTop;
+      return;
+    }
+  }
+
+  if (getDetailPostId()) renderForumDetail(false, doClosePostDetail);
   syncForumHeaderChrome();
 }
 
 export function handleForumBack() {
   const p$ = getJQ();
-  if (isForumPersonaSheetOpen()) {
-    closeForumPersonaSheet();
-    return true;
-  }
-  if (p$ && (p$('#fx-frm-compose-sheet').hasClass('is-open') || p$('#fx-frm-refresh-sheet').hasClass('is-open'))) {
-    closeForumSheets();
-    return true;
-  }
-  if (forumState.detailPostId) {
-    closePostDetail();
-    return true;
-  }
-  if (forumState.activeForum !== 'all') {
-    selectForumWithMotion('all', null);
-    return true;
-  }
+  if (p$ && p$('#fx-frm-lightbox').hasClass('is-open')) { p$('#fx-frm-lightbox').removeClass('is-open'); return true; }
+  if (isForumPersonaSheetOpen()) { closeForumPersonaSheet(); return true; }
+  if (isForumSheetOpen()) { closeForumSheets(); return true; }
+  if (getDetailPostId()) { doClosePostDetail(); return true; }
+  if (forumState.activeForum !== 'all') { selectForumWithMotion('all', null); return true; }
   return false;
 }
 
-export function openForumSubView() {
+export async function openForumSubView() {
   uiState.activeOverlayView = null;
   uiState.activeRootTab = 'discover';
   uiState.activeDiscoverSubView = 'forum';
-  forumState.detailPostId = null;
+  resetForumDetailState();
   forumState.activeForum = 'all';
+  forumState.hotExpanded = false;
+  await markForumRead('all');
+  uiHooks.updateDiscoverBadge();
   syncHeaderAndViews();
+}
+
+export function resetForumUiForChatChange() {
+  forumState.activeForum = 'all';
+  forumState.hotExpanded = false;
+  forumState.hotScrollLeft = 0;
+  resetForumDetailState();
+  clearPendingForumPhoto();
+  clearPendingForumScene();
+  renderPersonaBars();
 }
 
 export function mountAndBindForumUI() {
@@ -324,16 +351,51 @@ export function mountAndBindForumUI() {
   if (tplHdrBtns) p$('#fx-float-close-btn').before(tplHdrBtns.innerHTML);
   if (tplPopover) p$('.fx-header-main').append(tplPopover.innerHTML);
   if (tplViews) p$('#fx-bottom-tabs').before(tplViews.innerHTML);
+  p$('#fx-view-set-forum').attr('data-theme', p$('#fx-main-panel').attr('data-theme') || 'light');
 
   bindEmojiTokenInput(p$('#fx-frm-reply-input')[0]);
   bindEmojiTokenInput(p$('#fx-frm-compose-text')[0]);
   bindForumPersonaEvents();
+  bindForumComposeEvents();
+  bindForumGuessEvents();
 
-  p$('#fx-discover-open-forum').on('click', () => openForumSubView());
+  p$('#fx-discover-open-forum').on('click', () => { openForumSubView().catch(() => {}); });
   p$('#fx-frm-scroll').on('scroll', () => syncForumScrollHeader(false));
-  p$('#fx-frm-compose-sheet').on('fx:closed', () => fxCloseEmojiPanel(false));
-
   p$('#fx-frm-pop-persona').on('click', () => openForumPersonaSheet());
+  p$('#fx-frm-pop-digest').on('click', () => openForumDigestModal());
+
+  p$('#fx-frm-notif-pill').on('click', async () => {
+    p$('#fx-frm-notif-body').html(buildForumNotifModalHtml());
+    openFxModal('#fx-frm-notif-modal');
+    await markForumNotificationsRead();
+    renderForumNotifPill();
+    uiHooks.updateDiscoverBadge();
+  });
+  p$('#fx-frm-notif-body').on('click', '[data-frm-jump-post]', function () {
+    const pid = p$(this).attr('data-frm-jump-post');
+    closeFxModal('#fx-frm-notif-modal');
+    if (pid) doOpenPostDetail(pid, false);
+  });
+
+  p$('#fx-frm-reply-input')
+    .on('input', () => resizeForumReplyInput())
+    .on('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitDetailReply({ onToast: showForumToast });
+      }
+    });
+
+  // 热议栏折叠态支持滚轮横向滚动
+  p$('#fx-frm-hot-slot').on('wheel', '#fx-frm-hot-chips', function (ev) {
+    const e = ev.originalEvent || ev;
+    if (forumState.hotExpanded) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      this.scrollLeft += e.deltaY;
+      forumState.hotScrollLeft = this.scrollLeft;
+      ev.preventDefault();
+    }
+  });
 
   bindToggleSearchBar({
     btnSel: '#fx-forum-search-btn',
@@ -348,87 +410,88 @@ export function mountAndBindForumUI() {
   });
 
   p$('#fx-view-forum')
-    .on('click', '[data-frm-action]', function (e) {
+    .on('click', '[data-mom-open-lightbox]', function (e) {
+      e.stopPropagation();
+      const src = p$(this).find('.fx-mom-photo-img').attr('src');
+      const cap = p$(this).attr('data-mom-caption') || '';
+      if (!src) return;
+      p$('#fx-frm-lightbox-img').attr('src', src);
+      if (cap) p$('#fx-frm-lightbox-cap').text(cap).show();
+      else p$('#fx-frm-lightbox-cap').text('').hide();
+      p$('#fx-frm-lightbox').addClass('is-open');
+    })
+    .on('click', '[data-frm-action]', async function (e) {
       const act = p$(this).attr('data-frm-action');
-      if (act === 'select-forum') {
+      if (
+        await handleForumSheetAction(act, this, e, {
+          activeForum: forumState.activeForum,
+          onPostCreated: (post, isReplyQueued = false) => {
+            if (isReplyQueued) { renderForumDetail(false, doClosePostDetail); return; }
+            renderForumView();
+            doOpenPostDetail(post.id, false);
+            showForumToast('帖子已发布');
+          },
+        })
+      ) return;
+
+      if (
+        await handleForumDetailAction(act, this, e, {
+          onRefreshFeed: () => renderForumFeed(false),
+          onToast: showForumToast,
+        })
+      ) return;
+
+  if (act === 'toggle-hot-expand') {
+        const chipsEl = p$('#fx-frm-hot-chips')[0];
+        if (chipsEl && !forumState.hotExpanded) forumState.hotScrollLeft = chipsEl.scrollLeft;
+        forumState.hotExpanded = !forumState.hotExpanded;
+        p$('#fx-frm-hot-bar').toggleClass('is-expanded', forumState.hotExpanded);
+        p$('#fx-frm-hot-expand-btn').attr('title', forumState.hotExpanded ? '收起热议' : '展开全部热议');
+        if (chipsEl && !forumState.hotExpanded) chipsEl.scrollLeft = forumState.hotScrollLeft;
+      } else if (
+        await handleForumGuessAction(act, this, e, {
+          getDetailPostId,
+          onUpdated: () => {
+            renderForumFeed(false);
+            if (getDetailPostId()) renderForumDetail(false, doClosePostDetail);
+          },
+        })
+      ) {
+        return;
+      } else if (act === 'select-forum') {
         selectForumWithMotion(p$(this).attr('data-forum') || 'all', this);
+      } else if (act === 'pick-hotword') {
+        const word = p$(this).attr('data-word') || '';
+        if (word) openRefreshSheet(word);
       } else if (act === 'open-post') {
-        openPostDetail(p$(this).attr('data-id'), false);
+        doOpenPostDetail(p$(this).attr('data-id'), false);
       } else if (act === 'open-post-reply') {
         e.stopPropagation();
-        openPostDetail(p$(this).attr('data-id'), true);
+        doOpenPostDetail(p$(this).attr('data-id'), true);
       } else if (act === 'like-post') {
         e.stopPropagation();
-        const post = forumState.posts.find((x) => x.id === p$(this).attr('data-id'));
-        if (!post) return;
-        post.liked = !post.liked;
-        post.likes = Math.max(0, (post.likes || 0) + (post.liked ? 1 : -1));
-        if (forumState.detailPostId === post.id) renderForumDetail();
+        const pid = p$(this).attr('data-id');
+        if (!pid) return;
+        await toggleForumLike({ postId: pid });
+        if (getDetailPostId() === pid) renderForumDetail(false, doClosePostDetail);
         renderForumFeed(false);
-      } else if (act === 'like-floor') {
+      } else if (act === 'toggle-sync') {
         e.stopPropagation();
-        const post = forumState.posts.find((x) => x.id === forumState.detailPostId);
-        const fl = post && (post.replies || []).find((x) => x.id === p$(this).attr('data-floor'));
-        if (!fl) return;
-        fl.liked = !fl.liked;
-        fl.likes = Math.max(0, (fl.likes || 0) + (fl.liked ? 1 : -1));
-        renderForumDetail();
-      } else if (act === 'like-sub') {
+        const pid = p$(this).attr('data-id');
+        if (!pid) return;
+        const excluded = await toggleForumPostMainlineSync(pid);
+        syncForumToWorldbook().catch(() => {});
+        renderForumFeed(false);
+        showForumToast(excluded ? '已排除出正文同步' : '已恢复正文同步');
+      } else if (act === 'delete-post') {
         e.stopPropagation();
-        const post = forumState.posts.find((x) => x.id === forumState.detailPostId);
-        const fl = post && (post.replies || []).find((x) => x.id === p$(this).attr('data-floor'));
-        const sub = fl && (fl.subs || []).find((x) => x.id === p$(this).attr('data-sub'));
-        if (!sub) return;
-        sub.liked = !sub.liked;
-        sub.likes = Math.max(0, (sub.likes || 0) + (sub.liked ? 1 : -1));
-        renderForumDetail();
-      } else if (act === 'toggle-only-op') {
-        forumState.onlyOp = !forumState.onlyOp;
-        renderForumDetail();
-      } else if (act === 'reply-floor' || act === 'reply-sub') {
-        e.stopPropagation();
-        const floorId = p$(this).attr('data-floor') || '';
-        const subId = p$(this).attr('data-sub') || '';
-        const nextKey = act === 'reply-sub' ? `sub:${floorId}:${subId}` : `floor:${floorId}`;
-        if (forumState.replyTargetKey === nextKey) {
-          forumState.replyTargetAuthor = '';
-          forumState.replyTargetKey = '';
-        } else {
-          forumState.replyTargetAuthor = p$(this).attr('data-target') || '';
-          forumState.replyTargetKey = nextKey;
-        }
-        syncReplyTargetUI();
-        if (forumState.replyTargetAuthor) p$('#fx-frm-reply-input').trigger('focus');
-      } else if (act === 'focus-reply' || act === 'clear-reply-target') {
-        forumState.replyTargetAuthor = '';
-        forumState.replyTargetKey = '';
-        syncReplyTargetUI();
-        if (act === 'focus-reply') p$('#fx-frm-reply-input').trigger('focus');
-      } else if (act === 'open-emoji') {
-        e.stopPropagation();
-        openForumEmojiPicker(p$('#fx-frm-reply-input')[0], this);
-      } else if (act === 'open-refresh') {
-        const btn = this;
-        btn.classList.remove('is-spin-once');
-        void btn.offsetWidth;
-        btn.classList.add('is-spin-once');
-        renderForumSheetOptions();
-        openFxSheet('#fx-frm-refresh-sheet');
-      } else if (act === 'close-refresh' || act === 'pick-refresh') {
-        closeForumSheets();
-      } else if (act === 'open-compose') {
-        if (forumState.activeForum !== 'all') forumState.composeForum = forumState.activeForum;
-        renderForumSheetOptions();
-        openFxSheet('#fx-frm-compose-sheet');
-        setTimeout(() => p$('#fx-frm-compose-title')[0]?.focus(), 200);
-      } else if (act === 'pick-compose-forum') {
-        forumState.composeForum = p$(this).attr('data-forum') || 'huanglong';
-        renderForumSheetOptions();
-      } else if (act === 'compose-emoji') {
-        e.stopPropagation();
-        openForumEmojiPicker(p$('#fx-frm-compose-text')[0], this);
-      } else if (act === 'close-compose' || act === 'submit-post') {
-        closeForumSheets();
+        const pid = p$(this).attr('data-id');
+        if (!pid || !(await hostConfirm('确定删除这篇帖子吗？'))) return;
+        cancelQueuedForumPostTasks(pid);
+        await deleteForumPost(pid);
+        if (getDetailPostId() === pid) doClosePostDetail();
+        syncForumToWorldbook().catch(() => {});
+        renderForumView();
       }
     });
 }

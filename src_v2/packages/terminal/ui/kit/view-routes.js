@@ -10,6 +10,7 @@ export const OVERLAY_VIEW_MAP = {
   'set-general': { id: 'fx-view-set-general', title: '通用设置' },
   'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
+  'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
   api: { id: 'fx-view-api', title: '独立 API 设置' },
   about: { id: 'fx-view-about', title: '关于角色卡' },
 };
@@ -79,7 +80,9 @@ export function resolveTargetViewConfig() {
     return {
       id: 'fx-view-me',
       title: '我',
+      hideTitle: true,
       depth: 0,
+      panelCls: 'fx-me-seamless',
       showTabs: true,
       hdrBtns: [],
       onRender: () => uiHooks.renderMeTab(),

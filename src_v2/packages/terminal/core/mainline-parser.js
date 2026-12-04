@@ -172,6 +172,7 @@ export function parseMainlineProtocols(rawText, opts = {}) {
   const groups = parseMainlineGroups(rawText, { floorId, statData });
   const messages = [];
   const calls = [];
+  const forumSeeds = [];
 
   const msgRe = /<fx_msg\b([^>]*)>([\s\S]*?)<\/fx_msg>/gi;
   let mm;
@@ -249,5 +250,22 @@ export function parseMainlineProtocols(rawText, opts = {}) {
     }
   }
 
-  return { groups, messages, calls };
+  const seedRe = /<fx_forum_seed\b([^>]*?)(?:\/>|>([\s\S]*?)<\/fx_forum_seed>)/gi;
+  let sm;
+  while ((sm = seedRe.exec(cleaned)) !== null) {
+    const attrs = parseXmlAttrs(sm[1]);
+    const topic = (attrs.topic || attrs['话题'] || attrs.title || decodeXmlEntities(sm[2] || '')).trim().slice(0, 40);
+    const forum = (attrs.forum || attrs.region || attrs['论坛'] || '').trim();
+    if (topic) {
+      forumSeeds.push({
+        floorId,
+        forum,
+        topic,
+        time: baseTime,
+        hash: computeMainlineHash(`fseed|${floorId}|${forum}|${topic}`),
+      });
+    }
+  }
+
+  return { groups, messages, calls, forumSeeds };
 }

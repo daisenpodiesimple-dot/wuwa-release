@@ -60,7 +60,7 @@ function buildMomentsThinkingMessages() {
  * 一次性读取当前绑定世界书，仅对存在 [Pro] 词条的入选角色渲染注入；
  * 没有 [Pro] 词条的角色（仅 [Lite]、单文件男角色、自建角色）不做任何额外注入，交由酒馆原生世界书自然扫描触发。
  */
-async function loadBatchProEntries(participants) {
+export async function loadBatchProEntries(participants) {
   try {
     if (!Array.isArray(participants) || participants.length === 0) return '';
     const hw = getHostWin();

@@ -80,7 +80,7 @@
 
 | 作用域 | 键名 | 用途 |
 |---|---|---|
-| Chat 变量 | `feixun_logs`, `fx_groups`, `fx_unread`, `fx_summaries`, `fx_wb_uid`, `fx_proactive_state`, `fx_forced_unlocks`, `fx_pinned_chars`, `fx_bottom_chars`, `fx_custom_chars`, `fx_manual_emoji_groups`, `fx_moments`, `fx_moments_auto_state` | 飞讯会话数据、好友动态与本局状态 |
+| Chat 变量 | `feixun_logs`, `fx_groups`, `fx_unread`, `fx_summaries`, `fx_wb_uid`, `fx_proactive_state`, `fx_forced_unlocks`, `fx_pinned_chars`, `fx_bottom_chars`, `fx_custom_chars`, `fx_manual_emoji_groups`, `fx_moments`, `fx_moments_auto_state`, `fx_forum`, `fx_forum_auto_state` | 飞讯会话数据、好友动态、索拉论坛与本局状态 |
 | Chat 变量 | `unlocked_cg`, `unlocked_cg_virtual`, `cg_cheat_unlock` | CG 图鉴真实解锁、满好感预览与作弊开关 |
 | Global 变量 | `fx_global_config`, `fx_theme_mode`, `fx_ball_position`, `fx_panel_position`, `fx_custom_chars`, `fx_emoji_map_cache`, `fx_recent_emojis`, `fx_favorite_emojis`, `fx_phone_card_prefs`, `cg_config` | 终端跨聊天全局配置与缓存 |
 | Message 变量 | `stat_data.当前时间`, `stat_data.剧情权重`, `stat_data.女性角色`, `stat_data._已知角色名单`, `stat_data.插图系统` | MVU 联动读写字段 |
@@ -93,11 +93,12 @@
 
 ## 4.1 酒馆正文 ↔ 飞讯终端双向联动（v4.1 新增）
 
-1. **四大正文协议标签**：
+1. **五大正文协议标签**：
    - `<fx_msg from="..." to="..." time="...">正文</fx_msg>`：原位直发飞讯，自动补全索拉里斯标准时间，在正文水合为可同对象邻接合并的 `.fx-inline-sms-card`（带真实头像、表情包图片渲染、日夜双主题与「回信 ▸」一键跳转会话按钮），同时以 `source: 'main'` + `isInjected: true` 入库飞讯，绝不二次生成 `<feixun_log>` 楼层。
    - `<fx_call char="..." intent="..."/>`（或 `group="..."`）：正文幕后指导飞讯 AI 结合角色 `[Pro]` 词条与表情包库生成即时来信。
    - `<fx_timer char="..." due="..." intent="..."/>`（支持索拉里斯绝对时间与 `+30m`、`+2h`、`明天 08:00` 等相对时间，支持 `cancel="true"`）：登记至 `fx_checkpoints`，在后续轮次 `Mvu.events.VARIABLE_UPDATE_ENDED` 推进 `stat_data.当前时间` 到达目标时刻后自动唤醒飞讯 AI 履约发信（同场自动判 `<fx_skip>` 静默核销）。
    - `<fx_group name="..." members="角色A,角色B"/>`：剧情内自动创建飞讯群聊并拼合群头像。
+   - `<fx_forum_seed forum="..." topic="..."/>`：将正文发生的公开事件投递至索拉论坛待热议种子队列（仅成功刷新对应板块后核销，随重roll/删楼自动对账撤回）；同时支持在「论坛设置」配置地区解锁查看、刷新帖数、随机参考本区角色数、发帖自动回应、后台自动刷新与正文摘要同步。
 2. **幽灵对账与单轮仲裁**：
    - 监听 `MESSAGE_SWIPED` / `MESSAGE_EDITED` / `MESSAGE_DELETED` / `MESSAGE_SWIPE_DELETED` 自动撤除被重roll或删楼的 `source: 'main'` 消息、未发言新建群聊与挂起检查点，重算未读红点。
    - 正文合理触发内置角色的联动标签时自动写入 `fx_forced_unlocks` 解锁联系人；主聊天生成期间若共用主 API 自动礼让等待；单轮按 `<fx_call>` > 到期 `<fx_timer>` > 随机主动消息仲裁。

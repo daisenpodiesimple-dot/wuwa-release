@@ -1,18 +1,18 @@
-<!-- 索拉论坛独立模板片段：复用终端顶栏、搜索栏、底部 Sheet 与全局表情面板（咕咕河豚纯净模式） -->
+<!-- 索拉论坛独立模板片段：复用终端顶栏、标准设置页 UI、底部 Sheet、猜马甲弹窗与全局表情面板（咕咕河豚纯净模式） -->
 <template id="fx-tpl-forum-discover-cell">
   <div class="fx-me-group fx-discover-forum-group">
     <button type="button" class="fx-me-cell fx-discover-forum-cell" id="fx-discover-open-forum">
       <span class="fx-discover-forum-ico" aria-hidden="true">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
-          <rect x="2.5" y="3.5" width="19" height="14.5" rx="4.5" fill="#4a9eff"/>
-          <path d="M8.5 17.5L5.8 20.6a.6.6 0 0 1-1-.45v-3.2" fill="#4a9eff"/>
-          <circle cx="8.6" cy="10.7" r="1.35" fill="#ffffff"/>
-          <circle cx="12" cy="10.7" r="1.35" fill="#ffffff"/>
-          <circle cx="15.4" cy="10.7" r="1.35" fill="#ffffff"/>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>
+          <circle cx="9.5" cy="12" r="0.8" fill="#4a9eff" stroke="none"/>
+          <circle cx="12.5" cy="12" r="0.8" fill="#4a9eff" stroke="none"/>
+          <circle cx="15.5" cy="12" r="0.8" fill="#4a9eff" stroke="none"/>
         </svg>
       </span>
       <span class="fx-me-label">索拉论坛</span>
-      <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
+      <span class="fx-discover-forum-badge" id="fx-discover-forum-badge" style="display:none;"></span>
+      <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
   </div>
 </template>
@@ -38,6 +38,18 @@
     <button type="button" class="fx-popover-item" id="fx-frm-pop-persona">
       <i class="fa-solid fa-mask"></i>
       <span>我的马甲</span>
+    </button>
+    <button type="button" class="fx-popover-item" id="fx-frm-pop-digest">
+      <i class="fa-regular fa-file-lines"></i>
+      <span>正文可见摘要</span>
+    </button>
+    <button type="button" class="fx-popover-item" data-open-forum-settings>
+      <i class="fa-solid fa-sliders"></i>
+      <span>论坛设置</span>
+    </button>
+    <button type="button" class="fx-popover-item" data-open-fx-api>
+      <i class="fa-solid fa-plug"></i>
+      <span>独立 API 设置</span>
     </button>
   </div>
 </template>
@@ -81,9 +93,19 @@
         </div>
 
         <div class="fx-frm-sheet" id="fx-frm-sheet">
+          <div class="fx-frm-notif-wrap" id="fx-frm-notif-wrap">
+            <button type="button" class="fx-frm-notif-pill" id="fx-frm-notif-pill">
+              <i class="fa-regular fa-bell"></i>
+              <span id="fx-frm-notif-text">收到新回复</span>
+              <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+          <div id="fx-frm-hot-slot"></div>
           <div class="fx-frm-feed" id="fx-frm-feed"></div>
         </div>
       </div>
+
+      <div class="fx-mom-toast-pill" id="fx-frm-toast-pill" aria-live="polite"></div>
 
       <!-- 公共右下角悬浮双球（刷新 + 写帖笔尖图标） -->
       <div class="fx-fab-stack" id="fx-frm-fab-stack">
@@ -113,9 +135,9 @@
         <div class="fx-frm-reply-row">
           <button type="button" class="fx-frm-reply-persona" id="fx-frm-reply-persona-btn" title="切换马甲与 IP 属地"></button>
           <div class="fx-frm-reply-input-wrap">
-            <div class="fx-tok-wrap is-single-line">
+            <div class="fx-tok-wrap fx-frm-reply-tok-wrap">
               <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
-              <input type="text" class="fx-frm-reply-input fx-tok-input" id="fx-frm-reply-input" maxlength="500" placeholder="写一句回复..." autocomplete="off">
+              <textarea class="fx-frm-reply-input fx-tok-input" id="fx-frm-reply-input" rows="1" maxlength="500" placeholder="写一句回复..."></textarea>
             </div>
             <button type="button" class="fx-frm-emoji-btn" id="fx-frm-reply-emoji" data-frm-action="open-emoji" data-emoji-trigger="1" title="咕咕河豚表情">
               <i class="fa-regular fa-face-smile"></i>
@@ -126,14 +148,17 @@
       </div>
     </div>
 
-    <!-- 复用公共底部 Sheet：选择刷新论坛与属地 -->
+    <!-- 复用公共底部 Sheet：选择刷新论坛（仅四个主论坛 + 随机刷新） -->
     <div class="fx-mom-sheet-mask" id="fx-frm-refresh-sheet">
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
           <span>选择刷新论坛</span>
           <button type="button" class="fx-mom-modal-close" data-frm-action="close-refresh" data-close-fx-sheet="1">✕</button>
         </div>
-        <div class="fx-mom-region-body" id="fx-frm-refresh-body"></div>
+        <div class="fx-mom-region-body">
+          <input type="text" class="fx-frm-ip-input fx-frm-ref-topic-input" id="fx-frm-refresh-topic" maxlength="120" placeholder="想看点什么？（可留空，如：最近演出、美食推荐）">
+          <div id="fx-frm-refresh-body"></div>
+        </div>
       </div>
     </div>
 
@@ -152,12 +177,31 @@
             <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
             <textarea class="fx-mom-compose-input fx-tok-input" id="fx-frm-compose-text" rows="4" maxlength="1200" placeholder="写点什么..."></textarea>
           </div>
+          <div class="fx-mom-compose-photo-panel" id="fx-frm-compose-photo-panel" style="display:none;">
+            <div class="fx-mom-compose-thumb-wrap">
+              <img id="fx-frm-compose-photo-img" src="" alt="待发布配图">
+              <button type="button" class="fx-mom-photo-remove" id="fx-frm-photo-remove" title="移除配图">✕</button>
+            </div>
+            <div class="fx-mom-photo-cap-col">
+              <input type="text" class="fx-mom-photo-cap-input" id="fx-frm-photo-caption" maxlength="160" placeholder="补充图片描述（选填，让网友看懂画面）">
+              <div class="fx-mom-photo-cap-tip">建议与照片画面一致，回复会更贴合</div>
+            </div>
+          </div>
+          <div class="fx-mom-compose-scene-panel" id="fx-frm-compose-scene-panel" style="display:none;">
+            <div class="fx-mom-scene-mini" aria-hidden="true"><i class="fa-solid fa-camera"></i></div>
+            <div class="fx-mom-photo-cap-col">
+              <input type="text" class="fx-mom-photo-cap-input" id="fx-frm-scene-input" maxlength="160" placeholder="描述照片画面（如：刚出炉的攀花辣肉拌面）">
+              <div class="fx-mom-photo-cap-tip">将以氛围文字照片形式附在主楼下方</div>
+            </div>
+            <button type="button" class="fx-mom-scene-rm" id="fx-frm-scene-remove" title="移除文字配图">✕</button>
+          </div>
+          <input type="file" id="fx-frm-photo-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
           <div class="fx-mom-compose-bar">
             <div class="fx-mom-compose-tools">
-              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-photo" title="添加照片">
+              <button type="button" class="fx-mom-tool-btn" id="fx-frm-pick-photo" data-frm-action="compose-photo" title="添加照片">
                 <i class="fa-regular fa-image"></i><span>相册图片</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-scene" title="文字描述配图">
+              <button type="button" class="fx-mom-tool-btn" id="fx-frm-pick-scene" data-frm-action="compose-scene" title="文字描述配图">
                 <i class="fa-solid fa-camera"></i><span>文字配图</span>
               </button>
               <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-emoji" data-emoji-trigger="1" title="插入咕咕河豚表情">
@@ -210,6 +254,138 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="fx-mom-modal-mask" id="fx-frm-notif-modal">
+      <div class="fx-mom-modal-card">
+        <div class="fx-mom-modal-hdr">
+          <span>收到的互动</span>
+          <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
+        </div>
+        <div class="fx-mom-modal-body" id="fx-frm-notif-body"></div>
+      </div>
+    </div>
+
+    <div class="fx-mom-lightbox" id="fx-frm-lightbox">
+      <div class="fx-mom-lightbox-stage">
+        <img id="fx-frm-lightbox-img" src="" alt="帖子配图">
+        <div class="fx-mom-lightbox-cap" id="fx-frm-lightbox-cap" style="display:none;"></div>
+      </div>
+      <button type="button" class="fx-mom-lightbox-close" id="fx-frm-lightbox-close" data-close-lightbox="1" title="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="fx-mom-modal-mask" id="fx-frm-digest-modal">
+    <div class="fx-mom-modal-card">
+      <div class="fx-mom-modal-hdr">
+        <span>正文可见论坛摘要</span>
+        <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
+      </div>
+      <div class="fx-mom-modal-sub" id="fx-frm-digest-meta"></div>
+      <div class="fx-mom-modal-body" id="fx-frm-digest-body"></div>
+    </div>
+  </div>
+
+  <!-- 二级视图：论坛设置（严格复用 .fx-set-scope / .lbl / .ctl / .fx-set-btn / .fx-set-reset-card 统一组件） -->
+  <div class="fx-view fx-set-scope" id="fx-view-set-forum" data-theme="light" data-swipe-back="1">
+    <div class="fx-set-sub-scroll fx-set-body">
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>地区开放进度（各地区结识 3 位好友开放）</span></div>
+        <div class="fx-set-card">
+          <div class="fx-frm-unlock-list" id="fx-frm-set-unlock-list"></div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>刷新与发帖</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">单次刷新帖子数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmposts" class="fx-num-edit" min="1" max="5" step="1" value="3"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmposts">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmposts">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-postcount" min="1" max="5" value="3">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">每次随机参考本区角色数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmrefchar" class="fx-num-edit" min="0" max="5" step="1" value="3"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmrefchar">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmrefchar">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-refchar" min="0" max="5" value="3">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>发帖与回帖后自动等回应</b><small>关闭后仅保存内容，可在帖子内手动点「看看新回复」</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-frm-cfg-autoreply" checked><span class="fx-slider"></span></label></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>自动刷新</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-row">
+            <div class="lbl"><b>随剧情自动刷新论坛</b><small>主线推进一定楼层后按概率后台刷新已开放论坛，默认关闭</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-frm-cfg-autorefresh"><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">自动刷新间隔楼层</span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmfloor" class="fx-num-edit" min="3" max="20" step="1" value="8"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmfloor">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmfloor">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-floorgap" min="3" max="20" value="8">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">自动刷新概率 (%)</span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmprob" class="fx-num-edit" min="5" max="100" step="5" value="25"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmprob">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmprob">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-prob" min="5" max="100" step="5" value="25">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>新帖提醒</b><small>后台自动刷出新帖时弹出轻量提醒</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-frm-cfg-notify" checked><span class="fx-slider"></span></label></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>正文同步与数据</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-row">
+            <div class="lbl"><b>允许正文知晓论坛帖子</b><small>将近期未排除的热帖摘要以独立世界书条目同步给正文</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-frm-cfg-syncmain" checked><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>优先同步我参与过的帖子</b><small>开启后优先将你发帖或回复过的帖子加入正文同步</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-frm-cfg-syncinteracted" checked><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">同步至正文帖数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmsynclim" class="fx-num-edit" min="2" max="8" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmsynclim">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmsynclim">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-synclimit" min="2" max="8" value="4">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>世界书注入深度</b><small>默认深度 4，数字越小正文 AI 注意力越强；无帖子时自动卸载</small></div>
+            <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-frm-cfg-syncdepth" class="fx-num-edit" min="0" max="20" step="1" value="4" style="width:52px"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-frm-cfg-syncdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-frm-cfg-syncdepth">▼</button></span></span></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>正文可见摘要</b><small>核对实际提供给主线剧情的索拉论坛帖子清单</small></div>
+            <div class="ctl"><button type="button" class="fx-set-btn" id="fx-frm-set-view-digest">查看</button></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>清空本局论坛帖子</b><small>删除当前聊天存档的全部帖子、回复与本机配图</small></div>
+            <div class="ctl"><button type="button" class="fx-set-btn danger" id="fx-frm-clear-all">清空</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-card fx-set-reset-card">
+        <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-forum-defaults">
+          <span class="fx-me-label">恢复默认设置</span>
+        </button>
       </div>
     </div>
   </div>

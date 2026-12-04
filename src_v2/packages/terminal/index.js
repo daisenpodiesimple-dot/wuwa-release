@@ -135,11 +135,16 @@ import {
   renderForumView,
   handleForumBack,
   mountAndBindForumUI,
+  resetForumUiForChatChange,
 } from './ui/forum-tab-ui.js';
 import {
   openMomentsSettingsView,
   bindMomentsSettingsEvents,
 } from './ui/moments-settings-ui.js';
+import {
+  openForumSettingsView,
+  bindForumSettingsEvents,
+} from './ui/forum-settings-ui.js';
 
 // 保留 FEIXUN_DB 引用供构建器 verifyToken 校验
 void FEIXUN_DB;
@@ -169,6 +174,7 @@ registerTerminalUiHooks({
   handleForumBack,
   updateDiscoverBadge,
   openMomentsSettingsView,
+  openForumSettingsView,
   renderCheckpointsMonitor,
   openTerminalToChat,
   openCGGallery,
@@ -313,6 +319,7 @@ async function bootTerminalRuntime() {
   mountAndBindForumUI();
   bindSettingsModalsEvents();
   bindMomentsSettingsEvents();
+  bindForumSettingsEvents();
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
   bindMeTabEvents(disposables);
@@ -337,6 +344,9 @@ async function bootTerminalRuntime() {
       loadCustomCharsIntoDB();
       uiState.activeDiscoverSubView = null;
       uiState.momentsStatusText = '';
+      uiState.forumStatusText = '';
+      resetForumUiForChatChange();
+      checkAndCleanDirtyWorldbook(true).catch(() => {});
       updateCurrentTimeBarUI();
       updateFloatingBallBadge();
       updateDiscoverBadge();
@@ -417,6 +427,7 @@ async function bootTerminalRuntime() {
           updateDiscoverBadge();
           if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
+          if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') renderForumView();
         },
         disposables
       );

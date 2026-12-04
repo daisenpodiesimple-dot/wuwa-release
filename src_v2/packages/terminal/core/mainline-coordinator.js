@@ -21,6 +21,8 @@ import {
   checkProactiveTrigger, getProactiveConfig, saveProactiveConfig,
 } from './proactive-engine.js';
 import { checkAutoMomentsTrigger } from './moments-engine.js';
+import { checkAutoForumTrigger } from './forum-engine.js';
+import { enqueueForumSeeds } from './forum-mutations.js';
 import { parsePlotAppointments } from './mainline-time.js';
 import {
   computeMainlineHash, extractFloorStatData, parseMainlineGroups,
@@ -210,6 +212,7 @@ async function executePostTurnSettle() {
     if (cfg.mainline_linkage?.enabled === false) {
       await checkProactiveTrigger();
       await checkAutoMomentsTrigger(latestId);
+      await checkAutoForumTrigger(latestId);
       return;
     }
 
@@ -225,6 +228,9 @@ async function executePostTurnSettle() {
       floorId: latestId, statData, anchorTimeStr: floorTime,
     });
     const { incomingCount } = await importMainlineMessages(parsed.messages);
+    if (parsed.forumSeeds && parsed.forumSeeds.length > 0) {
+      await enqueueForumSeeds(parsed.forumSeeds);
+    }
 
     let triggeredAiTask = false;
     if (cfg.mainline_linkage?.allow_ai_trigger !== false) {
@@ -244,6 +250,7 @@ async function executePostTurnSettle() {
     else {
       await checkProactiveTrigger();
       await checkAutoMomentsTrigger(latestId);
+      await checkAutoForumTrigger(latestId);
     }
   } catch (err) {
     console.warn('[终端] 正文联动回合结算异常', err);

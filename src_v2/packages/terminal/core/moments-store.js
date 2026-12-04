@@ -35,6 +35,7 @@ export const DEFAULT_MOMENTS_CONFIG = Object.freeze({
   sync_to_mainline: true,
   sync_prioritize_interacted: false,
   sync_limit: 5,
+  sync_depth: 4,
   max_participants: 8,
   posts_per_refresh: 3,
 });
@@ -63,6 +64,7 @@ export function getMomentsConfig() {
         ? g.sync_prioritize_interacted
         : DEFAULT_MOMENTS_CONFIG.sync_prioritize_interacted,
     sync_limit: clampInt(g.sync_limit, 3, 10, DEFAULT_MOMENTS_CONFIG.sync_limit),
+    sync_depth: clampInt(g.sync_depth, 0, 20, DEFAULT_MOMENTS_CONFIG.sync_depth),
     max_participants: clampInt(g.max_participants, 4, 15, DEFAULT_MOMENTS_CONFIG.max_participants),
     posts_per_refresh: clampInt(g.posts_per_refresh, 1, 5, DEFAULT_MOMENTS_CONFIG.posts_per_refresh),
   };

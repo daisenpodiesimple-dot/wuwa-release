@@ -43,6 +43,7 @@ import {
   ALL_CTX_HDR_BTNS_SEL,
   resolveTargetViewConfig,
 } from './kit/view-routes.js';
+import { syncPanelHeaderHeight } from './kit/media.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 
 export {
@@ -166,8 +167,9 @@ export function syncHeaderAndViews() {
     p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab);
   });
   p$('.fx-view').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
-  $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail');
+  $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail fx-me-seamless');
   if (target.immersiveCls) $panel.addClass(target.immersiveCls);
+  if (target.panelCls) $panel.addClass(target.panelCls);
 
   if (!target.keepBatchMode && uiState.batchMode) fxExitBatchMode();
 
@@ -181,10 +183,10 @@ export function syncHeaderAndViews() {
   const $t = p$('#fx-header-title');
   const $sign = p$('#fx-header-sign');
   const prevTitle = $t.text();
-  $t.text(target.title);
+  const nextTitle = target.hideTitle ? '' : target.title;
+  $t.text(nextTitle).removeClass('fx-title-swap');
   $sign.removeClass('fx-title-swap');
-  if (!suppressHdrTrans && viewChanged && prevTitle !== target.title) {
-    $t.removeClass('fx-title-swap');
+  if (!target.hideTitle && !suppressHdrTrans && viewChanged && prevTitle !== nextTitle) {
     void $t[0]?.offsetWidth;
     $t.addClass('fx-title-swap');
     if (target.hdrBtns?.includes('#fx-header-sign')) {
@@ -202,6 +204,7 @@ export function syncHeaderAndViews() {
   else p$('#fx-bottom-tabs').hide();
 
   if (typeof target.onRender === 'function') target.onRender(p$);
+  syncPanelHeaderHeight();
   releaseHdrTrans();
 }
 
@@ -266,6 +269,21 @@ export function handleHeaderBack() {
     uiState.activeRootTab = 'discover';
     uiState.activeDiscoverSubView = 'moments';
     uiState.pendingMomentsScrollTop = savedTop;
+    syncHeaderAndViews();
+    return;
+  }
+  if (
+    uiState.activeRootTab === 'feixun' &&
+    uiState.activeSubView === 'chat' &&
+    uiState.chatReturnTarget?.type === 'forum'
+  ) {
+    const saved = { ...uiState.chatReturnTarget };
+    uiState.chatReturnTarget = null;
+    uiState.currentChatChar = null;
+    uiState.activeSubView = 'list';
+    uiState.activeRootTab = 'discover';
+    uiState.activeDiscoverSubView = 'forum';
+    uiState.pendingForumReturnState = saved;
     syncHeaderAndViews();
     return;
   }
@@ -373,7 +391,14 @@ export async function openTerminalToChat(targetKey, opts = {}) {
   }
   uiState.chatReturnTarget = opts?.returnToMoments
     ? { type: 'moments', scrollTop: Math.max(0, Number(opts.momentsScrollTop) || 0) }
-    : null;
+    : opts?.returnToForum
+      ? {
+          type: 'forum',
+          listScrollTop: Math.max(0, Number(opts.forumListScrollTop) || 0),
+          detailPostId: opts.forumDetailPostId || null,
+          detailScrollTop: Math.max(0, Number(opts.forumDetailScrollTop) || 0),
+        }
+      : null;
   openTerminalPanel({ tab: 'feixun', skipUnauth: false });
   await uiHooks.openChat(targetKey);
 }
@@ -384,6 +409,7 @@ export async function executeCloseTerminal() {
   uiState.activeOverlayView = null;
   uiState.chatReturnTarget = null;
   uiState.pendingMomentsScrollTop = null;
+  uiState.pendingForumReturnState = null;
   syncFloatingBallElevation(false);
   await dispatchFeixunSync();
   const p$ = getJQ();

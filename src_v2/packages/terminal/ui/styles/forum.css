@@ -57,8 +57,78 @@
   --fx-fab-shadow: 0 8px 22px rgba(33, 107, 155, 0.36);
 }
 
-.fx-discover-forum-group { margin-top: 10px; }
-.fx-discover-forum-ico { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fx-discover-forum-group { margin-top: 0; }
+.fx-discover-forum-ico { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fx-discover-forum-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #f56565; color: #fff; font-size: 11px; font-weight: 700;
+  align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0;
+}
+
+/* 地区未解锁锁态与未读小红点 */
+#fx-main-panel .fx-frm-grid-card.is-locked { opacity: 0.56; }
+#fx-main-panel .fx-frm-grid-card.is-locked .fx-frm-logo-orb img { filter: grayscale(0.85) opacity(0.75); }
+.fx-frm-orb-lock {
+  position: absolute; right: -3px; bottom: -3px; width: 19px; height: 19px; border-radius: 50%;
+  background: var(--fx-header-bg); border: 1.5px solid var(--fx-border);
+  color: var(--fx-time); font-size: 9px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+.fx-frm-orb-dot {
+  position: absolute; right: -2px; top: -2px; width: 10px; height: 10px; border-radius: 50%;
+  background: #f56565; border: 2px solid var(--fx-header-bg);
+}
+#fx-main-panel .fx-frm-dock-pill.is-locked { opacity: 0.45; }
+.fx-frm-dock-lock { font-size: 10px; color: var(--fx-time); flex-shrink: 0; }
+
+/* 论坛内回复通知胶囊 & 热议关键词栏 */
+.fx-frm-notif-wrap { display: none; justify-content: center; margin-bottom: 10px; }
+.fx-frm-notif-wrap.is-show { display: flex; }
+#fx-main-panel .fx-frm-notif-pill {
+  border: 1px solid var(--frm-card-border) !important; background: var(--frm-surface) !important;
+  color: var(--fx-text) !important; padding: 6px 13px !important; margin: 0 !important;
+  border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; box-shadow: var(--frm-card-shadow);
+}
+#fx-main-panel .fx-frm-notif-pill i:first-child { color: var(--frm-accent); }
+#fx-main-panel .fx-frm-notif-pill i:last-child { font-size: 10px; color: var(--fx-time); }
+
+.fx-frm-hot-bar {
+  display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 0 2px;
+}
+.fx-frm-hot-lbl {
+  flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--frm-accent);
+  display: inline-flex; align-items: center; gap: 3px; height: 24px;
+}
+.fx-frm-hot-chips {
+  flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.fx-frm-hot-chips::-webkit-scrollbar { display: none; }
+.fx-frm-hot-bar.is-expanded .fx-frm-hot-chips {
+  flex-wrap: wrap; overflow-x: hidden; overflow-y: visible;
+}
+#fx-main-panel .fx-frm-hot-chip {
+  flex-shrink: 0; border: 1px solid var(--frm-card-border) !important;
+  background: var(--frm-surface) !important; color: var(--fx-text) !important;
+  padding: 3px 9px !important; margin: 0 !important; border-radius: 999px;
+  font-size: 11.5px; cursor: pointer; transition: border-color 0.16s ease, color 0.16s ease;
+}
+#fx-main-panel .fx-frm-hot-chip:hover { border-color: var(--frm-accent) !important; color: var(--frm-accent) !important; }
+#fx-main-panel .fx-frm-hot-expand-btn {
+  flex-shrink: 0; width: 24px; height: 24px; padding: 0 !important; margin: 0 !important;
+  border-radius: 999px; border: 1px solid var(--frm-card-border) !important;
+  background: var(--frm-surface) !important; color: var(--fx-time) !important;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+#fx-main-panel .fx-frm-hot-expand-btn:hover { color: var(--frm-accent) !important; border-color: var(--frm-accent) !important; }
+#fx-main-panel .fx-frm-hot-expand-btn svg { transition: transform 0.22s ease; }
+.fx-frm-hot-bar.is-expanded #fx-frm-hot-expand-btn,
+.fx-frm-hot-bar.is-expanded .fx-frm-hot-expand-btn {
+  background: var(--frm-accent-soft) !important; color: var(--frm-accent) !important; border-color: rgba(74, 158, 255, 0.35) !important;
+}
+.fx-frm-hot-bar.is-expanded .fx-frm-hot-expand-btn svg { transform: rotate(180deg); }
 
 /* 沉浸式透明悬浮顶栏（独立合成层防止移动端滚顶回弹时闪烁） */
 #fx-main-panel.fx-forum-immersive .fx-header {
@@ -70,9 +140,12 @@
 #fx-main-panel.fx-forum-immersive.fx-forum-scrolled .fx-header,
 #fx-main-panel.fx-forum-immersive.fx-forum-in-detail .fx-header,
 #fx-main-panel.fx-forum-immersive.fx-has-global-status .fx-header {
-  background: var(--fx-header-bg) !important; border-bottom-color: var(--fx-border) !important;
+  background: var(--fx-header-bg) !important; border-bottom-color: var(--fx-hairline, rgba(0, 0, 0, 0.06)) !important;
 }
-#fx-main-panel.fx-forum-immersive #fx-global-status { position: absolute; top: var(--fx-hdr-h, 66px); left: 0; right: 0; z-index: 31; }
+#fx-main-panel.fx-forum-immersive #fx-global-status {
+  position: absolute; top: calc(var(--fx-hdr-h, 66px) - 2px); left: 0; right: 0; z-index: 31;
+  padding-top: 12px;
+}
 #fx-main-panel .fx-frm-hdr-btn { width: 32px !important; height: 32px !important; }
 
 /* 复用全局 #fx-emoji-panel：仅咕咕河豚纯净模式（隐藏搜索/刷新/底部Tab/收藏星标） */

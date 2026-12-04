@@ -32,6 +32,8 @@ import {
 } from './task-runners.js';
 import { processProactiveTask } from './proactive-engine.js';
 import { processMomentsTask } from './moments-engine.js';
+import { processForumTask } from './forum-engine.js';
+import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 
 export async function enqueueTask(task) {
   if (sharedQueue.generationQueue.length >= 5) {
@@ -74,6 +76,8 @@ export async function stopAllFeixunQueueTasks() {
   if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
   if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
     uiHooks.renderMomentsView();
+  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
+    uiHooks.renderForumView();
   }
   checkAndEnqueueSummaries();
 }
@@ -118,19 +122,29 @@ export async function startQueueProcessor() {
           : rf && rf !== 'random'
             ? `正在刷新「${rf}」动态...`
             : '正在刷新好友动态...';
+    } else if (currentTask.type === 'forum') {
+      const ff = currentTask.payload?.forumFilter;
+      const chName = ff && ff !== 'all' ? FORUM_CHANNEL_MAP[ff]?.name || '' : '';
+      sharedQueue.currentTaskDesc =
+        currentTask.payload?.mode === 'feed'
+          ? chName
+            ? `正在刷新${chName}...`
+            : '正在刷新索拉论坛...'
+          : '正在等待网友回复...';
     }
+    const isNonChatTask = currentTask.type === 'moments' || currentTask.type === 'forum';
     uiHooks.updateGlobalBannerUI();
-    if (currentTask.type !== 'moments') {
+    if (!isNonChatTask) {
       uiHooks.syncTypingBubbleUI(currentTask.charKey, true);
       if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
     }
 
-    if (currentTask.type !== 'moments' && producedCharsInRun.has(currentTask.charKey)) {
+    if (!isNonChatTask && producedCharsInRun.has(currentTask.charKey)) {
       await fxRunInlineSummariesIfNeeded(currentTask.charKey, currentTask.payload?.batchIds);
       if (!sharedQueue.isQueueRunning) break;
     }
 
-    if (currentTask.type !== 'moments' && sharedQueue.maskedCharKey !== currentTask.charKey) {
+    if (!isNonChatTask && sharedQueue.maskedCharKey !== currentTask.charKey) {
       sharedQueue.maskedCharKey = currentTask.charKey;
       await dispatchFeixunSync();
     }
@@ -141,6 +155,7 @@ export async function startQueueProcessor() {
       else if (currentTask.type === 'poke') await processPokeTask(currentTask);
       else if (currentTask.type === 'proactive') await processProactiveTask(currentTask);
       else if (currentTask.type === 'moments') await processMomentsTask(currentTask);
+      else if (currentTask.type === 'forum') await processForumTask(currentTask);
     } catch (e) {
       console.error('[终端] 队列任务执行异常', e);
     } finally {
@@ -154,12 +169,12 @@ export async function startQueueProcessor() {
     }
 
     if (sharedQueue.isQueueRunning && sharedQueue.activeTaskId === currentTask.taskId) {
-      if (currentTask.type !== 'moments') producedCharsInRun.add(currentTask.charKey);
+      if (!isNonChatTask) producedCharsInRun.add(currentTask.charKey);
       sharedQueue.generationQueue.shift();
       syncSharedQueueLength();
       uiHooks.updateGlobalBannerUI();
 
-      if (currentTask.type !== 'moments') {
+      if (!isNonChatTask) {
         const produced =
           typeof currentTask._producedCount === 'number' ? currentTask._producedCount : 1;
         if (produced > 0 && uiState.currentChatChar !== currentTask.charKey) {

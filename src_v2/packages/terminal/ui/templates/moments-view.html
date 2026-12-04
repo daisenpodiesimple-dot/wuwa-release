@@ -4,13 +4,13 @@
     <div class="fx-me-group">
       <button type="button" class="fx-me-cell fx-discover-moments-cell" id="fx-discover-open-moments">
         <span class="fx-discover-mom-ico" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#f59e0b"/>
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#22c55e" transform="rotate(60 12 12)"/>
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#3b82f6" transform="rotate(120 12 12)"/>
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#8b5cf6" transform="rotate(180 12 12)"/>
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#ec4899" transform="rotate(240 12 12)"/>
-            <path d="M12 2.6A9.4 9.4 0 0 1 19.41 6.21L16.04 12.71A4.1 4.1 0 0 0 15.05 9.26Z" fill="#ef4444" transform="rotate(300 12 12)"/>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#f59e0b"/>
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#22c55e" transform="rotate(60 12 12)"/>
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#3b82f6" transform="rotate(120 12 12)"/>
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#8b5cf6" transform="rotate(180 12 12)"/>
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#ec4899" transform="rotate(240 12 12)"/>
+            <path d="M9.8 8.2L20.16 8.2A9 9 0 0 1 19.37 17.16" stroke="#ef4444" transform="rotate(300 12 12)"/>
           </svg>
         </span>
         <span class="fx-me-label">好友动态</span>
@@ -18,7 +18,7 @@
           <img id="fx-discover-mom-preview-img" src="" alt="">
           <span class="fx-discover-mom-dot"></span>
         </span>
-        <i class="fa-solid fa-chevron-right fx-me-arrow"></i>
+        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
     </div>
   </div>
@@ -79,13 +79,10 @@
       </div>
     </div>
 
-    <div class="fx-mom-cover-backdrop" id="fx-mom-cover-backdrop" aria-hidden="true">
-      <img class="fx-mom-cover-img" id="fx-mom-cover-img" src="" alt="" style="display:none;">
-      <div class="fx-mom-cover-scrim"></div>
-    </div>
-
     <div class="fx-mom-scroll" id="fx-mom-scroll">
       <div class="fx-mom-hero" id="fx-mom-hero" title="点击管理封面背景">
+        <img class="fx-mom-cover-img" id="fx-mom-cover-img" src="" alt="" style="display:none;">
+        <div class="fx-mom-cover-scrim"></div>
         <div class="fx-mom-hero-user">
           <span class="fx-mom-hero-name" id="fx-mom-hero-name">漂泊者</span>
           <div class="fx-mom-hero-avatar" id="fx-mom-hero-avatar">
@@ -108,6 +105,9 @@
       </div>
 
       <div class="fx-mom-stream" id="fx-mom-stream"></div>
+    </div>
+    <div class="fx-mom-scrollbar" id="fx-mom-scrollbar" aria-hidden="true">
+      <div class="fx-mom-scrollbar-thumb" id="fx-mom-scrollbar-thumb"></div>
     </div>
 
     <!-- 右下角公共悬浮双球（刷新动态 + 照相机发动态） -->
@@ -318,6 +318,10 @@
               <span class="fx-num-wrap"><input type="number" id="val-momsynclim" class="fx-num-edit" min="3" max="10" step="1" value="5"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-momsynclim">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-momsynclim">▼</button></span></span>
             </div>
             <input type="range" class="fx-set-slider" id="fx-mom-cfg-synclimit" min="3" max="10" value="5">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>世界书注入深度</b><small>默认深度 4，数字越小正文 AI 注意力越强；无动态时自动卸载</small></div>
+            <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-mom-cfg-syncdepth" class="fx-num-edit" min="0" max="20" step="1" value="4" style="width:52px"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-mom-cfg-syncdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-mom-cfg-syncdepth">▼</button></span></span></div>
           </div>
           <div class="fx-set-row">
             <div class="lbl"><b>正文可见摘要</b><small>核对实际提供给主线剧情的好友动态清单</small></div>

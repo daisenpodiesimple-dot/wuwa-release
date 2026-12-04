@@ -54,6 +54,7 @@ export function fillMomentsSettingsUI() {
   p$('#fx-mom-cfg-syncinteracted').prop('checked', Boolean(cfg.sync_prioritize_interacted));
   p$('#fx-mom-cfg-synclimit').val(cfg.sync_limit);
   p$('#val-momsynclim').val(cfg.sync_limit);
+  p$('#fx-mom-cfg-syncdepth').val(cfg.sync_depth);
   refreshCoverSettingPreview();
 }
 
@@ -80,6 +81,8 @@ export function bindMomentsSettingsEvents() {
     const floorGap = Math.max(3, Math.min(20, parseInt(p$('#fx-mom-cfg-floorgap').val(), 10) || 8));
     const prob = Math.max(5, Math.min(100, parseInt(p$('#fx-mom-cfg-prob').val(), 10) || 25));
     const syncLimit = Math.max(3, Math.min(10, parseInt(p$('#fx-mom-cfg-synclimit').val(), 10) || 5));
+    const depthRaw = parseInt(p$('#fx-mom-cfg-syncdepth').val(), 10);
+    const syncDepth = Number.isNaN(depthRaw) ? 4 : Math.max(0, Math.min(20, depthRaw));
     const gender = String(p$('#fx-mom-cfg-gender').val() || 'all');
     await saveMomentsConfig({
       posts_per_refresh: postsPerRefresh,
@@ -93,6 +96,7 @@ export function bindMomentsSettingsEvents() {
       sync_to_mainline: p$('#fx-mom-cfg-syncmain').is(':checked'),
       sync_prioritize_interacted: p$('#fx-mom-cfg-syncinteracted').is(':checked'),
       sync_limit: syncLimit,
+      sync_depth: syncDepth,
     });
     syncMomentsToWorldbookIfNeeded().catch(() => {});
     if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
@@ -103,7 +107,7 @@ export function bindMomentsSettingsEvents() {
   p$('#fx-mom-cfg-autoreact, #fx-mom-cfg-autorefresh, #fx-mom-cfg-notify, #fx-mom-cfg-syncmain, #fx-mom-cfg-syncinteracted')
     .on('change', () => { persistFromDom().catch(() => {}); });
 
-  p$('#fx-mom-cfg-postcount, #fx-mom-cfg-maxchar, #fx-mom-cfg-floorgap, #fx-mom-cfg-prob, #fx-mom-cfg-synclimit')
+  p$('#fx-mom-cfg-postcount, #fx-mom-cfg-maxchar, #fx-mom-cfg-floorgap, #fx-mom-cfg-prob, #fx-mom-cfg-synclimit, #fx-mom-cfg-syncdepth')
     .on('input change', () => {
       fxPaintSliders();
       persistFromDom().catch(() => {});

@@ -127,7 +127,10 @@ export function buildContactList() {
     sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0
       ? sharedQueue.generationQueue[0]
       : null;
-  const typingKey = activeTask && activeTask.type !== 'moments' ? activeTask.charKey || '' : '';
+  const typingKey =
+    activeTask && activeTask.type !== 'moments' && activeTask.type !== 'forum'
+      ? activeTask.charKey || ''
+      : '';
   const typingSpeaker =
     activeTask?.type === 'group'
       ? activeTask.payload?.currentSpeaker || ''
