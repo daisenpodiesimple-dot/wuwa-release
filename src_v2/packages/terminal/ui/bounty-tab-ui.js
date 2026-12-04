@@ -6,7 +6,9 @@
 import bountyViewHtml from './templates/bounty-view.html';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import { getHostDoc, getJQ, hostConfirm, notify } from '../core/host-env.js';
+import { SHELL_CREDIT_ICON_URL, renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
+import { fxResolveEmojiRenderSrc } from '../core/emoji-loader.js';
+import { getHostDoc, getHostWin, getJQ, hostConfirm, notify } from '../core/host-env.js';
 import { uiHooks, uiState } from '../core/state.js';
 import { fxResolveAvatar } from '../core/time-quote.js';
 import { getPlayerBalance } from '../core/economy-wallet.js';
@@ -34,6 +36,30 @@ import { syncHeaderAndViews } from './shell-layout.js';
 
 let activeBountyTab = 'available';
 let selectedRegionOpt = 'current';
+let dockExpanded = false;
+let dockScrollLeft = 0;
+
+function syncBountyDockOverflow() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const dockEl = p$('#fx-bty-dock')[0];
+  const btnEl = p$('#fx-bty-dock-expand-btn')[0];
+  if (!dockEl || !btnEl) return;
+  if (dockExpanded) {
+    btnEl.style.display = 'inline-flex';
+    return;
+  }
+  if (dockScrollLeft > 0) dockEl.scrollLeft = dockScrollLeft;
+  const overflows = dockEl.scrollWidth > dockEl.clientWidth + 4;
+  btnEl.style.display = overflows ? 'inline-flex' : 'none';
+}
+
+const BOUNTY_BADGE_MAP = {
+  available: '<span class="fx-bty-badge is-available">可接取</span>',
+  active: '<span class="fx-bty-badge is-active">进行中</span>',
+  ready_to_claim: '<span class="fx-bty-badge is-ready">待领赏</span>',
+  completed: '<span class="fx-bty-badge is-done">已结清</span>',
+};
 
 const syncBountyScrollHeader = createImmersiveScrollController({
   scrollSel: '#fx-bty-scroll',
@@ -55,16 +81,11 @@ export function openBountySubView() {
 }
 
 function buildBountyCardHtml(b) {
-  const badgeMap = {
-    available: '<span class="fx-bty-badge is-available">可接取</span>',
-    active: '<span class="fx-bty-badge is-active">进行中</span>',
-    ready_to_claim: '<span class="fx-bty-badge is-ready">待领赏</span>',
-    completed: '<span class="fx-bty-badge is-done">已结清</span>',
-  };
   const av = b.issuerCharKey ? fxResolveAvatar(b.issuerCharKey) : '';
   const avHtml = av
     ? `<img class="fx-bty-av" src="${escHtml(av)}" alt="">`
     : `<span class="fx-bty-av-fallback">${escHtml((b.issuerName || '委').slice(0, 1))}</span>`;
+  const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
   return `
     <div class="fx-bty-card" data-bounty-open="${escHtml(b.id)}">
       <div class="fx-bty-card-top">
@@ -72,11 +93,11 @@ function buildBountyCardHtml(b) {
           ${avHtml}
           <span class="fx-bty-title">${escHtml(b.title)}</span>
         </div>
-        ${badgeMap[b.status] || ''}
+        ${BOUNTY_BADGE_MAP[b.status] || ''}
       </div>
       <div class="fx-bty-meta">
         <span>#${escHtml(b.id)} · ${escHtml(b.issuerName)} · ${escHtml(b.location)}</span>
-        <span class="fx-bty-reward">◈ ${escHtml(formatShellCredits(b.reward))}</span>
+        <span class="fx-bty-reward">${renderShellCreditIconImg(14, creditSrc)}<span>${escHtml(formatShellCredits(b.reward))}</span></span>
       </div>
       <div class="fx-bty-desc">${escHtml(b.summary)}</div>
     </div>`;
@@ -87,18 +108,18 @@ function openBountySettingsModal() {
   if (!p$) return;
   const cfg = getBountyConfig();
   const bodyHtml = `
-    <div style="display:flex;flex-direction:column;gap:14px;font-size:13px;color:var(--fx-text);">
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+    <div class="fx-bty-set-form">
+      <label class="fx-bty-set-row">
         <span>同步进行中委托至世界书</span>
         <label class="fx-toggle"><input type="checkbox" id="fx-bty-sync-on"${cfg.sync_to_mainline ? ' checked' : ''}><span class="fx-slider"></span></label>
       </label>
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <label class="fx-bty-set-row">
         <span>世界书注入深度 (0~20)</span>
-        <input type="number" min="0" max="20" id="fx-bty-sync-depth" value="${cfg.sync_depth}" style="width:72px;padding:5px 8px;border-radius:7px;border:1px solid var(--fx-border);background:var(--fx-input-field);color:var(--fx-text);">
+        <input type="number" min="0" max="20" id="fx-bty-sync-depth" class="fx-bty-set-input" value="${cfg.sync_depth}">
       </label>
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <label class="fx-bty-set-row">
         <span>每次刷新委托数量 (3~5)</span>
-        <input type="number" min="3" max="5" id="fx-bty-count" value="${cfg.bounties_per_refresh}" style="width:72px;padding:5px 8px;border-radius:7px;border:1px solid var(--fx-border);background:var(--fx-input-field);color:var(--fx-text);">
+        <input type="number" min="3" max="5" id="fx-bty-count" class="fx-bty-set-input" value="${cfg.bounties_per_refresh}">
       </label>
     </div>`;
   const footerHtml = `<button type="button" class="fx-btn" data-close-fx-modal="1">取消</button><button type="button" class="fx-btn fx-btn-primary" id="fx-bty-set-save">保存</button>`;
@@ -124,23 +145,24 @@ function openBountyDetailModal(bountyId) {
 
   const av = b.issuerCharKey ? fxResolveAvatar(b.issuerCharKey) : '';
   const isCompleted = b.status === 'completed';
+  const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
 
   let footerHtml = '';
   let truthBlockHtml = '';
   if (b.status === 'available') {
-    footerHtml = `<button type="button" class="fx-btn" data-close-fx-modal="1">关闭</button><button type="button" class="fx-btn fx-btn-primary" id="fx-bty-accept">揭榜接取</button>`;
+    footerHtml = `<button type="button" class="fx-btn" data-close-fx-modal="1">关闭</button><button type="button" class="fx-btn fx-btn-primary" id="fx-bty-accept">接取委托</button>`;
   } else if (b.status === 'active' || b.status === 'ready_to_claim') {
     const claimBtn =
       b.status === 'ready_to_claim'
         ? `<button type="button" class="fx-btn fx-btn-primary" id="fx-bty-claim">领取报酬</button>`
-        : `<button type="button" class="fx-btn" id="fx-bty-claim-manual">手动核销</button>`;
+        : `<button type="button" class="fx-btn" id="fx-bty-claim-manual">已完成，领取报酬</button>`;
     const chatBtn = b.issuerCharKey ? `<button type="button" class="fx-btn" id="fx-bty-chat">联系委托人</button>` : '';
     footerHtml = `
       <div class="fx-bty-detail-ops">
-        <button type="button" class="fx-btn fx-btn-primary" id="fx-bty-fill" style="flex:1;">填入行动</button>
+        <button type="button" class="fx-btn fx-btn-primary" id="fx-bty-fill" style="flex:1;">填入输入框</button>
         ${chatBtn}
         ${claimBtn}
-        <button type="button" class="fx-btn" id="fx-bty-abandon" style="color:#e53e3e;border-color:rgba(229,62,62,0.4);">放弃</button>
+        <button type="button" class="fx-btn fx-bty-btn-danger" id="fx-bty-abandon">放弃</button>
       </div>`;
   } else {
     footerHtml = `<button type="button" class="fx-btn" data-close-fx-modal="1">关闭</button>`;
@@ -158,17 +180,34 @@ function openBountyDetailModal(bountyId) {
   const bodyHtml = `
     <div class="fx-bty-detail-body">
       <div class="fx-bty-detail-head">
-        ${av ? `<img src="${escHtml(av)}" alt="">` : `<span class="fx-bty-av-fallback" style="width:36px;height:36px;font-size:15px;">${escHtml((b.issuerName || '委').slice(0, 1))}</span>`}
-        <div>
-          <div style="font-size:15px;font-weight:700;color:var(--fx-text);">${escHtml(b.title)}</div>
-          <div class="fx-bty-detail-kv">#${escHtml(b.id)} · ${escHtml(b.issuerName)}</div>
+        ${av ? `<img src="${escHtml(av)}" alt="">` : `<span class="fx-bty-av-fallback" style="width:42px;height:42px;font-size:16px;">${escHtml((b.issuerName || '委').slice(0, 1))}</span>`}
+        <div style="min-width:0;flex:1;">
+          <div class="fx-bty-detail-title-row">
+            <span class="fx-bty-detail-title">${escHtml(b.title)}</span>
+            ${BOUNTY_BADGE_MAP[b.status] || ''}
+          </div>
+          <div class="fx-bty-detail-sub">#${escHtml(b.id)} · ${escHtml(b.issuerName)}</div>
         </div>
       </div>
-      <div class="fx-bty-detail-kv"><b>地点：</b>${escHtml(b.location)}</div>
-      <div class="fx-bty-detail-box">${escHtml(b.summary)}</div>
-      <div class="fx-bty-detail-kv"><b>交付方式：</b>${escHtml(b.delivery)}</div>
-      <div class="fx-bty-detail-reward">托管报酬：◈ ${escHtml(formatShellCredits(b.reward))} 贝币</div>
-      ${b.completedNote ? `<div class="fx-bty-detail-kv" style="color:#059669;"><b>结果：</b>${escHtml(b.completedNote)}</div>` : ''}
+      <div class="fx-bty-detail-meta-card">
+        <div class="fx-bty-detail-meta-row">
+          <span class="fx-bty-detail-meta-lbl">委托地点</span>
+          <span class="fx-bty-detail-meta-val">${escHtml(b.location)}</span>
+        </div>
+        <div class="fx-bty-detail-meta-row">
+          <span class="fx-bty-detail-meta-lbl">委托报酬</span>
+          <span class="fx-bty-detail-reward">${renderShellCreditIconImg(16, creditSrc)}<span>${escHtml(formatShellCredits(b.reward))} 贝币</span></span>
+        </div>
+      </div>
+      <div>
+        <div class="fx-bty-detail-sec-lbl">委托内容</div>
+        <div class="fx-bty-detail-box">${escHtml(b.summary)}</div>
+      </div>
+      <div>
+        <div class="fx-bty-detail-sec-lbl">交付方式</div>
+        <div class="fx-bty-detail-deliv">${escHtml(b.delivery)}</div>
+      </div>
+      ${b.completedNote ? `<div style="font-size:12px;color:#059669;line-height:1.5;"><b>完成情况：</b>${escHtml(b.completedNote)}</div>` : ''}
       ${truthBlockHtml}
     </div>`;
 
@@ -198,7 +237,7 @@ function openBountyDetailModal(bountyId) {
     if (await claimBountyReward(b.id, { manual: false })) closeFxModal($m, { remove: true });
   });
   $m.find('#fx-bty-claim-manual').on('click', async () => {
-    if (!(await hostConfirm(`确认委托「${b.title}」已在正文中完成并领取 ${formatShellCredits(b.reward)} 贝币？`))) return;
+    if (!(await hostConfirm(`如果剧情里已经完成了该委托但未自动结算，确认直接领取报酬 ${formatShellCredits(b.reward)} 贝币吗？`))) return;
     if (await claimBountyReward(b.id, { manual: true })) closeFxModal($m, { remove: true });
   });
   $m.find('#fx-bty-abandon').on('click', async () => {
@@ -237,12 +276,33 @@ export function renderBountyView() {
         : availableList;
 
   p$('#fx-bty-loc-name').text(ctx.exactLocation);
-  p$('#fx-bty-bal-pill').text(`◈ ${formatShellCredits(bal)}`);
+  const balSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
+  p$('#fx-bty-bal-pill').html(`${renderShellCreditIconImg(14, balSrc)}<span>${escHtml(formatShellCredits(bal))}</span>`);
 
   const dockHtml = BOUNTY_REGION_OPTIONS.map(
     (o) => `<button type="button" class="fx-bty-dock-pill${o.id === selectedRegionOpt ? ' is-on' : ''}" data-bty-region="${o.id}">${escHtml(o.label)}</button>`
   ).join('');
+  p$('#fx-bty-dock-bar').toggleClass('is-expanded', dockExpanded);
   p$('#fx-bty-dock').html(dockHtml);
+  p$('#fx-bty-dock-expand-btn').attr('title', dockExpanded ? '收起地区列表' : '展开全部地区');
+  const hw = getHostWin();
+  const raf = hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+  raf(syncBountyDockOverflow);
+
+  const selectedLabel = BOUNTY_REGION_OPTIONS.find((o) => o.id === selectedRegionOpt)?.label || ctx.exactLocation;
+  const mismatch =
+    activeBountyTab === 'available' &&
+    availableList.length > 0 &&
+    store.lastLocation &&
+    ((selectedRegionOpt !== 'current' && store.lastOptionId && store.lastOptionId !== selectedRegionOpt) ||
+      (selectedRegionOpt === 'current' && store.lastOptionId && store.lastOptionId !== ctx.optionId));
+  if (mismatch) {
+    p$('#fx-bty-switch-hint')
+      .text(`当前列表为「${store.lastLocation}」委托，点击右下角刷新按钮可获取「${selectedLabel}」委托`)
+      .show();
+  } else {
+    p$('#fx-bty-switch-hint').hide().empty();
+  }
 
   p$('#fx-bty-seg').html(`
     <button type="button" class="fx-bty-seg-btn${activeBountyTab === 'available' ? ' is-on' : ''}" data-bty-tab="available">可接取 (${availableList.length})</button>
@@ -311,9 +371,26 @@ export function mountAndBindBountyUI() {
       activeBountyTab = p$(this).attr('data-bty-tab') || 'available';
       renderBountyView();
     })
+    .on('click', '#fx-bty-dock-expand-btn', () => {
+      dockExpanded = !dockExpanded;
+      p$('#fx-bty-dock-bar').toggleClass('is-expanded', dockExpanded);
+      p$('#fx-bty-dock-expand-btn').attr('title', dockExpanded ? '收起地区列表' : '展开全部地区');
+      syncBountyDockOverflow();
+    })
     .on('click', '[data-bty-region]', function () {
+      const dockEl = p$('#fx-bty-dock')[0];
+      if (dockEl) dockScrollLeft = dockEl.scrollLeft;
       selectedRegionOpt = p$(this).attr('data-bty-region') || 'current';
       renderBountyView();
+    })
+    .on('wheel', '#fx-bty-dock', function (ev) {
+      if (dockExpanded) return;
+      const oe = ev.originalEvent || ev;
+      const delta = oe.deltaY || oe.deltaX || 0;
+      if (!delta || this.scrollWidth <= this.clientWidth + 2) return;
+      ev.preventDefault();
+      this.scrollLeft += delta;
+      dockScrollLeft = this.scrollLeft;
     })
     .on('click', '#fx-bty-fab-refresh', () => {
       refreshLocalBounties(selectedRegionOpt).catch(() => {});

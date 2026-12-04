@@ -183,17 +183,22 @@
   flex-direction: column;
   gap: 10px;
 }
-#fx-main-panel .fx-rp-mode-btn {
+.fx-rp-mode-static {
   align-self: flex-start;
-  border: none !important;
-  background: transparent !important;
-  color: #c89a4d !important;
+  color: #c89a4d;
   font-size: 13px;
   font-weight: 600;
-  padding: 2px 4px !important;
-  margin: 0 !important;
-  cursor: pointer;
+  padding: 2px 2px 4px;
 }
+.fx-tx-err,
+.fx-rp-err {
+  min-height: 16px;
+  font-size: 11.5px;
+  color: #e53e3e;
+  margin-top: 6px;
+  text-align: center;
+}
+.fx-tx-err { text-align: left; }
 .fx-rp-row-card {
   display: flex;
   align-items: center;
@@ -324,6 +329,10 @@
   background: #fa5151 !important;
   color: #fff !important;
   font-size: 15px;
+}
+#fx-main-panel .fx-numpad-key.is-ok:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 #fx-main-panel .fx-numpad-key:active { opacity: 0.72; }
 

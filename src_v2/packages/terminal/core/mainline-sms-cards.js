@@ -5,6 +5,7 @@
 
 import { escHtml, asElement, isImgElement } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { SHELL_CREDIT_ICON_URL, renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getHostWin, getHostDoc, getPlayerName, apiGetChatMessages } from './host-env.js';
 import { uiHooks } from './state.js';
@@ -35,7 +36,8 @@ function createTransferPill(doc, from, amount, note, theme) {
   const jumpBtn = fromChar
     ? `<button type="button" class="fx-inline-econ-btn" data-fx-open-thread="${escHtml(fromChar)}">去终端收取 ▸</button>`
     : '';
-  wrap.innerHTML = `<span class="fx-inline-econ-ico">◈</span><div class="fx-inline-econ-main"><div class="fx-inline-econ-title">${escHtml(label)} 发来 ${escHtml(amtText)} 贝币转账</div>${note ? `<div class="fx-inline-econ-sub">${escHtml(note)}</div>` : ''}</div>${jumpBtn}`;
+  const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
+  wrap.innerHTML = `<span class="fx-inline-econ-ico is-credit">${renderShellCreditIconImg(24, creditSrc)}</span><div class="fx-inline-econ-main"><div class="fx-inline-econ-title">${escHtml(label)} 发来 ${escHtml(amtText)} 贝币转账</div>${note ? `<div class="fx-inline-econ-sub">${escHtml(note)}</div>` : ''}</div>${jumpBtn}`;
   return wrap;
 }
 
@@ -403,10 +405,10 @@ export function initMainlineSmsCardObserver(disposables) {
   });
 
   disposables.listen(doc, 'load', (e) => {
-    if (isImgElement(e.target) && e.target.closest('.fx-inline-sms-card') && e.target.dataset.origSrc) fxEmojiImgLoadHandler(e.target);
+    if (isImgElement(e.target) && e.target.closest('.fx-inline-sms-card, .fx-inline-econ') && e.target.dataset.origSrc) fxEmojiImgLoadHandler(e.target);
   }, true);
   disposables.listen(doc, 'error', (e) => {
-    if (isImgElement(e.target) && e.target.closest('.fx-inline-sms-card') && e.target.dataset.origSrc) fxEmojiImgErrorHandler(e.target);
+    if (isImgElement(e.target) && e.target.closest('.fx-inline-sms-card, .fx-inline-econ') && e.target.dataset.origSrc) fxEmojiImgErrorHandler(e.target);
   }, true);
 
   let debounceTimer = null;

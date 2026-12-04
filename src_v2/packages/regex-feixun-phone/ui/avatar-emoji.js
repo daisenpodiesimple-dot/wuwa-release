@@ -15,6 +15,7 @@ import {
   parseFeixunRedPacketTag,
 } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 
 const AVATAR_PALETTE = [
@@ -164,7 +165,7 @@ export function renderMessageContent(rawContent) {
         `<div style="width:214px;border-radius:6px;overflow:hidden;background:${bg};color:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.08);">` +
           `<div style="display:flex;align-items:center;gap:9px;padding:10px 11px;">` +
             `<span style="flex-shrink:0;display:inline-flex;">${txSvg}</span>` +
-            `<div style="min-width:0;flex:1;text-align:left;"><div style="font-weight:600;font-size:13.5px;line-height:1.3;">◈ ${escHtml(formatShellCredits(tx.amount))} 贝币</div><div style="font-size:11px;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
+            `<div style="min-width:0;flex:1;text-align:left;"><div style="font-weight:600;font-size:13.5px;line-height:1.3;display:flex;align-items:center;gap:4px;">${renderShellCreditMonoSvg(14)}<span>${escHtml(formatShellCredits(tx.amount))} 贝币</span></div><div style="font-size:11px;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
           `</div>` +
           `<div style="padding:4px 11px 5px;font-size:10.5px;background:#fff;color:#9ca3af;text-align:left;">飞讯转账</div>` +
         `</div>`,

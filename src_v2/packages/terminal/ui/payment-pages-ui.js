@@ -5,6 +5,7 @@
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
 import { getJQ, notify } from '../core/host-env.js';
 import { getFeixunGroups } from '../core/storage-config.js';
 import { fxResolveAvatar, getDisplayName } from '../core/time-quote.js';
@@ -145,9 +146,10 @@ export function openTransferPage(charKey) {
           <span class="fx-tx-bal-hint">余额 ${escHtml(formatShellCredits(bal))} 贝币</span>
         </div>
         <div class="fx-tx-amount-row">
-          <span class="fx-tx-symbol">◈</span>
+          <span class="fx-tx-symbol">${renderShellCreditMonoSvg(24)}</span>
           <input type="number" min="1" step="1" class="fx-tx-amount-input fx-no-spin" id="fx-tx-amount" placeholder="0">
         </div>
+        <div class="fx-tx-err" id="fx-tx-err" aria-live="polite"></div>
         <div class="fx-tx-note-row">
           <button type="button" class="fx-tx-note-link" id="fx-tx-note-toggle">添加转账说明</button>
           <input type="text" maxlength="32" class="fx-tx-note-input" id="fx-tx-note-input" placeholder="如：刚才的饭钱" style="display:none;">
@@ -160,8 +162,12 @@ export function openTransferPage(charKey) {
   `);
 
   const syncValid = () => {
-    const amt = Math.round(Number($v.find('#fx-tx-amount').val()) || 0);
-    $v.find('#fx-tx-submit').prop('disabled', !(amt > 0 && amt <= getPlayerBalance()));
+    const raw = String($v.find('#fx-tx-amount').val() || '').trim();
+    const amt = Math.round(Number(raw) || 0);
+    const curBal = getPlayerBalance();
+    const err = raw && amt > curBal ? '超出当前可用贝币余额' : '';
+    $v.find('#fx-tx-err').text(err);
+    $v.find('#fx-tx-submit').prop('disabled', !(amt > 0 && amt <= curBal));
   };
   $v.find('#fx-tx-amount').on('input', syncValid);
   $v.find('#fx-tx-note-toggle').on('click', () => $v.find('#fx-tx-note-input').toggle().focus());
@@ -194,7 +200,6 @@ export function openRedPacketPage(groupId) {
 
   const memberCount = Math.max(1, (group.members || []).length);
   const bal = getPlayerBalance();
-  let mode = 'lucky';
   let cover = 'classic';
   let activeField = 'total';
 
@@ -205,11 +210,11 @@ export function openRedPacketPage(groupId) {
   $v.html(`
     <div class="fx-rp-view">
       <div class="fx-rp-body">
-        <button type="button" class="fx-rp-mode-btn" id="fx-rp-mode-toggle">拼手气红包 ▾</button>
+        <div class="fx-rp-mode-static">拼手气红包</div>
         <div class="fx-rp-row-card" id="fx-rp-row-count">
           <span class="fx-rp-row-svg">${buildWechatRedPacketSvg(19, 22)}</span>
           <span>红包个数</span>
-          <input type="number" min="1" max="${memberCount}" class="fx-rp-row-input fx-no-spin" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
+          <input type="number" min="1" max="${memberCount}" inputmode="none" class="fx-rp-row-input fx-no-spin" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
           <span>个</span>
         </div>
         <div class="fx-rp-sub-hint">
@@ -219,7 +224,7 @@ export function openRedPacketPage(groupId) {
         <div class="fx-rp-row-card is-focus" id="fx-rp-row-total">
           <span class="fx-rp-row-ico" id="fx-rp-mode-badge">拼</span>
           <span id="fx-rp-amt-label">总金额</span>
-          <input type="number" min="1" class="fx-rp-row-input fx-no-spin" id="fx-rp-total" placeholder="0">
+          <input type="number" min="1" inputmode="none" class="fx-rp-row-input fx-no-spin" id="fx-rp-total" placeholder="0">
           <span>贝币</span>
         </div>
         <div class="fx-rp-row-card">
@@ -233,7 +238,8 @@ export function openRedPacketPage(groupId) {
           </span>
         </div>
         <div class="fx-rp-cover-drawer" id="fx-rp-cover-drawer">${coverItemsHtml}</div>
-        <div class="fx-rp-big-total"><span class="fx-rp-big-sym">◈</span><span id="fx-rp-big-num">0</span><span class="fx-rp-big-unit">贝币</span></div>
+        <div class="fx-rp-err" id="fx-rp-err" aria-live="polite"></div>
+        <div class="fx-rp-big-total"><span class="fx-rp-big-sym">${renderShellCreditMonoSvg(24)}</span><span id="fx-rp-big-num">0</span><span class="fx-rp-big-unit">贝币</span></div>
         <button type="button" class="fx-rp-send-btn" id="fx-rp-send-btn" disabled>塞钱进红包</button>
       </div>
       <div class="fx-numpad" id="fx-rp-numpad">
@@ -244,7 +250,7 @@ export function openRedPacketPage(groupId) {
         <button type="button" class="fx-numpad-key" data-k="4">4</button>
         <button type="button" class="fx-numpad-key" data-k="5">5</button>
         <button type="button" class="fx-numpad-key" data-k="6">6</button>
-        <button type="button" class="fx-numpad-key is-ok" data-k="ok">确定</button>
+        <button type="button" class="fx-numpad-key is-ok" data-k="ok" disabled>确定</button>
         <button type="button" class="fx-numpad-key" data-k="7">7</button>
         <button type="button" class="fx-numpad-key" data-k="8">8</button>
         <button type="button" class="fx-numpad-key" data-k="9">9</button>
@@ -259,17 +265,23 @@ export function openRedPacketPage(groupId) {
     $v.find('#fx-rp-row-total').toggleClass('is-focus', f === 'total');
   };
 
-  const calcTotal = () => {
-    const cnt = Math.max(0, Math.round(Number($v.find('#fx-rp-count').val()) || 0));
-    const amt = Math.max(0, Math.round(Number($v.find('#fx-rp-total').val()) || 0));
-    return mode === 'normal' ? cnt * amt : amt;
-  };
+  const calcTotal = () => Math.max(0, Math.round(Number($v.find('#fx-rp-total').val()) || 0));
 
   const syncRp = () => {
-    const cnt = Math.max(0, Math.round(Number($v.find('#fx-rp-count').val()) || 0));
+    const rawCnt = String($v.find('#fx-rp-count').val() || '').trim();
+    const rawTot = String($v.find('#fx-rp-total').val() || '').trim();
+    const cnt = Math.max(0, Math.round(Number(rawCnt) || 0));
     const tot = calcTotal();
+    const curBal = getPlayerBalance();
+    let errTxt = '';
+    if (rawCnt && cnt < 1) errTxt = '红包个数不能少于 1 个';
+    else if (rawTot && cnt >= 1 && tot < cnt) errTxt = '单个红包金额不能低于 1 贝币';
+    else if (rawTot && tot > curBal) errTxt = '超出当前可用贝币余额';
+    $v.find('#fx-rp-err').text(errTxt);
     $v.find('#fx-rp-big-num').text(formatShellCredits(tot));
-    $v.find('#fx-rp-send-btn').prop('disabled', !(cnt >= 1 && tot >= cnt && tot <= getPlayerBalance()));
+    const isValid = cnt >= 1 && tot >= cnt && tot <= curBal;
+    $v.find('#fx-rp-send-btn').prop('disabled', !isValid);
+    $v.find('#fx-rp-numpad .is-ok').prop('disabled', !isValid);
   };
 
   const submitRp = () => {
@@ -282,7 +294,7 @@ export function openRedPacketPage(groupId) {
       title: `群聊红包 · ${group.name}`,
       amount: tot,
       onVerified: async () => {
-        const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode, note, cover });
+        const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode: 'lucky', note, cover });
         if (!res.ok) { notify('error', res.reason || '发送失败'); return; }
         handleHeaderBack();
       },
@@ -291,13 +303,6 @@ export function openRedPacketPage(groupId) {
 
   $v.find('#fx-rp-count').on('focus click', () => setActiveField('count')).on('input', syncRp);
   $v.find('#fx-rp-total').on('focus click', () => setActiveField('total')).on('input', syncRp);
-  $v.find('#fx-rp-mode-toggle').on('click', () => {
-    mode = mode === 'lucky' ? 'normal' : 'lucky';
-    $v.find('#fx-rp-mode-toggle').text(mode === 'lucky' ? '拼手气红包 ▾' : '普通红包 ▾');
-    $v.find('#fx-rp-mode-badge').text(mode === 'lucky' ? '拼' : '普');
-    $v.find('#fx-rp-amt-label').text(mode === 'lucky' ? '总金额' : '单个金额');
-    syncRp();
-  });
   $v.find('#fx-rp-cover-toggle').on('click', () => $v.find('#fx-rp-cover-drawer').toggleClass('is-open'));
   $v.find('#fx-rp-cover-drawer').on('click', '[data-cover]', function () {
     cover = p$(this).attr('data-cover') || 'classic';

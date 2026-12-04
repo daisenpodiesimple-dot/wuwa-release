@@ -193,6 +193,7 @@ ${FX_MEDIA_RULE_TEXT}
 ${buildMsgCountLimit(msgCount, 6)}
 7. 如果你当前状态无法回复消息（比如死亡、身处异世界或者单纯很忙），仅输出一条 <sms>[自动回复] {自动回复内容}</sms>：前文已有该角色的自动回复时必须原句照抄，没有才自己编写。
 8. 【引用回复（可选）】：仅当需要精准回应较早某条可见消息时，可在 <sms> 开头加 [引用:#编号] （例如 <sms>[引用:#5] 原来是这样</sms>），只能引用【近期通讯记录】中看得到的编号；普通顺承回复无需引用。
+9. 【主动转账（可选，极低频）】：仅当语境极自然地需要由${displayName}转钱给对方（如还钱、报销、垫付或约定打款）时，才可在正文末尾附加一行 <tx_send amount="整数金额" note="简短说明"/>，平常禁止滥发。
 
 【时间流逝 - 必须生成】
 在回复完毕后，你必须在最后使用 <time>更新后的时间</time> 标签输出新的时间，这是强制要求，不可省略。请评估这次交流过去了几分钟。必须严格保持原有时间的文本格式！不允许为时间添加任何形式的括号！${relTailHint}
@@ -345,6 +346,7 @@ ${FX_MEDIA_RULE_TEXT}
 ${buildMsgCountLimit(msgCount, 8)}
 9. 【状态判定】：如果你当前状态无法回复（比如死亡、身处异世界，或者单纯很忙），只输出 <fx_skip></fx_skip>，不输出任何 <sms> 或其它内容。
 10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:#编号]（例如 <sms>[引用:#8] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
+11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数" note="祝福语"/>，平常禁止每轮乱发。
 
 【时间流逝 - 必须生成】
 在回复完毕后，你必须在最后使用 <time>更新后的时间</time> 标签输出新的时间，这是强制要求，不可省略。请评估这次交流过去了几分钟。必须严格保持原有时间的文本格式！不允许为时间添加任何形式的括号！
@@ -363,11 +365,10 @@ ${buildMsgCountLimit(msgCount, 8)}
       const attrs = rsm[1] || '';
       const tM = attrs.match(/total\s*=\s*["']?(\d+)["']?/i);
       const cM = attrs.match(/count\s*=\s*["']?(\d+)["']?/i);
-      const mM = attrs.match(/mode\s*=\s*["'](lucky|normal)["']/i);
       const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
       const tot = tM ? parseInt(tM[1], 10) : 0;
       const cnt = cM ? parseInt(cM[1], 10) : 3;
-      if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: mM ? mM[1] : 'lucky', note: nM ? nM[1] : '' }).catch(() => null))) sentRpCount++;
+      if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: 'lucky', note: nM ? nM[1] : '' }).catch(() => null))) sentRpCount++;
     }
     aiResponse = aiResponse.replace(rpSendRe, '').trim();
 
@@ -467,7 +468,7 @@ ${buildMsgCountLimit(msgCount, 8)}
       await task.onCheckpointSettled(task.directive.checkpointId, 'sent');
     }
     const hasMoreGroup = (sharedQueue.generationQueue || []).some(
-      (t) => t && t.type === 'group' && t.charKey === charKey
+      (t) => t && t.type === 'group' && t.charKey === charKey && t.taskId !== task.taskId
     );
     if (!hasMoreGroup) {
       screenGroupAvailability(charKey).catch(() => {});

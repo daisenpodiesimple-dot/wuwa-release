@@ -98,7 +98,8 @@ function buildTypingRowHtml(charKey, animateLast) {
   if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return '';
   const activeTask = sharedQueue.generationQueue[0];
   if (!activeTask || activeTask.charKey !== charKey) return '';
-  let tName = '系统';
+  if (!['private', 'proactive', 'group', 'poke'].includes(activeTask.type)) return '';
+  let tName = '';
   let tAvatar = getDefaultAvatarBase64();
   if (activeTask.type === 'private' || activeTask.type === 'proactive') {
     tName = getDisplayName(charKey);
@@ -110,6 +111,7 @@ function buildTypingRowHtml(charKey, animateLast) {
     tName = activeTask.payload.targetName;
     tAvatar = fxResolveAvatar(tName) || getDefaultAvatarBase64();
   }
+  if (!tName) return '';
   const anim = animateLast ? 'fx-anim-fade-up-delayed' : 'fx-anim-fade-up';
   return `<div class="fx-msg-row other fx-typing-row ${anim}"><img src="${escHtml(tAvatar)}" class="fx-msg-avatar"><div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span>${escHtml(getDisplayName(tName))}</span></div><div class="fx-msg-bubble" style="display:flex;align-items:center;height:34px;"><div class="fx-typing-indicator"><div class="fx-dot"></div><div class="fx-dot"></div><div class="fx-dot"></div></div></div></div></div>`;
 }
@@ -283,7 +285,8 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
         : ''
       : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">`;
     const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
-    const editBtnHtml = !bm && !isPayMsg && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="撤回并重新编辑"></i>` : '';
+    const editTitle = isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑';
+    const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${editTitle}"></i>` : '';
     const replyBtnHtml = !bm ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
     const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
     const hiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';

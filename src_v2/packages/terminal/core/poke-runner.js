@@ -7,6 +7,7 @@ import {
   generateUUID,
   getPlayerName,
   getNextMsgId,
+  notify,
 } from './host-env.js';
 import {
   sharedQueue,
@@ -164,7 +165,11 @@ export async function handlePokeAction(charKey, targetName) {
   }
 
   if (isCharUnavailableToday(targetName)) {
-    await emitLocalAutoReply(targetName);
+    if (String(charKey).startsWith('group_')) {
+      notify('info', `${getDisplayName(targetName)} 当前无法接收飞讯`);
+    } else {
+      await emitLocalAutoReply(targetName);
+    }
     return;
   }
 

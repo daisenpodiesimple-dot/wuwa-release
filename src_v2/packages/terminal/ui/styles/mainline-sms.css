@@ -366,6 +366,10 @@ div.fx-inline-sms-av {
   background: #f59e0b;
   color: #fff;
 }
+.fx-inline-econ-ico.is-credit {
+  background: transparent;
+  border-radius: 0;
+}
 .fx-inline-econ.is-bounty .fx-inline-econ-ico { background: #10b981; }
 .fx-inline-econ-main { flex: 1; min-width: 0; }
 .fx-inline-econ-title { font-weight: 700; font-size: 13px; }

@@ -108,14 +108,14 @@ export function buildBountyMainlineDigest() {
 
   const lines = [
     '# 当前已接取的地区委托与幕后大纲',
-    '说明：以下为玩家当前在声骸终端承接的进行中委托。请严格遵守幕后大纲的「事件规模边界」，勿擅自将小型日常委托无限拔高成灭世危机；当玩家完成交付后，在正文输出 <fx_bounty_done id="单号" note="一句话结果"/>，由终端统一打款。',
+    '说明：以下为玩家当前在声骸终端承接的进行中委托。请按幕后大纲自然铺陈线索、波折与真相反转，保持局部故事张力与人物冲突，同时守住「事件规模边界」（勿擅自将局部事件升级为改变世界格局的主线/灭世危机）；当玩家完成交付后，在正文输出 <fx_bounty_done id="单号" note="一句话结果"/>，由终端统一打款。',
     '',
   ];
 
   active.forEach((b) => {
     lines.push(`## [${b.id}] ${b.title}`);
     lines.push(`- 委托人：${b.issuerName}${b.spoilerGuard ? '（匿名/代发，请按当前剧情权重保密身份）' : ''}`);
-    lines.push(`- 地点：${b.location} | 终端托管报酬：${formatShellCredits(b.reward)} 贝币`);
+    lines.push(`- 地点：${b.location} | 委托报酬：${formatShellCredits(b.reward)} 贝币`);
     lines.push(`- 委托内容：${b.summary}`);
     lines.push(`- 交付方式：${b.delivery}`);
     if (b.outline) {

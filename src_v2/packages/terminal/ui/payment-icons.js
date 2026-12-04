@@ -64,18 +64,3 @@ export const WECHAT_PAY_BADGE_SVG = `<svg width="20" height="20" viewBox="0 0 24
 export const CROWN_BEST_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="#E6A23C" aria-hidden="true">
   <path d="M3 18h18l-1.6-10.5L15 11.5 12 5.5 9 11.5 4.6 7.5 3 18Zm0 2.2c0 .44.36.8.8.8h16.4a.8.8 0 0 0 .8-.8v-.8H3v.8Z"/>
 </svg>`;
-
-/** 发现页「地区委托」细线 SVG（21px，与好友动态/索拉论坛视觉重量一致） */
-export const DISCOVER_BOUNTY_SVG = `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#e59a24" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M8 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1Z"/>
-  <path d="M8 4v13a3 3 0 0 1-3 3"/>
-  <path d="M11.5 9h5"/>
-  <path d="M11.5 13h4"/>
-</svg>`;
-
-/** 「我」页签「贝币钱包」细线 SVG（20px / stroke-width 1.7） */
-export const ME_WALLET_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <rect x="3" y="5.5" width="18" height="13" rx="2.5"/>
-  <path d="M15.5 12h5.5"/>
-  <circle cx="15.5" cy="12" r="1.2" fill="currentColor" stroke="none"/>
-</svg>`;

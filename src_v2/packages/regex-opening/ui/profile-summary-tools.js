@@ -108,13 +108,16 @@ export function applyProfile(p) {
   if (typeof p.初始贝币 === 'number' && Number.isFinite(p.初始贝币) && p.初始贝币 >= 0) {
     const val = Math.round(p.初始贝币);
     state.initCredits = val;
-    const $match = $(`.credit-chip[data-credits="${val}"]`);
-    $('.credit-chip').removeClass('on');
+    const $match = $(`#ww-init-credits-row .credits-chip[data-amount="${val}"]`);
+    $('#ww-init-credits-row .credits-chip').removeClass('active');
     if ($match.length) {
-      $match.addClass('on');
-      $('#ww-init-credits-custom').val('');
+      state.initCreditsCustom = false;
+      $match.addClass('active');
+      $('#ww-init-credits-custom').val('').hide();
     } else {
-      $('#ww-init-credits-custom').val(String(val));
+      state.initCreditsCustom = true;
+      $('#ww-init-credits-row .credits-chip[data-amount="custom"]').addClass('active');
+      $('#ww-init-credits-custom').val(String(val)).show();
     }
   }
   renderAttrRows();

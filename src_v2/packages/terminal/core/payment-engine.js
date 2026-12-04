@@ -13,9 +13,11 @@ export {
 
 export {
   disposePaymentTimers,
+  clearRedPacketTimersForGroup,
   sendPlayerRedPacket,
   createIncomingGroupRedPacket,
   claimIncomingRedPacket,
   advancePendingRedPackets,
   retryRedPacketScreen,
+  refundRedPacketRemainder,
 } from './redpacket-engine.js';

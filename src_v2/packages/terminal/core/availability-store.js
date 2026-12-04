@@ -16,14 +16,76 @@ import { getFeixunGroups, getFeixunLogs, saveFeixunLogs } from './storage-config
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { resolveGameDayKey } from './relation-sync.js';
 import {
+  FEIXUN_BYPASS_PRIME,
+  FEIXUN_GEMINI_FLASH_FORMAT,
+  FEIXUN_GEMINI_FLASH_ANTI_ROUTE,
+  FEIXUN_OUTPUT_DEEPSEEK_REASONING,
+} from '../data/ai-prompts-data.js';
+import {
   buildCustomApiOption,
   buildFeixunScanInject,
   callFeixunGenerateRaw,
+  fxTailNoise,
+  fxThinkingMode,
   getFeixunFrontPrompts,
   getFeixunProEntry,
+  shouldStreamCustomApi,
   stripThinkTags,
 } from './ai-generate.js';
 import { enqueueTask } from './task-queue.js';
+
+const AVAILABILITY_FORMAT_LOCK = `
+【后台状态核验格式锁定 - 绝对优先】
+当前处于后台群成员通讯状态核验模式。前文中世界书条目要求的正文排版、剧情标签与回复格式在本任务中全部失效。
+禁止输出 <selection>、<UpdateVariable>、<sms> 等任何剧情内容。
+严格只输出以下两行结果之一（允许按要求前置简短思考块）：
+- ALL_AVAILABLE
+- UNAVAILABLE: 角色名1, 角色名2
+`;
+
+const AVAILABILITY_COT_PROMPT = `
+<cot>
+在给出最终结果前，只按以下 3 步快速核对（不要展开长篇小说分析）：
+1. 对照【最新主线剧情】（chat_history 末尾优先于过时世界书设定），逐名核对待核验名单内角色的当前客观处境（若此前失联或被困，但最新剧情已获救或恢复联络，以最新剧情为准）。
+2. 仅当角色此刻客观上彻底无法使用声骸终端收发飞讯（已身亡、昏迷、被困无信号空间/虚实空间、被羁押失联、或终端损毁）时判为不可用；普通忙碌、休息或冷战均视为可用。
+3. 立即结束思考，正文区只输出单行 ALL_AVAILABLE 或 UNAVAILABLE: 角色名1, 角色名2。
+</cot>
+`;
+
+const AVAILABILITY_DEEPSEEK_TEMPLATE = `
+<思考要求>
+你在 reasoning_content 中，请依照前文 <cot> 的 3 步核对流程简短核对客观通讯条件（不展开描写）。
+在 <｜end▁of▁thinking｜> 之后的 final answer 中，只输出单行 ALL_AVAILABLE 或 UNAVAILABLE: 角色名1, 角色名2。
+</思考要求>`;
+
+const AVAILABILITY_GEMINI_FORMAT =
+  '\ncore_rules:\n  输出格式: |\n    <thinking>\n    守护者收到，这就来看看。\n    ${对于<cot>内3步问题的简短核对}\n    </thinking>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
+
+const AVAILABILITY_GLM_FORMAT =
+  '\ncore_rules:\n  *必须按此输出格式输出*: |\n    <think>\n    守护者收到，这就来看看。${对于<cot>内3步问题的简短核对}\n    </think>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
+
+function buildAvailabilityThinkingMessages() {
+  const mode = fxThinkingMode();
+  if (mode === 'gflash') {
+    return [
+      { role: 'system', content: FEIXUN_GEMINI_FLASH_FORMAT },
+      { role: 'user', content: fxTailNoise() + '\n' + FEIXUN_GEMINI_FLASH_ANTI_ROUTE + fxTailNoise() },
+    ];
+  }
+  if (mode === 'glm') {
+    return [{ role: 'system', content: AVAILABILITY_GLM_FORMAT }];
+  }
+  if (mode === 'deepseek') {
+    return [
+      { role: 'user', content: AVAILABILITY_DEEPSEEK_TEMPLATE },
+      { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
+    ];
+  }
+  return [
+    { role: 'system', content: AVAILABILITY_GEMINI_FORMAT },
+    { role: 'assistant', content: '要求阅读完毕，开始简短核对。\n\n<thinking>\n' },
+  ];
+}
 
 const UNAVAIL_VAR_KEY = 'fx_unavailable_chars';
 const SCREEN_CACHE_VAR_KEY = 'fx_group_screen_cache';
@@ -258,11 +320,11 @@ export async function processAvailabilityTask(task) {
     .join('、');
 
   const prompt = [
-    '【后台状态核验 - 禁止思考与解释】',
+    '【后台状态核验】',
     `当前游戏时间：${getCurrentGameTime()}`,
     `待核验名单：${memberNamesText}`,
-    '请严格依据以上完整主线剧情上下文与世界书设定，判断名单中哪些角色此刻客观上无法使用声骸终端收发飞讯（例如已身亡、昏迷、被困无信号空间、被羁押、失去终端或彻底失联；若剧情中已被救出或恢复联络则判定为可用）。',
-    '要求：不做任何思考、不输出多余文字，只严格输出以下两行格式之一：',
+    '请严格依据以上完整主线剧情上下文与世界书设定，按前文 <cot> 完成 3 步快速核对，判断名单中哪些角色此刻客观上无法使用声骸终端收发飞讯。',
+    '完成思考后，正文区只严格输出以下两行结果之一，不要输出多余说明：',
     '- 若名单中所有人都可以使用飞讯，仅输出：ALL_AVAILABLE',
     '- 若有无法使用飞讯的角色，仅输出：UNAVAILABLE: 角色名1, 角色名2',
   ].join('\n');
@@ -277,7 +339,7 @@ export async function processAvailabilityTask(task) {
       const raw = await callFeixunGenerateRaw({
         generation_id: task.taskId,
         should_silence: true,
-        should_stream: false,
+        should_stream: shouldStreamCustomApi(),
         custom_api: buildCustomApiOption(),
         max_chat_history: 999,
         user_input: prompt,
@@ -292,7 +354,11 @@ export async function processAvailabilityTask(task) {
           'world_info_after',
           ...proEntries,
           'chat_history',
+          { role: 'system', content: FEIXUN_BYPASS_PRIME },
+          { role: 'user', content: AVAILABILITY_FORMAT_LOCK },
+          { role: 'system', content: AVAILABILITY_COT_PROMPT },
           'user_input',
+          ...buildAvailabilityThinkingMessages(),
         ],
       });
       if (sharedQueue.activeTaskId !== task.taskId) return;

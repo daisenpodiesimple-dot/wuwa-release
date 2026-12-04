@@ -5,6 +5,7 @@
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import { resolvePlayerShellCredits, formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
 import { state } from '../core/state-settings.js';
 import { getProfileCached, buildProfileExtraRows } from '../core/profile-store.js';
 
@@ -187,7 +188,7 @@ export async function renderUserTab(sd) {
                   <div class="user-kpi-val" style="color:${isUSex ? '#f472b6' : '#4ade80'}">${isUSex ? '🔞 性爱中' : '✅ 正常'}</div>
               </div>
           </div>
-          <div class="row"><span class="label">贝币</span><span class="val editable-text" style="color:var(--accent-color);font-weight:bold;" title="点击修改贝币余额" data-action="edit-user-credits">${escHtml(formatShellCredits(creditsNum))} 贝币</span></div>
+          <div class="row"><span class="label">贝币</span><span class="val editable-text" style="color:var(--accent-color);font-weight:bold;" title="点击修改贝币余额" data-action="edit-user-credits">${renderShellCreditIconImg(14)} <span style="margin-left:3px;">${escHtml(formatShellCredits(creditsNum))} 贝币</span></span></div>
           <div class="row"><span class="label">身份设定</span><span class="val editable-text" title="点击修改身份" data-action="edit-user-field" data-field="身份与额外设定">${escHtml(safe(u.身份与额外设定))}</span></div>
           <div class="row mvu-minimal-hide"><span class="label">当前穿着</span><span class="val editable-text" title="点击修改穿着" data-action="edit-user-field" data-field="当前穿着">${escHtml(safe(u.当前穿着))}</span></div>
           ${resStateRow}

@@ -4,23 +4,24 @@
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import { FEIXUN_DB } from '../data/feixun-db.js';
-import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
-import { ALL_REGIONS_TAG, getCharRegions, getRegionParent } from '../data/char-regions.js';
+import { FEIXUN_BYPASS_PRIME } from '../data/ai-prompts-data.js';
+import {
+  BOUNTY_COT_PROMPT,
+  BOUNTY_FORMAT_LOCK,
+  BOUNTY_REGION_OPTIONS,
+  BOUNTY_RULE_PROMPT,
+} from '../data/bounty-prompts.js';
 import { getHostWin, notify } from './host-env.js';
 import { sharedQueue, uiHooks, uiState } from './state.js';
 import { enqueueTask } from './task-queue.js';
-import {
-  getCurrentGameTime,
-  getCurrentPlotWeight,
-  getCurrentWorldPlace,
-  getDisplayName,
-} from './time-quote.js';
-import { getUnlockedMomentFriends } from './moments-planner.js';
+import { getCurrentGameTime, getDisplayName } from './time-quote.js';
+import { loadBatchProEntries } from './moments-engine.js';
 import {
   buildCustomApiOption,
+  buildFeixunScanInject,
   callFeixunGenerateRaw,
   getFeixunFrontPrompts,
+  shouldStreamCustomApi,
   stripThinkTags,
 } from './ai-generate.js';
 import { applyWalletTransaction, getPlayerBalance } from './economy-wallet.js';
@@ -32,92 +33,14 @@ import {
   mutateBountyStore,
 } from './bounty-store.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
+import {
+  buildBountyThinkingMessages,
+  planIssuerSlots,
+  resolveBountyRegionContext,
+  sampleRegionKeywords,
+} from './bounty-planner.js';
 
-export const BOUNTY_REGION_OPTIONS = [
-  { id: 'current', label: '当前所在地' },
-  { id: 'huanglong', label: '瑝珑 · 今州' },
-  { id: 'rinascita', label: '黎那汐塔 · 拉古那' },
-  { id: 'lahai', label: '拉海洛 · 星炬学院' },
-  { id: 'blackshores', label: '黑海岸' },
-];
-
-export function resolveBountyRegionContext(selectedOpt = 'current') {
-  const worldPlace = String(getCurrentWorldPlace() || '').trim() || '瑝珑-今州城';
-  if (selectedOpt && selectedOpt !== 'current' && FORUM_CHANNEL_MAP[selectedOpt]) {
-    const ch = FORUM_CHANNEL_MAP[selectedOpt];
-    return { regionId: ch.id, regionName: ch.region, exactLocation: `${ch.region}-${ch.ip}`, channel: ch };
-  }
-  const lower = worldPlace.toLowerCase();
-  let matched = null;
-  if (/瑝珑|今州|乘霄|玄方|华胥|明庭|梦州|越州|重州/.test(worldPlace)) matched = FORUM_CHANNEL_MAP.huanglong;
-  else if (/黎那汐塔|拉古那|七丘|黎乔利|莉莉兰德|阿维纽林|桑古伊斯/.test(worldPlace)) matched = FORUM_CHANNEL_MAP.rinascita;
-  else if (/拉海洛|星炬|罗伊冰原|浮光林|坠剑湖|黯原|深空/.test(worldPlace)) matched = FORUM_CHANNEL_MAP.lahai;
-  else if (/黑海岸|泰缇斯/.test(worldPlace) || lower.includes('blackshore')) matched = FORUM_CHANNEL_MAP.blackshores;
-
-  return {
-    regionId: matched ? matched.id : 'roaming',
-    regionName: matched ? matched.region : '索拉里斯',
-    exactLocation: worldPlace,
-    channel: matched || {
-      id: 'roaming',
-      name: '当地委托板',
-      region: '索拉里斯',
-      orbClass: 'is-huanglong',
-      logoUrl: FORUM_CHANNELS[0].logoUrl,
-    },
-  };
-}
-
-function charMatchesRegion(charKey, regionName, pw) {
-  if (!charKey || !regionName || regionName === '索拉里斯') return true;
-  const tags = getCharRegions(charKey, pw);
-  if (tags.length === 0 || tags.includes(ALL_REGIONS_TAG)) return false;
-  return tags.some((t) => t === regionName || getRegionParent(t) === regionName);
-}
-
-/**
- * 按 35% 已解锁联系人 / 20% 当地未结识角色 / 10% 未登场角色(防剧透匿名) / 35% 本地 NPC 规划本批委托人槽位
- */
-function planIssuerSlots(regionName, count) {
-  const pw = getCurrentPlotWeight();
-  const unlockedSet = new Set(getUnlockedMomentFriends({ genderFilter: 'all' }));
-  const allChars = Object.keys(FEIXUN_DB.characters || {}).filter(
-    (k) => k && !k.startsWith('group_') && k !== '漂泊者（男）' && k !== '漂泊者（女）'
-  );
-  const localUnlocked = allChars.filter((k) => unlockedSet.has(k) && charMatchesRegion(k, regionName, pw));
-  const localUnknown = allChars.filter(
-    (k) => !unlockedSet.has(k) && charMatchesRegion(k, regionName, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) <= pw
-  );
-  const localFuture = allChars.filter(
-    (k) => !unlockedSet.has(k) && charMatchesRegion(k, regionName, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) > pw
-  );
-
-  const pickOne = (arr, used) => {
-    const pool = arr.filter((k) => !used.has(k));
-    if (pool.length === 0) return null;
-    const hit = pool[Math.floor(Math.random() * pool.length)];
-    used.add(hit);
-    return hit;
-  };
-
-  const used = new Set();
-  const slots = [];
-  for (let i = 0; i < count; i++) {
-    const r = Math.random();
-    if (r < 0.35) {
-      const k = pickOne(localUnlocked, used);
-      if (k) { slots.push({ issuerType: 'contact', charKey: k, spoilerGuard: false }); continue; }
-    } else if (r < 0.55) {
-      const k = pickOne(localUnknown, used);
-      if (k) { slots.push({ issuerType: 'unknown_char', charKey: k, spoilerGuard: false }); continue; }
-    } else if (r < 0.65) {
-      const k = pickOne(localFuture, used);
-      if (k) { slots.push({ issuerType: 'future_char', charKey: k, spoilerGuard: true }); continue; }
-    }
-    slots.push({ issuerType: 'npc', charKey: '', spoilerGuard: false });
-  }
-  return slots;
-}
+export { BOUNTY_REGION_OPTIONS, resolveBountyRegionContext };
 
 function extractJsonBlock(rawText) {
   const clean = stripThinkTags(rawText || '').trim();
@@ -158,32 +81,46 @@ export async function processBountyTask(task) {
     const cfg = getBountyConfig();
     const ctx = resolveBountyRegionContext(selectedOpt);
     const count = cfg.bounties_per_refresh || 4;
-    const slots = planIssuerSlots(ctx.regionName, count);
+    const slots = planIssuerSlots(ctx, count);
+    const sampledKeywords = sampleRegionKeywords(ctx.keywords, 6);
+    const refChars = slots.filter((s) => !s.spoilerGuard && s.charKey).map((s) => s.charKey);
+    const batchProBlock = refChars.length > 0 ? await loadBatchProEntries(refChars) : '';
+
+    const scanTokens = Array.from(
+      new Set([ctx.regionName, ctx.exactLocation, ...sampledKeywords, ...refChars].filter(Boolean))
+    );
+    const injects = buildFeixunScanInject();
+    if (scanTokens.length > 0) {
+      injects.push({
+        role: 'system',
+        content: `[bounty_lore_scan] ${scanTokens.join(' ')}`,
+        position: 'none',
+        depth: 0,
+        should_scan: true,
+      });
+    }
 
     const slotLines = slots.map((s, idx) => {
-      if (s.issuerType === 'contact') return `${idx + 1}. 飞讯已结识角色：${getDisplayName(s.charKey)}（直接署真名）`;
-      if (s.issuerType === 'unknown_char') return `${idx + 1}. 当地未结识角色：${getDisplayName(s.charKey)}（署真名，日常或自然初遇契机）`;
-      if (s.issuerType === 'future_char') return `${idx + 1}. 主线未登场角色（防剧透！必须用匿名/化名/商行代发，严禁泄露真名与主线反转，仅限外围事务）`;
-      return `${idx + 1}. 普通本地 NPC 或当地组织（如呜呜物流、攀花饭馆、马和杂货、巡宁所、研究院、拉古那商行/船夫等）`;
+      const arcTxt = s.archetype ? ` ｜ 叙事原型：【${s.archetype.label}】(${s.archetype.desc})` : '';
+      if (s.issuerType === 'contact') return `${idx + 1}. 飞讯已结识角色：${getDisplayName(s.charKey)}（署真名）${arcTxt}`;
+      if (s.issuerType === 'unknown_char') return `${idx + 1}. 当地未结识角色：${getDisplayName(s.charKey)}（署真名）${arcTxt}`;
+      if (s.issuerType === 'future_char') return `${idx + 1}. 主线未登场角色（防剧透！匿名/化名/商行代发，严禁泄露真名）${arcTxt}`;
+      return `${idx + 1}. 本地普通人 / 地方组织（如商行、餐馆、巡尉、研究员、修会执事、异境守门人等具体鲜活小人物）${arcTxt}`;
     }).join('\n');
 
     const prompt = [
-      '【独立任务 - 生成《鸣潮》当地公告板委托】',
+      '【独立任务 - 生成《鸣潮》地区公告板委托】',
       `当前游戏时间：${getCurrentGameTime()}`,
-      `目标地点：${ctx.exactLocation}（所属大区：${ctx.regionName}）`,
-      `需生成 ${count} 条当地委托 + 1~2 条简短当地公告（如巡宁所提醒、商铺日常、演出预告等）。`,
+      `目标地点：${ctx.exactLocation}（所属区域：${ctx.regionName}）`,
+      sampledKeywords.length > 0 ? `本次地区风物参考关键词（可选取材）：${sampledKeywords.join('、')}` : '',
+      `请生成 ${count} 条差异化当地委托 + 1~2 条贴合风土的简短当地告示。`,
       '',
-      '【本批委托人分配】',
+      '【本批委托人 + 叙事原型槽位分配】',
       slotLines,
       '',
-      '【生成要求（重要）】',
-      '1. 委托必须映射目标地点正在发生的真实风土与具体处境，禁止清一色“去郊外打怪/打老鼠”的廉价套路，也严禁出现经验值、积分等虚构数值。',
-      '2. 报酬参考索拉里斯贝币高面值物价（一顿便饭 6000-9000、一星武器 2万、四星铸造费 10万），按委托实际内容自然给出合理整数贝币，不做死板区间限制。',
-      '3. 基调必须多样化：包含轻松日常/整活小事，也可以有藏着隐情、反转或温和道德抉择的《巫师3》式支线。',
-      '4. 每条委托必须附带幕后大纲 outline，明确锁死事件规模上限（例如只是误会、局部纠纷或小规模异动，严禁让后续把修风车这类小事无限拔高成灭世大危机）。',
-      '5. 严禁输出破折号或多余解释，只返回一个合法 JSON 对象：',
-      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~110字委托说明","delivery":"明确交付与验收方式","reward":25000,"outline":{"truth":"真实面貌与规模上限","twist":"过程可能遇到的波折或反差","endings":"结局分支与玩家抉择"}}]}',
-    ].join('\n');
+      '请先严格完成前文 <cot> 中的 8 个构思问题（绝不敷衍跑腿），最后只输出单个合法 JSON 对象：',
+      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":28000,"outline":{"truth":"真实隐情与规模边界","twist":"调查波折与反证线索","endings":"2~3条路线抉择与余波"}}]}',
+    ].filter(Boolean).join('\n');
 
     const maxRetries = 3;
     let retryCount = 0;
@@ -195,16 +132,25 @@ export async function processBountyTask(task) {
         const raw = await callFeixunGenerateRaw({
           generation_id: task.taskId,
           should_silence: true,
-          should_stream: false,
+          should_stream: shouldStreamCustomApi(),
           custom_api: buildCustomApiOption(),
           max_chat_history: 16,
           user_input: prompt,
+          injects,
           ordered_prompts: [
             ...getFeixunFrontPrompts(),
             'world_info_before',
+            'persona_description',
+            'char_description',
             'world_info_after',
+            ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
             'chat_history',
+            { role: 'system', content: FEIXUN_BYPASS_PRIME },
+            { role: 'user', content: BOUNTY_FORMAT_LOCK },
+            { role: 'system', content: BOUNTY_RULE_PROMPT },
+            { role: 'system', content: BOUNTY_COT_PROMPT },
             'user_input',
+            ...buildBountyThinkingMessages(),
           ],
         });
         if (sharedQueue.activeTaskId !== task.taskId) return;
@@ -284,6 +230,7 @@ export async function processBountyTask(task) {
       store.notices = newNotices;
       store.lastLocation = ctx.exactLocation;
       store.lastRegionId = ctx.regionId;
+      store.lastOptionId = ctx.optionId || selectedOpt;
       store.lastRefreshedAt = Date.now();
     });
 
@@ -319,7 +266,7 @@ export async function acceptBounty(bountyId) {
   await syncMomentsToWorldbookIfNeeded();
   uiHooks.renderBountyView?.();
   uiHooks.updateDiscoverBadge?.();
-  notify('success', '已揭榜接取，委托大纲已同步至当前剧情上下文');
+  notify('success', '已接取委托，相关大纲已同步至当前剧情上下文');
   return true;
 }
 
@@ -328,14 +275,19 @@ export async function abandonBounty(bountyId) {
   await mutateBountyStore((store) => {
     const item = store.items.find((b) => b && b.id === bountyId && (b.status === 'active' || b.status === 'ready_to_claim'));
     if (!item) return;
-    item.status = 'abandoned';
+    item.status = 'available';
+    item.acceptedAt = '';
+    item.completedNote = '';
+    item.doneFloorId = null;
+    item.alreadyPaidInMainline = false;
+    delete item.balanceAtAccept;
     ok = true;
   });
   if (!ok) return false;
   await syncMomentsToWorldbookIfNeeded();
   uiHooks.renderBountyView?.();
   uiHooks.updateDiscoverBadge?.();
-  notify('info', '已放弃该委托');
+  notify('info', '已放弃该委托，已放回可接取列表');
   return true;
 }
 
@@ -398,7 +350,7 @@ export async function claimBountyReward(bountyId, { manual = false } = {}) {
     if (!item) return;
     item.status = 'completed';
     item.completedAt = getCurrentGameTime();
-    if (!item.completedNote) item.completedNote = manual ? '手动核销完成' : '已完成交付';
+    if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
   });
 
   await syncMomentsToWorldbookIfNeeded();

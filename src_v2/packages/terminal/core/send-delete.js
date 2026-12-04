@@ -3,6 +3,7 @@
  * @description 飞讯撤回重编辑与批量勾选删除模式引擎（并重导出发送接口供 UI 统一使用）
  */
 
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import {
   getHostDoc,
   getJQ,
@@ -16,6 +17,8 @@ import {
   fxPurgePendingLogs,
   getFxSummaries,
 } from './storage-config.js';
+import { applyWalletTransaction } from './economy-wallet.js';
+import { clearRedPacketTimersForGroup } from './redpacket-engine.js';
 import { deletePhysicalFeixunMessages } from './physical-sync.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
 import {
@@ -92,6 +95,53 @@ export function findAffectedSummaries(charKey, ids) {
   }
 }
 
+function summarizeMessagesEconomy(messages) {
+  let netRefund = 0;
+  const rpIds = [];
+  for (const m of messages || []) {
+    if (!m) continue;
+    if (m.type === 'redpacket' && m.redpacket) {
+      const rp = m.redpacket;
+      if (rp.rpId) rpIds.push(rp.rpId);
+      const userClaimAmt = (rp.claims || [])
+        .filter((c) => c && c.isUser)
+        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      if (rp.fromUser) {
+        netRefund += Math.max(0, (Number(rp.total) || 0) - (Number(rp.refundedAmount) || 0));
+      }
+      netRefund -= userClaimAmt;
+    } else if (m.type === 'transfer' && m.transfer) {
+      const tx = m.transfer;
+      const amt = Math.max(0, Number(tx.amount) || 0);
+      if (tx.fromUser && tx.status !== 'refunded') netRefund += amt;
+      else if (!tx.fromUser && tx.status === 'accepted') netRefund -= amt;
+    }
+  }
+  return { netRefund, rpIds };
+}
+
+function formatEconomyConfirmHint(summary) {
+  if (!summary || !summary.netRefund) return '';
+  return summary.netRefund > 0
+    ? `\n同时将退回 ${formatShellCredits(summary.netRefund)} 贝币到钱包。`
+    : `\n同时将收回已领取的 ${formatShellCredits(Math.abs(summary.netRefund))} 贝币。`;
+}
+
+async function applyEconomyRollback(charKey, summary, refId) {
+  if (!summary || !summary.netRefund) return;
+  const amt = summary.netRefund;
+  const pos = amt > 0;
+  await applyWalletTransaction({
+    delta: amt,
+    allowClamp: !pos,
+    summary: pos ? '撤回飞讯红包/转账退款' : '撤回消息回收已领贝币',
+    category: 'retract_rollback',
+    counterpart: charKey,
+    refId: String(refId || ''),
+    mvuLine: `[飞讯撤回] ${pos ? '退回' : '收回'}贝币 | ${pos ? '+' : '-'}${formatShellCredits(Math.abs(amt))}贝币 | 终端已回滚`,
+  });
+}
+
 export async function fxBatchDelete() {
   const charKey = uiState.batchCharKey;
   const sel = uiState.batchSelected;
@@ -104,18 +154,21 @@ export async function fxBatchDelete() {
   const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
   const affectedSums = findAffectedSummaries(charKey, ids);
   const relSummary = summarizeMessagesRelDeltas(targetMsgs);
+  const econSummary = summarizeMessagesEconomy(targetMsgs);
   const relHint = relSummary.hasChange
     ? `\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`
     : '';
+  const econHint = formatEconomyConfirmHint(econSummary);
   if (affectedSums.length > 0) {
     const okDel = hostConfirm(
-      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
+      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
     );
     if (!okDel) return;
-  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}`)) {
+  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`)) {
     return;
   }
 
+  if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
   fxPurgePendingLogs(charKey, idSet);
   fxPurgeQuietPending(
     charKey,
@@ -176,6 +229,7 @@ export async function fxBatchDelete() {
       await deletePhysicalFeixunMessages(charKey, targetMsgs);
       const rolledDelta = await rollbackFeixunRelationDeltas(charKey, targetMsgs);
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
+      await applyEconomyRollback(charKey, econSummary, targetMsgs[0]?.msgId);
       await dispatchFeixunSync();
     } catch (err) {
       console.warn('[终端] 批量删除后台落盘或清理异常:', err);
@@ -209,18 +263,22 @@ export async function fxEditMessage(charKey, msgId) {
     removedMessages.map((m) => m.msgId)
   );
   const relSummary = summarizeMessagesRelDeltas(removedMessages);
+  const econSummary = summarizeMessagesEconomy(removedMessages);
   let confirmMsg =
-    '确定要撤回此消息及其之后的所有回复，并重新编辑吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
+    '确定要撤回此消息及其之后的所有回复吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
   if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
   if (relSummary.hasChange) {
     confirmMsg += `\n\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`;
   }
+  confirmMsg += formatEconomyConfirmHint(econSummary);
   if (!hostConfirm(confirmMsg)) return;
 
+  if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
   const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
   const removedGlobalIdSet = new Set(removedMessages.map((m) => m?.globalMsgId).filter(Boolean));
   fxPurgePendingLogs(charKey, removedIdSet);
   fxPurgeQuietPending(charKey, removedGlobalIdSet);
+  const draftUserMessages = userMessages.filter((m) => m && m.type !== 'transfer' && m.type !== 'redpacket');
   const p$ = getJQ();
   if (p$) {
     p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
@@ -231,14 +289,18 @@ export async function fxEditMessage(charKey, msgId) {
     while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
       p$('#fx-chat-area').children().last().remove();
     }
-    uiHooks.restoreDraftFromMessages(charKey, userMessages, survivingMsgIdSet);
+    if (draftUserMessages.length > 0) {
+      uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
+    }
   }
   uiHooks.updateSendButtonIcon();
   notify(
     'success',
-    `已成功撤回 ${removedMessages.length} 条记录${
+    `已撤回 ${removedMessages.length} 条记录${
       affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
-    }，同时将消息返回输入框`
+    }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
+      econSummary.netRefund > 0 ? `，将退回 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
+    }`
   );
 
   (async () => {
@@ -263,6 +325,7 @@ export async function fxEditMessage(charKey, msgId) {
       await deletePhysicalFeixunMessages(charKey, removedMessages);
       const rolledDelta = await rollbackFeixunRelationDeltas(charKey, removedMessages);
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
+      await applyEconomyRollback(charKey, econSummary, msgId);
       await dispatchFeixunSync();
     } catch (e) {
       console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);

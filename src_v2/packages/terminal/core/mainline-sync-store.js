@@ -19,7 +19,8 @@ import {
 import { generateGroupAvatar } from './group-assets-bridge.js';
 import { fxResolveTargetWb, dispatchFeixunSync } from './worldbook-sync.js';
 import { screenGroupAvailability } from './availability-store.js';
-import { reconcileReadyBounties } from './bounty-engine.js';
+import { createIncomingTransfer } from './transfer-engine.js';
+import { handleMainlineBountyDones, reconcileReadyBounties } from './bounty-engine.js';
 import { parsePlotAppointments } from './mainline-time.js';
 import {
   extractFloorStatData, parseMainlineGroups, parseMainlineProtocols, resolveFeixunGroupKey,
@@ -100,6 +101,7 @@ export async function applyMainlineGroups(groupItems, gameTime) {
           });
           await apiInsertOrAssignVariables({ fx_groups: allGroups, feixun_logs: allLogs }, { type: 'chat' });
         });
+        screenGroupAvailability(groupId, { silent: true, reason: '群聊拉入新成员状态筛查' }).catch(() => {});
         notify('info', `新成员已加入群聊「${gSpec.name}」`);
       }
       touchedGroupIds.push(groupId);
@@ -215,6 +217,8 @@ export async function reconcileMainlineWindow(windowSize = 14) {
   const validSeedHashes = new Map();
   const validBountyDoneIds = new Map();
   const validMessagesToEnsure = [];
+  const validTransfersToEnsure = [];
+  const validBountyDonesByFloor = new Map();
   const validSeedsToEnsure = [];
 
   for (const m of recentMsgs) {
@@ -245,6 +249,10 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     validSeedHashes.set(m.message_id, new Set((parsed.forumSeeds || []).map((x) => x.hash)));
     validBountyDoneIds.set(m.message_id, new Set((parsed.bountyDones || []).map((x) => x.bountyId)));
     parsed.messages.forEach((x) => validMessagesToEnsure.push(x));
+    (parsed.transfers || []).forEach((x) => validTransfersToEnsure.push(x));
+    if (parsed.bountyDones && parsed.bountyDones.length > 0) {
+      validBountyDonesByFloor.set(m.message_id, parsed.bountyDones);
+    }
     (parsed.forumSeeds || []).forEach((x) => validSeedsToEnsure.push(x));
   }
 
@@ -294,9 +302,20 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     if (unreadChanged) await saveUnreadCounts(unreads);
   }
 
-  // 双向幂等补齐：Swipe/编辑切回带 <fx_msg> / <fx_forum_seed> 的楼层时自动对账与补录
+  // 双向幂等补齐：Swipe/编辑切回带 <fx_msg> / <fx_transfer> / <fx_bounty_done> / <fx_forum_seed> 的楼层时自动对账与补录
   if (validMessagesToEnsure.length > 0) {
     await importMainlineMessages(validMessagesToEnsure, { silentUnread: true });
+  }
+  if (validTransfersToEnsure.length > 0) {
+    await ensureMainlineCharsUnlocked(validTransfersToEnsure.map((t) => t.charKey));
+    for (const tx of validTransfersToEnsure) {
+      await createIncomingTransfer(tx.charKey, tx.amount, tx.note, {
+        source: 'main',
+        floorId: tx.floorId,
+        gameTime: tx.gameTime,
+        mainlineHash: tx.hash,
+      });
+    }
   }
   await reconcileForumSeeds(validSeedHashes, scanStart, lastId);
   if (validSeedsToEnsure.length > 0) {
@@ -305,6 +324,9 @@ export async function reconcileMainlineWindow(windowSize = 14) {
 
   uiHooks.renderCheckpointsMonitor();
   await reconcileReadyBounties(validBountyDoneIds, scanStart, lastId);
+  for (const [fId, doneList] of validBountyDonesByFloor.entries()) {
+    await handleMainlineBountyDones(doneList, fId);
+  }
   if (logsChanged || unreadChanged) {
     if (getFxGlobalConfig().sync_mode === 'worldbook') dispatchFeixunSync().catch(() => {});
     uiHooks.updateFloatingBallBadge();

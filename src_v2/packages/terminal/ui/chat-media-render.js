@@ -12,6 +12,7 @@ import {
   parseFeixunRedPacketTag,
 } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hydrateMediaImages } from './kit/media.js';
 import { buildWechatRedPacketSvg, buildWechatTransferSvg } from './payment-icons.js';
@@ -95,7 +96,7 @@ export function buildChatTransferCardHtml(meta, msgId) {
       `<div class="fx-pay-card-body">` +
         `<span class="fx-pay-card-ico">${buildWechatTransferSvg(meta.status, 38)}</span>` +
         `<div class="fx-pay-card-info">` +
-          `<div class="fx-pay-card-title">◈ ${escHtml(formatShellCredits(meta.amount))} 贝币</div>` +
+          `<div class="fx-pay-card-title">${renderShellCreditMonoSvg(15, 'fx-pay-sc-ico')}<span>${escHtml(formatShellCredits(meta.amount))} 贝币</span></div>` +
           `<div class="fx-pay-card-sub">${escHtml(stText)}</div>` +
         `</div>` +
       `</div>` +

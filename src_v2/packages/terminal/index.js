@@ -82,6 +82,7 @@ import {
 
 import {
   isPanelVisible,
+  openTerminalPanel,
   updateFloatingBallBadge,
   applyUnifiedTheme,
   updateGlobalBannerUI,

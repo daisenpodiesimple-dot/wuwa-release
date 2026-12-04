@@ -107,9 +107,10 @@ export async function applyWalletTransaction({
   counterpart = '',
   refId = '',
   mvuLine = '',
+  allowClamp = false,
 }) {
-  const amt = Math.round(Number(delta) || 0);
-  if (!amt) return { ok: false, reason: '金额无效', balance: getPlayerBalance() };
+  const rawAmt = Math.round(Number(delta) || 0);
+  if (!rawAmt) return { ok: false, reason: '金额无效', balance: getPlayerBalance() };
 
   return withStoreLock(async () => {
     const { mvu, data } = readLatestMvu();
@@ -121,9 +122,13 @@ export async function applyWalletTransaction({
     }
     const player = data.stat_data['玩家'];
     const cur = resolvePlayerShellCredits(data.stat_data);
-    const next = cur + amt;
+    let amt = rawAmt;
+    let next = cur + amt;
     if (next < 0) {
-      return { ok: false, reason: '贝币余额不足', balance: cur };
+      if (!allowClamp) return { ok: false, reason: '贝币余额不足', balance: cur };
+      if (cur === 0) return { ok: true, balance: 0, prevBalance: 0 };
+      amt = -cur;
+      next = 0;
     }
 
     const gameTime = getCurrentGameTime();

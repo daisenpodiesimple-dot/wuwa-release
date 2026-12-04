@@ -167,7 +167,7 @@ export function syncHeaderAndViews() {
     p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab);
   });
   p$('.fx-view').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
-  $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail fx-me-seamless');
+  $panel.removeClass('fx-moments-immersive fx-moments-scrolled fx-forum-immersive fx-forum-scrolled fx-forum-in-detail fx-me-seamless fx-rp-detail-hdr');
   if (target.immersiveCls) $panel.addClass(target.immersiveCls);
   if (target.panelCls) $panel.addClass(target.panelCls);
 
