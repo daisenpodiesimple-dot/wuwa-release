@@ -14,6 +14,7 @@ import {
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hydrateMediaImages } from './kit/media.js';
+import { buildWechatRedPacketSvg, buildWechatTransferSvg } from './payment-icons.js';
 
 /**
  * 判断消息对象对应的照片元数据（兼容结构化 entry.photo 与纯文本 [照片: ...]）
@@ -72,16 +73,17 @@ export function resolveChatRedPacketMeta(msg) {
       note: String(msg.redpacket.note || '恭喜发财，大吉大利').trim(),
       status: msg.redpacket.status || 'open',
       fromUser: Boolean(msg.redpacket.fromUser),
+      screenPending: Boolean(msg.redpacket.screenPending),
+      screenFailed: Boolean(msg.redpacket.screenFailed),
     };
   }
   const parsed = parseFeixunRedPacketTag(msg.content);
-  if (parsed) return { ...parsed, fromUser: Boolean(msg.isUser) };
+  if (parsed) return { ...parsed, fromUser: Boolean(msg.isUser), screenPending: false, screenFailed: false };
   return null;
 }
 
 export function buildChatTransferCardHtml(meta, msgId) {
   const settled = meta.status === 'accepted' || meta.status === 'refunded';
-  const ico = meta.status === 'accepted' ? 'fa-check' : meta.status === 'refunded' ? 'fa-rotate-left' : 'fa-right-left';
   const stText =
     meta.status === 'accepted'
       ? '已收款'
@@ -91,9 +93,9 @@ export function buildChatTransferCardHtml(meta, msgId) {
   return (
     `<div class="fx-pay-card is-transfer${settled ? ' is-settled' : ''}" data-pay-card="transfer" data-msgid="${escHtml(msgId || '')}">` +
       `<div class="fx-pay-card-body">` +
-        `<span class="fx-pay-card-ico"><i class="fa-solid ${ico}"></i></span>` +
+        `<span class="fx-pay-card-ico">${buildWechatTransferSvg(meta.status, 38)}</span>` +
         `<div class="fx-pay-card-info">` +
-          `<div class="fx-pay-card-title">${escHtml(formatShellCredits(meta.amount))} 贝币</div>` +
+          `<div class="fx-pay-card-title">◈ ${escHtml(formatShellCredits(meta.amount))} 贝币</div>` +
           `<div class="fx-pay-card-sub">${escHtml(stText)}</div>` +
         `</div>` +
       `</div>` +
@@ -104,11 +106,21 @@ export function buildChatTransferCardHtml(meta, msgId) {
 
 export function buildChatRedPacketCardHtml(meta, msgId) {
   const settled = meta.status === 'claimed' || meta.status === 'empty';
-  const stText = meta.status === 'empty' ? '已被领完' : meta.status === 'claimed' ? '已领取' : '点击领取';
+  const stText = meta.screenFailed
+    ? '状态核验失败 · 点击重试'
+    : meta.screenPending
+      ? '正在核验群成员...'
+      : meta.status === 'empty'
+        ? '已被领完'
+        : meta.status === 'claimed'
+          ? '已领取'
+          : meta.fromUser
+            ? '查看领取详情'
+            : '点击领取';
   return (
     `<div class="fx-pay-card is-redpacket${settled ? ' is-settled' : ''}" data-pay-card="redpacket" data-msgid="${escHtml(msgId || '')}">` +
       `<div class="fx-pay-card-body">` +
-        `<span class="fx-pay-card-ico"><i class="fa-solid fa-envelope-open-text"></i></span>` +
+        `<span class="fx-pay-card-ico">${buildWechatRedPacketSvg(34, 39)}</span>` +
         `<div class="fx-pay-card-info">` +
           `<div class="fx-pay-card-title">${escHtml(meta.note || '恭喜发财，大吉大利')}</div>` +
           `<div class="fx-pay-card-sub">${escHtml(stText)}</div>` +

@@ -1,0 +1,84 @@
+<!-- 发现页「地区委托」独立模板片段：与索拉论坛完全一致的发现页入口、顶栏菜单、沉浸柔光天幕与右下角悬浮刷新球 -->
+<template id="fx-tpl-bounty-discover-cell">
+  <div class="fx-me-group fx-discover-forum-group">
+    <button type="button" class="fx-me-cell fx-discover-forum-cell" id="fx-discover-open-bounty">
+      <span class="fx-discover-forum-ico" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#e59a24" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1Z"/>
+          <path d="M8 4v13a3 3 0 0 1-3 3"/>
+          <path d="M11.5 9h5"/>
+          <path d="M11.5 13h4"/>
+        </svg>
+      </span>
+      <span class="fx-me-label">地区委托</span>
+      <span class="fx-discover-forum-badge" id="fx-discover-bounty-badge" style="display:none;"></span>
+      <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+  </div>
+</template>
+
+<template id="fx-tpl-bounty-hdr-btns">
+  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-bounty-more-btn" data-popover-target="#fx-bounty-popover" title="更多" style="display:none;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.75"/>
+      <circle cx="12" cy="12" r="1.75"/>
+      <circle cx="19" cy="12" r="1.75"/>
+    </svg>
+  </button>
+</template>
+
+<template id="fx-tpl-bounty-popover">
+  <div class="fx-hdr-popover" id="fx-bounty-popover">
+    <button type="button" class="fx-popover-item" id="fx-bty-pop-settings">
+      <i class="fa-solid fa-sliders"></i>
+      <span>委托设置</span>
+    </button>
+    <button type="button" class="fx-popover-item" data-open-fx-api>
+      <i class="fa-solid fa-plug"></i>
+      <span>独立 API 设置</span>
+    </button>
+  </div>
+</template>
+
+<template id="fx-tpl-bounty-views">
+  <div class="fx-view" id="fx-view-bounty" data-region="all" data-swipe-back="1">
+    <div class="fx-bty-screen">
+      <div class="fx-frm-atmo-backdrop" aria-hidden="true">
+        <div class="fx-frm-atmo-layer fx-frm-atmo-all is-active" data-bty-atmo="all"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-huanglong" data-bty-atmo="huanglong"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-rinascita" data-bty-atmo="rinascita"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-lahai" data-bty-atmo="lahai"></div>
+        <div class="fx-frm-atmo-layer fx-frm-atmo-blackshores" data-bty-atmo="blackshores"></div>
+      </div>
+
+      <div class="fx-bty-scroll" id="fx-bty-scroll">
+        <div class="fx-bty-stage" id="fx-bty-stage">
+          <div class="fx-bty-loc-bar">
+            <div class="fx-bty-loc-left">
+              <span class="fx-bty-loc-dot"></span>
+              <span class="fx-bty-loc-name" id="fx-bty-loc-name">瑝珑-今州城</span>
+            </div>
+            <div class="fx-bty-bal-pill" id="fx-bty-bal-pill">◈ 50,000</div>
+          </div>
+          <div class="fx-bty-dock" id="fx-bty-dock"></div>
+        </div>
+
+        <div class="fx-bty-sheet">
+          <div class="fx-bty-seg" id="fx-bty-seg"></div>
+          <div class="fx-bty-status" id="fx-bty-status" style="display:none;"></div>
+          <div id="fx-bty-notices"></div>
+          <div class="fx-bty-list" id="fx-bty-list"></div>
+        </div>
+      </div>
+
+      <div class="fx-fab-stack" id="fx-bty-fab-stack">
+        <button type="button" class="fx-fab-primary" id="fx-bty-fab-refresh" title="刷新当地委托">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

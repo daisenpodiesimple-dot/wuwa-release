@@ -21,6 +21,7 @@ import {
 } from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
 import { openTransferPage, openRedPacketPage } from './payment-ui.js';
+import { COMPOSER_TRANSFER_SVG, buildWechatRedPacketSvg } from './payment-icons.js';
 
 function revokeAttachmentPreview(att) {
   if (att && !att.imageId && att.previewUrl && att.previewUrl.startsWith('blob:')) {
@@ -46,7 +47,7 @@ export function togglePlusDrawer(forceOpen) {
     const isGroup = Boolean(uiState.currentChatChar && String(uiState.currentChatChar).startsWith('group_'));
     p$('#fx-plus-pay-lbl').text(isGroup ? '红包' : '转账');
     p$('#fx-plus-pay-ico').html(
-      isGroup ? '<i class="fa-solid fa-envelope-open-text"></i>' : '<i class="fa-solid fa-right-left"></i>'
+      isGroup ? buildWechatRedPacketSvg(24, 27) : COMPOSER_TRANSFER_SVG
     );
   }
   $drawer.toggleClass('is-open', next);

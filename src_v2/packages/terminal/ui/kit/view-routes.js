@@ -23,7 +23,7 @@ export const OVERLAY_VIEW_MAP = {
 export const ALL_CTX_HDR_BTNS_SEL =
   '#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, ' +
   '#cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, ' +
-  '#fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn';
+  '#fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn, #fx-bounty-more-btn';
 
 /** 声明式解析当前应激活视图与顶栏布局配置 */
 export function resolveTargetViewConfig() {
@@ -79,7 +79,7 @@ export function resolveTargetViewConfig() {
         depth: 1,
         immersiveCls: 'fx-forum-immersive',
         showTabs: false,
-        hdrBtns: ['#fx-back-btn'],
+        hdrBtns: ['#fx-back-btn', '#fx-bounty-more-btn'],
         onRender: () => uiHooks.renderBountyView?.(),
       };
     }

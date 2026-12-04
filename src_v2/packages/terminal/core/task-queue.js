@@ -33,11 +33,14 @@ import {
 import { processProactiveTask } from './proactive-engine.js';
 import { processMomentsTask } from './moments-engine.js';
 import { processForumTask } from './forum-engine.js';
+import { processAvailabilityTask } from './availability-store.js';
+import { processBountyTask } from './bounty-engine.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
+import { getFeixunGroups } from './storage-config.js';
 
 export async function enqueueTask(task) {
   if (sharedQueue.generationQueue.length >= 5) {
-    notify('warning', '排队任务已达5条上限，新请求已被忽略。');
+    if (!task?.silent) notify('warning', '排队任务已达5条上限，新请求已被忽略。');
     return;
   }
   task.taskId = generateUUID();
@@ -78,6 +81,9 @@ export async function stopAllFeixunQueueTasks() {
     uiHooks.renderMomentsView();
   } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
     uiHooks.renderForumView();
+  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') {
+    uiState.bountyStatusText = '';
+    uiHooks.renderBountyView?.();
   }
   checkAndEnqueueSummaries();
 }
@@ -131,8 +137,17 @@ export async function startQueueProcessor() {
             ? `正在刷新${chName}...`
             : '正在刷新索拉论坛...'
           : '正在等待网友回复...';
+    } else if (currentTask.type === 'availability') {
+      const gName = getFeixunGroups()?.[currentTask.payload?.groupId]?.name || '群聊';
+      sharedQueue.currentTaskDesc = `正在核验「${gName}」成员状态...`;
+    } else if (currentTask.type === 'bounty') {
+      sharedQueue.currentTaskDesc = '正在刷新地区委托...';
     }
-    const isNonChatTask = currentTask.type === 'moments' || currentTask.type === 'forum';
+    const isNonChatTask =
+      currentTask.type === 'moments' ||
+      currentTask.type === 'forum' ||
+      currentTask.type === 'availability' ||
+      currentTask.type === 'bounty';
     uiHooks.updateGlobalBannerUI();
     if (!isNonChatTask) {
       uiHooks.syncTypingBubbleUI(currentTask.charKey, true);
@@ -156,6 +171,8 @@ export async function startQueueProcessor() {
       else if (currentTask.type === 'proactive') await processProactiveTask(currentTask);
       else if (currentTask.type === 'moments') await processMomentsTask(currentTask);
       else if (currentTask.type === 'forum') await processForumTask(currentTask);
+      else if (currentTask.type === 'availability') await processAvailabilityTask(currentTask);
+      else if (currentTask.type === 'bounty') await processBountyTask(currentTask);
     } catch (e) {
       console.error('[终端] 队列任务执行异常', e);
     } finally {

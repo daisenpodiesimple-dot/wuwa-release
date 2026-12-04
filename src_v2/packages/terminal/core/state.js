@@ -94,6 +94,8 @@ export const uiState = {
   momentsStatusText: '',
   /** 索拉论坛状态提示文案 */
   forumStatusText: '',
+  /** 地区委托状态提示文案 */
+  bountyStatusText: '',
   /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'set-moments' | 'set-forum' | 'api' | 'about' */
   activeOverlayView: null,
   currentChatChar: null,

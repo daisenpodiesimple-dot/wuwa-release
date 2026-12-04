@@ -1,6 +1,6 @@
 /**
  * @file payment-pages-ui.js
- * @description 微信风长按指纹验证弹窗、私聊转账全屏页与群聊发红包全屏页（复用 view-routes 与 overlay 基座）
+ * @description 微信风底部半屏指纹验证抽屉、私聊转账全屏页与群聊发红包全屏页（对照参考图 1 / 3 / 4）
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -13,6 +13,11 @@ import { getPlayerBalance } from '../core/economy-wallet.js';
 import { sendPlayerRedPacket, sendPlayerTransfer } from '../core/payment-engine.js';
 import { CLOSE_X_SVG, closeFxModal, openFxModal } from './kit/overlay.js';
 import { handleHeaderBack, openOverlayView } from './shell-layout.js';
+import {
+  WECHAT_FINGERPRINT_SVG,
+  WECHAT_PAY_BADGE_SVG,
+  buildWechatRedPacketSvg,
+} from './payment-icons.js';
 
 const RP_COVERS = [
   { id: 'classic', label: '经典红金' },
@@ -40,76 +45,77 @@ export function openFingerprintVerifyModal({ title = '飞讯支付', amount = 0,
   p$('#' + modalId).remove();
 
   p$('#fx-main-panel').append(`
-    <div class="fx-modal" id="${modalId}" data-fx-dynamic="1">
-      <div class="fx-fp-sheet">
-        <button type="button" class="fx-fp-close" data-close-fx-modal="1" aria-label="取消">${CLOSE_X_SVG}</button>
+    <div class="fx-modal fx-fp-modal" id="${modalId}" data-fx-dynamic="1">
+      <div class="fx-fp-drawer">
+        <button type="button" class="fx-fp-close" data-close-fx-modal="1" aria-label="关闭">${CLOSE_X_SVG}</button>
         <div class="fx-fp-brand">
-          <div class="fx-fp-badge"><i class="fa-solid fa-comment-dots"></i></div>
-          <div class="fx-fp-brand-txt">${escHtml(title)}</div>
+          <div class="fx-fp-badge">${WECHAT_PAY_BADGE_SVG}</div>
+          <div class="fx-fp-brand-txt">飞讯支付</div>
         </div>
-        <div class="fx-fp-amount">${escHtml(formatShellCredits(amount))} 贝币</div>
-        <div class="fx-fp-tip" id="fx-fp-tip">长按验证指纹</div>
+        <div class="fx-fp-tip">请验证指纹</div>
+        <div class="fx-fp-amount">${escHtml(title)} · <b>${escHtml(formatShellCredits(amount))} 贝币</b></div>
         <button type="button" class="fx-fp-btn" id="fx-fp-hold-btn" aria-label="长按验证指纹">
-          <svg class="fx-fp-ring" viewBox="0 0 82 82" aria-hidden="true">
-            <circle class="fx-fp-ring-bg" cx="41" cy="41" r="36"></circle>
-            <circle class="fx-fp-ring-fg" id="fx-fp-ring-fg" cx="41" cy="41" r="36"></circle>
+          <svg class="fx-fp-ring" viewBox="0 0 86 86" aria-hidden="true">
+            <circle class="fx-fp-ring-bg" cx="43" cy="43" r="39"/>
+            <circle class="fx-fp-ring-fg" id="fx-fp-ring-fg" cx="43" cy="43" r="39"/>
           </svg>
-          <i class="fa-solid fa-fingerprint fx-fp-icon" id="fx-fp-icon"></i>
+          ${WECHAT_FINGERPRINT_SVG}
         </button>
-        <div class="fx-fp-sub">按住下方指纹图标片刻确认支付</div>
+        <div class="fx-fp-sub" id="fx-fp-sub">长按指纹以确认支付</div>
       </div>
     </div>
   `);
 
   const $m = p$('#' + modalId);
   const $btn = $m.find('#fx-fp-hold-btn');
-  const $fg = $m.find('#fx-fp-ring-fg');
-  const $tip = $m.find('#fx-fp-tip');
-  const $ico = $m.find('#fx-fp-icon');
-  const HOLD_MS = 650;
-  const CIRC = 226;
+  const ringEl = $m.find('#fx-fp-ring-fg')[0];
+  const HOLD_MS = 580;
+  const CIRC = 245;
   let rafId = 0;
   let startTs = 0;
   let completed = false;
 
-  const resetHold = () => {
-    if (completed) return;
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    startTs = 0;
-    $btn.removeClass('is-holding');
-    $fg.css('stroke-dashoffset', CIRC);
-    $tip.text('长按验证指纹');
+  const stopHold = (showHint = false) => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (!completed) {
+      $btn.removeClass('is-holding');
+      if (ringEl) ringEl.style.strokeDashoffset = String(CIRC);
+      if (showHint) $m.find('#fx-fp-sub').text('请按住指纹不放以完成验证');
+    }
   };
 
-  const step = (ts) => {
-    if (completed || !startTs) return;
-    const pct = Math.min(1, (ts - startTs) / HOLD_MS);
-    $fg.css('stroke-dashoffset', String(Math.round(CIRC * (1 - pct))));
+  const tick = (now) => {
+    const pct = Math.min(1, (now - startTs) / HOLD_MS);
+    if (ringEl) ringEl.style.strokeDashoffset = String(CIRC * (1 - pct));
     if (pct >= 1) {
       completed = true;
+      rafId = 0;
       $btn.removeClass('is-holding').addClass('is-done');
-      $ico.attr('class', 'fa-solid fa-check fx-fp-icon');
-      $tip.text('验证通过');
-      try { if (navigator?.vibrate) navigator.vibrate(30); } catch { /* ignore */ }
+      $m.find('#fx-fp-sub').text('验证通过');
       setTimeout(() => {
         closeFxModal($m, { remove: true });
         if (typeof onVerified === 'function') onVerified();
-      }, 220);
+      }, 150);
       return;
     }
-    rafId = requestAnimationFrame(step);
+    rafId = requestAnimationFrame(tick);
   };
 
-  $btn.on('pointerdown', (e) => {
-    if (completed) return;
+  const beginHold = (e) => {
     e.preventDefault();
+    if (completed || rafId) return;
     startTs = performance.now();
     $btn.addClass('is-holding');
-    $tip.text('正在验证指纹...');
-    rafId = requestAnimationFrame(step);
-  });
-  $btn.on('pointerup pointerleave pointercancel', resetHold);
-  $m.on('fx:closed', resetHold);
+    $m.find('#fx-fp-sub').text('正在识别...');
+    rafId = requestAnimationFrame(tick);
+  };
+
+  $btn
+    .on('pointerdown mousedown touchstart', beginHold)
+    .on('pointerup pointerleave pointercancel mouseup mouseleave touchend touchcancel', () => stopHold(true));
   openFxModal($m);
 }
 
@@ -140,7 +146,7 @@ export function openTransferPage(charKey) {
         </div>
         <div class="fx-tx-amount-row">
           <span class="fx-tx-symbol">◈</span>
-          <input type="number" min="1" step="1" class="fx-tx-amount-input" id="fx-tx-amount" placeholder="0">
+          <input type="number" min="1" step="1" class="fx-tx-amount-input fx-no-spin" id="fx-tx-amount" placeholder="0">
         </div>
         <div class="fx-tx-note-row">
           <button type="button" class="fx-tx-note-link" id="fx-tx-note-toggle">添加转账说明</button>
@@ -192,38 +198,42 @@ export function openRedPacketPage(groupId) {
   let cover = 'classic';
   let activeField = 'total';
 
-  const coverHtml = RP_COVERS.map(
-    (c) => `<button type="button" class="fx-rp-cover-chip${c.id === cover ? ' is-on' : ''}" data-cover="${c.id}">${escHtml(c.label)}</button>`
+  const coverItemsHtml = RP_COVERS.map(
+    (c) => `<button type="button" class="fx-rp-cover-item${c.id === cover ? ' is-on' : ''}" data-cover="${c.id}">${escHtml(c.label)}</button>`
   ).join('');
 
   $v.html(`
     <div class="fx-rp-view">
       <div class="fx-rp-body">
         <button type="button" class="fx-rp-mode-btn" id="fx-rp-mode-toggle">拼手气红包 ▾</button>
-        <div class="fx-rp-row-card">
-          <span class="fx-rp-row-ico is-red"><i class="fa-solid fa-envelope"></i></span>
+        <div class="fx-rp-row-card" id="fx-rp-row-count">
+          <span class="fx-rp-row-svg">${buildWechatRedPacketSvg(19, 22)}</span>
           <span>红包个数</span>
-          <input type="number" min="1" max="${memberCount}" class="fx-rp-row-input" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
+          <input type="number" min="1" max="${memberCount}" class="fx-rp-row-input fx-no-spin" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
           <span>个</span>
         </div>
         <div class="fx-rp-sub-hint">
           <span>本群共 ${memberCount} 人</span>
           <span>余额 ${escHtml(formatShellCredits(bal))} 贝币</span>
         </div>
-        <div class="fx-rp-row-card">
-          <span class="fx-rp-row-ico is-gold" id="fx-rp-mode-badge">拼</span>
+        <div class="fx-rp-row-card is-focus" id="fx-rp-row-total">
+          <span class="fx-rp-row-ico" id="fx-rp-mode-badge">拼</span>
           <span id="fx-rp-amt-label">总金额</span>
-          <input type="number" min="1" class="fx-rp-row-input" id="fx-rp-total" placeholder="0">
+          <input type="number" min="1" class="fx-rp-row-input fx-no-spin" id="fx-rp-total" placeholder="0">
           <span>贝币</span>
         </div>
         <div class="fx-rp-row-card">
           <input type="text" maxlength="28" class="fx-rp-row-input is-left" id="fx-rp-note" placeholder="恭喜发财，大吉大利">
         </div>
-        <div class="fx-rp-row-card" style="flex-direction:column;align-items:flex-start;gap:8px;">
-          <span style="font-size:13px;">红包封面</span>
-          <div class="fx-rp-cover-bar" id="fx-rp-cover-bar">${coverHtml}</div>
+        <div class="fx-rp-row-card is-clickable" id="fx-rp-cover-toggle">
+          <span>红包封面</span>
+          <span class="fx-rp-cover-val">
+            <span id="fx-rp-cover-label">经典红金</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
         </div>
-        <div class="fx-rp-big-total"><span id="fx-rp-big-num">0</span><span class="fx-rp-big-unit">贝币</span></div>
+        <div class="fx-rp-cover-drawer" id="fx-rp-cover-drawer">${coverItemsHtml}</div>
+        <div class="fx-rp-big-total"><span class="fx-rp-big-sym">◈</span><span id="fx-rp-big-num">0</span><span class="fx-rp-big-unit">贝币</span></div>
         <button type="button" class="fx-rp-send-btn" id="fx-rp-send-btn" disabled>塞钱进红包</button>
       </div>
       <div class="fx-numpad" id="fx-rp-numpad">
@@ -242,6 +252,12 @@ export function openRedPacketPage(groupId) {
       </div>
     </div>
   `);
+
+  const setActiveField = (f) => {
+    activeField = f;
+    $v.find('#fx-rp-row-count').toggleClass('is-focus', f === 'count');
+    $v.find('#fx-rp-row-total').toggleClass('is-focus', f === 'total');
+  };
 
   const calcTotal = () => {
     const cnt = Math.max(0, Math.round(Number($v.find('#fx-rp-count').val()) || 0));
@@ -273,8 +289,8 @@ export function openRedPacketPage(groupId) {
     });
   };
 
-  $v.find('#fx-rp-count').on('focus', () => { activeField = 'count'; }).on('input', syncRp);
-  $v.find('#fx-rp-total').on('focus', () => { activeField = 'total'; }).on('input', syncRp);
+  $v.find('#fx-rp-count').on('focus click', () => setActiveField('count')).on('input', syncRp);
+  $v.find('#fx-rp-total').on('focus click', () => setActiveField('total')).on('input', syncRp);
   $v.find('#fx-rp-mode-toggle').on('click', () => {
     mode = mode === 'lucky' ? 'normal' : 'lucky';
     $v.find('#fx-rp-mode-toggle').text(mode === 'lucky' ? '拼手气红包 ▾' : '普通红包 ▾');
@@ -282,9 +298,12 @@ export function openRedPacketPage(groupId) {
     $v.find('#fx-rp-amt-label').text(mode === 'lucky' ? '总金额' : '单个金额');
     syncRp();
   });
-  $v.find('#fx-rp-cover-bar').on('click', '[data-cover]', function () {
+  $v.find('#fx-rp-cover-toggle').on('click', () => $v.find('#fx-rp-cover-drawer').toggleClass('is-open'));
+  $v.find('#fx-rp-cover-drawer').on('click', '[data-cover]', function () {
     cover = p$(this).attr('data-cover') || 'classic';
-    $v.find('#fx-rp-cover-bar .fx-rp-cover-chip').removeClass('is-on');
+    const hit = RP_COVERS.find((c) => c.id === cover);
+    $v.find('#fx-rp-cover-label').text(hit ? hit.label : '经典红金');
+    $v.find('#fx-rp-cover-drawer .fx-rp-cover-item').removeClass('is-on');
     p$(this).addClass('is-on');
   });
   $v.find('#fx-rp-send-btn').on('click', submitRp);

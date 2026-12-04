@@ -27,7 +27,11 @@ import {
   saveCustomCharProfile,
 } from '../core/contact-ops.js';
 import { CLOSE_X_SVG, openFxModal, closeFxModal } from './kit/overlay.js';
-import { getCharUnavailableRecord, clearCharUnavailable } from '../core/availability-store.js';
+import {
+  getCharUnavailableRecord,
+  markCharUnavailableToday,
+  clearCharUnavailable,
+} from '../core/availability-store.js';
 
 function resolveCharGender(charKey) {
   const g = FEIXUN_DB.characters[charKey]?.gender;
@@ -165,7 +169,10 @@ export function openCharTagsModal(charKey) {
       `<button type="button" class="fx-prof-act-btn${cur.isBottom ? ' is-active' : ''}" data-op="bottom"><i class="fa-solid fa-arrow-down"></i><span>${cur.isBottom ? '取消沉底' : '沉底收纳'}</span></button>`,
     ];
     if (unavail) {
-      btns.push('<button type="button" class="fx-prof-act-btn is-full is-active" data-op="clear-unavail"><i class="fa-solid fa-signal"></i><span>当前无法发送飞讯 · 点击恢复</span></button>');
+      const tip = unavail.reason ? `${unavail.reason}（${unavail.dateKey || '当日'}）` : '当日无法发送飞讯';
+      btns.push(`<button type="button" class="fx-prof-act-btn is-full is-active" data-op="clear-unavail" title="${escHtml(tip)}"><i class="fa-solid fa-signal"></i><span>当前无法发送飞讯 · 点击恢复</span></button>`);
+    } else {
+      btns.push('<button type="button" class="fx-prof-act-btn is-full" data-op="mark-unavail"><i class="fa-solid fa-ban"></i><span>标记为当日无法发送飞讯</span></button>');
     }
     if (cur.isForced) {
       btns.push('<button type="button" class="fx-prof-act-btn is-full" data-op="relock"><i class="fa-solid fa-lock"></i><span>重新锁定角色</span></button>');
@@ -208,6 +215,14 @@ export function openCharTagsModal(charKey) {
       await clearCharUnavailable(charKey);
       renderOps();
       notify('success', '已恢复可发送飞讯');
+    } else if (op === 'mark-unavail') {
+      await markCharUnavailableToday(charKey, {
+        reason: '手动设为无法发送飞讯',
+        source: 'manual',
+        forceManual: true,
+      });
+      renderOps();
+      notify('info', '已标记为当日无法发送飞讯');
     } else if (op === 'relock') {
       const ok = await relockForcedContact(charKey);
       if (ok) {

@@ -1,0 +1,331 @@
+/* ===== 发现页「地区委托」沉浸式视图样式（完全沿用索拉论坛视觉体系与明暗双主题变量） ===== */
+
+#fx-view-bounty {
+  --bty-accent: #d98a1c;
+  --bty-accent-soft: rgba(217, 138, 28, 0.13);
+  --bty-surface: #ffffff;
+  --bty-card-border: rgba(15, 23, 42, 0.06);
+  --bty-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --bty-glass: rgba(255, 255, 255, 0.68);
+  --bty-glass-strong: rgba(255, 255, 255, 0.88);
+  --bty-glass-border: rgba(255, 255, 255, 0.8);
+  --fx-fab-grad: linear-gradient(135deg, #f2a93b 0%, #d48216 100%);
+  --fx-fab-shadow: 0 8px 22px rgba(212, 130, 22, 0.34);
+  position: relative;
+  overflow: hidden;
+  background: var(--fx-bg);
+}
+
+#fx-main-panel[data-theme="dark"] #fx-view-bounty {
+  --bty-surface: #222630;
+  --bty-card-border: rgba(255, 255, 255, 0.07);
+  --bty-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --bty-glass: rgba(255, 255, 255, 0.08);
+  --bty-glass-strong: rgba(36, 42, 54, 0.86);
+  --bty-glass-border: rgba(255, 255, 255, 0.14);
+}
+
+.fx-bty-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fx-bty-scroll {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: var(--fx-hdr-h, 68px);
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.fx-bty-scroll::-webkit-scrollbar { width: 4px; }
+.fx-bty-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 999px; }
+
+.fx-bty-stage {
+  position: relative;
+  padding: 6px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.fx-bty-loc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: var(--bty-glass-strong);
+  border: 1px solid var(--bty-glass-border);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--bty-card-shadow);
+}
+.fx-bty-loc-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.fx-bty-loc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bty-accent);
+  box-shadow: 0 0 0 3px var(--bty-accent-soft);
+  flex-shrink: 0;
+}
+.fx-bty-loc-name {
+  font-size: calc(13.5px * var(--fx-font-scale, 1));
+  font-weight: 700;
+  color: var(--fx-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-bty-bal-pill {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bty-accent-soft);
+  color: var(--bty-accent);
+  font-size: calc(12px * var(--fx-font-scale, 1));
+  font-weight: 700;
+}
+
+/* 地区切换胶囊栏（对齐论坛 .fx-frm-hero-dock） */
+.fx-bty-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+.fx-bty-dock::-webkit-scrollbar { display: none; }
+#fx-main-panel .fx-bty-dock-pill {
+  flex-shrink: 0;
+  padding: 5px 11px !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  border: 1px solid transparent !important;
+  background: var(--bty-glass) !important;
+  color: var(--fx-text) !important;
+  backdrop-filter: blur(10px);
+  font-size: calc(11.5px * var(--fx-font-scale, 1));
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+#fx-main-panel .fx-bty-dock-pill.is-on {
+  opacity: 1;
+  background: var(--bty-glass-strong) !important;
+  border-color: rgba(217, 138, 28, 0.45) !important;
+  color: var(--bty-accent) !important;
+  font-weight: 700;
+}
+
+/* 主内容区（与论坛 .fx-frm-sheet 统一的微浮层） */
+.fx-bty-sheet {
+  flex: 1;
+  padding: 2px 14px 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fx-bty-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--bty-glass);
+  border: 1px solid var(--bty-card-border);
+}
+#fx-main-panel .fx-bty-seg-btn {
+  padding: 6px 6px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 8px;
+  background: transparent !important;
+  color: var(--fx-time) !important;
+  font-size: calc(12px * var(--fx-font-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+#fx-main-panel .fx-bty-seg-btn.is-on {
+  background: var(--bty-surface) !important;
+  color: var(--fx-text) !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.fx-bty-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bty-accent-soft);
+  color: var(--bty-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fx-bty-notice {
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--bty-surface);
+  border: 1px solid var(--bty-card-border);
+  box-shadow: var(--bty-card-shadow);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--fx-text);
+}
+.fx-bty-notice-hdr {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--bty-accent);
+  margin-bottom: 4px;
+}
+
+.fx-bty-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fx-bty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--bty-surface);
+  border: 1px solid var(--bty-card-border);
+  box-shadow: var(--bty-card-shadow);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+.fx-bty-card:hover { border-color: rgba(217, 138, 28, 0.35); }
+.fx-bty-card:active { transform: scale(0.99); }
+
+.fx-bty-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fx-bty-card-issuer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-bty-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.fx-bty-av-fallback {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--bty-accent-soft);
+  color: var(--bty-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.fx-bty-title {
+  font-size: calc(14px * var(--fx-font-scale, 1));
+  font-weight: 700;
+  color: var(--fx-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-bty-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.fx-bty-badge.is-available { background: rgba(16, 185, 129, 0.13); color: #059669; }
+.fx-bty-badge.is-active { background: rgba(59, 130, 246, 0.13); color: #2563eb; }
+.fx-bty-badge.is-ready { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+.fx-bty-badge.is-done { background: rgba(100, 116, 139, 0.14); color: var(--fx-time); }
+
+.fx-bty-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--fx-time);
+}
+.fx-bty-reward {
+  color: var(--bty-accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fx-bty-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fx-text);
+  opacity: 0.88;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fx-bty-empty {
+  text-align: center;
+  padding: 46px 18px;
+  font-size: 12.5px;
+  color: var(--fx-time);
+  line-height: 1.6;
+}
+
+/* 委托详情标准弹窗内容区 */
+.fx-bty-detail-body { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--fx-text); }
+.fx-bty-detail-head { display: flex; align-items: center; gap: 10px; }
+.fx-bty-detail-head img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; }
+.fx-bty-detail-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fx-input-field);
+  line-height: 1.6;
+  font-size: 12.5px;
+}
+.fx-bty-detail-kv { font-size: 12px; color: var(--fx-time); line-height: 1.5; }
+.fx-bty-detail-kv b { color: var(--fx-text); }
+.fx-bty-detail-reward { font-size: 14px; font-weight: 700; color: var(--bty-accent); }
+.fx-bty-detail-ops { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
+.fx-bty-truth-box {
+  display: none;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fx-input-field);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#fx-bty-fab-refresh.is-spinning svg { animation: fxFrmSpin 0.9s linear infinite; }

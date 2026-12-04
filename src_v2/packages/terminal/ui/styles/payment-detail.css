@@ -1,0 +1,200 @@
+/* ===== 微信拆红包大弹窗、红包领取详情页与贝币钱包样式（明暗双主题） ===== */
+
+/* --- 微信拆红包大弹窗（对照参考图 2：286×428 经典比例 + 底部独立圆圈关闭键） --- */
+.fx-rp-open-shell { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.fx-rp-open-card {
+  width: 284px;
+  min-height: 410px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #df4b3c 0%, #c83729 100%);
+  color: #fde4b8;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+}
+.fx-rp-open-card.cover-huanglong { background: linear-gradient(180deg, #bf3e34 0%, #89241d 100%); }
+.fx-rp-open-card.cover-rinascita { background: linear-gradient(180deg, #c64452 0%, #7d2236 100%); }
+.fx-rp-open-card.cover-lahai { background: linear-gradient(180deg, #c84b3d 0%, #862c31 100%); }
+.fx-rp-open-card.cover-blackshores { background: linear-gradient(180deg, #a8373e 0%, #4d1e2b 100%); }
+.fx-rp-open-cap {
+  padding: 46px 22px 72px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
+  border-bottom: 1.5px solid rgba(253, 224, 168, 0.42);
+  border-radius: 0 0 50% 50% / 0 0 42px 42px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+.fx-rp-open-sender { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14.5px; font-weight: 600; color: #fce4b8; }
+.fx-rp-open-avatar { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+.fx-rp-open-note { margin-top: 18px; font-size: 20px; font-weight: 600; line-height: 1.4; color: #ffebc7; word-break: break-word; }
+#fx-main-panel .fx-rp-open-btn {
+  width: 84px;
+  height: 84px;
+  margin: -42px auto 0 !important;
+  padding: 0 !important;
+  border-radius: 50%;
+  border: 2.5px solid #f7dc9e !important;
+  background: radial-gradient(circle at 32% 28%, #fff0c4 0%, #ebd090 58%, #d4aa5a 100%) !important;
+  color: #362211 !important;
+  font-size: 32px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), inset 0 1px 3px rgba(255, 255, 255, 0.7);
+  flex-shrink: 0;
+}
+#fx-main-panel .fx-rp-open-btn.is-spinning { animation: fxRpSpin 0.55s linear infinite; }
+@keyframes fxRpSpin { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
+.fx-rp-open-empty-tip { margin: 28px 20px 0; font-size: 15px; color: #ffe4b3; }
+#fx-main-panel .fx-rp-open-detail-link {
+  margin: auto auto 22px !important;
+  padding: 6px 12px !important;
+  border: none !important;
+  background: transparent !important;
+  color: #f9db9f !important;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+#fx-main-panel .fx-rp-open-close-circle {
+  width: 38px;
+  height: 38px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 232, 190, 0.65) !important;
+  background: rgba(0, 0, 0, 0.24) !important;
+  color: #fde4b8 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* --- 微信红包领取详情页（顶部大弧底朱红头图 + 居中金棕金额 + 头像明细列表） --- */
+.fx-rpd-view { height: 100%; overflow-y: auto; background: var(--fx-list-item-bg, #fff); }
+.fx-rpd-arch {
+  position: relative;
+  height: 62px;
+  background: #dc4e3f;
+  border-radius: 0 0 50% 50% / 0 0 28px 28px;
+}
+.fx-rpd-head { padding: 18px 20px 22px; text-align: center; }
+.fx-rpd-sender-row { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.fx-rpd-sender-av { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; }
+.fx-rpd-sender-name { font-size: 15.5px; font-weight: 700; color: var(--fx-text); }
+.fx-rpd-pin-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  background: #d39e48;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.fx-rpd-note { margin-top: 7px; font-size: 12.5px; color: var(--fx-time); }
+.fx-rpd-my-amt {
+  margin-top: 18px;
+  font-size: 40px;
+  font-weight: 800;
+  color: #c89646;
+  line-height: 1.1;
+}
+.fx-rpd-my-amt span { font-size: 13px; font-weight: 600; margin-left: 4px; }
+#fx-main-panel .fx-rpd-wallet-link {
+  margin-top: 8px !important;
+  padding: 2px 6px !important;
+  border: none !important;
+  background: transparent !important;
+  color: #c89646 !important;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fx-rpd-gap { height: 8px; background: var(--fx-bg); border-top: 1px solid var(--fx-hairline, rgba(0, 0, 0, 0.05)); }
+.fx-rpd-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 16px;
+  font-size: 12px;
+  color: var(--fx-time);
+  border-bottom: 1px solid var(--fx-hairline, rgba(0, 0, 0, 0.06));
+}
+.fx-rpd-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #d97706;
+  font-size: 12.5px;
+}
+#fx-main-panel .fx-rpd-retry-btn {
+  padding: 4px 10px !important;
+  margin: 0 !important;
+  border-radius: 6px;
+  border: 1px solid #d97706 !important;
+  background: transparent !important;
+  color: #d97706 !important;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fx-rpd-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fx-hairline, rgba(0, 0, 0, 0.06));
+}
+.fx-rpd-item-av { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.fx-rpd-item-mid { flex: 1; min-width: 0; }
+.fx-rpd-item-name { font-size: 14px; font-weight: 600; color: var(--fx-text); }
+.fx-rpd-item-time { font-size: 11.5px; color: var(--fx-time); margin-top: 2px; }
+.fx-rpd-item-right { text-align: right; flex-shrink: 0; }
+.fx-rpd-item-amt { font-size: 14px; font-weight: 700; color: var(--fx-text); }
+.fx-rpd-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #e6a23c;
+  font-weight: 600;
+}
+
+/* --- 贝币钱包页 --- */
+.fx-wallet-hero {
+  margin: 12px 14px;
+  padding: 18px 18px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #07c160 0%, #059e4e 100%);
+  color: #fff;
+}
+.fx-wallet-hero-lbl { font-size: 12px; opacity: 0.88; }
+.fx-wallet-hero-val { font-size: 30px; font-weight: 800; margin-top: 6px; }
+.fx-wallet-sec-title { padding: 8px 16px 4px; font-size: 12px; color: var(--fx-time); }
+.fx-wallet-list { padding: 0 14px 18px; display: flex; flex-direction: column; gap: 6px; }
+.fx-wallet-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--fx-list-item-bg, #fff);
+  border: 1px solid var(--fx-hairline, rgba(0, 0, 0, 0.06));
+}
+.fx-wallet-row-title { font-size: 13.5px; color: var(--fx-text); font-weight: 600; }
+.fx-wallet-row-sub { font-size: 11.5px; color: var(--fx-time); margin-top: 2px; }
+.fx-wallet-delta { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.fx-wallet-delta.is-pos { color: #07c160; }
+.fx-wallet-delta.is-neg { color: var(--fx-text); }

@@ -8,6 +8,7 @@ import {
   generateUUID,
   getPlayerName,
   getNextMsgId,
+  notify,
 } from './host-env.js';
 import { sharedQueue, uiHooks } from './state.js';
 import {
@@ -142,6 +143,12 @@ function buildGroupReplyQueue(combinedText, group, config, isDice = false) {
 }
 
 function dispatchGroupTasks(groupId, group, replyQueue, gameTime, config, batchIds) {
+  if (!Array.isArray(replyQueue) || replyQueue.length === 0) {
+    if ((group?.members || []).some((m) => m && m !== getPlayerName())) {
+      notify('info', '群内成员当前均无法接收飞讯');
+    }
+    return;
+  }
   const hasSpoken = [getPlayerName()];
   const emojiListText = getEmojiListText();
   replyQueue.forEach((speaker) => {

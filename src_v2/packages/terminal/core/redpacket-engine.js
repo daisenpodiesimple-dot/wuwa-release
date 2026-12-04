@@ -1,12 +1,12 @@
 /**
  * @file redpacket-engine.js
- * @description 飞讯群聊红包分发、延迟慢抢时间戳调度与手气王群聊回应联动
+ * @description 飞讯群聊红包分发、队列化可用性前置筛查与失败重试、延迟慢抢时间戳调度及手气王群聊回应联动
  */
 
 import { formatFeixunRedPacketTag } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
-import { generateUUID, getNextMsgId, getPlayerName } from './host-env.js';
+import { generateUUID, getNextMsgId, getPlayerName, notify } from './host-env.js';
 import { uiHooks, uiState, withStoreLock } from './state.js';
 import {
   calcMsgCount,
@@ -18,7 +18,11 @@ import {
 import { fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
-import { getEligibleGroupMembers, screenGroupAvailability } from './availability-store.js';
+import {
+  enqueueGroupAvailabilityScreen,
+  getEligibleGroupMembers,
+  getUnscreenedGroupMembers,
+} from './availability-store.js';
 import { applyWalletTransaction, splitRedPacketAmounts } from './economy-wallet.js';
 import { appendPaymentSystemNotice } from './transfer-engine.js';
 
@@ -36,6 +40,19 @@ function getEmojiListText() {
 function computeBestLuckyClaim(claims) {
   if (!Array.isArray(claims) || claims.length === 0) return null;
   return claims.reduce((best, cur) => (cur.amount > best.amount ? cur : best), claims[0]);
+}
+
+function buildPendingScheduleForRedPacket(groupId, rpObj) {
+  const eligible = getEligibleGroupMembers(groupId).filter((k) => k !== rpObj.senderKey);
+  const shuffled = [...eligible].sort(() => Math.random() - 0.5);
+  const slotCount = Array.isArray(rpObj.slots) ? rpObj.slots.length : 0;
+  let cursorTs = Date.now() + (rpObj.fromUser ? 900 : 3500);
+  const stepMin = rpObj.fromUser ? 1200 : 4000;
+  const stepSpan = rpObj.fromUser ? 2200 : 4800;
+  return shuffled.slice(0, slotCount).map((memberKey) => {
+    cursorTs += stepMin + Math.floor(Math.random() * stepSpan);
+    return { key: memberKey, name: getDisplayName(memberKey), at: cursorTs };
+  });
 }
 
 function triggerRedPacketGroupReaction(groupId, rpObj) {
@@ -80,6 +97,66 @@ function triggerRedPacketGroupReaction(groupId, rpObj) {
   });
 }
 
+export async function activateRedPacketClaimSchedule(groupId, rpId) {
+  let shouldSchedule = false;
+  let noEligibleNotice = false;
+  await withStoreLock(async () => {
+    const allLogs = getFeixunLogs();
+    const arr = allLogs[groupId] || [];
+    const item = arr.find((m) => m?.redpacket?.rpId === rpId);
+    if (!item?.redpacket) return;
+    const rp = item.redpacket;
+    rp.screenPending = false;
+    rp.screenFailed = false;
+    if (Array.isArray(rp.slots) && rp.slots.length > 0) {
+      rp.pendingSchedule = buildPendingScheduleForRedPacket(groupId, rp);
+      shouldSchedule = rp.pendingSchedule.length > 0;
+      if (!shouldSchedule && rp.fromUser) noEligibleNotice = true;
+    }
+    await saveFeixunLogs(allLogs);
+  });
+  if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, false);
+  if (shouldSchedule) scheduleNextRedPacketTick(groupId, rpId);
+  else if (noEligibleNotice) notify('info', '群内当前没有可接收飞讯的成员领取红包');
+}
+
+export async function markRedPacketScreenFailed(groupId, rpId) {
+  await withStoreLock(async () => {
+    const allLogs = getFeixunLogs();
+    const arr = allLogs[groupId] || [];
+    const item = arr.find((m) => m?.redpacket?.rpId === rpId);
+    if (!item?.redpacket) return;
+    item.redpacket.screenPending = false;
+    item.redpacket.screenFailed = true;
+    item.redpacket.pendingSchedule = [];
+    await saveFeixunLogs(allLogs);
+  });
+  if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, false);
+}
+
+export async function retryRedPacketScreen(groupId, rpId) {
+  let valid = false;
+  await withStoreLock(async () => {
+    const allLogs = getFeixunLogs();
+    const item = (allLogs[groupId] || []).find((m) => m?.redpacket?.rpId === rpId);
+    if (!item?.redpacket) return;
+    item.redpacket.screenPending = true;
+    item.redpacket.screenFailed = false;
+    await saveFeixunLogs(allLogs);
+    valid = true;
+  });
+  if (!valid) return false;
+  if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, false);
+  await enqueueGroupAvailabilityScreen(groupId, {
+    priority: true,
+    silent: false,
+    reason: '重试筛查群成员状态',
+    onDone: () => activateRedPacketClaimSchedule(groupId, rpId),
+    onFail: () => markRedPacketScreenFailed(groupId, rpId),
+  });
+  return true;
+}
+
 export async function sendPlayerRedPacket(groupId, { total, count, mode = 'lucky', note = '', cover = 'classic' }) {
   const tot = Math.round(Number(total) || 0);
   const cnt = Math.round(Number(count) || 1);
@@ -101,11 +178,10 @@ export async function sendPlayerRedPacket(groupId, { total, count, mode = 'lucky
   });
   if (!res.ok) return res;
 
-  await screenGroupAvailability(groupId);
-  const eligible = getEligibleGroupMembers(groupId);
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
   const slots = splitRedPacketAmounts(tot, cnt, mode);
+  const needsScreen = getUnscreenedGroupMembers(groupId).length > 0;
 
   const rpObj = {
     rpId,
@@ -121,15 +197,13 @@ export async function sendPlayerRedPacket(groupId, { total, count, mode = 'lucky
     slots,
     claims: [],
     pendingSchedule: [],
+    screenPending: needsScreen,
+    screenFailed: false,
     reacted: false,
   };
-
-  const pickers = [...eligible].sort(() => Math.random() - 0.5).slice(0, slots.length);
-  let cursorTs = Date.now();
-  pickers.forEach((memberKey) => {
-    cursorTs += 1200 + Math.floor(Math.random() * 2300);
-    rpObj.pendingSchedule.push({ key: memberKey, name: getDisplayName(memberKey), at: cursorTs });
-  });
+  if (!needsScreen) {
+    rpObj.pendingSchedule = buildPendingScheduleForRedPacket(groupId, rpObj);
+  }
 
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();
@@ -151,7 +225,21 @@ export async function sendPlayerRedPacket(groupId, { total, count, mode = 'lucky
   });
 
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
-  scheduleNextRedPacketTick(groupId, rpId);
+
+  if (needsScreen) {
+    enqueueGroupAvailabilityScreen(groupId, {
+      priority: true,
+      silent: false,
+      reason: '发红包前筛查群成员状态',
+      onDone: () => activateRedPacketClaimSchedule(groupId, rpId),
+      onFail: () => markRedPacketScreenFailed(groupId, rpId),
+    }).catch(() => {});
+  } else if (rpObj.pendingSchedule.length > 0) {
+    scheduleNextRedPacketTick(groupId, rpId);
+  } else {
+    notify('info', '群内当前没有可接收飞讯的成员领取红包');
+  }
+
   return { ok: true, balance: res.balance, rpId };
 }
 
@@ -159,19 +247,12 @@ export async function createIncomingGroupRedPacket(groupId, senderKey, { total, 
   const tot = Math.round(Number(total) || 0);
   const cnt = Math.max(1, Math.round(Number(count) || 1));
   if (!groupId || !groupId.startsWith('group_') || tot <= 0) return null;
-  await screenGroupAvailability(groupId);
-  const eligible = getEligibleGroupMembers(groupId).filter((k) => k !== senderKey);
+
   const cleanNote = String(note || '恭喜发财，大吉大利').trim();
   const rpId = `rp_in_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const slots = splitRedPacketAmounts(tot, cnt, mode);
   const senderName = getDisplayName(senderKey);
-
-  const shuffled = [...eligible].sort(() => Math.random() - 0.5);
-  let cursorTs = Date.now() + 3500;
-  const pendingSchedule = shuffled.slice(0, slots.length).map((k) => {
-    cursorTs += 4000 + Math.floor(Math.random() * 5000);
-    return { key: k, name: getDisplayName(k), at: cursorTs };
-  });
+  const needsScreen = getUnscreenedGroupMembers(groupId).length > 0;
 
   const rpObj = {
     rpId,
@@ -186,9 +267,14 @@ export async function createIncomingGroupRedPacket(groupId, senderKey, { total, 
     status: 'open',
     slots,
     claims: [],
-    pendingSchedule,
+    pendingSchedule: [],
+    screenPending: needsScreen,
+    screenFailed: false,
     reacted: false,
   };
+  if (!needsScreen) {
+    rpObj.pendingSchedule = buildPendingScheduleForRedPacket(groupId, rpObj);
+  }
 
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();
@@ -210,7 +296,18 @@ export async function createIncomingGroupRedPacket(groupId, senderKey, { total, 
   });
 
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
-  scheduleNextRedPacketTick(groupId, rpId);
+
+  if (needsScreen) {
+    enqueueGroupAvailabilityScreen(groupId, {
+      priority: true,
+      silent: false,
+      reason: '群红包成员状态筛查',
+      onDone: () => activateRedPacketClaimSchedule(groupId, rpId),
+      onFail: () => markRedPacketScreenFailed(groupId, rpId),
+    }).catch(() => {});
+  } else if (rpObj.pendingSchedule.length > 0) {
+    scheduleNextRedPacketTick(groupId, rpId);
+  }
   return rpObj;
 }
 
@@ -299,7 +396,7 @@ export async function advancePendingRedPackets(groupId) {
     const arr = allLogs[groupId] || [];
     for (const item of arr) {
       const rp = item?.redpacket;
-      if (!rp || !Array.isArray(rp.slots) || !Array.isArray(rp.pendingSchedule)) continue;
+      if (!rp || rp.screenPending || rp.screenFailed || !Array.isArray(rp.slots) || !Array.isArray(rp.pendingSchedule)) continue;
       if (rp.slots.length === 0) {
         if (rp.status !== 'empty') {
           rp.status = 'empty';
@@ -361,7 +458,7 @@ function scheduleNextRedPacketTick(groupId, rpId) {
   const arr = getFeixunLogs()?.[groupId] || [];
   const item = arr.find((m) => m?.redpacket?.rpId === rpId);
   const rp = item?.redpacket;
-  if (!rp || !rp.slots?.length || !rp.pendingSchedule?.length) return;
+  if (!rp || rp.screenPending || rp.screenFailed || !rp.slots?.length || !rp.pendingSchedule?.length) return;
   const delay = Math.max(250, rp.pendingSchedule[0].at - Date.now() + 80);
   const tid = setTimeout(async () => {
     activeRpTimers.delete(timerKey);

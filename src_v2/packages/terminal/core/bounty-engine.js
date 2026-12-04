@@ -8,7 +8,8 @@ import { FEIXUN_DB } from '../data/feixun-db.js';
 import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { ALL_REGIONS_TAG, getCharRegions, getRegionParent } from '../data/char-regions.js';
 import { getHostWin, notify } from './host-env.js';
-import { uiHooks } from './state.js';
+import { sharedQueue, uiHooks, uiState } from './state.js';
+import { enqueueTask } from './task-queue.js';
 import {
   getCurrentGameTime,
   getCurrentPlotWeight,
@@ -132,14 +133,27 @@ function extractJsonBlock(rawText) {
   }
 }
 
-let isRefreshingBounties = false;
+export function hasPendingBountyTask() {
+  return (sharedQueue.generationQueue || []).some((t) => t && t.type === 'bounty');
+}
 
 export async function refreshLocalBounties(selectedOpt = 'current') {
-  if (isRefreshingBounties) {
-    notify('info', '正在刷新当地委托，请稍候...');
+  if (hasPendingBountyTask()) {
+    notify('info', '地区委托正在刷新中，请稍候...');
     return false;
   }
-  isRefreshingBounties = true;
+  uiState.bountyStatusText = '正在刷新当地委托...';
+  uiHooks.renderBountyView?.();
+  await enqueueTask({
+    type: 'bounty',
+    charKey: '__bounty__',
+    payload: { selectedOpt: selectedOpt || 'current' },
+  });
+  return true;
+}
+
+export async function processBountyTask(task) {
+  const selectedOpt = task.payload?.selectedOpt || 'current';
   try {
     const cfg = getBountyConfig();
     const ctx = resolveBountyRegionContext(selectedOpt);
@@ -171,26 +185,58 @@ export async function refreshLocalBounties(selectedOpt = 'current') {
       '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~110字委托说明","delivery":"明确交付与验收方式","reward":25000,"outline":{"truth":"真实面貌与规模上限","twist":"过程可能遇到的波折或反差","endings":"结局分支与玩家抉择"}}]}',
     ].join('\n');
 
-    const raw = await callFeixunGenerateRaw({
-      generation_id: `fx_bounty_${Date.now()}`,
-      should_silence: true,
-      should_stream: false,
-      custom_api: buildCustomApiOption(),
-      max_chat_history: 16,
-      user_input: prompt,
-      ordered_prompts: [
-        ...getFeixunFrontPrompts(),
-        'world_info_before',
-        'world_info_after',
-        'chat_history',
-        'user_input',
-      ],
-    });
+    const maxRetries = 3;
+    let retryCount = 0;
+    let parsed = null;
+    let lastErr = null;
 
-    const parsed = extractJsonBlock(raw);
-    if (!parsed || !Array.isArray(parsed.bounties) || parsed.bounties.length === 0) {
-      notify('error', '委托生成格式解析失败，请稍后重试');
-      return false;
+    while (retryCount < maxRetries && sharedQueue.activeTaskId === task.taskId) {
+      try {
+        const raw = await callFeixunGenerateRaw({
+          generation_id: task.taskId,
+          should_silence: true,
+          should_stream: false,
+          custom_api: buildCustomApiOption(),
+          max_chat_history: 16,
+          user_input: prompt,
+          ordered_prompts: [
+            ...getFeixunFrontPrompts(),
+            'world_info_before',
+            'world_info_after',
+            'chat_history',
+            'user_input',
+          ],
+        });
+        if (sharedQueue.activeTaskId !== task.taskId) return;
+        const rawStr = typeof raw === 'string' ? raw : '';
+        if (!rawStr.trim() || rawStr.includes('[请求失败:') || rawStr.includes('[Request Failed')) {
+          throw new Error('接口返回空或软失败');
+        }
+        const obj = extractJsonBlock(rawStr);
+        if (!obj || !Array.isArray(obj.bounties) || obj.bounties.length === 0) {
+          throw new Error('委托 JSON 格式解析失败');
+        }
+        parsed = obj;
+        break;
+      } catch (innerErr) {
+        if (sharedQueue.activeTaskId !== task.taskId) return;
+        lastErr = innerErr;
+        retryCount++;
+        if (retryCount < maxRetries) {
+          uiState.bountyStatusText = `刷新失败，正在重试 (${retryCount}/${maxRetries})...`;
+          sharedQueue.currentTaskDesc = `刷新地区委托失败，重试 (${retryCount}/${maxRetries})...`;
+          uiHooks.updateGlobalBannerUI();
+          uiHooks.renderBountyView?.();
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    }
+
+    if (sharedQueue.activeTaskId !== task.taskId) return;
+    if (!parsed) {
+      console.error('[终端] 刷新地区委托连续失败:', lastErr);
+      notify('error', '刷新委托失败，请检查 API 设置后重试');
+      return;
     }
 
     const prefixMap = { huanglong: 'JZ', rinascita: 'LG', lahai: 'XJ', blackshores: 'BS', roaming: 'SL' };
@@ -233,7 +279,6 @@ export async function refreshLocalBounties(selectedOpt = 'current') {
       : [];
 
     await mutateBountyStore((store) => {
-      // 仅替换旧的未接取委托，保留进行中与已完成记录
       const kept = store.items.filter((x) => x && x.status !== 'available');
       store.items = [...newItems, ...kept];
       store.notices = newNotices;
@@ -242,16 +287,14 @@ export async function refreshLocalBounties(selectedOpt = 'current') {
       store.lastRefreshedAt = Date.now();
     });
 
-    uiHooks.renderBountyView?.();
     uiHooks.updateDiscoverBadge?.();
     notify('success', `已刷新 ${newItems.length} 条当地委托`);
-    return true;
   } catch (e) {
-    console.error('[终端] 刷新地区委托失败:', e);
+    console.error('[终端] 刷新地区委托异常:', e);
     notify('error', '刷新委托失败，请检查 API 设置');
-    return false;
   } finally {
-    isRefreshingBounties = false;
+    uiState.bountyStatusText = '';
+    uiHooks.renderBountyView?.();
   }
 }
 

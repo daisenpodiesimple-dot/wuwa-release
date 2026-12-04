@@ -27,6 +27,8 @@ import forumDetailCss from './ui/styles/forum-detail.css';
 import chatComposerCss from './ui/styles/chat-composer.css';
 import chatMediaCardsCss from './ui/styles/chat-media-cards.css';
 import paymentCss from './ui/styles/payment.css';
+import paymentDetailCss from './ui/styles/payment-detail.css';
+import bountyCss from './ui/styles/bounty.css';
 import motionCss from './ui/styles/motion.css';
 import panelHtml from './ui/templates/panel.html';
 import settingsViewsHtml from './ui/templates/settings-views.html';
@@ -302,7 +304,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${motionCss}`;
+  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${paymentDetailCss}\n${bountyCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -364,6 +366,7 @@ async function bootTerminalRuntime() {
       uiState.activeDiscoverSubView = null;
       uiState.momentsStatusText = '';
       uiState.forumStatusText = '';
+      uiState.bountyStatusText = '';
       resetForumUiForChatChange();
       checkAndCleanDirtyWorldbook(true).catch(() => {});
       updateCurrentTimeBarUI();

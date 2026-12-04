@@ -153,12 +153,20 @@ export function renderMessageContent(rawContent) {
   const tx = parseFeixunTransferTag(clean);
   if (tx) {
     const settled = tx.status === 'accepted' || tx.status === 'refunded';
-    const stText = tx.status === 'accepted' ? '已收款' : tx.status === 'refunded' ? '已退还' : tx.note || '待收款';
+    const stText = tx.status === 'accepted' ? '已收款' : tx.status === 'refunded' ? '已退还' : tx.note || '请收款';
+    const bg = settled ? '#fce1c3' : '#fa9d3b';
+    const txSvg =
+      tx.status === 'accepted'
+        ? '<svg width="32" height="32" viewBox="0 0 38 38" fill="none"><circle cx="19" cy="19" r="16.5" stroke="#fff" stroke-width="2"/><path d="M12.2 19.3L16.9 24L26.2 14.5" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        : '<svg width="32" height="32" viewBox="0 0 38 38" fill="none"><circle cx="19" cy="19" r="16.5" stroke="#fff" stroke-width="2"/><path d="M12.5 15.6H25.2L21.8 12.2M25.5 22.4H12.8L16.2 25.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return {
       html:
-        `<div style="width:200px;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#fa9d3b,#f58c2c);color:#fff;${settled ? 'opacity:0.65;' : ''}">` +
-          `<div style="padding:10px 11px;font-weight:700;font-size:13.5px;">◈ ${escHtml(formatShellCredits(tx.amount))} 贝币<div style="font-size:11px;font-weight:400;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
-          `<div style="padding:3px 11px 4px;font-size:10px;background:rgba(0,0,0,0.08);border-top:1px solid rgba(255,255,255,0.16);">飞讯转账</div>` +
+        `<div style="width:214px;border-radius:6px;overflow:hidden;background:${bg};color:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.08);">` +
+          `<div style="display:flex;align-items:center;gap:9px;padding:10px 11px;">` +
+            `<span style="flex-shrink:0;display:inline-flex;">${txSvg}</span>` +
+            `<div style="min-width:0;flex:1;text-align:left;"><div style="font-weight:600;font-size:13.5px;line-height:1.3;">◈ ${escHtml(formatShellCredits(tx.amount))} 贝币</div><div style="font-size:11px;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
+          `</div>` +
+          `<div style="padding:4px 11px 5px;font-size:10.5px;background:#fff;color:#9ca3af;text-align:left;">飞讯转账</div>` +
         `</div>`,
       isEmojiOnly: false,
       isMediaCard: true,
@@ -167,12 +175,17 @@ export function renderMessageContent(rawContent) {
   const rp = parseFeixunRedPacketTag(clean);
   if (rp) {
     const settled = rp.status === 'claimed' || rp.status === 'empty';
-    const stText = rp.status === 'empty' ? '已被领完' : rp.status === 'claimed' ? '已领取' : '飞讯红包';
+    const stText = rp.status === 'empty' ? '已被领完' : rp.status === 'claimed' ? '已领取' : '点击领取';
+    const bg = settled ? '#fce1c3' : '#fa9d3b';
+    const rpSvg = '<svg width="30" height="34" viewBox="0 0 36 42" fill="none"><rect x="2" y="2" width="32" height="38" rx="4.5" fill="#E3503E"/><path d="M2 6.5C2 4.01 4.01 2 6.5 2H29.5C31.99 2 34 4.01 34 6.5V15.5C28.8 19.6 23.5 21.4 18 21.4C12.5 21.4 7.2 19.6 2 15.5V6.5Z" fill="#EC6350"/><circle cx="18" cy="21.4" r="5.6" fill="#FBE09F" stroke="#F4C268" stroke-width="1"/><path d="M18 18.2L20.6 21.4L18 24.6L15.4 21.4L18 18.2Z" fill="#D54635"/></svg>';
     return {
       html:
-        `<div style="width:200px;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#fa9d3b,#f35b43);color:#fff;${settled ? 'opacity:0.65;' : ''}">` +
-          `<div style="padding:10px 11px;font-weight:700;font-size:13px;">🧧 ${escHtml(rp.note)}<div style="font-size:11px;font-weight:400;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
-          `<div style="padding:3px 11px 4px;font-size:10px;background:rgba(0,0,0,0.08);border-top:1px solid rgba(255,255,255,0.16);">飞讯红包</div>` +
+        `<div style="width:214px;border-radius:6px;overflow:hidden;background:${bg};color:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.08);">` +
+          `<div style="display:flex;align-items:center;gap:9px;padding:10px 11px;">` +
+            `<span style="flex-shrink:0;display:inline-flex;">${rpSvg}</span>` +
+            `<div style="min-width:0;flex:1;text-align:left;"><div style="font-weight:600;font-size:13.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(rp.note)}</div><div style="font-size:11px;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
+          `</div>` +
+          `<div style="padding:4px 11px 5px;font-size:10.5px;background:#fff;color:#9ca3af;text-align:left;">飞讯红包</div>` +
         `</div>`,
       isEmojiOnly: false,
       isMediaCard: true,

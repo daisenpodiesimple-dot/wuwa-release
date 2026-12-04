@@ -1,23 +1,31 @@
 /**
  * @file payment-modals-ui.js
- * @description 转账收退弹窗、微信拆红包大弹窗（開）、领取详情页与贝币钱包流水页
+ * @description 转账收退弹窗、微信拆红包大弹窗（開 + 底部圆圈关闭）、微信红包领取详情页与贝币钱包页
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getJQ, notify } from '../core/host-env.js';
-import { getFeixunLogs } from '../core/storage-config.js';
+import { getFeixunLogs, getFxUserProfile } from '../core/storage-config.js';
 import { fxResolveAvatar, getDisplayName } from '../core/time-quote.js';
 import { getPlayerBalance, getPlayerDebts, getWalletLedger } from '../core/economy-wallet.js';
 import {
   advancePendingRedPackets,
   cancelOutgoingTransfer,
   claimIncomingRedPacket,
+  retryRedPacketScreen,
   settleIncomingTransfer,
 } from '../core/payment-engine.js';
 import { CLOSE_X_SVG, closeFxModal, openFxModal } from './kit/overlay.js';
 import { openOverlayView } from './shell-layout.js';
 import { ensurePaymentOverlayView } from './payment-pages-ui.js';
+import { CROWN_BEST_SVG, buildWechatTransferSvg } from './payment-icons.js';
+
+function resolveClaimerAvatar(claim) {
+  if (claim?.isUser) return getFxUserProfile().avatar || getDefaultAvatarBase64();
+  return fxResolveAvatar(claim?.key || '') || getDefaultAvatarBase64();
+}
 
 export function openTransferActionModal(charKey, msgId) {
   const p$ = getJQ();
@@ -34,22 +42,22 @@ export function openTransferActionModal(charKey, msgId) {
   const canCancelOut = tx.fromUser && tx.status === 'pending';
 
   p$('#fx-main-panel').append(`
-    <div class="fx-modal" id="${modalId}" data-fx-dynamic="1">
-      <div class="fx-fp-sheet">
+    <div class="fx-modal fx-fp-modal" id="${modalId}" data-fx-dynamic="1">
+      <div class="fx-fp-drawer">
         <button type="button" class="fx-fp-close" data-close-fx-modal="1" aria-label="关闭">${CLOSE_X_SVG}</button>
         <div class="fx-fp-brand">
-          <div class="fx-fp-badge" style="background:#fa9d3b;"><i class="fa-solid fa-right-left"></i></div>
+          <div class="fx-fp-badge" style="background:#fa9d3b;width:44px;height:44px;border-radius:50%;">${buildWechatTransferSvg(tx.status, 28)}</div>
           <div class="fx-fp-brand-txt">${escHtml(tx.fromUser ? `转给 ${displayName}` : `来自 ${displayName} 的转账`)}</div>
         </div>
-        <div class="fx-fp-amount">${escHtml(formatShellCredits(tx.amount))} 贝币</div>
-        <div class="fx-fp-tip" style="margin-bottom:8px;">${escHtml(stMap[tx.status] || '')}</div>
-        ${tx.note ? `<div class="fx-fp-sub" style="margin-bottom:16px;">备注：${escHtml(tx.note)}</div>` : '<div style="height:10px;"></div>'}
-        ${canAct ? `<div style="display:flex;gap:10px;justify-content:center;margin-top:8px;">
-          <button type="button" class="fx-btn" id="fx-tx-refund-btn" style="padding:9px 18px;">退还</button>
-          <button type="button" class="fx-tx-submit-btn" id="fx-tx-accept-btn" style="height:38px;min-width:116px;">确认收款</button>
+        <div class="fx-fp-tip" style="font-size:26px;">◈ ${escHtml(formatShellCredits(tx.amount))}</div>
+        <div class="fx-fp-amount" style="margin-bottom:${tx.note ? '8px' : '18px'};">${escHtml(stMap[tx.status] || '')}</div>
+        ${tx.note ? `<div class="fx-fp-sub" style="margin-top:0;margin-bottom:18px;">备注：${escHtml(tx.note)}</div>` : ''}
+        ${canAct ? `<div style="display:flex;gap:10px;justify-content:center;">
+          <button type="button" class="fx-btn" id="fx-tx-refund-btn" style="padding:9px 20px;">退还</button>
+          <button type="button" class="fx-tx-submit-btn" id="fx-tx-accept-btn" style="height:40px;min-width:128px;">确认收款</button>
         </div>` : ''}
-        ${canCancelOut ? `<div style="display:flex;justify-content:center;margin-top:8px;">
-          <button type="button" class="fx-btn" id="fx-tx-cancel-out-btn" style="padding:8px 18px;">撤回转账</button>
+        ${canCancelOut ? `<div style="display:flex;justify-content:center;">
+          <button type="button" class="fx-btn" id="fx-tx-cancel-out-btn" style="padding:8px 20px;">撤回转账</button>
         </div>` : ''}
       </div>
     </div>
@@ -80,7 +88,7 @@ export async function openRedPacketModal(groupId, msgId) {
   if (!rp) return;
 
   const userClaimed = (rp.claims || []).some((c) => c.isUser);
-  if (rp.fromUser || userClaimed) {
+  if (rp.fromUser || userClaimed || rp.screenFailed) {
     openRedPacketDetailView(groupId, msgId);
     return;
   }
@@ -88,21 +96,26 @@ export async function openRedPacketModal(groupId, msgId) {
   const modalId = 'fx-rp-open-modal';
   p$('#' + modalId).remove();
   const isEmpty = !Array.isArray(rp.slots) || rp.slots.length === 0;
-  const senderAvatar = rp.senderKey && rp.senderKey !== '__USER__' ? fxResolveAvatar(rp.senderKey) : '';
+  const senderAvatar =
+    rp.senderKey && rp.senderKey !== '__USER__'
+      ? fxResolveAvatar(rp.senderKey) || getDefaultAvatarBase64()
+      : getFxUserProfile().avatar || getDefaultAvatarBase64();
 
   p$('#fx-main-panel').append(`
     <div class="fx-modal" id="${modalId}" data-fx-dynamic="1">
-      <div class="fx-rp-open-card cover-${escHtml(rp.cover || 'classic')}">
-        <button type="button" class="fx-fp-close" style="color:#fce4b8;" data-close-fx-modal="1" aria-label="关闭">${CLOSE_X_SVG}</button>
-        <div class="fx-rp-open-cap">
-          <div class="fx-rp-open-sender">
-            ${senderAvatar ? `<img class="fx-rp-open-avatar" src="${escHtml(senderAvatar)}" alt="">` : ''}
-            <span>${escHtml(rp.senderName)} 的红包</span>
+      <div class="fx-rp-open-shell">
+        <div class="fx-rp-open-card cover-${escHtml(rp.cover || 'classic')}">
+          <div class="fx-rp-open-cap">
+            <div class="fx-rp-open-sender">
+              <img class="fx-rp-open-avatar" src="${escHtml(senderAvatar)}" alt="">
+              <span>${escHtml(rp.senderName)} 的红包</span>
+            </div>
+            <div class="fx-rp-open-note">${escHtml(rp.note || '恭喜发财，大吉大利')}</div>
           </div>
-          <div class="fx-rp-open-note">${escHtml(rp.note || '恭喜发财，大吉大利')}</div>
+          ${isEmpty ? '<div class="fx-rp-open-empty-tip">手慢了，红包派完了</div>' : '<button type="button" class="fx-rp-open-btn" id="fx-rp-kai-btn">開</button>'}
+          <button type="button" class="fx-rp-open-detail-link" id="fx-rp-goto-detail">查看领取详情 &gt;</button>
         </div>
-        ${isEmpty ? '<div class="fx-rp-open-empty-tip">手慢了，红包派完了</div>' : '<button type="button" class="fx-rp-open-btn" id="fx-rp-kai-btn">開</button>'}
-        <button type="button" class="fx-rp-open-detail-link" id="fx-rp-goto-detail">查看领取详情 &gt;</button>
+        <button type="button" class="fx-rp-open-close-circle" data-close-fx-modal="1" aria-label="关闭">${CLOSE_X_SVG}</button>
       </div>
     </div>
   `);
@@ -135,37 +148,77 @@ export function openRedPacketDetailView(groupId, msgId) {
   if (!rp) return;
 
   const claims = Array.isArray(rp.claims) ? rp.claims : [];
-  const best = claims.length > 0 && (!rp.slots || rp.slots.length === 0)
-    ? claims.reduce((a, b) => (b.amount > a.amount ? b : a), claims[0])
-    : null;
+  const claimedSum = claims.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
+  const isEmpty = !Array.isArray(rp.slots) || rp.slots.length === 0;
+  const best =
+    claims.length > 0 && isEmpty
+      ? claims.reduce((a, b) => (b.amount > a.amount ? b : a), claims[0])
+      : null;
   const myClaim = claims.find((c) => c.isUser);
+  const senderAvatar =
+    rp.senderKey === '__USER__'
+      ? getFxUserProfile().avatar || getDefaultAvatarBase64()
+      : fxResolveAvatar(rp.senderKey || '') || getDefaultAvatarBase64();
+
+  const alertHtml = rp.screenFailed
+    ? `<div class="fx-rpd-alert"><span>群成员状态筛查失败，暂未派发</span><button type="button" class="fx-rpd-retry-btn" id="fx-rpd-retry-btn">重试筛查</button></div>`
+    : rp.screenPending
+      ? '<div class="fx-rpd-alert"><span>正在核验群成员在线状态，完成后自动派发...</span></div>'
+      : '';
 
   const rowsHtml = claims.length
     ? claims
         .map((c) => {
           const isBest = best && c.key === best.key;
-          return `<div class="fx-wallet-row">
-            <div>
-              <div class="fx-wallet-row-title">${escHtml(c.name)}${isBest ? '<span class="fx-rp-best-tag">手气最佳</span>' : ''}</div>
-              <div class="fx-wallet-row-sub">${escHtml(c.time || '')}</div>
+          const av = resolveClaimerAvatar(c);
+          return `<div class="fx-rpd-item">
+            <img class="fx-rpd-item-av" src="${escHtml(av)}" alt="">
+            <div class="fx-rpd-item-mid">
+              <div class="fx-rpd-item-name">${escHtml(c.name)}</div>
+              <div class="fx-rpd-item-time">${escHtml(c.time || '')}</div>
             </div>
-            <div class="fx-wallet-delta is-pos">${escHtml(formatShellCredits(c.amount))} 贝币</div>
+            <div class="fx-rpd-item-right">
+              <div class="fx-rpd-item-amt">${escHtml(formatShellCredits(c.amount))} 贝币</div>
+              ${isBest ? `<div class="fx-rpd-best">${CROWN_BEST_SVG}<span>手气最佳</span></div>` : ''}
+            </div>
           </div>`;
         })
         .join('')
-    : '<div style="text-align:center;padding:24px;font-size:12px;color:var(--fx-time);">暂无人领取</div>';
+    : `<div style="text-align:center;padding:30px 16px;font-size:12.5px;color:var(--fx-time);">${
+        rp.screenPending ? '等待群成员状态核验...' : rp.screenFailed ? '筛查失败，请点击上方按钮重试' : '暂无人领取'
+      }</div>`;
 
   $v.html(`
-    <div style="overflow-y:auto;height:100%;background:var(--fx-bg);">
-      <div class="fx-wallet-hero" style="background:linear-gradient(135deg,#d84738,#b73125);text-align:center;">
-        <div class="fx-wallet-hero-lbl">${escHtml(rp.senderName)} 的${rp.mode === 'normal' ? '普通' : '拼手气'}红包</div>
-        <div style="font-size:13px;opacity:0.9;margin-top:4px;">${escHtml(rp.note || '')}</div>
-        ${myClaim ? `<div class="fx-wallet-hero-val">${escHtml(formatShellCredits(myClaim.amount))} 贝币</div>` : `<div style="font-size:15px;font-weight:700;margin-top:10px;">共 ${escHtml(formatShellCredits(rp.total))} 贝币</div>`}
+    <div class="fx-rpd-view">
+      <div class="fx-rpd-arch"></div>
+      <div class="fx-rpd-head">
+        <div class="fx-rpd-sender-row">
+          <img class="fx-rpd-sender-av" src="${escHtml(senderAvatar)}" alt="">
+          <span class="fx-rpd-sender-name">${escHtml(rp.senderName)} 的红包</span>
+          ${rp.mode !== 'normal' ? '<span class="fx-rpd-pin-tag">拼</span>' : ''}
+        </div>
+        <div class="fx-rpd-note">${escHtml(rp.note || '恭喜发财，大吉大利')}</div>
+        ${
+          myClaim
+            ? `<div class="fx-rpd-my-amt">${escHtml(formatShellCredits(myClaim.amount))}<span>贝币</span></div>
+               <button type="button" class="fx-rpd-wallet-link" id="fx-rpd-goto-wallet">已存入贝币钱包，可直接使用 ›</button>`
+            : ''
+        }
       </div>
-      <div class="fx-wallet-sec-title">已领取 ${claims.length}/${rp.count} 个</div>
-      <div class="fx-wallet-list">${rowsHtml}</div>
+      <div class="fx-rpd-gap"></div>
+      ${alertHtml}
+      <div class="fx-rpd-stat">
+        <span>已领取 ${claims.length}/${rp.count} 个，共 ${escHtml(formatShellCredits(claimedSum))}/${escHtml(formatShellCredits(rp.total))} 贝币</span>
+      </div>
+      <div>${rowsHtml}</div>
     </div>
   `);
+
+  $v.find('#fx-rpd-goto-wallet').on('click', () => openWalletView());
+  $v.find('#fx-rpd-retry-btn').on('click', async () => {
+    await retryRedPacketScreen(groupId, rp.rpId);
+    openRedPacketDetailView(groupId, msgId);
+  });
   openOverlayView('rp-detail');
 }
 

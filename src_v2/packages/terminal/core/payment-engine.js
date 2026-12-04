@@ -17,4 +17,5 @@ export {
   createIncomingGroupRedPacket,
   claimIncomingRedPacket,
   advancePendingRedPackets,
+  retryRedPacketScreen,
 } from './redpacket-engine.js';
