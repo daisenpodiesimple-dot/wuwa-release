@@ -173,6 +173,8 @@ export function parseMainlineProtocols(rawText, opts = {}) {
   const messages = [];
   const calls = [];
   const forumSeeds = [];
+  const transfers = [];
+  const bountyDones = [];
 
   const msgRe = /<fx_msg\b([^>]*)>([\s\S]*?)<\/fx_msg>/gi;
   let mm;
@@ -267,5 +269,43 @@ export function parseMainlineProtocols(rawText, opts = {}) {
     }
   }
 
-  return { groups, messages, calls, forumSeeds };
+  const txRe = /<fx_transfer\b([^>]*?)(?:\/>|>([\s\S]*?)<\/fx_transfer>)/gi;
+  let tm;
+  let txSeq = 0;
+  while ((tm = txRe.exec(cleaned)) !== null) {
+    const attrs = parseXmlAttrs(tm[1]);
+    const rawFrom = attrs.from || attrs.char || attrs.sender || '';
+    const charKey = resolveFeixunCharKey(rawFrom, statData);
+    const amount = Math.max(0, parseInt(String(attrs.amount || attrs['金额'] || '0').replace(/[,，\s]/g, ''), 10) || 0);
+    const note = (attrs.note || attrs['说明'] || attrs['备注'] || decodeXmlEntities(tm[2] || '')).trim().slice(0, 40);
+    if (charKey && amount > 0) {
+      txSeq++;
+      transfers.push({
+        floorId,
+        charKey,
+        amount,
+        note,
+        gameTime: baseTime,
+        hash: computeMainlineHash(`tx|${floorId}|${txSeq}|${charKey}|${amount}|${note}`),
+      });
+    }
+  }
+
+  const bdRe = /<fx_bounty_done\b([^>]*?)(?:\/>|>([\s\S]*?)<\/fx_bounty_done>)/gi;
+  let bm;
+  while ((bm = bdRe.exec(cleaned)) !== null) {
+    const attrs = parseXmlAttrs(bm[1]);
+    const bountyId = (attrs.id || attrs['单号'] || '').trim();
+    const note = (attrs.note || attrs['结果'] || decodeXmlEntities(bm[2] || '')).trim().slice(0, 60);
+    if (bountyId) {
+      bountyDones.push({
+        floorId,
+        bountyId,
+        note,
+        hash: computeMainlineHash(`bdone|${floorId}|${bountyId}`),
+      });
+    }
+  }
+
+  return { groups, messages, calls, forumSeeds, transfers, bountyDones };
 }

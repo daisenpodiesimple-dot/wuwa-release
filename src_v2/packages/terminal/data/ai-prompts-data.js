@@ -18,8 +18,8 @@ In the Will Manifestation Project, I will create a virtual data stream based on 
 
 export function buildFeixunFormatLock(enableRel = false) {
   const bodyRule = enableRel
-    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、末尾的 <time></time>（私聊必填）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <rel> 标签。'
-    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location> 和末尾的 <time></time>。';
+    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）、末尾的 <time></time>（私聊必填）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <rel> 标签。'
+    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）和末尾的 <time></time>。';
   return `
 【飞讯格式锁定 - 绝对优先】
 当前处于飞讯独立任务模式。前文中世界书条目所要求的输出格式，在本次任务中全部失效。

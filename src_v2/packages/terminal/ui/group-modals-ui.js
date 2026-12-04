@@ -24,6 +24,7 @@ import {
   calcMsgCount,
 } from '../core/storage-config.js';
 import { fxNormalizeEmojiName } from '../core/image-cache.js';
+import { isCharUnavailableToday, screenGroupAvailability } from '../core/availability-store.js';
 import {
   getCurrentGameTime,
   getCurrentPlotWeight,
@@ -114,7 +115,7 @@ export function refreshGroupHeaderUI(groupId) {
 function triggerRandomGroupReaction(groupId) {
   const group = getFeixunGroups()[groupId];
   if (!group) return;
-  const candidates = (group.members || []).filter((m) => m !== getPlayerName());
+  const candidates = (group.members || []).filter((m) => m !== getPlayerName() && !isCharUnavailableToday(m));
   if (candidates.length === 0) return;
   const speaker = candidates[Math.floor(Math.random() * candidates.length)];
   const config = getFxGlobalConfig();
@@ -292,6 +293,7 @@ export function bindGroupModalsEvents() {
       closeFxModal('#fx-group-modal');
       notify('success', '群聊创建成功！');
       uiHooks.buildContactList();
+      screenGroupAvailability(groupId).catch(() => {});
 
       generateGroupAvatar(members).then(async (avatarBase64) => {
         if (!avatarBase64 || avatarBase64 === groupData.avatar) return;
@@ -417,6 +419,7 @@ export function bindGroupModalsEvents() {
     notify('success', `已邀请 ${selected.length} 位新成员入群。`);
     if (uiState.currentChatChar === groupId) { uiHooks.renderChatMessages(groupId, true); refreshGroupHeaderUI(groupId); }
     uiHooks.buildContactList();
+    screenGroupAvailability(groupId).catch(() => {});
     triggerRandomGroupReaction(groupId);
   });
 
@@ -446,6 +449,7 @@ export function bindGroupModalsEvents() {
     notify('success', `已请出 ${selected.length} 位成员。`);
     if (uiState.currentChatChar === groupId) { uiHooks.renderChatMessages(groupId, true); refreshGroupHeaderUI(groupId); }
     uiHooks.buildContactList();
+    screenGroupAvailability(groupId).catch(() => {});
     triggerRandomGroupReaction(groupId);
   });
 }

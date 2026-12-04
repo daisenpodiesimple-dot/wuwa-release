@@ -8,7 +8,10 @@ import {
   buildFeixunSceneStyleVars,
   parseFeixunPhotoTag,
   parseFeixunLocationTag,
+  parseFeixunTransferTag,
+  parseFeixunRedPacketTag,
 } from '../../../shared/contracts/feixun-log-format.js';
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hydrateMediaImages } from './kit/media.js';
 
@@ -42,6 +45,78 @@ export function resolveChatLocationMeta(msg) {
     return { place: String(msg.location.place).trim() };
   }
   return parseFeixunLocationTag(msg.content);
+}
+
+export function resolveChatTransferMeta(msg) {
+  if (!msg) return null;
+  if (msg.type === 'transfer' && msg.transfer) {
+    return {
+      amount: Number(msg.transfer.amount) || 0,
+      note: String(msg.transfer.note || '').trim(),
+      status: msg.transfer.status || 'pending',
+      fromUser: Boolean(msg.transfer.fromUser),
+    };
+  }
+  const parsed = parseFeixunTransferTag(msg.content);
+  if (parsed) return { ...parsed, fromUser: Boolean(msg.isUser) };
+  return null;
+}
+
+export function resolveChatRedPacketMeta(msg) {
+  if (!msg) return null;
+  if (msg.type === 'redpacket' && msg.redpacket) {
+    return {
+      total: Number(msg.redpacket.total) || 0,
+      count: Number(msg.redpacket.count) || 1,
+      mode: msg.redpacket.mode || 'lucky',
+      note: String(msg.redpacket.note || '恭喜发财，大吉大利').trim(),
+      status: msg.redpacket.status || 'open',
+      fromUser: Boolean(msg.redpacket.fromUser),
+    };
+  }
+  const parsed = parseFeixunRedPacketTag(msg.content);
+  if (parsed) return { ...parsed, fromUser: Boolean(msg.isUser) };
+  return null;
+}
+
+export function buildChatTransferCardHtml(meta, msgId) {
+  const settled = meta.status === 'accepted' || meta.status === 'refunded';
+  const ico = meta.status === 'accepted' ? 'fa-check' : meta.status === 'refunded' ? 'fa-rotate-left' : 'fa-right-left';
+  const stText =
+    meta.status === 'accepted'
+      ? '已收款'
+      : meta.status === 'refunded'
+        ? '已退还'
+        : meta.note || (meta.fromUser ? '待对方收款' : '请收款');
+  return (
+    `<div class="fx-pay-card is-transfer${settled ? ' is-settled' : ''}" data-pay-card="transfer" data-msgid="${escHtml(msgId || '')}">` +
+      `<div class="fx-pay-card-body">` +
+        `<span class="fx-pay-card-ico"><i class="fa-solid ${ico}"></i></span>` +
+        `<div class="fx-pay-card-info">` +
+          `<div class="fx-pay-card-title">${escHtml(formatShellCredits(meta.amount))} 贝币</div>` +
+          `<div class="fx-pay-card-sub">${escHtml(stText)}</div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="fx-pay-card-foot">飞讯转账</div>` +
+    `</div>`
+  );
+}
+
+export function buildChatRedPacketCardHtml(meta, msgId) {
+  const settled = meta.status === 'claimed' || meta.status === 'empty';
+  const stText = meta.status === 'empty' ? '已被领完' : meta.status === 'claimed' ? '已领取' : '点击领取';
+  return (
+    `<div class="fx-pay-card is-redpacket${settled ? ' is-settled' : ''}" data-pay-card="redpacket" data-msgid="${escHtml(msgId || '')}">` +
+      `<div class="fx-pay-card-body">` +
+        `<span class="fx-pay-card-ico"><i class="fa-solid fa-envelope-open-text"></i></span>` +
+        `<div class="fx-pay-card-info">` +
+          `<div class="fx-pay-card-title">${escHtml(meta.note || '恭喜发财，大吉大利')}</div>` +
+          `<div class="fx-pay-card-sub">${escHtml(stText)}</div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="fx-pay-card-foot">飞讯红包</div>` +
+    `</div>`
+  );
 }
 
 /**
@@ -150,5 +225,9 @@ export function formatChatMediaSummary(rawText) {
   }
   const loc = parseFeixunLocationTag(rawText);
   if (loc) return `[位置] ${loc.place}`;
+  const tx = parseFeixunTransferTag(rawText);
+  if (tx) return `[转账] ${formatShellCredits(tx.amount)} 贝币`;
+  const rp = parseFeixunRedPacketTag(rawText);
+  if (rp) return `[红包] ${rp.note}`;
   return null;
 }

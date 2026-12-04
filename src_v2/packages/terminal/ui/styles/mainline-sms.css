@@ -327,3 +327,58 @@ div.fx-inline-sms-av {
   padding: 3px 8px !important;
   font-size: calc(11px * var(--fx-font-scale, 1)) !important;
 }
+
+/* 正文内联 <fx_transfer> 与 <fx_bounty_done> 卡片 */
+.fx-inline-econ {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #1f2937;
+}
+.fx-inline-econ[data-fx-theme="dark"] {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f3f4f6;
+}
+.fx-inline-econ.is-bounty {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+}
+.fx-inline-econ.is-bounty[data-fx-theme="dark"] {
+  background: rgba(16, 185, 129, 0.15);
+}
+.fx-inline-econ-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  background: #f59e0b;
+  color: #fff;
+}
+.fx-inline-econ.is-bounty .fx-inline-econ-ico { background: #10b981; }
+.fx-inline-econ-main { flex: 1; min-width: 0; }
+.fx-inline-econ-title { font-weight: 700; font-size: 13px; }
+.fx-inline-econ-sub { font-size: 11.5px; opacity: 0.8; margin-top: 1px; }
+.fx-inline-econ-btn {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #f59e0b;
+  color: #fff;
+}
+.fx-inline-econ.is-bounty .fx-inline-econ-btn { background: #10b981; }

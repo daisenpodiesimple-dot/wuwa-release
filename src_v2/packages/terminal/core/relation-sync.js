@@ -136,11 +136,29 @@ export function getCharRelationSnapshot(charKey) {
  */
 export function buildFeixunRelationContext(charKey, displayName, userName) {
   const snap = getCharRelationSnapshot(charKey);
-  if (!snap) return '';
-  let block = `\n【${displayName}对${userName}的当前关系】好感度: ${snap.fav} | 信任度: ${snap.trust} | 亲密度: ${snap.intimacy}`;
-  if (snap.relationTag) block += `\n【关系定位】${snap.relationTag}`;
-  if (snap.attitude) block += `\n【对主角的态度】${snap.attitude}`;
-  return block + '\n';
+  const mvuData = readLatestMvuData();
+  const role = mvuData?.stat_data?.['角色']?.[charKey];
+  const playerTokens = mvuData?.stat_data?.['玩家']?.['信物'];
+  let block = '';
+  if (snap) {
+    block += `\n【${displayName}对${userName}的当前关系】好感度: ${snap.fav} | 信任度: ${snap.trust} | 亲密度: ${snap.intimacy}`;
+    if (snap.relationTag) block += `\n【关系定位】${snap.relationTag}`;
+    if (snap.attitude) block += `\n【对主角的态度】${snap.attitude}`;
+  }
+  const receivedGifts = role?.['收到赠礼'];
+  if (receivedGifts && typeof receivedGifts === 'object' && Object.keys(receivedGifts).length > 0) {
+    const gList = Object.entries(receivedGifts).map(([k, v]) => `${k}(${v})`).join('；');
+    block += `\n【${displayName}曾收到${userName}的重要赠礼】${gList}`;
+  }
+  if (playerTokens && typeof playerTokens === 'object') {
+    const givenByChar = Object.entries(playerTokens)
+      .filter(([, v]) => String(v || '').includes(displayName) || String(v || '').includes(charKey))
+      .map(([k, v]) => `${k}(${v})`);
+    if (givenByChar.length > 0) {
+      block += `\n【${displayName}曾赠予${userName}的信物】${givenByChar.join('；')}`;
+    }
+  }
+  return block ? block + '\n' : '';
 }
 
 /**

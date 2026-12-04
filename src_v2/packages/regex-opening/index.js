@@ -157,6 +157,20 @@ async function bootOpeningApp() {
     'filter-preset-region': (_, el) => handleFilterPresetRegion(el),
     'launch-preset-opening': (_, el) =>
       handleLaunchPresetOpening(el, { onStopMusic: () => musicCtrl.stopMusic() }),
+    'pick-init-credits': (_, el) => {
+      const raw = el.getAttribute('data-amount') || '50000';
+      $('#ww-init-credits-row .credits-chip').removeClass('active');
+      $(el).addClass('active');
+      if (raw === 'custom') {
+        state.initCreditsCustom = true;
+        $('#ww-init-credits-custom').show().focus();
+      } else {
+        state.initCreditsCustom = false;
+        state.initCredits = Math.max(0, parseInt(raw, 10) || 50000);
+        $('#ww-init-credits-custom').hide();
+      }
+      renderSummary();
+    },
   });
 
   // 表单控件 change / input 联动

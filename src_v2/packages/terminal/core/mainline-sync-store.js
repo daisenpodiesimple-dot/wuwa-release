@@ -18,6 +18,8 @@ import {
 } from './time-quote.js';
 import { generateGroupAvatar } from './group-assets-bridge.js';
 import { fxResolveTargetWb, dispatchFeixunSync } from './worldbook-sync.js';
+import { screenGroupAvailability } from './availability-store.js';
+import { reconcileReadyBounties } from './bounty-engine.js';
 import { parsePlotAppointments } from './mainline-time.js';
 import {
   extractFloorStatData, parseMainlineGroups, parseMainlineProtocols, resolveFeixunGroupKey,
@@ -128,6 +130,7 @@ export async function applyMainlineGroups(groupItems, gameTime) {
     touchedGroupIds.push(groupId);
     notify('info', `已加入群聊：${gSpec.name}`);
     if (!uiState.currentChatChar) uiHooks.buildContactList();
+    screenGroupAvailability(groupId).catch(() => {});
 
     generateGroupAvatar(fullMembers).then(async (avatarBase64) => {
       if (!avatarBase64 || avatarBase64 === groupData.avatar) return;
@@ -210,6 +213,7 @@ export async function reconcileMainlineWindow(windowSize = 14) {
   const validMsgHashes = new Map();
   const validGroupHashes = new Map();
   const validSeedHashes = new Map();
+  const validBountyDoneIds = new Map();
   const validMessagesToEnsure = [];
   const validSeedsToEnsure = [];
 
@@ -219,6 +223,7 @@ export async function reconcileMainlineWindow(windowSize = 14) {
       validMsgHashes.set(m.message_id, new Set());
       validGroupHashes.set(m.message_id, new Set());
       validSeedHashes.set(m.message_id, new Set());
+      validBountyDoneIds.set(m.message_id, new Set());
       continue;
     }
     const statData = extractFloorStatData(m);
@@ -229,9 +234,16 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     const parsed = parseMainlineProtocols(m.message || '', {
       floorId: m.message_id, statData, anchorTimeStr: floorTime,
     });
-    validMsgHashes.set(m.message_id, new Set(parsed.messages.map((x) => x.hash)));
+    validMsgHashes.set(
+      m.message_id,
+      new Set([
+        ...parsed.messages.map((x) => x.hash),
+        ...(parsed.transfers || []).map((x) => x.hash),
+      ])
+    );
     validGroupHashes.set(m.message_id, new Set(parsed.groups.map((x) => x.hash)));
     validSeedHashes.set(m.message_id, new Set((parsed.forumSeeds || []).map((x) => x.hash)));
+    validBountyDoneIds.set(m.message_id, new Set((parsed.bountyDones || []).map((x) => x.bountyId)));
     parsed.messages.forEach((x) => validMessagesToEnsure.push(x));
     (parsed.forumSeeds || []).forEach((x) => validSeedsToEnsure.push(x));
   }
@@ -247,8 +259,10 @@ export async function reconcileMainlineWindow(windowSize = 14) {
       if (!Array.isArray(arr) || arr.length === 0) continue;
       const filtered = arr.filter((item) => {
         if (!item || item.source !== 'main' || typeof item.sourceFloor !== 'number') return true;
+        if (item.type === 'transfer' && item.transfer && item.transfer.status !== 'pending') return true;
+        const hashKey = item.sourceHash || item.mainlineHash || '';
         const gone = item.sourceFloor > lastId ||
-          (item.sourceFloor >= scanStart && !validMsgHashes.get(item.sourceFloor)?.has(item.sourceHash));
+          (item.sourceFloor >= scanStart && !validMsgHashes.get(item.sourceFloor)?.has(hashKey));
         if (gone) {
           if (!item.isUser) removedUnreadByThread[key] = (removedUnreadByThread[key] || 0) + 1;
           return false;
@@ -290,6 +304,7 @@ export async function reconcileMainlineWindow(windowSize = 14) {
   }
 
   uiHooks.renderCheckpointsMonitor();
+  await reconcileReadyBounties(validBountyDoneIds, scanStart, lastId);
   if (logsChanged || unreadChanged) {
     if (getFxGlobalConfig().sync_mode === 'worldbook') dispatchFeixunSync().catch(() => {});
     uiHooks.updateFloatingBallBadge();

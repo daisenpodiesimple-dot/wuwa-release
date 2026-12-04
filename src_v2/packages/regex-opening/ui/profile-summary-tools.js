@@ -7,12 +7,14 @@ import { escHtml } from '../../../shared/utils/dom.js';
 import { STATUS_BAR_GLOBAL_SETTINGS_KEY } from '../../../shared/contracts/mvu-keys.js';
 import { POWER_OPTIONS, TUTORIAL_TEXT, MVU_MINIMAL_CONFIRM_TEXT } from '../data/constants.js';
 import { toast, getSTFn, api_getVariables, getUserNameSafe } from '../core/host-api.js';
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import {
   state,
   customCharMode,
   formSkipped,
   combatVisible,
   modeLabel,
+  resolveInitCredits,
   v,
 } from '../core/state.js';
 import {
@@ -42,6 +44,7 @@ export function collectProfile() {
 
   return {
     模式: state.mode,
+    初始贝币: resolveInitCredits(),
     基础信息: {
       姓名: resolvedName,
       性别: state.myGender,
@@ -102,6 +105,18 @@ export function applyProfile(p) {
   $('#f-tacet').val(C.声痕位置 || '');
 
   if (!state.attrs.length) state.attrs = [{ 属性: '', 能力: '' }];
+  if (typeof p.初始贝币 === 'number' && Number.isFinite(p.初始贝币) && p.初始贝币 >= 0) {
+    const val = Math.round(p.初始贝币);
+    state.initCredits = val;
+    const $match = $(`.credit-chip[data-credits="${val}"]`);
+    $('.credit-chip').removeClass('on');
+    if ($match.length) {
+      $match.addClass('on');
+      $('#ww-init-credits-custom').val('');
+    } else {
+      $('#ww-init-credits-custom').val(String(val));
+    }
+  }
   renderAttrRows();
   updateModeCards();
 }
@@ -180,6 +195,7 @@ export function renderSummary() {
   rows += `<div class="summary-row"><span class="summary-key">剧情模式</span><span class="summary-val">${escHtml(storyText)}</span></div>`;
   rows += `<div class="summary-row"><span class="summary-key">场景</span><span class="summary-val">${escHtml(v('#ww-location-main'))}${v('#ww-location-detail') ? ' · ' + escHtml(v('#ww-location-detail')) : ''}</span></div>`;
   rows += `<div class="summary-row"><span class="summary-key">互动角色</span><span class="summary-val">${escHtml(v('#ww-target-char') || '（未填写）')}</span></div>`;
+  rows += `<div class="summary-row"><span class="summary-key">初始贝币</span><span class="summary-val">${escHtml(formatShellCredits(resolveInitCredits()))} 贝币</span></div>`;
   if (v('#ww-plot-extra')) {
     rows += `<div class="summary-row"><span class="summary-key">补充剧情</span><span class="summary-val">${escHtml(v('#ww-plot-extra'))}</span></div>`;
   }

@@ -31,6 +31,11 @@ import {
   getAntiMechPrompt,
 } from './ai-generate.js';
 import { enqueueTask } from './task-queue.js';
+import {
+  isCharUnavailableToday,
+  markCharUnavailableToday,
+  emitLocalAutoReply,
+} from './availability-store.js';
 
 export async function processPokeTask(task) {
   const { charKey, targetName, userName, gameTime } = task.payload;
@@ -102,6 +107,13 @@ ${getAntiMechPrompt()}
           .trim();
 
     if (finalText && finalText !== '...') {
+      if (/^\s*\[自动回复\]/.test(finalText)) {
+        markCharUnavailableToday(targetName, {
+          autoReplyText: finalText,
+          reason: '戳一戳触发自动回复',
+          source: 'poke_autoreply',
+        }).catch(() => {});
+      }
       await withStoreLock(async () => {
         const allLogs = getFeixunLogs();
         if (!allLogs[charKey]) allLogs[charKey] = [];
@@ -149,6 +161,11 @@ export async function handlePokeAction(charKey, targetName) {
   if (uiState.currentChatChar === charKey) {
     uiHooks.triggerPokeShake();
     uiHooks.renderChatMessages(charKey, true);
+  }
+
+  if (isCharUnavailableToday(targetName)) {
+    await emitLocalAutoReply(targetName);
+    return;
   }
 
   enqueueTask({

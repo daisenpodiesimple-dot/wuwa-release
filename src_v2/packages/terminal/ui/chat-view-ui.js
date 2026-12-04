@@ -61,11 +61,17 @@ import { resetComposerTokens } from './composer-tokens.js';
 import {
   resolveChatPhotoMeta,
   resolveChatLocationMeta,
+  resolveChatTransferMeta,
+  resolveChatRedPacketMeta,
   buildChatPhotoCardHtml,
   buildChatLocationCardHtml,
+  buildChatTransferCardHtml,
+  buildChatRedPacketCardHtml,
   hydrateChatPhotos,
   formatChatMediaSummary,
 } from './chat-media-render.js';
+import { advancePendingRedPackets } from '../core/payment-engine.js';
+import { openTransferActionModal, openRedPacketModal } from './payment-ui.js';
 import {
   resetMentionState,
   closeMentionPopup,
@@ -162,6 +168,7 @@ export async function openChat(charKey) {
   updateChatRelBarUI(charKey);
   updateSendButtonIcon();
   renderChatMessages(charKey, false);
+  if (isGroup) advancePendingRedPackets(charKey).catch(() => {});
 }
 
 export function renderChatMessages(charKey, animateLast = false, animateCount = 1, autoScroll = true) {
@@ -233,9 +240,12 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     const rawContent = String(msg.content || '').replace(/<\/?emoji>/g, '').trim();
     const photoMeta = resolveChatPhotoMeta(msg);
     const locMeta = photoMeta ? null : resolveChatLocationMeta(msg);
-    const isStandaloneEmoji = !photoMeta && !locMeta && /^(\[表情[：:].*?\])+$/.test(rawContent);
+    const txMeta = photoMeta || locMeta ? null : resolveChatTransferMeta(msg);
+    const rpMeta = photoMeta || locMeta || txMeta ? null : resolveChatRedPacketMeta(msg);
+    const isMediaCard = Boolean(photoMeta || locMeta || txMeta || rpMeta);
+    const isStandaloneEmoji = !isMediaCard && /^(\[表情[：:].*?\])+$/.test(rawContent);
     const bubbleClass =
-      photoMeta || locMeta
+      isMediaCard
         ? 'fx-msg-bubble fx-msg-bubble-media'
         : isStandaloneEmoji
           ? 'fx-msg-bubble fx-msg-bubble-transparent'
@@ -245,6 +255,10 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
       displayContent = buildChatPhotoCardHtml(photoMeta, msg.msgId);
     } else if (locMeta) {
       displayContent = buildChatLocationCardHtml(locMeta);
+    } else if (txMeta) {
+      displayContent = buildChatTransferCardHtml(txMeta, msg.msgId);
+    } else if (rpMeta) {
+      displayContent = buildChatRedPacketCardHtml(rpMeta, msg.msgId);
     } else {
       displayContent = escHtml(rawContent).replace(/\[表情[：:]\s*(.*?)\]/g, (fullMatch, eNameEsc) => {
         const eName = eNameEsc.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -268,7 +282,8 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
         ? `<img src="${escHtml(userAvatar)}" class="fx-msg-avatar fx-msg-avatar-mine" alt="">`
         : ''
       : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">`;
-    const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="撤回并重新编辑"></i>` : '';
+    const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
+    const editBtnHtml = !bm && !isPayMsg && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="撤回并重新编辑"></i>` : '';
     const replyBtnHtml = !bm ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
     const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
     const hiddenIcon = i < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
@@ -380,7 +395,7 @@ export function bindChatViewEvents(disposables) {
     el._fxTimeHideTimer = setTimeout(() => { el._fxTimeHideTimer = null; p$(el).removeClass('fx-time-revealed'); }, 120);
   }).on('click', function (e) {
     if (uiState.batchMode) return;
-    if (p$(e.target).closest('[data-action], .fx-emoji-fav-btn, .fx-msg-quote, .fx-msg-time, .fx-msg-avatar, .fx-time-divider-pill, .fx-load-more').length) return;
+    if (p$(e.target).closest('[data-action], .fx-emoji-fav-btn, .fx-msg-quote, .fx-msg-time, .fx-msg-avatar, .fx-time-divider-pill, .fx-load-more, .fx-pay-card').length) return;
     const $row = p$(e.target).closest('.fx-msg-row');
     if (!$row.length) {
       p$('#fx-chat-area .fx-msg-row.fx-time-revealed').removeClass('fx-time-revealed');
@@ -391,6 +406,17 @@ export function bindChatViewEvents(disposables) {
       if (this !== rowEl) p$(this).removeClass('fx-time-revealed');
     });
     $row.toggleClass('fx-time-revealed');
+  });
+
+  $area.on('click', '.fx-pay-card', function (e) {
+    if (uiState.batchMode) return;
+    e.stopPropagation();
+    const kind = p$(this).attr('data-pay-card');
+    const msgId = p$(this).attr('data-msgid') || '';
+    const key = uiState.currentChatChar;
+    if (!key || !msgId) return;
+    if (kind === 'transfer') openTransferActionModal(key, msgId);
+    else if (kind === 'redpacket') openRedPacketModal(key, msgId);
   });
 
   let lastAvatarClickTime = 0;

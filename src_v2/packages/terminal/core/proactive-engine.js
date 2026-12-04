@@ -41,6 +41,7 @@ import {
   buildFeixunContext,
   getAntiMechPrompt,
 } from './ai-generate.js';
+import { isCharPresentInMvu, markCharUnavailableToday } from './availability-store.js';
 import {
   getProactiveConfig,
   saveProactiveConfig,
@@ -280,6 +281,12 @@ export async function processProactiveTask(task) {
 
     if (/<fx_skip/i.test(aiResponse) || /fx_skip>/i.test(aiResponse)) {
       task._producedCount = 0;
+      if (!isCharPresentInMvu(charKey)) {
+        markCharUnavailableToday(charKey, {
+          reason: '主动消息触发跳过',
+          source: 'proactive_skip',
+        }).catch(() => {});
+      }
       if (directive) {
         if (directive.manualTrigger) {
           notify('info', `【${displayName}】当前在场或不便通讯，本次未发出消息`);

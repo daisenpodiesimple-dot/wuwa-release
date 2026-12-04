@@ -4,6 +4,7 @@
  */
 
 import { escHtml, asElement, isImgElement } from '../../../shared/utils/dom.js';
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getHostWin, getHostDoc, getPlayerName, apiGetChatMessages } from './host-env.js';
 import { uiHooks } from './state.js';
@@ -22,6 +23,87 @@ import {
 } from './mainline-parser.js';
 
 const renderedSlotCache = new WeakMap();
+
+function createTransferPill(doc, from, amount, note, theme) {
+  const fromChar = resolveFeixunCharKey(from, null);
+  const label = fromChar ? getDisplayName(fromChar) : (from || '联系人');
+  const amtText = formatShellCredits(Math.round(Number(amount) || 0));
+  const wrap = doc.createElement('div');
+  wrap.className = 'fx-inline-econ is-transfer';
+  wrap.setAttribute('data-fx-econ', 'transfer');
+  wrap.setAttribute('data-fx-theme', theme);
+  const jumpBtn = fromChar
+    ? `<button type="button" class="fx-inline-econ-btn" data-fx-open-thread="${escHtml(fromChar)}">去终端收取 ▸</button>`
+    : '';
+  wrap.innerHTML = `<span class="fx-inline-econ-ico">◈</span><div class="fx-inline-econ-main"><div class="fx-inline-econ-title">${escHtml(label)} 发来 ${escHtml(amtText)} 贝币转账</div>${note ? `<div class="fx-inline-econ-sub">${escHtml(note)}</div>` : ''}</div>${jumpBtn}`;
+  return wrap;
+}
+
+function createBountyDonePill(doc, bountyId, note, theme) {
+  const wrap = doc.createElement('div');
+  wrap.className = 'fx-inline-econ is-bounty';
+  wrap.setAttribute('data-fx-econ', 'bounty');
+  wrap.setAttribute('data-fx-theme', theme);
+  wrap.innerHTML = `<span class="fx-inline-econ-ico">✓</span><div class="fx-inline-econ-main"><div class="fx-inline-econ-title">委托 #${escHtml(bountyId)} 已完成</div>${note ? `<div class="fx-inline-econ-sub">${escHtml(note)}</div>` : ''}</div><button type="button" class="fx-inline-econ-btn" data-fx-open-bounty="1">前往领赏 ▸</button>`;
+  return wrap;
+}
+
+function upgradeRawEconomyNodes(rootEl, doc, theme) {
+  if (!rootEl || !doc) return;
+  rootEl.querySelectorAll('fx_transfer').forEach((el) => {
+    if (el.closest('pre, code, textarea')) return;
+    const from = el.getAttribute('from') || el.getAttribute('sender') || '';
+    const amount = el.getAttribute('amount') || el.getAttribute('value') || '0';
+    const note = el.getAttribute('note') || '';
+    if (from && Number(amount) > 0 && el.parentNode) {
+      el.parentNode.replaceChild(createTransferPill(doc, from, amount, note, theme), el);
+    }
+  });
+  rootEl.querySelectorAll('fx_bounty_done').forEach((el) => {
+    if (el.closest('pre, code, textarea')) return;
+    const id = el.getAttribute('id') || el.getAttribute('bounty_id') || '';
+    const note = el.getAttribute('note') || '';
+    if (id && el.parentNode) {
+      el.parentNode.replaceChild(createBountyDonePill(doc, id, note, theme), el);
+    }
+  });
+  const econRe = /(<fx_(?:transfer|bounty_done)\b[^>]*?(?:\/>|>\s*<\/fx_(?:transfer|bounty_done)>))/gi;
+  const walker = doc.createTreeWalker(rootEl, 4, {
+    acceptNode(n) {
+      if (!n.nodeValue || !/<fx_(?:transfer|bounty_done)\b/i.test(n.nodeValue)) return 2;
+      const p = asElement(n.parentNode);
+      if (p && p.closest('pre, code, textarea, [data-fx-econ]')) return 2;
+      return 1;
+    },
+  });
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
+  for (const node of textNodes) {
+    const frag = doc.createDocumentFragment();
+    for (const part of String(node.nodeValue || '').split(econRe)) {
+      const mTx = /^<fx_transfer\b([^>]*?)(?:\/>|>\s*<\/fx_transfer>)$/i.exec(part);
+      if (mTx) {
+        const a = parseXmlAttrs(mTx[1]);
+        const amt = parseInt(a.amount || a.value || '0', 10);
+        if ((a.from || a.sender) && amt > 0) {
+          frag.appendChild(createTransferPill(doc, a.from || a.sender, amt, a.note || '', theme));
+          continue;
+        }
+      }
+      const mBt = /^<fx_bounty_done\b([^>]*?)(?:\/>|>\s*<\/fx_bounty_done>)$/i.exec(part);
+      if (mBt) {
+        const a = parseXmlAttrs(mBt[1]);
+        const id = a.id || a.bounty_id || '';
+        if (id) {
+          frag.appendChild(createBountyDonePill(doc, id, a.note || '', theme));
+          continue;
+        }
+      }
+      if (part) frag.appendChild(doc.createTextNode(part));
+    }
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+}
 
 function createSlotElement(doc, from, to, time, text) {
   const wrap = doc.createElement('div');
@@ -260,6 +342,8 @@ export function renderAllMainlineSmsCards(force = false) {
       const textEl = mesEl.querySelector('.mes_text');
       if (!textEl) return;
       upgradeRawFxMsgNodes(textEl, doc);
+      upgradeRawEconomyNodes(textEl, doc, theme);
+      textEl.querySelectorAll('[data-fx-econ]').forEach((el) => el.setAttribute('data-fx-theme', theme));
       const slots = Array.from(textEl.querySelectorAll('[data-fx-sms="slot"]'));
       if (slots.length === 0) return;
 
@@ -305,6 +389,13 @@ export function initMainlineSmsCardObserver(disposables) {
       e.stopPropagation();
       const threadKey = openBtn.getAttribute('data-fx-open-thread');
       if (threadKey) uiHooks.openTerminalToChat(threadKey);
+      return;
+    }
+    const bountyBtn = target.closest('[data-fx-open-bounty]');
+    if (bountyBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      uiHooks.openBountySubView?.();
       return;
     }
     const emojiImg = target.closest('.fx-inline-sms-card img.feixun-emoji');

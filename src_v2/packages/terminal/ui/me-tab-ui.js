@@ -36,6 +36,9 @@ import { openApiSettingsView } from './api-summary-modals-ui.js';
 import { openCharTagsModal } from './char-tags-modal.js';
 import { openFxModal, closeFxModal } from './kit/overlay.js';
 import { cropSquareImageDataUrl } from './kit/media.js';
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { getPlayerBalance } from '../core/economy-wallet.js';
+import { openWalletView } from './payment-ui.js';
 
 const AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
 const SILENT_AUTO_CHANGELOG_KEY = 'wuwa_v2_silent_auto_changelog';
@@ -194,6 +197,7 @@ export function renderMeTab() {
   const sig = profile.signature;
   p$('#fx-me-sig-text').text(sig ? `个性签名：${sig}` : '添加个性签名');
   p$('#fx-theme-switch').prop('checked', p$('#fx-main-panel').attr('data-theme') === 'dark');
+  p$('#fx-me-wallet-bal').text(`${formatShellCredits(getPlayerBalance())} 贝币`);
   p$('#fx-me-about-ver').text(readCardVersionLabel());
 }
 
@@ -207,6 +211,7 @@ export function bindMeTabEvents(disposables) {
     }
   });
 
+  p$('#fx-me-open-wallet').on('click', () => openWalletView());
   p$('#fx-me-avatar-trigger').on('click', (e) => {
     if (p$(e.target).is('#fx-me-avatar-input')) return;
     const inp = p$('#fx-me-avatar-input')[0];

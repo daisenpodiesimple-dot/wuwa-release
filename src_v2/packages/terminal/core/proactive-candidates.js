@@ -15,6 +15,7 @@ import {
   saveFxGlobalConfig,
   getFeixunLogs,
 } from './storage-config.js';
+import { isCharUnavailableToday } from './availability-store.js';
 
 export function getProactiveConfig() {
   let g = null;
@@ -133,6 +134,7 @@ export function buildProactiveCandidates(config) {
   if (config.mode === 'custom') {
     return whitelist.filter((name) => {
       if (blacklist.includes(name) || !isFeixunCharValid(name)) return false;
+      if (isCharUnavailableToday(name, mvuStat)) return false;
       if (!matchesGenderFilter(name, genderFilter, roles)) return false;
       const cd = roles[name];
       return !(cd && cd.是否在场 === true);
@@ -144,6 +146,7 @@ export function buildProactiveCandidates(config) {
 
   const filtered = knownNames.filter((name) => {
     if (!isFeixunCharValid(name) || blacklist.includes(name)) return false;
+    if (isCharUnavailableToday(name, mvuStat)) return false;
     if (!matchesGenderFilter(name, genderFilter, roles)) return false;
     const cd = roles[name];
     if (cd && cd.是否在场 === true) return false;

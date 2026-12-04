@@ -4,6 +4,7 @@
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
+import { resolvePlayerShellCredits, formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { state } from '../core/state-settings.js';
 import { getProfileCached, buildProfileExtraRows } from '../core/profile-store.js';
 
@@ -112,6 +113,23 @@ export async function renderUserTab(sd) {
     .join('');
   bagHtml += `<span class="item-tag" style="border-style:dashed; opacity:0.8; margin-left: ${bagArr.length ? '4px' : '0'}" data-action="add-item" title="添加新物品">➕ 添加物品</span>`;
 
+  const creditsNum = resolvePlayerShellCredits(sd);
+  const renderRecordTags = (obj, field, addLabel) => {
+    const map = obj && typeof obj === 'object' ? obj : {};
+    const keys = Object.keys(map);
+    let out = keys
+      .map(
+        (k) =>
+          `<span class="item-tag" data-action="manage-player-record" data-field="${escHtml(field)}" data-key="${escHtml(k)}" title="${escHtml(String(map[k] || ''))}">${escHtml(k)}</span>`
+      )
+      .join('');
+    out += `<span class="item-tag" style="border-style:dashed;opacity:0.8;margin-left:${keys.length ? '4px' : '0'}" data-action="add-player-record" data-field="${escHtml(field)}" title="${escHtml(addLabel)}">➕ ${escHtml(addLabel)}</span>`;
+    return { count: keys.length, html: out };
+  };
+  const tokensData = renderRecordTags(u.信物, '信物', '添加信物');
+  const assetsData = renderRecordTags(u.资产, '资产', '添加资产');
+  const debtsData = renderRecordTags(u.债务, '债务', '添加债务');
+
   const allCharKeys = Object.keys(chars).sort((a, b) => {
     const aHere = String(chars[a]?.是否在场) === 'true';
     const bHere = String(chars[b]?.是否在场) === 'true';
@@ -169,6 +187,7 @@ export async function renderUserTab(sd) {
                   <div class="user-kpi-val" style="color:${isUSex ? '#f472b6' : '#4ade80'}">${isUSex ? '🔞 性爱中' : '✅ 正常'}</div>
               </div>
           </div>
+          <div class="row"><span class="label">贝币</span><span class="val editable-text" style="color:var(--accent-color);font-weight:bold;" title="点击修改贝币余额" data-action="edit-user-credits">${escHtml(formatShellCredits(creditsNum))} 贝币</span></div>
           <div class="row"><span class="label">身份设定</span><span class="val editable-text" title="点击修改身份" data-action="edit-user-field" data-field="身份与额外设定">${escHtml(safe(u.身份与额外设定))}</span></div>
           <div class="row mvu-minimal-hide"><span class="label">当前穿着</span><span class="val editable-text" title="点击修改穿着" data-action="edit-user-field" data-field="当前穿着">${escHtml(safe(u.当前穿着))}</span></div>
           ${resStateRow}
@@ -190,6 +209,14 @@ export async function renderUserTab(sd) {
       <div class="data-block mvu-minimal-hide">
           <div class="block-header">物品栏</div>
           <div class="tag-list">${bagHtml}</div>
+      </div>
+      <div class="data-block mvu-minimal-hide">
+          <div class="block-header">信物与资产</div>
+          <div style="font-size:10px;color:var(--text-sub);margin-bottom:3px">信物</div>
+          <div class="tag-list" style="margin-bottom:6px">${tokensData.html}</div>
+          <div style="font-size:10px;color:var(--text-sub);margin-bottom:3px">资产</div>
+          <div class="tag-list"${debtsData.count ? ' style="margin-bottom:6px"' : ''}>${assetsData.html}</div>
+          ${debtsData.count ? `<div style="font-size:10px;color:#fb7185;margin-bottom:3px">债务</div><div class="tag-list">${debtsData.html}</div>` : `<div style="margin-top:6px"><span class="item-tag" style="border-style:dashed;opacity:0.75;font-size:10px" data-action="add-player-record" data-field="债务" title="记录借款或欠款">➕ 记录债务</span></div>`}
       </div>
       <div class="data-block mvu-minimal-hide">
           <div class="block-header">人际关系网</div>

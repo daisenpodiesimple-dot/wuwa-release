@@ -26,6 +26,7 @@ import forumCss from './ui/styles/forum.css';
 import forumDetailCss from './ui/styles/forum-detail.css';
 import chatComposerCss from './ui/styles/chat-composer.css';
 import chatMediaCardsCss from './ui/styles/chat-media-cards.css';
+import paymentCss from './ui/styles/payment.css';
 import motionCss from './ui/styles/motion.css';
 import panelHtml from './ui/templates/panel.html';
 import settingsViewsHtml from './ui/templates/settings-views.html';
@@ -51,6 +52,7 @@ import { checkAndCleanDirtyWorldbook } from './core/worldbook-sync.js';
 import { checkAndEnqueueSummaries } from './core/summary-engine.js';
 import { migrateLegacyFeixunTimesIfNeeded } from './core/feixun-time-migration.js';
 import { syncChattedContactsForRover } from './core/proactive-candidates.js';
+import { reconcileUnavailableWithPresence } from './core/availability-store.js';
 import {
   publishMainlineBridge,
   initMainlineCoordinator,
@@ -142,10 +144,11 @@ import {
   openMomentsSettingsView,
   bindMomentsSettingsEvents,
 } from './ui/moments-settings-ui.js';
-import {
-  openForumSettingsView,
-  bindForumSettingsEvents,
-} from './ui/forum-settings-ui.js';
+import { openForumSettingsView, bindForumSettingsEvents } from './ui/forum-settings-ui.js';
+import { disposePaymentTimers } from './core/payment-engine.js';
+import { renderWalletView } from './ui/payment-ui.js';
+import { handleMainlineBountyDones } from './core/bounty-engine.js';
+import { renderBountyView, mountAndBindBountyUI, openBountySubView } from './ui/bounty-tab-ui.js';
 
 // 保留 FEIXUN_DB 引用供构建器 verifyToken 校验
 void FEIXUN_DB;
@@ -172,6 +175,17 @@ registerTerminalUiHooks({
   renderDiscoverTab,
   renderMomentsView,
   renderForumView,
+  renderBountyView,
+  openBountySubView: () => {
+    openTerminalPanel({ tab: 'discover', skipUnauth: true });
+    openBountySubView();
+  },
+  handleMainlineBountyDones,
+  refreshWalletBalanceUI: () => {
+    renderMeTab();
+    if (uiState.activeOverlayView === 'wallet') renderWalletView();
+    if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') renderBountyView();
+  },
   handleForumBack,
   updateDiscoverBadge,
   openMomentsSettingsView,
@@ -275,6 +289,7 @@ async function bootTerminalRuntime() {
       }
       uiState.currentChatChar = null;
       uiState.activeDiscoverSubView = null;
+      disposePaymentTimers();
       revokeAllMomentBlobs();
       disposables.dispose();
       purgeHostDom(doc, p$);
@@ -287,7 +302,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${motionCss}`;
+  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -318,6 +333,7 @@ async function bootTerminalRuntime() {
   bindGroupModalsEvents();
   mountAndBindMomentsUI();
   mountAndBindForumUI();
+  mountAndBindBountyUI();
   bindSettingsModalsEvents();
   bindMomentsSettingsEvents();
   bindForumSettingsEvents();
@@ -342,6 +358,7 @@ async function bootTerminalRuntime() {
     chatChangedEvent,
     () => {
       if (uiState.disposed) return;
+      disposePaymentTimers();
       loadCustomCharsIntoDB();
       migrateLegacyFeixunTimesIfNeeded().catch(() => {});
       uiState.activeDiscoverSubView = null;
@@ -427,6 +444,7 @@ async function bootTerminalRuntime() {
           if (uiState.disposed) return;
           fetchCgMap();
           refreshAffections();
+          reconcileUnavailableWithPresence().catch(() => {});
           syncChattedContactsForRover().catch(() => {});
           scanLatestForUnlocks();
           updateCurrentTimeBarUI();
@@ -434,6 +452,9 @@ async function bootTerminalRuntime() {
           if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') renderForumView();
+          if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') renderBountyView();
+          if (uiState.activeRootTab === 'me') renderMeTab();
+          if (uiState.activeOverlayView === 'wallet') renderWalletView();
         },
         disposables
       );

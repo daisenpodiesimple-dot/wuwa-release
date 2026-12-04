@@ -331,7 +331,18 @@ export async function renderCharDetail(name, d) {
               <div class="row" style="margin-bottom:0"><span class="char-kv-label">其它</span><span class="val editable-text" data-action="edit-char-wear" data-char="${safeNameAttr}" data-slot="其它" title="点击修改其它着装">${escHtml(wear.其它 || '-')}</span></div>
           </div>
           <div class="char-card-divider"></div>
-          <div class="row" style="margin-bottom:0"><span class="char-kv-label">携带物品</span><span class="val editable-text" data-action="edit-char-item" data-char="${safeNameAttr}" title="点击修改携带物品">${escHtml(d.携带物品 || '无')}</span></div>
+          <div class="row" style="margin-bottom:4px"><span class="char-kv-label">携带物品</span><span class="val editable-text" data-action="edit-char-item" data-char="${safeNameAttr}" title="点击修改携带物品">${escHtml(d.携带物品 || '无')}</span></div>
+          <div class="row" style="margin-bottom:0;align-items:flex-start"><span class="char-kv-label">收到赠礼</span><div class="tag-list" style="flex:1">${(() => {
+            const gifts = d.收到赠礼 && typeof d.收到赠礼 === 'object' ? d.收到赠礼 : {};
+            const gKeys = Object.keys(gifts);
+            const tags = gKeys
+              .map(
+                (gk) =>
+                  `<span class="item-tag" data-action="manage-char-gift" data-char="${safeNameAttr}" data-key="${escHtml(gk)}" title="${escHtml(String(gifts[gk] || ''))}">${escHtml(gk)}</span>`
+              )
+              .join('');
+            return `${tags}<span class="item-tag" style="border-style:dashed;opacity:0.8;margin-left:${gKeys.length ? '4px' : '0'}" data-action="add-char-gift" data-char="${safeNameAttr}" title="添加主角赠予该角色的礼物">➕ 添加</span>`;
+          })()}</div></div>
       </div>
 
       ${privateBlockHtml}

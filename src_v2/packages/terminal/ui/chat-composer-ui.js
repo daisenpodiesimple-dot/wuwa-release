@@ -20,6 +20,7 @@ import {
   hasRegisteredInlineTokens,
 } from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
+import { openTransferPage, openRedPacketPage } from './payment-ui.js';
 
 function revokeAttachmentPreview(att) {
   if (att && !att.imageId && att.previewUrl && att.previewUrl.startsWith('blob:')) {
@@ -42,6 +43,11 @@ export function togglePlusDrawer(forceOpen) {
   if (next) {
     p$('#fx-emoji-panel').hide();
     closeMentionPopup();
+    const isGroup = Boolean(uiState.currentChatChar && String(uiState.currentChatChar).startsWith('group_'));
+    p$('#fx-plus-pay-lbl').text(isGroup ? '红包' : '转账');
+    p$('#fx-plus-pay-ico').html(
+      isGroup ? '<i class="fa-solid fa-envelope-open-text"></i>' : '<i class="fa-solid fa-right-left"></i>'
+    );
   }
   $drawer.toggleClass('is-open', next);
   p$('#fx-plus-toggle').toggleClass('is-open', next);
@@ -390,6 +396,14 @@ export function bindChatComposerEvents() {
   p$('#fx-plus-loc-btn').on('click', (e) => {
     e.stopPropagation();
     openChatLocationModal();
+  });
+  p$('#fx-plus-pay-btn').on('click', (e) => {
+    e.stopPropagation();
+    closePlusDrawer();
+    const key = uiState.currentChatChar;
+    if (!key) return;
+    if (String(key).startsWith('group_')) openRedPacketPage(key);
+    else openTransferPage(key);
   });
   p$('#fx-attach-bar').on('click', '#fx-attach-clear', (e) => {
     e.stopPropagation();

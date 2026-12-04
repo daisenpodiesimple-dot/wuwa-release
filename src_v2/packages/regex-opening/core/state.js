@@ -3,6 +3,8 @@
  * @description [开场白]鸣潮开场 响应式状态存储、模式派生选择器与内部事件总线
  */
 
+import { DEFAULT_SHELL_CREDITS, clampShellCredits } from '../../../shared/contracts/economy-constants.js';
+
 export const state = {
   page: 0,
   maxPage: 0,
@@ -11,6 +13,9 @@ export const state = {
   myGender: '男',
   npcGender: '女',
   combatScheme: '官方',
+  /** 开局初始贝币（默认 50,000） */
+  initCredits: DEFAULT_SHELL_CREDITS,
+  initCreditsCustom: false,
   /** @type {Array<{ 属性: string, 能力: string }>} */
   attrs: [],
   /** 漂泊者模式下用户对 NPC 开关的手动选择记忆 */
@@ -87,6 +92,14 @@ export function v(sel) {
  * 派发开场白内部自定义事件（基于原生 CustomEvent，避免依赖 jQuery 事件池）
  * @param {'ww:loader-hidden' | 'ww:story-begun' | 'ww:story-resume' | 'ww:agreement-closed'} eventName
  */
+export function resolveInitCredits() {
+  if (state.initCreditsCustom) {
+    const raw = v('#ww-init-credits-custom');
+    return raw ? clampShellCredits(raw, DEFAULT_SHELL_CREDITS) : DEFAULT_SHELL_CREDITS;
+  }
+  return clampShellCredits(state.initCredits, DEFAULT_SHELL_CREDITS);
+}
+
 export function emitOpeningEvent(eventName) {
   try {
     document.dispatchEvent(new CustomEvent(eventName));

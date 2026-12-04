@@ -26,6 +26,7 @@ import {
 import { extractMentions } from './group-assets-bridge.js';
 import { enqueueTask } from './task-queue.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
+import { isCharUnavailableToday, emitLocalAutoReply } from './availability-store.js';
 
 function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis)
@@ -122,14 +123,14 @@ export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
 
 function buildGroupReplyQueue(combinedText, group, config, isDice = false) {
   const userName = getPlayerName();
-  const allMembers = (group?.members || []).filter((m) => m !== userName);
+  const allMembers = (group?.members || []).filter((m) => m !== userName && !isCharUnavailableToday(m));
   const actualMax = Math.min(config.group_responder_max, allMembers.length);
   if (actualMax <= 0) return [];
   const randomCount = Math.floor(Math.random() * actualMax) + 1;
   if (isDice) {
     return [...allMembers].sort(() => Math.random() - 0.5).slice(0, randomCount);
   }
-  let replyQueue = extractMentions(combinedText, group?.members || []);
+  let replyQueue = extractMentions(combinedText, allMembers);
   const neededExtra = randomCount - replyQueue.length;
   if (neededExtra > 0) {
     const remaining = allMembers.filter((m) => !replyQueue.includes(m));
@@ -175,6 +176,10 @@ export async function handleTriggerQuietReplies(chatKey) {
     const replyQueue = buildGroupReplyQueue(combinedText, group, config, false);
     dispatchGroupTasks(chatKey, group, replyQueue, gameTime, config, batchIds);
   } else {
+    if (isCharUnavailableToday(chatKey)) {
+      await emitLocalAutoReply(chatKey);
+      return;
+    }
     enqueueTask({
       type: 'private',
       charKey: chatKey,
@@ -212,6 +217,10 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
   if (replyTo) entry.replyTo = replyTo;
   fxAppendLogsOptimistic(charKey, [entry]);
   uiHooks.renderChatMessages(charKey, true);
+  if (isCharUnavailableToday(charKey)) {
+    await emitLocalAutoReply(charKey);
+    return;
+  }
   ensureMvuContactTrue(charKey).catch(() => {});
 
   const config = getFxGlobalConfig();
@@ -306,7 +315,13 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
   if (entries.length === 0) return;
   fxAppendLogsOptimistic(chatKey, entries);
   uiHooks.renderChatMessages(chatKey, true, entries.length);
-  if (!chatKey.startsWith('group_')) ensureMvuContactTrue(chatKey).catch(() => {});
+  if (!chatKey.startsWith('group_')) {
+    if (isCharUnavailableToday(chatKey)) {
+      await emitLocalAutoReply(chatKey);
+      return;
+    }
+    ensureMvuContactTrue(chatKey).catch(() => {});
+  }
 
   if (chatKey.startsWith('group_')) {
     const group = await sanitizeGroup(chatKey);
@@ -315,6 +330,10 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
     const replyQueue = buildGroupReplyQueue(combinedText, group, config, false);
     dispatchGroupTasks(chatKey, group, replyQueue, gameTime, config, batchIds);
   } else {
+    if (isCharUnavailableToday(chatKey)) {
+      await emitLocalAutoReply(chatKey);
+      return;
+    }
     enqueueTask({
       type: 'private',
       charKey: chatKey,

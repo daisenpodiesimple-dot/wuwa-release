@@ -9,6 +9,7 @@ import * as settings from './core/state-settings.js';
 import { openPortraitDB, loadAllCustomPortraits } from './core/portrait-db.js';
 import { bindPortraitResize } from './core/portrait-pool-edges.js';
 import * as mvuMain from './core/mvu-editors.js';
+import * as mvuEconomy from './core/mvu-editors-economy.js';
 import * as mvuPlot from './core/mvu-editors-plot.js';
 import * as mvuChar from './core/mvu-editors-char.js';
 import * as profile from './core/profile-store.js';
@@ -136,6 +137,9 @@ function bindGlobalDelegation() {
     'edit-user-gender': () => mvuMain.editUserGender(),
     'edit-user-rover': () => mvuMain.editUserRover(),
     'edit-user-field': (_e, el) => mvuMain.editUserField(el.dataset.field || ''),
+    'edit-user-credits': () => mvuEconomy.editUserCredits(),
+    'add-player-record': (_e, el) => mvuEconomy.addPlayerRecord(el.dataset.field || ''),
+    'manage-player-record': (_e, el) => mvuEconomy.managePlayerRecord(el.dataset.field || '', el.dataset.key || ''),
     'toggle-user-sex': () => mvuMain.toggleUserSexStatus(),
     'edit-npc-rover': () => mvuMain.editNPCRover(),
     'open-profile-edit': () => profile.openProfileEdit(),
@@ -183,6 +187,8 @@ function bindGlobalDelegation() {
     'edit-first-night': (_e, el) => mvuChar.editFirstNightStatus(el.dataset.char || ''),
     'reset-clothing': (_e, el) => mvuChar.resetClothing(el.dataset.char || ''),
     'edit-char-item': (_e, el) => mvuChar.editCharItem(el.dataset.char || ''),
+    'add-char-gift': (_e, el) => mvuChar.addCharGift(el.dataset.char || ''),
+    'manage-char-gift': (_e, el) => mvuChar.manageCharGift(el.dataset.char || '', el.dataset.key || ''),
     'edit-char-secret': (_e, el) => mvuChar.editCharSecret(el.dataset.char || '', el.dataset.field || ''),
     'edit-log': (_e, el) => mvuChar.editLog(el.dataset.char || '', Number(el.dataset.idx)),
     'delete-log': (_e, el) => mvuChar.deleteLog(el.dataset.char || '', Number(el.dataset.idx)),

@@ -11,6 +11,11 @@ export const OVERLAY_VIEW_MAP = {
   'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
+  'set-bounty': { id: 'fx-view-set-bounty', title: '委托设置' },
+  transfer: { id: 'fx-view-transfer', title: '转账' },
+  redpacket: { id: 'fx-view-redpacket', title: '发红包' },
+  'rp-detail': { id: 'fx-view-rp-detail', title: '红包详情' },
+  wallet: { id: 'fx-view-wallet', title: '贝币钱包' },
   api: { id: 'fx-view-api', title: '独立 API 设置' },
   about: { id: 'fx-view-about', title: '关于角色卡' },
 };
@@ -65,6 +70,17 @@ export function resolveTargetViewConfig() {
         hdrBtns: ['#fx-back-btn', '#fx-forum-search-btn', '#fx-forum-plus-btn'],
         searchPair: ['#fx-forum-search-btn', '#fx-frm-search-bar'],
         onRender: () => uiHooks.renderForumView(),
+      };
+    }
+    if (uiState.activeDiscoverSubView === 'bounty') {
+      return {
+        id: 'fx-view-bounty',
+        title: '地区委托',
+        depth: 1,
+        immersiveCls: 'fx-forum-immersive',
+        showTabs: false,
+        hdrBtns: ['#fx-back-btn'],
+        onRender: () => uiHooks.renderBountyView?.(),
       };
     }
     return {

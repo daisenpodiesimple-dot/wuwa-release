@@ -257,6 +257,11 @@ export function handleHeaderBack() {
     syncHeaderAndViews();
     return;
   }
+  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') {
+    uiState.activeDiscoverSubView = null;
+    syncHeaderAndViews();
+    return;
+  }
   if (
     uiState.activeRootTab === 'feixun' &&
     uiState.activeSubView === 'chat' &&
@@ -284,6 +289,19 @@ export function handleHeaderBack() {
     uiState.activeRootTab = 'discover';
     uiState.activeDiscoverSubView = 'forum';
     uiState.pendingForumReturnState = saved;
+    syncHeaderAndViews();
+    return;
+  }
+  if (
+    uiState.activeRootTab === 'feixun' &&
+    uiState.activeSubView === 'chat' &&
+    uiState.chatReturnTarget?.type === 'bounty'
+  ) {
+    uiState.chatReturnTarget = null;
+    uiState.currentChatChar = null;
+    uiState.activeSubView = 'list';
+    uiState.activeRootTab = 'discover';
+    uiState.activeDiscoverSubView = 'bounty';
     syncHeaderAndViews();
     return;
   }

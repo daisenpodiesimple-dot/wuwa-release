@@ -32,6 +32,7 @@ import {
   ensureMainlineCharsUnlocked, applyMainlineGroups, reconcileMainlineWindow,
   importMainlineMessages, readMainlineContextForPrompt, syncMainlineWorldbookToggle,
 } from './mainline-sync-store.js';
+import { createIncomingTransfer } from './payment-engine.js';
 
 export { syncMainlineWorldbookToggle };
 
@@ -228,6 +229,20 @@ async function executePostTurnSettle() {
       floorId: latestId, statData, anchorTimeStr: floorTime,
     });
     const { incomingCount } = await importMainlineMessages(parsed.messages);
+    if (parsed.transfers && parsed.transfers.length > 0) {
+      await ensureMainlineCharsUnlocked(parsed.transfers.map((t) => t.charKey));
+      for (const tx of parsed.transfers) {
+        await createIncomingTransfer(tx.charKey, tx.amount, tx.note, {
+          source: 'main',
+          floorId: tx.floorId,
+          gameTime: tx.gameTime,
+          mainlineHash: tx.hash,
+        });
+      }
+    }
+    if (parsed.bountyDones && parsed.bountyDones.length > 0 && typeof uiHooks.handleMainlineBountyDones === 'function') {
+      await uiHooks.handleMainlineBountyDones(parsed.bountyDones, latestId);
+    }
     if (parsed.forumSeeds && parsed.forumSeeds.length > 0) {
       await enqueueForumSeeds(parsed.forumSeeds);
     }

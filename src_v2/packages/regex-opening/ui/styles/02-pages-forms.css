@@ -222,6 +222,24 @@
 .form-field.invalid .form-input, .form-field.invalid .form-select, .form-field.invalid .form-textarea { border-bottom-color: var(--red); background-color: rgba(255, 75, 96, 0.06); }
 .form-field.invalid label { color: var(--red); }
 /* ---------- P3 开局设定 ---------- */
+.credits-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.credits-chip {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--sub);
+    background: rgba(255, 255, 255, 0.032);
+    border: 1px solid color-mix(in srgb, var(--acc) 22%, transparent);
+    transition: all var(--ww-t-fast) var(--ww-ease);
+}
+.credits-chip:hover { border-color: var(--gold); color: var(--text); }
+.credits-chip.active {
+    color: var(--gold3);
+    background: color-mix(in srgb, var(--acc) 20%, transparent);
+    border-color: var(--gold);
+    font-weight: 700;
+}
 .scene-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .story-hint-card {
     margin-top: 12px;

@@ -16,7 +16,7 @@ import {
   resolveUserName,
   getChatInput,
 } from './host-api.js';
-import { state, isRoverMode, customCharMode, formSkipped, v } from './state.js';
+import { state, isRoverMode, customCharMode, formSkipped, resolveInitCredits, v } from './state.js';
 
 function safeReplace(yamlString, key, newValue) {
   const endAnchor = [36].map((c) => String.fromCharCode(c)).join('');
@@ -96,6 +96,11 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   }
   if (!player.身体状态) player.身体状态 = '健康';
   if (!player.物品栏) player.物品栏 = {};
+  player.贝币 = config.initCredits;
+  if (!player.债务 || typeof player.债务 !== 'object') player.债务 = {};
+  if (!Array.isArray(player._贝币账本)) player._贝币账本 = [];
+  if (!player.信物 || typeof player.信物 !== 'object') player.信物 = {};
+  if (!player.资产 || typeof player.资产 !== 'object') player.资产 = {};
   if (!player.性爱状态) {
     player.性爱状态 = { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0, _高潮次数上限: 5 };
   }
@@ -244,6 +249,7 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
       identity: finalIdentity.replace(/"/g, '\\"'),
       npcExists,
       npcGender: state.npcGender,
+      initCredits: resolveInitCredits(),
     };
     const locMain = v('#ww-location-main');
     const locDetail = v('#ww-location-detail').replace(/[\r\n]+/g, ' ');
@@ -276,6 +282,7 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
                 blocks[1] = safeReplace(blocks[1], '是否是漂泊者', config.isRover);
                 blocks[1] = safeReplace(blocks[1], '性别', `"${config.myGender}"`);
                 blocks[1] = safeReplace(blocks[1], '身份与额外设定', `"${config.identity}"`);
+                blocks[1] = safeReplace(blocks[1], '贝币', config.initCredits);
               }
               return { ...entry, content: blocks.join('\n玩家:') };
             }

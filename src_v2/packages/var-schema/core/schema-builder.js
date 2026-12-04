@@ -4,12 +4,20 @@
  */
 
 import { isV1StatData, migrateV1ToV2 } from '../../../shared/migration/v1-to-v2.js';
+import { DEFAULT_SHELL_CREDITS } from '../../../shared/contracts/economy-constants.js';
 
 /**
  * 使用宿主提供的 Zod (`z`) 构建完整鸣潮 MVU V2 变量图式
  * @param {any} z
  */
 export function buildWuwaMvuSchema(z) {
+  const nonNegInt = (fallback = 0) =>
+    z.preprocess((val) => {
+      if (val === '' || val === null || val === undefined) return fallback;
+      const n = Number(typeof val === 'string' ? val.replace(/[,，\s]/g, '') : val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(0, Math.round(n));
+    }, z.number().min(0));
   const smartBoolean = z.preprocess((val) => {
     if (typeof val === 'string') {
       const lower = val.toLowerCase().trim();
@@ -119,6 +127,7 @@ export function buildWuwaMvuSchema(z) {
       携带物品: z.string().prefault(''),
       对主角关系: RelationSchema,
       内心想法: z.string().prefault(''),
+      收到赠礼: z.record(z.string(), z.string()).optional(),
       性爱状态: SexStatusSchema.optional(),
       私密资料: PrivateInfoSchema.optional(),
     })
@@ -210,6 +219,15 @@ export function buildWuwaMvuSchema(z) {
           }, z.string().optional())
           .optional(),
         物品栏: InventorySchema,
+        贝币: nonNegInt(DEFAULT_SHELL_CREDITS).prefault(DEFAULT_SHELL_CREDITS),
+        债务: z.record(z.string(), z.string()).prefault({}),
+        _贝币账本: z
+          .array(z.string())
+          .readonly()
+          .describe('由终端脚本维护的只读结算流水，AI不可修改')
+          .prefault([]),
+        信物: z.record(z.string(), z.string()).prefault({}),
+        资产: z.record(z.string(), z.string()).prefault({}),
         性爱状态: SexStatusSchema,
       })
       .prefault({}),

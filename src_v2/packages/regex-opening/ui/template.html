@@ -322,6 +322,17 @@
                 <input type="text" class="form-input" id="ww-target-char" placeholder="开场最可能遇到或联系的角色，用顿号分隔">
             </div>
             <div class="form-field form-row-full">
+                <label>初始贝币 <span class="opt">（可选，默认 50,000）</span></label>
+                <div class="credits-chip-row" id="ww-init-credits-row">
+                    <button type="button" class="credits-chip" data-action="pick-init-credits" data-amount="15000">15,000</button>
+                    <button type="button" class="credits-chip active" data-action="pick-init-credits" data-amount="50000">50,000</button>
+                    <button type="button" class="credits-chip" data-action="pick-init-credits" data-amount="180000">180,000</button>
+                    <button type="button" class="credits-chip" data-action="pick-init-credits" data-amount="500000">500,000</button>
+                    <button type="button" class="credits-chip" data-action="pick-init-credits" data-amount="custom">自定义</button>
+                </div>
+                <input type="number" min="0" step="1000" class="form-input" id="ww-init-credits-custom" placeholder="输入自定义贝币数量（非负整数）" style="display:none; margin-top:8px;">
+            </div>
+            <div class="form-field form-row-full">
                 <label>补充剧情 <span class="opt">（可选）</span></label>
                 <textarea class="form-textarea" id="ww-plot-extra" placeholder="简短的开场情境描述（不超过50字为佳），留空 = AI 自由发挥"></textarea>
                 <div class="ai-gen-box" style="margin-top:10px;">

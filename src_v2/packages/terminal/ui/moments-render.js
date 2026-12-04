@@ -29,6 +29,7 @@ import {
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hasPendingMomentsTask } from '../core/moments-engine.js';
 import { getForumUnreadMeta } from '../core/forum-store.js';
+import { getBountyPendingBadgeCount } from '../core/bounty-store.js';
 import { hydrateMediaImages } from './kit/media.js';
 
 const SCENE_PALETTES = [
@@ -197,7 +198,13 @@ export function updateDiscoverBadge() {
   const forumUnread = getForumUnreadMeta();
   const hasMomUnread = count > 0 || notifCount > 0;
   const hasForumUnread = forumUnread.count > 0 || forumUnread.notifCount > 0;
-  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread);
+  const bountyPending = getBountyPendingBadgeCount();
+  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  const $btyBadge = p$('#fx-discover-bounty-badge');
+  if ($btyBadge.length) {
+    if (bountyPending > 0) $btyBadge.text(String(bountyPending)).css('display', 'inline-flex');
+    else $btyBadge.hide();
+  }
 
   const $prev = p$('#fx-discover-mom-preview');
   if ($prev.length) {

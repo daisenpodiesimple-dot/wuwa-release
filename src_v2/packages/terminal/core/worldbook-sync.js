@@ -26,11 +26,13 @@ import { getMomentsConfig } from './moments-store.js';
 import { buildMomentsMainlineDigest } from './moments-planner.js';
 import { getForumConfig } from './forum-store.js';
 import { buildForumMainlineDigest } from './forum-planner.js';
+import { getBountyConfig, buildBountyMainlineDigest } from './bounty-store.js';
 
 const WB_PREFIX_FEIXUN = '[chat_history]_';
 const WB_PREFIX_MOMENTS = '[moments_history]_';
 const WB_PREFIX_FORUM = '[forum_history]_';
-const ALL_SCOPED_PREFIXES = [WB_PREFIX_FEIXUN, WB_PREFIX_MOMENTS, WB_PREFIX_FORUM];
+const WB_PREFIX_BOUNTY = '[bounty_active]_';
+const ALL_SCOPED_PREFIXES = [WB_PREFIX_FEIXUN, WB_PREFIX_MOMENTS, WB_PREFIX_FORUM, WB_PREFIX_BOUNTY];
 
 let lastCheckedUid = null;
 let isCleaningWb = false;
@@ -258,11 +260,27 @@ export async function syncForumToWorldbook(chatUid = null) {
   });
 }
 
-/** 供动态与论坛改动后调用：同步两者对应的独立世界书条目（无内容或关闭时自动卸载） */
+export async function syncBountyToWorldbook(chatUid = null) {
+  const bCfg = getBountyConfig();
+  const enabled = bCfg.sync_to_mainline !== false;
+  const digest = enabled ? buildBountyMainlineDigest() : '';
+  const content = digest ? `---\n<Active_Region_Bounties>\n${digest}\n</Active_Region_Bounties>\n---` : '';
+  return syncScopedWorldbookEntry({
+    prefix: WB_PREFIX_BOUNTY,
+    content,
+    depth: bCfg.sync_depth ?? 4,
+    enabled,
+    sigKey: 'bounty',
+    chatUid,
+  });
+}
+
+/** 供动态、论坛与委托改动后调用：同步对应的独立世界书条目（无内容或关闭时自动卸载） */
 export async function syncMomentsToWorldbookIfNeeded() {
   const chatUid = await ensureChatWbUid();
   await syncMomentsToWorldbook(chatUid);
   await syncForumToWorldbook(chatUid);
+  await syncBountyToWorldbook(chatUid);
 }
 
 /**
@@ -303,12 +321,13 @@ export async function checkAndCleanDirtyWorldbook(forceRecheck = false) {
       });
 
       resetWorldbookSyncCache();
-      const [fxChanged, momChanged, frmChanged] = await Promise.all([
+      const [fxChanged, momChanged, frmChanged, btyChanged] = await Promise.all([
         syncFeixunToWorldbook(chatUid),
         syncMomentsToWorldbook(chatUid),
         syncForumToWorldbook(chatUid),
+        syncBountyToWorldbook(chatUid),
       ]);
-      if (hasDirty && (fxChanged || momChanged || frmChanged)) {
+      if (hasDirty && (fxChanged || momChanged || frmChanged || btyChanged)) {
         notify('info', '检测到对话切换，已自动同步当前存档的终端世界书记录。');
       }
     }

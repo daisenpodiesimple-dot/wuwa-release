@@ -176,6 +176,58 @@ export async function editCharWearField(charName, slot) {
   } catch (e) { console.error(e); }
 }
 
+export async function addCharGift(charName) {
+  const key = prompt(`输入赠予【${charName}】的礼物名称：${getInjSuffix()}`);
+  if (!key || !key.trim()) return;
+  const desc = prompt(`输入【${key.trim()}】的详情（获赠场合 | 外观与态度）：`, '');
+  if (desc === null) return;
+  try {
+    let ok = false;
+    const mvuData = await saveMvuAndRender((md) => {
+      const c = md?.stat_data?.角色?.[charName];
+      if (!c) return false;
+      if (!c.收到赠礼 || typeof c.收到赠礼 !== 'object') c.收到赠礼 = {};
+      c.收到赠礼[key.trim()] = desc.trim() || '主角所赠';
+      ok = true;
+    });
+    if (!ok) return;
+    injectChangePrompt(`玩家为【${charName}】添加了收到赠礼【${key.trim()}】：${desc.trim()}。`);
+    toast.success(`已添加赠礼：${key.trim()}`);
+    triggerRerender(mvuData.stat_data);
+  } catch (e) { console.error(e); }
+}
+
+export async function manageCharGift(charName, giftKey) {
+  if (!charName || !giftKey) return;
+  const d = await getEditData();
+  const cur = d.角色?.[charName]?.收到赠礼?.[giftKey];
+  if (cur === undefined) return;
+  const act = prompt(`【${charName} · ${giftKey}】\n${cur}\n\n1. 修改详情\n2. 删除此赠礼${getInjSuffix()}`, '');
+  if (act === '1') {
+    const next = prompt(`修改【${giftKey}】详情：`, String(cur));
+    if (next === null) return;
+    const mvuData = await saveMvuAndRender((md) => {
+      if (md?.stat_data?.角色?.[charName]?.收到赠礼) {
+        md.stat_data.角色[charName].收到赠礼[giftKey] = next.trim();
+      }
+    });
+    injectChangePrompt(`玩家修改了【${charName}】收到赠礼【${giftKey}】为：“${next.trim()}”。`);
+    triggerRerender(mvuData.stat_data);
+  } else if (act === '2') {
+    if (!confirm(`确定移除【${charName}】的收到赠礼【${giftKey}】？`)) return;
+    const mvuData = await saveMvuAndRender((md) => {
+      const gifts = md?.stat_data?.角色?.[charName]?.收到赠礼;
+      if (gifts) {
+        delete gifts[giftKey];
+        if (Object.keys(gifts).length === 0) delete md.stat_data.角色[charName].收到赠礼;
+      }
+    });
+    injectChangePrompt(`玩家移除了【${charName}】的收到赠礼【${giftKey}】。`);
+    toast.success(`已移除赠礼：${giftKey}`);
+    triggerRerender(mvuData.stat_data);
+  }
+}
+
 export async function toggleCharPrivateModule(charName) {
   const d = await getEditData();
   const c = d.角色?.[charName];
