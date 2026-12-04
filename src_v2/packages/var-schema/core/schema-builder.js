@@ -3,6 +3,8 @@
  * @description MVU V2 二级分类变量结构 Zod Schema 纯构造函数（世界 / 玩家 / 角色 / 剧情）
  */
 
+import { isV1StatData, migrateV1ToV2 } from '../../../shared/migration/v1-to-v2.js';
+
 /**
  * 使用宿主提供的 Zod (`z`) 构建完整鸣潮 MVU V2 变量图式
  * @param {any} z
@@ -134,7 +136,7 @@ export function buildWuwaMvuSchema(z) {
     指向的预期结果: z.string().prefault(''),
   });
 
-  return z.object({
+  const RootSchema = z.object({
     _storyState: z
       .object({
         majorVerIdx: z.number().prefault(0),
@@ -237,4 +239,12 @@ export function buildWuwaMvuSchema(z) {
     // 只读顶层兼容镜像：与 剧情.剧情权重 同步，供 140+ 世界书 EJS 无痛读取，不展示给 AI
     剧情权重: z.number().readonly().prefault(0),
   });
+
+  // 防剥离兜底：若宿主直接拿 V2 Schema 校验未迁移的 V1 旧档，先转为 V2 再校验
+  return z.preprocess((val) => {
+    if (isV1StatData(val)) {
+      return migrateV1ToV2(val);
+    }
+    return val;
+  }, RootSchema);
 }
