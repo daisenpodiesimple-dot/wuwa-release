@@ -19,10 +19,11 @@ import {
   replaceMvuMessage,
   toast,
 } from './host-env.js';
-import { isV1StatData } from '../../../shared/migration/v1-to-v2.js';
+import { isV1StatData, needsV1MigrationOrCleanup } from '../../../shared/migration/v1-to-v2.js';
 import { calculateStoryLogic } from './story-calculator.js';
 import { syncInjections } from './prompt-injections.js';
 import { createBackupContext, plotRuntimeState } from './manual-actions.js';
+import { runV1AutoMigration } from './v1-migration-flow.js';
 
 /**
  * 处理 AI 触发的剧情跳转指令（楼层 <= 2 静默初始化；楼层 > 2 弹窗确认）
@@ -337,8 +338,11 @@ export async function runHeartbeatTick(hooks) {
   try {
     const mvuData = await readMvuMessage(-1);
     if (mvuData && mvuData.stat_data) {
-      // 未迁移的 V1 旧档交由 v1-migration-flow 统一迁移落盘，心跳不直接套用 V2 补算
-      if (isV1StatData(mvuData.stat_data)) return;
+      // 未迁移的 V1 旧档或含残留旧键的存档交由 v1-migration-flow 统一迁移/清理落盘
+      if (needsV1MigrationOrCleanup(mvuData.stat_data)) {
+        await runV1AutoMigration(hooks, { trigger: 'heartbeat' });
+        return;
+      }
       const plot = mvuData.stat_data.剧情 || {};
       const title = plot.剧情显示;
       const st = mvuData.stat_data._storyState || {};

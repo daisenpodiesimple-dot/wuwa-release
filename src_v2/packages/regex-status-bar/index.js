@@ -3,6 +3,7 @@
  * @description [状态栏]MVU浪潮状态栏 V2 模块化装配入口（统一事件委托、Tab 状态机、MVU 监听与生命周期清理）
  */
 
+import { getHostWindow } from '../../shared/bridge/host.js';
 import { DisposableStore } from '../../shared/utils/dom.js';
 import * as settings from './core/state-settings.js';
 import { openPortraitDB, loadAllCustomPortraits } from './core/portrait-db.js';
@@ -263,6 +264,16 @@ async function init() {
       state.renderDebounceTimer = setTimeout(() => {
         render(vars && vars.stat_data ? vars.stat_data : null);
       }, 100);
+    });
+  }
+
+  const hostWin = getHostWindow();
+  if (hostWin && typeof hostWin.addEventListener === 'function') {
+    disposables.listen(hostWin, 'wuwa:v1-migrated', (ev) => {
+      if (state.renderDebounceTimer) clearTimeout(state.renderDebounceTimer);
+      state.renderDebounceTimer = setTimeout(() => {
+        render(ev?.detail?.stat_data || null);
+      }, 60);
     });
   }
 

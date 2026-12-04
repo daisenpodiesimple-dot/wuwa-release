@@ -136,7 +136,12 @@ export function buildWuwaMvuSchema(z) {
     指向的预期结果: z.string().prefault(''),
   });
 
-  const RootSchema = z.object({
+  const createRootObject =
+    typeof z.looseObject === 'function'
+      ? z.looseObject.bind(z)
+      : (shape) => z.object(shape).passthrough();
+
+  const RootSchema = createRootObject({
     _storyState: z
       .object({
         majorVerIdx: z.number().prefault(0),

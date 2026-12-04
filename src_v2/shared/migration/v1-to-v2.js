@@ -3,7 +3,7 @@
  * @description MVU 变量结构 V1（扁平顶层）→ V2（二级领域）纯函数检测与迁移模块
  *
  * 复用方：
- *   1. `plot-logic`：启动 / 切换聊天时主动检测旧档、弹窗确认后迁移落盘
+ *   1. `plot-logic`：启动 / 切换聊天时自动检测旧档并静默迁移落盘
  *   2. `var-schema`：根 Zod Schema `z.preprocess` 防剥离兜底
  */
 
@@ -18,6 +18,21 @@ const V1_SIGNATURE_KEYS = [
   '伏笔',
   '已完成的上一个事件',
   '当前演绎事件',
+];
+
+const V1_LEGACY_TOP_KEYS = [
+  ...V1_SIGNATURE_KEYS,
+  '是否为后日谈',
+  '章节终止条件',
+  '已完成的上一个事件节点',
+  '即将进行的下一个事件节点',
+  '当前演绎事件节点',
+  '当前长期目标',
+  '_现场女性角色显示',
+  '_精简模式女性角色显示',
+  '_精简模式主角信息显示',
+  '_已知角色名单',
+  '_伏笔显示',
 ];
 
 function cloneJsonSafe(val) {
@@ -110,6 +125,25 @@ export function isV1StatData(statData) {
 }
 
 /**
+ * 判断 `stat_data` 顶层是否残留 V1 专属旧键（兜底拦截 mvu_zod 浅合并造成的 V1/V2 混存）
+ * @param {any} statData
+ * @returns {boolean}
+ */
+export function hasLegacyV1TopKeys(statData) {
+  if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
+  return V1_LEGACY_TOP_KEYS.some((key) => Object.prototype.hasOwnProperty.call(statData, key));
+}
+
+/**
+ * 判断 `stat_data` 是否需要执行 V1 完整迁移或残留旧键清理
+ * @param {any} statData
+ * @returns {boolean}
+ */
+export function needsV1MigrationOrCleanup(statData) {
+  return isV1StatData(statData) || hasLegacyV1TopKeys(statData);
+}
+
+/**
  * 将 V1 `第N年 ...` 时间转换为 V2 `新历(623+N)年 ...` 格式；不匹配则原样保留
  * @param {any} rawTime
  * @returns {string}
@@ -132,22 +166,6 @@ export function buildAppearanceAndTacet(charData) {
   if (look) return look;
   if (tacet) return `声痕位置：${tacet}`;
   return '等待AI填入';
-}
-
-/**
- * 判定旧版女性角色是否应挂载 V2 牵绊模块（`性爱状态` + `私密资料`）
- * @param {Record<string, any>} charData
- * @param {number} fav
- * @returns {boolean}
- */
-export function shouldMountPrivateModule(charData, fav) {
-  const logs = ensureArray(charData?.私密资料?.性爱日志);
-  if (logs.length > 0) return true;
-  if (toBool(charData?.性爱状态?.是否正在性爱, false)) return true;
-  if (cleanMeaningful(charData?.私密资料?.性爱经验, ['无'])) return true;
-  if (cleanMeaningful(charData?.私密资料?.持久痕迹, ['无'])) return true;
-  if (fav >= 70) return true;
-  return false;
 }
 
 /**
@@ -215,21 +233,20 @@ function migrateCharacter(charData, worldLocation) {
     内心想法: typeof src.额外信息?.内心想法 === 'string' ? src.额外信息.内心想法 : '',
   };
 
-  if (shouldMountPrivateModule(src, rel.好感度)) {
-    const priv = src.私密资料 && typeof src.私密资料 === 'object' ? src.私密资料 : {};
-    const isVirgin = toBool(src.基础信息?.是否为处女, true);
-    next.性爱状态 = normalizeSexStatus(src.性爱状态);
-    next.私密资料 = {
-      已经历初夜: !isVirgin,
-      性爱经验: typeof priv.性爱经验 === 'string' && priv.性爱经验.trim() ? priv.性爱经验 : '无',
-      持久痕迹: typeof priv.持久痕迹 === 'string' && priv.持久痕迹.trim() ? priv.持久痕迹 : '无',
-      性爱日志: ensureArray(priv.性爱日志).map((log) => ({
-        时间: typeof log?.时间 === 'string' ? log.时间 : '',
-        内容: typeof log?.内容 === 'string' ? log.内容 : '',
-        结果: typeof log?.结果 === 'string' ? log.结果 : '',
-      })),
-    };
-  }
+  // 旧版「女性角色」全员默认保留私密模块归入 V2「牵绊」页，确保初夜状态与私密资料零丢失
+  const priv = src.私密资料 && typeof src.私密资料 === 'object' ? src.私密资料 : {};
+  const isVirgin = toBool(src.基础信息?.是否为处女, true);
+  next.性爱状态 = normalizeSexStatus(src.性爱状态);
+  next.私密资料 = {
+    已经历初夜: !isVirgin,
+    性爱经验: typeof priv.性爱经验 === 'string' && priv.性爱经验.trim() ? priv.性爱经验 : '无',
+    持久痕迹: typeof priv.持久痕迹 === 'string' && priv.持久痕迹.trim() ? priv.持久痕迹 : '无',
+    性爱日志: ensureArray(priv.性爱日志).map((log) => ({
+      时间: typeof log?.时间 === 'string' ? log.时间 : '',
+      内容: typeof log?.内容 === 'string' ? log.内容 : '',
+      结果: typeof log?.结果 === 'string' ? log.结果 : '',
+    })),
+  };
 
   return next;
 }
@@ -241,7 +258,18 @@ function migrateCharacter(charData, worldLocation) {
  */
 export function migrateV1ToV2(rawStatData) {
   if (!isV1StatData(rawStatData)) {
-    return cloneJsonSafe(rawStatData);
+    const cloned = cloneJsonSafe(rawStatData);
+    if (hasLegacyV1TopKeys(cloned)) {
+      for (const legacyKey of V1_LEGACY_TOP_KEYS) {
+        delete cloned[legacyKey];
+      }
+      if (!cloned._storyState || typeof cloned._storyState !== 'object') {
+        cloned._storyState = { majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 };
+      } else {
+        cloned._storyState._schemaVer = 2;
+      }
+    }
+    return cloned;
   }
 
   const src = rawStatData;
