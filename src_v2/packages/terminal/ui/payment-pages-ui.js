@@ -6,31 +6,90 @@
 import { escHtml } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
-import { getJQ, notify } from '../core/host-env.js';
+import { getHostWin, getJQ, notify } from '../core/host-env.js';
+import { uiHooks, uiState } from '../core/state.js';
 import { getFeixunGroups } from '../core/storage-config.js';
 import { fxResolveAvatar, getDisplayName } from '../core/time-quote.js';
 import { getCharRegions } from '../data/char-regions.js';
 import { getPlayerBalance } from '../core/economy-wallet.js';
 import { sendPlayerRedPacket, sendPlayerTransfer } from '../core/payment-engine.js';
 import { CLOSE_X_SVG, closeFxModal, openFxModal } from './kit/overlay.js';
-import { handleHeaderBack, openOverlayView } from './shell-layout.js';
+import { openOverlayView, syncHeaderAndViews } from './shell-layout.js';
 import {
   WECHAT_FINGERPRINT_SVG,
   WECHAT_PAY_BADGE_SVG,
   buildWechatRedPacketSvg,
 } from './payment-icons.js';
 
-function bindDigitsOnly($input, maxLen = 9, notifyValid = null) {
+function parseDigits(val) {
+  return String(val || '').replace(/\D+/g, '');
+}
+
+function formatThousandsDigits(digits) {
+  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+}
+
+function finishPaymentOverlayToChat(expectedView, targetCharKey) {
+  if (uiState.activeOverlayView === expectedView) {
+    uiState.activeOverlayView = null;
+    syncHeaderAndViews();
+  }
+  if (
+    uiState.activeRootTab === 'feixun' &&
+    uiState.activeSubView === 'chat' &&
+    uiState.currentChatChar === targetCharKey
+  ) {
+    uiHooks.renderChatMessages(targetCharKey, true, 1, true);
+  }
+}
+
+function bindDigitsOnly($input, maxLen = 9, notifyValid = null, { formatThousands = false } = {}) {
   $input
     .on('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (formatThousands && typeof this.selectionStart === 'number' && this.selectionStart === this.selectionEnd) {
+        const pos = this.selectionStart;
+        if (e.key === 'Backspace' && pos > 0 && this.value[pos - 1] === ',') {
+          this.setSelectionRange(pos - 1, pos - 1);
+        } else if (e.key === 'Delete' && pos < this.value.length && this.value[pos] === ',') {
+          this.setSelectionRange(pos + 1, pos + 1);
+        }
+      }
       if (['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Home', 'End', 'Enter'].includes(e.key)) return;
       if (!/^[0-9]$/.test(e.key)) e.preventDefault();
     })
     .on('input', function () {
-      const cleaned = String(this.value || '').replace(/\D+/g, '').slice(0, maxLen);
+      const rawVal = String(this.value || '');
+      const caret = typeof this.selectionStart === 'number' ? this.selectionStart : rawVal.length;
+      const digitsBeforeCaret = parseDigits(rawVal.slice(0, caret)).length;
+      const cleaned = parseDigits(rawVal).slice(0, maxLen);
       const normalized = cleaned.replace(/^0+(?=\d)/, '');
-      if (this.value !== normalized) this.value = normalized;
+      const formatted = formatThousands ? formatThousandsDigits(normalized) : normalized;
+      if (rawVal !== formatted) {
+        this.value = formatted;
+        if (typeof this.setSelectionRange === 'function') {
+          let targetDigits = digitsBeforeCaret;
+          if (cleaned.length > normalized.length) {
+            targetDigits = Math.max(0, targetDigits - (cleaned.length - normalized.length));
+          }
+          let newPos = formatted.length;
+          if (targetDigits <= 0) {
+            newPos = 0;
+          } else {
+            let seen = 0;
+            for (let i = 0; i < formatted.length; i++) {
+              if (/\d/.test(formatted[i])) seen++;
+              if (seen >= targetDigits) {
+                newPos = i + 1;
+                break;
+              }
+            }
+          }
+          try {
+            this.setSelectionRange(newPos, newPos);
+          } catch { /* ignore */ }
+        }
+      }
       if (typeof notifyValid === 'function') notifyValid();
     });
 }
@@ -77,51 +136,63 @@ export function openFingerprintVerifyModal({ title = '飞讯支付', amount = 0,
   const $m = p$('#' + modalId);
   const $btn = $m.find('#fx-fp-hold-btn');
   const ringEl = $m.find('#fx-fp-ring-fg')[0];
+  const hw = getHostWin();
+  const rafFn = hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+  const cancelRafFn = hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout;
   const HOLD_MS = 580;
   const CIRC = 245;
   let rafId = 0;
   let startTs = 0;
   let completed = false;
+  let processing = false;
 
   const stopHold = (showHint = false) => {
     if (rafId) {
-      cancelAnimationFrame(rafId);
+      cancelRafFn(rafId);
       rafId = 0;
     }
-    if (!completed) {
+    if (!completed && !processing) {
       $btn.removeClass('is-holding');
       if (ringEl) ringEl.style.strokeDashoffset = String(CIRC);
       if (showHint) $m.find('#fx-fp-sub').text('请按住指纹不放以完成验证');
     }
   };
 
-  const tick = (now) => {
-    const pct = Math.min(1, (now - startTs) / HOLD_MS);
+  const tick = () => {
+    const pct = Math.min(1, (Date.now() - startTs) / HOLD_MS);
     if (ringEl) ringEl.style.strokeDashoffset = String(CIRC * (1 - pct));
     if (pct >= 1) {
       completed = true;
+      processing = true;
       rafId = 0;
       $btn.removeClass('is-holding').addClass('is-done');
-      $m.find('#fx-fp-sub').text('验证通过');
-      setTimeout(() => {
-        closeFxModal($m, { remove: true });
-        if (typeof onVerified === 'function') onVerified();
+      $m.find('#fx-fp-sub').text('验证通过，正在处理...');
+      setTimeout(async () => {
+        try {
+          if (typeof onVerified === 'function') await onVerified();
+        } catch (err) {
+          console.error('[终端] 支付处理异常:', err);
+          notify('error', '支付处理异常，请检查后重试');
+        } finally {
+          closeFxModal($m, { remove: true });
+        }
       }, 150);
       return;
     }
-    rafId = requestAnimationFrame(tick);
+    rafId = rafFn(tick);
   };
 
   const beginHold = (e) => {
     e.preventDefault();
-    if (completed || rafId) return;
-    startTs = performance.now();
+    if (completed || processing || rafId) return;
+    startTs = Date.now();
     $btn.addClass('is-holding');
     $m.find('#fx-fp-sub').text('正在识别...');
-    rafId = requestAnimationFrame(tick);
+    rafId = rafFn(tick);
   };
 
   $btn
+    .on('contextmenu', (e) => e.preventDefault())
     .on('pointerdown mousedown touchstart', beginHold)
     .on('pointerup pointerleave pointercancel mouseup mouseleave touchend touchcancel', () => stopHold(true));
   openFxModal($m);
@@ -154,7 +225,7 @@ export function openTransferPage(charKey) {
         </div>
         <div class="fx-tx-amount-row">
           <span class="fx-tx-symbol">${renderShellCreditMonoSvg(24)}</span>
-          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="fx-tx-amount-input fx-bare-input" id="fx-tx-amount" placeholder="0">
+          <input type="text" inputmode="numeric" autocomplete="off" class="fx-tx-amount-input fx-bare-input" id="fx-tx-amount" placeholder="0">
         </div>
         <div class="fx-tx-err" id="fx-tx-err" aria-live="polite"></div>
         <div class="fx-tx-note-row">
@@ -169,17 +240,17 @@ export function openTransferPage(charKey) {
   `);
 
   const syncValid = () => {
-    const raw = String($v.find('#fx-tx-amount').val() || '').trim();
+    const raw = parseDigits($v.find('#fx-tx-amount').val());
     const amt = Math.round(Number(raw) || 0);
     const curBal = getPlayerBalance();
     const err = raw && amt > curBal ? '超出当前可用贝币余额' : '';
     $v.find('#fx-tx-err').text(err);
     $v.find('#fx-tx-submit').prop('disabled', !(amt > 0 && amt <= curBal));
   };
-  bindDigitsOnly($v.find('#fx-tx-amount'), 9, syncValid);
+  bindDigitsOnly($v.find('#fx-tx-amount'), 9, syncValid, { formatThousands: true });
   $v.find('#fx-tx-note-toggle').on('click', () => $v.find('#fx-tx-note-input').toggle().focus());
   $v.find('#fx-tx-submit').on('click', () => {
-    const amt = Math.round(Number($v.find('#fx-tx-amount').val()) || 0);
+    const amt = Math.round(Number(parseDigits($v.find('#fx-tx-amount').val())) || 0);
     const note = String($v.find('#fx-tx-note-input').val() || '').trim();
     if (amt <= 0) return;
     if (amt > getPlayerBalance()) { notify('warning', '贝币余额不足'); return; }
@@ -187,9 +258,15 @@ export function openTransferPage(charKey) {
       title: `转账给 ${displayName}`,
       amount: amt,
       onVerified: async () => {
-        const res = await sendPlayerTransfer(charKey, amt, note);
-        if (!res.ok) { notify('error', res.reason || '转账失败'); return; }
-        handleHeaderBack();
+        const $btn = $v.find('#fx-tx-submit');
+        $btn.prop('disabled', true);
+        try {
+          const res = await sendPlayerTransfer(charKey, amt, note);
+          if (!res.ok) { notify('error', res.reason || '转账失败'); return; }
+          finishPaymentOverlayToChat('transfer', charKey);
+        } finally {
+          syncValid();
+        }
       },
     });
   });
@@ -225,7 +302,7 @@ export function openRedPacketPage(groupId) {
         <div class="fx-rp-row-card" id="fx-rp-row-total">
           <span class="fx-rp-row-ico" id="fx-rp-mode-badge">拼</span>
           <span id="fx-rp-amt-label">总金额</span>
-          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="fx-rp-row-input fx-bare-input" id="fx-rp-total" placeholder="0">
+          <input type="text" inputmode="numeric" autocomplete="off" class="fx-rp-row-input fx-bare-input" id="fx-rp-total" placeholder="0">
           <span>贝币</span>
         </div>
         <div class="fx-rp-row-card">
@@ -238,11 +315,11 @@ export function openRedPacketPage(groupId) {
     </div>
   `);
 
-  const calcTotal = () => Math.max(0, Math.round(Number($v.find('#fx-rp-total').val()) || 0));
+  const calcTotal = () => Math.max(0, Math.round(Number(parseDigits($v.find('#fx-rp-total').val())) || 0));
 
   const syncRp = () => {
-    const rawCnt = String($v.find('#fx-rp-count').val() || '').trim();
-    const rawTot = String($v.find('#fx-rp-total').val() || '').trim();
+    const rawCnt = parseDigits($v.find('#fx-rp-count').val());
+    const rawTot = parseDigits($v.find('#fx-rp-total').val());
     const cnt = Math.max(0, Math.round(Number(rawCnt) || 0));
     const tot = calcTotal();
     const curBal = getPlayerBalance();
@@ -257,7 +334,7 @@ export function openRedPacketPage(groupId) {
   };
 
   const submitRp = () => {
-    const cnt = Math.round(Number($v.find('#fx-rp-count').val()) || 0);
+    const cnt = Math.round(Number(parseDigits($v.find('#fx-rp-count').val())) || 0);
     const tot = calcTotal();
     const note = String($v.find('#fx-rp-note').val() || '').trim() || '恭喜发财，大吉大利';
     if (cnt < 1 || tot < cnt) { notify('warning', '请填写合理的红包个数与金额'); return; }
@@ -266,9 +343,15 @@ export function openRedPacketPage(groupId) {
       title: `群聊红包 · ${group.name}`,
       amount: tot,
       onVerified: async () => {
-        const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode: 'lucky', note });
-        if (!res.ok) { notify('error', res.reason || '发送失败'); return; }
-        handleHeaderBack();
+        const $btn = $v.find('#fx-rp-send-btn');
+        $btn.prop('disabled', true);
+        try {
+          const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode: 'lucky', note });
+          if (!res.ok) { notify('error', res.reason || '发送失败'); return; }
+          finishPaymentOverlayToChat('redpacket', groupId);
+        } finally {
+          syncRp();
+        }
       },
     });
   };
@@ -277,7 +360,7 @@ export function openRedPacketPage(groupId) {
   $v.find('#fx-rp-count').on('focus', () => toggleRowFocus('#fx-rp-row-count', true)).on('blur', () => toggleRowFocus('#fx-rp-row-count', false));
   $v.find('#fx-rp-total').on('focus', () => toggleRowFocus('#fx-rp-row-total', true)).on('blur', () => toggleRowFocus('#fx-rp-row-total', false));
   bindDigitsOnly($v.find('#fx-rp-count'), 4, syncRp);
-  bindDigitsOnly($v.find('#fx-rp-total'), 9, syncRp);
+  bindDigitsOnly($v.find('#fx-rp-total'), 9, syncRp, { formatThousands: true });
   $v.find('#fx-rp-send-btn').on('click', submitRp);
 
   syncRp();

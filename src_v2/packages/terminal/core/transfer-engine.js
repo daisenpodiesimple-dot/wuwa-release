@@ -72,66 +72,79 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
   const shortDay = dayMatch ? dayMatch[1] : '近期';
   const giftKey = `飞讯转账(${formatShellCredits(amt)}贝币·${shortDay})`;
   const giftVal = `通过飞讯转赠 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}`;
-  const syncedGiftKey = await syncTransferGiftRecord({
-    roleKeys: [charKey, displayName],
-    op: 'add',
-    giftKey,
-    giftValue: giftVal,
-  });
+  let syncedGiftKey = '';
+  try {
+    syncedGiftKey = await syncTransferGiftRecord({
+      roleKeys: [charKey, displayName],
+      op: 'add',
+      giftKey,
+      giftValue: giftVal,
+    });
 
-  const entry = {
-    msgId: '',
-    globalMsgId: generateUUID(),
-    timestamp: Date.now(),
-    gameTime,
-    isUser: true,
-    senderName: userName,
-    content: formatFeixunTransferTag({ amount: amt, note: cleanNote, status: 'pending' }),
-    type: 'transfer',
-    transfer: {
-      txId,
-      amount: amt,
-      note: cleanNote,
-      status: 'pending',
-      fromUser: true,
-      mvuLedgerLines: res.mvuLine ? [res.mvuLine] : [],
-      mvuGiftKey: typeof syncedGiftKey === 'string' ? syncedGiftKey : '',
-    },
-    isInjected: false,
-    injectedFloorId: null,
-  };
-
-  await withStoreLock(async () => {
-    const allLogs = getFeixunLogs();
-    if (!Array.isArray(allLogs[charKey])) allLogs[charKey] = [];
-    entry.msgId = getNextMsgId(allLogs[charKey]);
-    allLogs[charKey].push(entry);
-    await saveFeixunLogs(allLogs);
-  });
-  uiHooks.renderChatMessages(charKey, true);
-
-  if (isCharUnavailableToday(charKey)) {
-    await emitLocalAutoReply(charKey);
-    return { ok: true, balance: res.balance, txId };
-  }
-
-  const config = getFxGlobalConfig();
-  enqueueTask({
-    type: 'private',
-    charKey,
-    payload: {
-      charKey,
-      userName,
+    const entry = {
+      msgId: '',
+      globalMsgId: generateUUID(),
+      timestamp: Date.now(),
       gameTime,
-      displayName,
-      charSignature: fxResolveSignature(charKey) || '无',
-      msgCount: calcMsgCount(config, false),
-      emojiListText: getEmojiListText(),
-      batchIds: [entry.globalMsgId],
-      paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}。请按你的人设与关系自然回应；并在回复末尾附加 <tx_act id="${txId}" action="accept"/>（收下）或 <tx_act id="${txId}" action="refund"/>（退还）。`,
-    },
-  });
-  return { ok: true, balance: res.balance, txId };
+      isUser: true,
+      senderName: userName,
+      content: formatFeixunTransferTag({ amount: amt, note: cleanNote, status: 'pending' }),
+      type: 'transfer',
+      transfer: {
+        txId,
+        amount: amt,
+        note: cleanNote,
+        status: 'pending',
+        fromUser: true,
+        mvuLedgerLines: res.mvuLine ? [res.mvuLine] : [],
+        mvuGiftKey: typeof syncedGiftKey === 'string' ? syncedGiftKey : '',
+      },
+      isInjected: false,
+      injectedFloorId: null,
+    };
+
+    await withStoreLock(async () => {
+      const allLogs = getFeixunLogs();
+      if (!Array.isArray(allLogs[charKey])) allLogs[charKey] = [];
+      entry.msgId = getNextMsgId(allLogs[charKey]);
+      allLogs[charKey].push(entry);
+      await saveFeixunLogs(allLogs);
+    });
+    uiHooks.renderChatMessages(charKey, true);
+
+    if (isCharUnavailableToday(charKey)) {
+      await emitLocalAutoReply(charKey);
+      return { ok: true, balance: res.balance, txId };
+    }
+
+    const config = getFxGlobalConfig();
+    enqueueTask({
+      type: 'private',
+      charKey,
+      payload: {
+        charKey,
+        userName,
+        gameTime,
+        displayName,
+        charSignature: fxResolveSignature(charKey) || '无',
+        msgCount: calcMsgCount(config, false),
+        emojiListText: getEmojiListText(),
+        batchIds: [entry.globalMsgId],
+        paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}。请按你的人设与关系自然回应；并在回复末尾附加 <tx_act id="${txId}" action="accept"/>（收下）或 <tx_act id="${txId}" action="refund"/>（退还）。`,
+      },
+    });
+    return { ok: true, balance: res.balance, txId };
+  } catch (err) {
+    console.error('[终端] 转账落盘异常，已回滚贝币:', err);
+    await rollbackAndEraseLedgerEntries({
+      delta: amt,
+      allowClamp: false,
+      refIds: [txId],
+      ledgerLines: res.mvuLine ? [res.mvuLine] : [],
+      giftRemovals: typeof syncedGiftKey === 'string' && syncedGiftKey ? [{ roleKeys: [charKey, displayName], giftKey: syncedGiftKey }] : [],
+    }).catch(() => {});
+    return { ok: false, reason: '转账写入失败，已自动退回贝币' };
+  }
 }
 
 export async function createIncomingTransfer(charKey, amount, note = '', meta = {}) {

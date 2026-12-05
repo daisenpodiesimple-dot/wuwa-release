@@ -28,10 +28,15 @@ export function updateGlobalBannerUI() {
   const qLen = sharedQueue.generationQueue.length;
   const sLen = sharedQueue.summaryQueue.length;
   if (sharedQueue.isQueueRunning || qLen > 0) {
+    const activeType = sharedQueue.generationQueue[0]?.type || '';
+    const iconCls =
+      activeType === 'availability'
+        ? 'fa-solid fa-shield-halved fa-fade'
+        : 'fa-solid fa-spinner fa-spin';
     const desc = escHtml(sharedQueue.currentTaskDesc || '处理中...');
     const extra = qLen > 1 ? ` (排队 ${qLen} 条)` : '';
     $bar.html(
-      `<span><i class="fa-solid fa-spinner fa-spin" style="margin-right:6px;"></i>${desc}${extra}</span>` +
+      `<span><i class="${iconCls}" style="margin-right:6px;"></i>${desc}${extra}</span>` +
       `<button type="button" id="fx-stop-queue-btn" style="background:#e53e3e;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;cursor:pointer;">停止</button>`
     ).css('display', 'flex');
     $bar.find('#fx-stop-queue-btn').on('click', (e) => { e.stopPropagation(); stopAllFeixunQueueTasks(); });

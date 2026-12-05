@@ -127,8 +127,9 @@ export function buildContactList() {
     sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0
       ? sharedQueue.generationQueue[0]
       : null;
+  const TYPING_TASK_TYPES = new Set(['private', 'proactive', 'group', 'poke']);
   const typingKey =
-    activeTask && activeTask.type !== 'moments' && activeTask.type !== 'forum'
+    activeTask && TYPING_TASK_TYPES.has(activeTask.type)
       ? activeTask.charKey || ''
       : '';
   const typingSpeaker =

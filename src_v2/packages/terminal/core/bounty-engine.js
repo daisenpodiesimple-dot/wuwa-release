@@ -129,7 +129,7 @@ export async function processBountyTask(task) {
       '【本批委托人 + 故事类型槽位分配】',
       slotLines,
       '',
-      '请先严格完成前文 <cot> 中的 8 个构思问题（4 阶段展开 + 合理定价与实物奖励），最后只输出单个合法 JSON 对象：',
+      '请先严格完成前文 <cot> 中的 8 个构思问题（4 阶段展开 + 合理定价与实物奖励），每条委托对象内必须保留完整的 outline（truth 与 4 步 stages），最后只输出单个合法 JSON 对象：',
       '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":120000,"bonusItems":[{"target":"inventory","name":"物品或声骸名","category":"声骸","qty":1,"desc":"简洁外观与用途"}],"outline":{"truth":"真实原委与来龙去脉","stages":[{"step":1,"name":"初探与疑点","goal":"到场看到的表面状况与不对劲"},{"step":2,"name":"查证与碰撞","goal":"顺线索发现的矛盾证词或异常"},{"step":3,"name":"波折与揭底","goal":"突发状况或对质揭开真相"},{"step":4,"name":"抉择与余波","goal":"2~3条处理路线与收场影响"}]}}]}',
     ].filter(Boolean).join('\n');
 
@@ -170,8 +170,17 @@ export async function processBountyTask(task) {
           throw new Error('接口返回空或软失败');
         }
         const obj = extractJsonBlock(rawStr);
-        if (!obj || !Array.isArray(obj.bounties) || obj.bounties.length === 0) {
-          throw new Error('委托 JSON 格式解析失败');
+        const invalidJson = !obj || !Array.isArray(obj.bounties) || obj.bounties.length === 0;
+        const missingOutline =
+          !invalidJson &&
+          obj.bounties.some(
+            (b) =>
+              !String(b?.outline?.truth || '').trim() ||
+              !Array.isArray(b?.outline?.stages) ||
+              b.outline.stages.filter((s) => s && (s.name || s.goal)).length < 3
+          );
+        if (invalidJson || missingOutline) {
+          throw new Error(missingOutline ? '委托缺少 outline 大纲或 4 阶段规划' : '委托 JSON 格式解析失败');
         }
         parsed = obj;
         break;

@@ -191,7 +191,9 @@ export async function startQueueProcessor() {
       syncSharedQueueLength();
       uiHooks.updateGlobalBannerUI();
 
-      if (!isNonChatTask) {
+      if (currentTask.type === 'bounty') {
+        uiHooks.renderBountyView?.();
+      } else if (!isNonChatTask) {
         const produced =
           typeof currentTask._producedCount === 'number' ? currentTask._producedCount : 1;
         if (produced > 0 && uiState.currentChatChar !== currentTask.charKey) {
@@ -227,5 +229,6 @@ export async function startQueueProcessor() {
   if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').removeClass('fx-generating');
   uiHooks.updateGlobalBannerUI();
   if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
+  else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') uiHooks.renderBountyView?.();
   checkAndEnqueueSummaries();
 }
