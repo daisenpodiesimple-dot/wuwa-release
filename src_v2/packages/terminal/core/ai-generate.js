@@ -299,6 +299,7 @@ export async function safeGenerate(
   while (retryCount < maxRetries && sharedQueue.activeTaskId === taskId) {
     try {
       const proEntryText = await getFeixunProEntry(charKey);
+      if (sharedQueue.activeTaskId !== taskId) return '';
       const generateConfig = {
         generation_id: taskId,
         should_silence: true,

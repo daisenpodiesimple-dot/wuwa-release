@@ -4,6 +4,7 @@
  */
 
 import {
+  getHostWin,
   notify,
   generateUUID,
   resolveApiFn,
@@ -40,6 +41,60 @@ import { getFeixunGroups } from './storage-config.js';
 
 const GROUP_INTERRUPT_TYPES = new Set(['group', 'poke', 'proactive']);
 
+function invokeStopAll(hw, thList) {
+  const stopAllCandidates = [
+    globalThis.stopAllGeneration,
+    hw?.stopAllGeneration,
+    ...thList.map((th) => (typeof th.stopAllGeneration === 'function' ? th.stopAllGeneration.bind(th) : null)),
+    resolveApiFn('stopAllGeneration'),
+  ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
+  for (const fn of stopAllCandidates) {
+    try {
+      const res = fn();
+      if (res && typeof res.then === 'function') { res.catch(() => {}); return true; }
+      if (res) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
+function abortFeixunGeneration(genId, { allowStopAllFallback = false } = {}) {
+  const hw = getHostWin();
+  const thList = [globalThis.TavernHelper, hw?.TavernHelper].filter(Boolean);
+  let stopped = false;
+
+  if (genId) {
+    const byIdCandidates = [
+      globalThis.stopGenerationById,
+      hw?.stopGenerationById,
+      ...thList.map((th) => (typeof th.stopGenerationById === 'function' ? th.stopGenerationById.bind(th) : null)),
+      resolveApiFn('stopGenerationById'),
+    ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
+    for (const fn of byIdCandidates) {
+      try {
+        const res = fn(genId);
+        if (res && typeof res.then === 'function') {
+          stopped = true;
+          res
+            .then((ok) => {
+              if (!ok && allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
+            })
+            .catch(() => {
+              if (allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
+            });
+          break;
+        }
+        if (res) { stopped = true; break; }
+      } catch { /* ignore */ }
+    }
+  }
+
+  if (!stopped && allowStopAllFallback && !sharedQueue.isMainGenerating) {
+    stopped = invokeStopAll(hw, thList);
+  }
+  return stopped;
+}
+
 export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
   if (!groupId || !String(groupId).startsWith('group_')) return 0;
   const runningTask = sharedQueue.isQueueRunning ? sharedQueue.generationQueue[0] : null;
@@ -63,12 +118,7 @@ export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
       kept.push(t);
       if (sharedQueue.activeTaskId === t.taskId) sharedQueue.activeTaskId = null;
       sharedQueue.currentTaskDesc = '';
-      try {
-        const stopById = resolveApiFn('stopGenerationById');
-        if (stopById) stopById(t.taskId);
-      } catch {
-        // ignore
-      }
+      abortFeixunGeneration(t.taskId, { allowStopAllFallback: false });
     }
   }
 
@@ -106,23 +156,19 @@ export async function enqueueTask(task) {
 }
 
 export async function stopAllFeixunQueueTasks() {
-  const stopId = sharedQueue.activeTaskId;
+  const stopId = sharedQueue.activeTaskId || sharedQueue.generationQueue[0]?.taskId || null;
+  sharedQueue.generationQueue.forEach((t) => {
+    if (t) t._cancelled = true;
+  });
   sharedQueue.generationQueue = [];
   sharedQueue.isQueueRunning = false;
   sharedQueue.activeTaskId = null;
   sharedQueue.maskedCharKey = null;
+  sharedQueue.currentTaskDesc = '';
+  abortFeixunGeneration(stopId, { allowStopAllFallback: true });
   syncSharedQueueLength();
-  await dispatchFeixunSync();
-  try {
-    const stopById = resolveApiFn('stopGenerationById');
-    const stopAll = resolveApiFn('stopAllGeneration');
-    if (stopId && stopById) stopById(stopId);
-    else if (stopAll) stopAll();
-  } catch {
-    // ignore
-  }
-  notify('warning', '已停止所有飞讯后台任务。');
   uiHooks.updateGlobalBannerUI();
+  notify('warning', '已停止所有飞讯后台任务。');
   if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
   if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
     uiHooks.renderMomentsView();
@@ -132,6 +178,7 @@ export async function stopAllFeixunQueueTasks() {
     uiState.bountyStatusText = '';
     uiHooks.renderBountyView?.();
   }
+  await dispatchFeixunSync();
   checkAndEnqueueSummaries();
 }
 
