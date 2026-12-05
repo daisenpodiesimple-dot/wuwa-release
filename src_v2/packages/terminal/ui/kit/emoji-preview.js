@@ -7,13 +7,13 @@ import { escHtml } from '../../../../shared/utils/dom.js';
 import { getHostDoc, getJQ, notify } from '../../core/host-env.js';
 import { uiState } from '../../core/state.js';
 import { fxGetFavoriteEmojis, fxToggleFavoriteEmoji } from '../../core/emoji-system.js';
-import { fxRenderEmojiPanel } from '../emoji-panel-ui.js';
+import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons } from '../emoji-panel-ui.js';
 
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
 const TARGET_SEL =
-  '.fx-mom-inline-emoji, .fx-mom-comment-emoji, .fx-emoji-msg-unit .feixun-emoji, .fx-emoji-inline-unit .feixun-emoji, #fx-emoji-panel .fx-emoji-card';
+  '.fx-mom-inline-emoji, .fx-mom-comment-emoji, .fx-emoji-inline-unit .feixun-emoji, #fx-emoji-panel .fx-emoji-card';
 
 function ensureGlobalPreviewEl(p$) {
   const $panel = p$('#fx-main-panel');
@@ -173,7 +173,7 @@ export function bindGlobalEmojiPreview(disposables) {
           .attr('title', isFav ? '取消收藏' : '加入收藏')
           .toggleClass('is-fav', isFav);
         $favBtn.find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
-        const btnSz = 28;
+        const btnSz = 22;
         const rightLeft = eRect.right - pRect.left + 6;
         const fitsRight = rightLeft + btnSz <= pRect.width - 8;
         const favLeft = fitsRight
@@ -207,13 +207,12 @@ export function bindGlobalEmojiPreview(disposables) {
     .on('mouseleave.fxEmojiPreview', '#fx-global-emoji-fav', () => {
       scheduleHide();
     })
-    .on('click.fxEmojiPreview', '#fx-global-emoji-fav', async function (e) {
+    .on('click.fxEmojiPreview', '#fx-global-emoji-fav, #fx-chat-area .fx-emoji-fav-btn', async function (e) {
       e.stopPropagation();
       const fullKey = p$(this).attr('data-emoji-key');
       if (!fullKey) return;
       const res = await fxToggleFavoriteEmoji(fullKey);
-      p$(this).toggleClass('is-fav', res.added).attr('title', res.added ? '取消收藏' : '加入收藏');
-      p$(this).find('i').attr('class', `${res.added ? 'fa-solid' : 'fa-regular'} fa-star`);
+      fxSyncChatEmojiFavButtons(fullKey, res.added);
       notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`);
       if (
         p$('#fx-emoji-panel').is(':visible') &&

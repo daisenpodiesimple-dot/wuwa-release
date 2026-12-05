@@ -171,7 +171,26 @@ export function calculateStoryLogic(stat_data) {
     char.对主角关系.好感度 = clampAxis(char.对主角关系.好感度, 20);
     char.对主角关系.信任度 = clampAxis(char.对主角关系.信任度, 20);
     char.对主角关系.亲密度 = clampAxis(char.对主角关系.亲密度, 0);
-    const isBond = Boolean(char.私密资料 || char.性爱状态);
+    if (char.性爱状态?.是否正在性爱 === true || String(char.性爱状态?.是否正在性爱).toLowerCase() === 'true') {
+      char.归属 = '牵绊';
+    } else if (char.归属 !== '牵绊' && char.归属 !== '同伴') {
+      const hasPrivObj = Boolean(char.私密资料 || char.性爱状态);
+      const hasRealSexRecord = Boolean(
+        char.私密资料?.已经历初夜 === true ||
+          char.私密资料?.是否经历初夜 === true ||
+          (Array.isArray(char.私密资料?.性爱日志) && char.私密资料.性爱日志.length > 0) ||
+          (char.私密资料?.性爱经验 && String(char.私密资料.性爱经验).trim() !== '无')
+      );
+      const isIntimateRel = /(?:恋人|暧昧|伴侣|配偶|夫妻|道侣|情人|爱人)/.test(String(char.对主角关系.关系定位 || ''));
+      if (char.性别 === '男' && !hasRealSexRecord && !isIntimateRel) {
+        char.归属 = '同伴';
+        delete char.性爱状态;
+        delete char.私密资料;
+      } else {
+        char.归属 = hasPrivObj ? '牵绊' : '同伴';
+      }
+    }
+    const isBond = char.归属 === '牵绊';
     if (char.私密资料 && typeof char.私密资料 === 'object') {
       if (char.私密资料.已经历初夜 === undefined && char.私密资料.是否经历初夜 !== undefined) {
         char.私密资料.已经历初夜 = Boolean(char.私密资料.是否经历初夜);

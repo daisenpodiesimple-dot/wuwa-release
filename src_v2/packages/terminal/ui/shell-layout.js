@@ -102,6 +102,7 @@ export function fxApplyAppearanceConfig(override) {
   el.style.setProperty('--fx-panel-vh', `${heightVh}vh`);
   el.style.setProperty('--fx-panel-max-h', `${heightVh}vh`);
 
+  $panel.toggleClass('fx-no-backdrop', hideBackdrop);
   p$('#fx-float-close-btn').css('display', hideBackdrop ? 'inline-flex' : 'none');
   if ($panel.is(':visible')) {
     p$('#fx-backdrop').toggleClass('fx-backdrop-show', !hideBackdrop);
@@ -141,7 +142,7 @@ export function syncHeaderAndViews() {
   fxRestoreEmojiPanelToChat();
   const $panel = p$('#fx-main-panel');
   const target = resolveTargetViewConfig();
-  $panel.toggleClass('fx-in-chat', target.id === 'fx-view-chat');
+  $panel.toggleClass('fx-in-chat', target.id === 'fx-view-chat' || target.id === 'fx-view-oracle');
   const isFirstNav = !lastNavViewId;
   const viewChanged = lastNavViewId !== target.id;
   const swipeDir = uiState.pendingTabSwipeDir;
@@ -196,7 +197,9 @@ export function syncHeaderAndViews() {
   }
 
   p$(ALL_CTX_HDR_BTNS_SEL).hide();
-  p$('#fx-float-close-btn').css('display', getFxGlobalConfig().hide_backdrop ? 'inline-flex' : 'none');
+  const hideBd = Boolean(getFxGlobalConfig().hide_backdrop);
+  $panel.toggleClass('fx-no-backdrop', hideBd);
+  p$('#fx-float-close-btn').css('display', hideBd ? 'inline-flex' : 'none');
   if (target.hdrBtns?.length) p$(target.hdrBtns.join(', ')).show();
   if (target.searchPair) {
     p$(target.searchPair[0]).toggleClass('is-active', p$(target.searchPair[1]).hasClass('is-open'));

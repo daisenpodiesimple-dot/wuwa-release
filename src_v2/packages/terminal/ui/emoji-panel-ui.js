@@ -104,11 +104,14 @@ export function bindEmojiPanelOutsideClick(disposables) {
 export function fxSyncChatEmojiFavButtons(fullKey, isFav) {
   const p$ = getJQ();
   if (!fullKey || !p$) return;
-  const $btn = p$('#fx-global-emoji-fav');
-  if ($btn.length && $btn.attr('data-emoji-key') === fullKey) {
-    $btn.toggleClass('is-fav', Boolean(isFav)).attr('title', isFav ? '取消收藏' : '加入收藏');
-    $btn.find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
-  }
+  const fav = Boolean(isFav);
+  p$('#fx-global-emoji-fav, #fx-chat-area .fx-emoji-fav-btn')
+    .filter((_, el) => p$(el).attr('data-emoji-key') === fullKey)
+    .each((_, el) => {
+      const $btn = p$(el);
+      $btn.toggleClass('is-fav', fav).attr('title', fav ? '取消收藏' : '加入收藏');
+      $btn.find('i').attr('class', `${fav ? 'fa-solid' : 'fa-regular'} fa-star`);
+    });
 }
 
 export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMgrState = null) {

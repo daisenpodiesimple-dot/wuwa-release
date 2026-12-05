@@ -29,6 +29,9 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
   /** 状态栏 ↔ 剧情逻辑联动锁：标记用户主动编辑了主角身份与额外设定，放行剧情逻辑的防篡改拦截 */
   FX_USER_IDENTITY_EDIT: '__fxUserIdentityEdit',
 
+  /** 状态栏 ↔ 剧情逻辑联动锁：标记用户主动切换了角色归属（牵绊/同伴），放行剧情逻辑的防误入拦截 */
+  FX_USER_BOND_EDIT: '__fxUserBondEdit',
+
   /** 剧情数据库向全局与楼层开场白暴露的章节目录只读命名空间 */
   WUWA_SHARED: 'WuWaShared',
 

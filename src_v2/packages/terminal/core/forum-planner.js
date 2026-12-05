@@ -26,6 +26,7 @@ import {
 } from './time-quote.js';
 import { getUnlockedMomentFriends } from './moments-planner.js';
 import { getForumConfig, getForumStore } from './forum-store.js';
+import { getOrderedForumPosts } from './feed-time-pager.js';
 
 /** 独立低概率：若当前世界存在 NPC 漂泊者，以约 18% 概率混入本次参考角色池（避免每刷必现） */
 const ROVER_CAMEO_PROB = 0.18;
@@ -272,7 +273,7 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
     worldCtx,
     seeds,
     hotWords: store.hotWords || {},
-    posts: store.posts || [],
+    posts: getOrderedForumPosts(store.posts || []),
     persona: store.persona,
     ticket,
     checked: (store.checkedTickets || []).includes(ticket),
@@ -291,7 +292,7 @@ export function getMainlineSyncedForumPosts() {
   const cfg = getForumConfig();
   if (cfg.sync_to_mainline === false) return [];
   const unlockedSet = new Set(getUnlockedForumIds());
-  const eligible = (getForumStore().posts || []).filter(
+  const eligible = getOrderedForumPosts(getForumStore().posts || []).filter(
     (p) => p && !p.excludeFromMainline && unlockedSet.has(p.forum)
   );
   if (!cfg.sync_prioritize_interacted) return eligible.slice(0, cfg.sync_limit);

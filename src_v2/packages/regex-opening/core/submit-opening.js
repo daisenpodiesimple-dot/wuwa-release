@@ -91,8 +91,31 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
       abMap[key] = `属性[${a.属性}] | 共鸣能力 | ${a.能力 || '待补充'} | 熟练`;
     });
     player.共鸣能力 = abMap;
+  } else if (config.isRover && (!player.共鸣能力 || Object.keys(player.共鸣能力).length === 0)) {
+    const verNum = parseFloat(String(config.anchorVerStr || '3.0')) || 3.0;
+    const roverAb = {
+      衍射: '属性[衍射] | 时序权能 | 操控金色光芒，时序控制、范围时停与光能聚爆 | 熟练',
+    };
+    if (verNum > 1.0 || (verNum === 1.0 && config.isPostScript)) {
+      roverAb.湮灭 = '属性[湮灭] | 暗影解放 | 幻化黑单翼高速机动，武器化作黑紫色巨镰释放毁灭性斩击 | 熟练';
+    }
+    if (verNum >= 2.2) {
+      roverAb.气动 = '属性[气动] | 分离权能 | 左眼化风瞳，御风飞行、风刃斩击与风能疗愈 | 熟练';
+    }
+    if (verNum >= 3.5) {
+      roverAb.导电 = '属性[导电] | 宿镜机关 | 借岁主信物宿镜于左臂具象紫雷模块化机关，近战圆盘雷爆与长剑、远程光束弓弩 | 熟练';
+    }
+    player.共鸣能力 = roverAb;
   } else if (!player.共鸣能力) {
     player.共鸣能力 = {};
+  }
+  if (config.isRover) {
+    if (!player.声痕位置) player.声痕位置 = '右手手背延伸至手腕处，竖直分布';
+    if (!player.战力级别) player.战力级别 = '海啸级·上位';
+    if (!player.常用武器) {
+      const verNum = parseFloat(String(config.anchorVerStr || '3.0')) || 3.0;
+      player.常用武器 = verNum >= 2.2 ? '迅刀 · 血誓盟约（珍藏千古洑流）' : '迅刀 · 千古洑流';
+    }
   }
   if (!player.身体状态) player.身体状态 = '健康';
   if (!player.物品栏) player.物品栏 = {};

@@ -35,6 +35,7 @@ export const DEFAULT_FORUM_CONFIG = Object.freeze({
   sync_prioritize_interacted: true,
   sync_limit: 4,
   sync_depth: 4,
+  sort_by_time: false,
 });
 
 function clampInt(val, min, max, fallback) {
@@ -67,6 +68,7 @@ export function getForumConfig() {
         : DEFAULT_FORUM_CONFIG.sync_prioritize_interacted,
     sync_limit: clampInt(g.sync_limit, 2, 8, DEFAULT_FORUM_CONFIG.sync_limit),
     sync_depth: clampInt(g.sync_depth, 0, 20, DEFAULT_FORUM_CONFIG.sync_depth),
+    sort_by_time: typeof g.sort_by_time === 'boolean' ? g.sort_by_time : DEFAULT_FORUM_CONFIG.sort_by_time,
   };
 }
 

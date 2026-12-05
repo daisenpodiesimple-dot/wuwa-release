@@ -80,7 +80,7 @@ function syncActiveChatHeaderSign(p$, charKey, signText) {
   }, 160);
 }
 
-export function openCharTagsModal(charKey) {
+export function openCharTagsModal(charKey, opts = {}) {
   const p$ = getJQ();
   if (!p$ || !charKey || String(charKey).startsWith('group_')) return;
 
@@ -167,7 +167,11 @@ export function openCharTagsModal(charKey) {
     const presentInMvu = isCharPresentInMvu(charKey);
     const unavail = getCharUnavailableRecord(charKey);
     const btns = [];
-    if (uiState.currentChatChar !== charKey) {
+    const isInThisChat =
+      uiState.activeRootTab === 'feixun' &&
+      uiState.activeSubView === 'chat' &&
+      uiState.currentChatChar === charKey;
+    if (!isInThisChat) {
       btns.push('<button type="button" class="fx-prof-act-btn is-full is-active" data-op="private-chat"><i class="fa-solid fa-comment-dots"></i><span>发消息</span></button>');
     }
     btns.push(
@@ -213,7 +217,8 @@ export function openCharTagsModal(charKey) {
     const op = p$(this).attr('data-op');
     if (op === 'private-chat') {
       closeFxModal($m, { remove: true });
-      await uiHooks.openTerminalToChat(charKey);
+      if (typeof opts?.onBeforeChat === 'function') opts.onBeforeChat();
+      await uiHooks.openTerminalToChat(charKey, opts?.chatOpts || {});
       return;
     }
     if (op === 'pin') {

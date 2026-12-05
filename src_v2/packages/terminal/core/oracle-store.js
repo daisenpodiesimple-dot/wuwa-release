@@ -23,10 +23,11 @@ export const DEFAULT_ORACLE_CONFIG = {
   autoCheckEnabled: true,
   autoCheckInterval: 10,
   recentFloors: 5,
-  oracleHistoryCount: 8,
+  oracleHistoryCount: 6,
   versionWindow: 1,
   personaId: 'leviathan',
   customPersonaText: '',
+  autoCheckPromptDismissed: false,
 };
 
 export function getOracleConfig() {

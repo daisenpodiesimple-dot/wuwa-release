@@ -107,6 +107,7 @@ export function buildWuwaMvuSchema(z) {
 
   const CharacterSchema = z
     .object({
+      归属: z.enum(['牵绊', '同伴']).optional(),
       性别: z.enum(['女', '男', '未知']).prefault('女'),
       身份: z.string().prefault(''),
       经济状况: z.string().optional(),

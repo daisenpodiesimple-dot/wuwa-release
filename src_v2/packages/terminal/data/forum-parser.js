@@ -272,8 +272,10 @@ export function parseForumAiResponse(cleanedText, plan, opts = {}) {
     existingTitles.add(sig);
 
     const ip = normalizeForumIp(fid, item.ip || plan.ipFilter);
+    const rawMinAgo = Number(item.minutesAgo ?? item.minutes_ago);
     posts.push({
       forum: fid,
+      minutesAgo: Number.isFinite(rawMinAgo) && rawMinAgo >= 0 ? Math.min(2880, Math.round(rawMinAgo)) : null,
       title,
       author,
       roleKey: normalizeRoleKey(item.roleKey, validCharSet),

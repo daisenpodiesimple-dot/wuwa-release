@@ -28,6 +28,7 @@ import {
 } from './time-quote.js';
 import { isCharContactUnlocked } from './contact-unlock.js';
 import { matchesGenderFilter } from './proactive-candidates.js';
+import { getOrderedMomentsPosts } from './feed-time-pager.js';
 import {
   MOMENTS_PLAYER_TOKEN,
   getMomentsConfig,
@@ -403,7 +404,7 @@ function hasPlayerInteractedPost(post) {
 export function getMainlineSyncedPosts() {
   const cfg = getMomentsConfig();
   if (cfg.sync_to_mainline === false) return [];
-  const eligible = (getMomentsStore().posts || []).filter((p) => p && !p.excludeFromMainline);
+  const eligible = getOrderedMomentsPosts(getMomentsStore().posts || []).filter((p) => p && !p.excludeFromMainline);
   if (!cfg.sync_prioritize_interacted) return eligible.slice(0, cfg.sync_limit);
   const pickedIds = new Set(
     [...eligible.filter(hasPlayerInteractedPost), ...eligible.filter((p) => !hasPlayerInteractedPost(p))]
@@ -448,7 +449,7 @@ export function buildMomentsPlan(targetPostId = null, { regionFilter = 'random' 
     targetPostId: targetPost ? targetPost.id : null,
     targetPost, friends, audience, eligiblePostAuthors, worldCtx, ticket,
     checked: store.checkedTickets.includes(ticket),
-    posts: store.posts,
+    posts: getOrderedMomentsPosts(store.posts),
     syncedPostIds: getMainlineSyncedPostIds(),
     regionFilter: normRegion,
   };

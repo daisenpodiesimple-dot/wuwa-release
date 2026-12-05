@@ -3,7 +3,7 @@
  * @description 索拉论坛 AI 生成引擎（世界书论坛设定主动注入、地区随机关键词+角色触发、四模式破限思维链与队列调度）
  */
 
-import { FEIXUN_BYPASS_PRIME, FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
+import { FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
 import {
   FORUM_FORMAT_LOCK,
   FORUM_RULE_PROMPT,
@@ -222,7 +222,6 @@ async function generateAndParseForum(plan, taskId, silent = false) {
           ...(forumLoreBlock ? [{ role: 'system', content: forumLoreBlock }] : []),
           ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
           'chat_history',
-          { role: 'system', content: FEIXUN_BYPASS_PRIME },
           { role: 'user', content: FORUM_FORMAT_LOCK },
           { role: 'system', content: FORUM_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },
           ...(emojiBlock ? [{ role: 'system', content: emojiBlock }] : []),

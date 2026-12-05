@@ -45,6 +45,7 @@ import {
   syncOracleGuardInjection,
 } from '../core/oracle-engine.js';
 import { syncHeaderAndViews } from './shell-layout.js';
+import { syncOracleAutoCheckTip, bindOracleAutoCheckTipEvents } from './oracle-settings-ui.js';
 import { openFxSheet, closeFxSheet, isFxSheetOpen } from './kit/overlay.js';
 import { renderOracleMarkdown } from './kit/oracle-markdown.js';
 import oracleHtml from './templates/oracle.html';
@@ -103,12 +104,22 @@ export function refreshOracleDiscoverDot() {
 
 const ORACLE_HEADER_SIGN = '感谢 @Prince 授权「故事神谕」插件';
 
+function isInOracleMainView() {
+  return (
+    !uiState.activeOverlayView &&
+    uiState.activeRootTab === 'discover' &&
+    uiState.activeDiscoverSubView === 'oracle'
+  );
+}
+
 function syncOracleHeaderSign() {
+  if (!isInOracleMainView()) return;
   const p$ = getJQ();
   const $sign = p$ && p$('#fx-header-sign');
   if (!$sign || !$sign.length) return;
   $sign.text(ORACLE_HEADER_SIGN).show().removeClass('fx-marquee');
   setTimeout(() => {
+    if (!isInOracleMainView()) return;
     const domNode = $sign[0];
     if (domNode && domNode.scrollWidth > domNode.clientWidth + 2) {
       $sign
@@ -272,11 +283,12 @@ export function renderOracleView() {
     saveOracleChatMeta({ hasUnread: false }).then(() => refreshOracleDiscoverDot()).catch(() => {});
   }
   syncOracleHeaderSign();
+  syncOracleAutoCheckTip();
   renderTopBar();
   const $stream = p$('#fx-ora-stream');
   const logs = getOracleLogs();
   const cfg = getOracleConfig();
-  const histLimit = Math.max(0, Math.min(30, Number(cfg.oracleHistoryCount ?? 8) || 0));
+  const histLimit = Math.max(0, Math.min(30, Number(cfg.oracleHistoryCount ?? 6) || 0));
   const hiddenFromIdx = Math.max(0, logs.length - histLimit);
   const busy = isOracleQueuedOrRunning();
   const parts = logs.length ? logs.map((it, idx) => buildMessageHtml(it, idx, hiddenFromIdx)) : [buildWelcomeHtml()];
@@ -477,5 +489,6 @@ export function mountAndBindOracleUI() {
       }
     });
 
+  bindOracleAutoCheckTipEvents();
   refreshOracleDiscoverDot();
 }

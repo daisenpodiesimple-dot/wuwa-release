@@ -17,7 +17,6 @@ import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { resolveGameDayKey } from './relation-sync.js';
 import {
-  FEIXUN_BYPASS_PRIME,
   FEIXUN_GEMINI_FLASH_FORMAT,
   FEIXUN_GEMINI_FLASH_ANTI_ROUTE,
   FEIXUN_OUTPUT_DEEPSEEK_REASONING,
@@ -26,7 +25,6 @@ import {
   buildCustomApiOption,
   buildFeixunScanInject,
   callFeixunGenerateRaw,
-  fxTailNoise,
   fxThinkingMode,
   getFeixunFrontPrompts,
   getFeixunProEntry,
@@ -60,17 +58,17 @@ const AVAILABILITY_DEEPSEEK_TEMPLATE = `
 </思考要求>`;
 
 const AVAILABILITY_GEMINI_FORMAT =
-  '\ncore_rules:\n  输出格式: |\n    <thinking>\n    守护者收到，这就来看看。\n    ${对于<cot>内3步问题的简短核对}\n    </thinking>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
+  '\ncore_rules:\n  输出格式: |\n    <thinking>\n    我即浪潮，这就来看看。\n    ${对于<cot>内3步问题的简短核对}\n    </thinking>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
 
 const AVAILABILITY_GLM_FORMAT =
-  '\ncore_rules:\n  *必须按此输出格式输出*: |\n    <think>\n    守护者收到，这就来看看。${对于<cot>内3步问题的简短核对}\n    </think>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
+  '\ncore_rules:\n  *必须按此输出格式输出*: |\n    <think>\n    我即浪潮，这就来看看。${对于<cot>内3步问题的简短核对}\n    </think>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
 
 function buildAvailabilityThinkingMessages() {
   const mode = fxThinkingMode();
   if (mode === 'gflash') {
     return [
       { role: 'system', content: FEIXUN_GEMINI_FLASH_FORMAT },
-      { role: 'user', content: fxTailNoise() + '\n' + FEIXUN_GEMINI_FLASH_ANTI_ROUTE + fxTailNoise() },
+      { role: 'system', content: FEIXUN_GEMINI_FLASH_ANTI_ROUTE },
     ];
   }
   if (mode === 'glm') {
@@ -83,8 +81,9 @@ function buildAvailabilityThinkingMessages() {
     ];
   }
   return [
+    { role: 'system', content: FEIXUN_GEMINI_FLASH_ANTI_ROUTE },
     { role: 'system', content: AVAILABILITY_GEMINI_FORMAT },
-    { role: 'assistant', content: '要求阅读完毕，开始简短核对。\n\n<thinking>\n' },
+    { role: 'assistant', content: '我即浪潮，开始简短核对。\n\n<thinking>\n' },
   ];
 }
 
@@ -355,7 +354,6 @@ export async function processAvailabilityTask(task) {
           'world_info_after',
           ...proEntries,
           'chat_history',
-          { role: 'system', content: FEIXUN_BYPASS_PRIME },
           { role: 'user', content: AVAILABILITY_FORMAT_LOCK },
           { role: 'system', content: AVAILABILITY_COT_PROMPT },
           'user_input',

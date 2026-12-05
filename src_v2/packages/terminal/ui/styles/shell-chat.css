@@ -138,6 +138,8 @@
 .fx-ball-notify.is-show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(-50%) scale(1); transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }
 .fx-ball-notify.side-l { right: calc(100% + 10px); left: auto; }
 .fx-ball-notify.side-r { left: calc(100% + 10px); right: auto; }
+#fx-floating-ball.fx-ball-no-bg .fx-ball-notify.side-l { right: calc(100% - var(--fx-ball-size, 52px) * 0.10); }
+#fx-floating-ball.fx-ball-no-bg .fx-ball-notify.side-r { left: calc(100% - var(--fx-ball-size, 52px) * 0.10); }
 .fx-ball-notify.edge-t { top: 0; transform: scale(0.95); }
 .fx-ball-notify.edge-t.is-show { transform: scale(1); }
 .fx-ball-notify.edge-b { top: auto; bottom: 0; transform: scale(0.95); }
@@ -241,9 +243,13 @@
 .fx-msg-bubble-transparent .feixun-emoji { width: 120px; height: 120px; max-width: 120px; max-height: 120px; border-radius: 12px; display: block; object-fit: contain; margin: 0; }
 
 .fx-emoji-msg-unit { display: inline-flex; align-items: center; position: relative; }
-.fx-emoji-img-box { position: relative; display: inline-block; line-height: 0; border-radius: 12px; }
-.fx-emoji-hover-tip { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%) translateY(4px); max-width: 114px; padding: 2px 7px; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #f8fafc; font-size: 10px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity 0.16s ease, transform 0.16s ease; z-index: 5; backdrop-filter: blur(4px); }
+.fx-emoji-img-box { position: relative; display: block; line-height: 0; font-size: 0; border-radius: 12px; }
+.fx-emoji-hover-tip { position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%) translateY(4px); max-width: 110px; padding: 2px 7px; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #f8fafc; font-size: 10px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity 0.16s ease, transform 0.16s ease; z-index: 5; backdrop-filter: blur(4px); }
 .fx-emoji-img-box:hover .fx-emoji-hover-tip { opacity: 1; transform: translateX(-50%) translateY(0); }
+#fx-main-panel .fx-emoji-fav-btn { position: absolute; top: 5px; right: 5px; z-index: 6; width: 20px; height: 20px; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(15, 23, 42, 0.62); color: rgba(248, 250, 252, 0.9); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 9.5px; line-height: 1; opacity: 0; pointer-events: none; transform: scale(0.86); backdrop-filter: blur(4px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22); transition: opacity 0.16s ease, transform 0.18s ease, color 0.16s ease, border-color 0.16s ease, background 0.16s ease; }
+#fx-main-panel .fx-emoji-img-box:hover .fx-emoji-fav-btn, #fx-main-panel .fx-emoji-fav-btn:focus-visible { opacity: 1; pointer-events: auto; transform: scale(1); }
+#fx-main-panel .fx-emoji-fav-btn:hover { color: #f5b82e; border-color: rgba(245, 184, 46, 0.72); background: rgba(15, 23, 42, 0.82); transform: scale(1.08); }
+#fx-main-panel .fx-emoji-fav-btn.is-fav { color: #f5b82e; border-color: rgba(245, 184, 46, 0.6); }
 .fx-emoji-inline-unit { display: inline-flex; align-items: center; vertical-align: middle; }
 .fx-typing-indicator { display: flex; align-items: center; gap: 4px; padding: 4px 8px; height: 24px; }
 .fx-dot { width: 6px; height: 6px; background-color: var(--fx-time); border-radius: 50%; animation: fxTypingBounce 1.4s infinite ease-in-out both; }

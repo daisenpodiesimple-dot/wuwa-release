@@ -5,6 +5,7 @@
 
 import { state, getInjSuffix, injectChangePrompt, triggerRerender, toast } from './state-settings.js';
 import { getEditData, tryApplyStoryLogic, saveMvuAndRender } from './mvu-editors.js';
+import { markUserBondEdit } from '../../../shared/contracts/mvu-keys.js';
 
 export async function resetClothing(charName) {
   if (!confirm(`确定要清空【${charName}】当前的着装，并指示AI重新撰写吗？\n\n(该操作会直接通知AI重新撰写，不受静默开关影响)`)) return;
@@ -236,26 +237,38 @@ export async function toggleCharPrivateModule(charName) {
   const d = await getEditData();
   const c = d.角色?.[charName];
   if (!c) return;
-  const hasPriv = Boolean(c.私密资料 || c.性爱状态);
-  const msg = hasPriv
+  const isBond = c.归属 === '牵绊' ? true : c.归属 === '同伴' ? false : Boolean(c.私密资料 || c.性爱状态);
+  const msg = isBond
     ? `确定将【${charName}】移回「同伴」子页并移除私密与性爱档案吗？`
     : `确定为【${charName}】开启私密档案并移入「牵绊」子页吗？`;
   if (!confirm(msg)) return;
   try {
+    markUserBondEdit();
     const mvuData = await saveMvuAndRender((md) => {
       const target = md?.stat_data?.角色?.[charName];
       if (!target) return false;
-      if (hasPriv) {
+      if (isBond) {
+        target.归属 = '同伴';
         delete target.私密资料;
         delete target.性爱状态;
       } else {
-        target.性爱状态 = { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0, _高潮次数上限: 5 };
-        target.私密资料 = { 已经历初夜: false, 性爱经验: '无', 持久痕迹: '无', 性爱日志: [] };
+        target.归属 = '牵绊';
+        if (!target.性爱状态) {
+          target.性爱状态 = { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0, _高潮次数上限: 5 };
+        }
+        if (!target.私密资料) {
+          target.私密资料 = { 已经历初夜: false, 性爱经验: '无', 持久痕迹: '无', 性爱日志: [] };
+        }
       }
     });
-    state.charSubTab = hasPriv ? 'companion' : 'bond';
+    injectChangePrompt(
+      isBond
+        ? `玩家已将角色【${charName}】划回「同伴」分组。`
+        : `玩家已将角色【${charName}】划入「牵绊」分组。`
+    );
+    state.charSubTab = isBond ? 'companion' : 'bond';
     state.currentActiveChar = charName;
-    toast.success(hasPriv ? `已将 ${charName} 移回同伴` : `已将 ${charName} 移入牵绊`);
+    toast.success(isBond ? `已将 ${charName} 移回同伴` : `已将 ${charName} 移入牵绊`);
     triggerRerender(mvuData.stat_data);
   } catch (e) { console.error(e); }
 }

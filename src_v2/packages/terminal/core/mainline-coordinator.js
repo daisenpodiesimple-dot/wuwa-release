@@ -35,6 +35,7 @@ import {
 } from './mainline-sync-store.js';
 import { createIncomingTransfer } from './payment-engine.js';
 import { syncMvuOnSceneNpcContacts } from './contact-unlock.js';
+import { maybeEnqueueAutoOracleCheck } from './oracle-engine.js';
 
 export { syncMainlineWorldbookToggle };
 
@@ -42,6 +43,7 @@ const activeAppointmentKeys = new Set();
 let settleTimer = null;
 let mainSafetyTimer = null;
 let generationWasStopped = false;
+let pendingPostGenSettle = false;
 let lastSettledSignature = '';
 let isSettling = false;
 
@@ -197,6 +199,7 @@ export async function deleteCheckpointById(apptKey) {
 
 async function executePostTurnSettle() {
   if (uiState.disposed || sharedQueue.isMainGenerating || generationWasStopped || isSettling) return;
+  if (sharedQueue.isMainGenerating) return;
   const latestId = apiGetLastMessageId();
   if (latestId < 0) return;
 
@@ -210,9 +213,12 @@ async function executePostTurnSettle() {
   lastSettledSignature = sig;
 
   isSettling = true;
+  const isPostGenTurn = pendingPostGenSettle;
+  pendingPostGenSettle = false;
   try {
     const cfg = getFxGlobalConfig();
     if (cfg.mainline_linkage?.enabled === false) {
+      if (isPostGenTurn) await maybeEnqueueAutoOracleCheck(enqueueTask);
       await checkProactiveTrigger();
       await checkAutoMomentsTrigger(latestId);
       await checkAutoForumTrigger(latestId);
@@ -264,6 +270,7 @@ async function executePostTurnSettle() {
       if (!triggeredAiTask) triggeredAiTask = await checkAndFireDueCheckpoints();
     }
 
+    if (isPostGenTurn) await maybeEnqueueAutoOracleCheck(enqueueTask);
     uiHooks.renderCheckpointsMonitor();
     if (incomingCount > 0 || triggeredAiTask) await markProactiveFloorCooldown(latestId);
     else {
@@ -307,6 +314,7 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
 
   registerHostEvent(te.GENERATION_STOPPED || 'generation_stopped', () => {
     generationWasStopped = true;
+    pendingPostGenSettle = false;
     sharedQueue.isMainGenerating = false;
     clearTimers();
   }, disposables);
@@ -315,6 +323,7 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     sharedQueue.isMainGenerating = false;
     if (mainSafetyTimer) { clearTimeout(mainSafetyTimer); mainSafetyTimer = null; }
     if (uiState.disposed || sharedQueue.proactiveVer !== myProactiveVer || generationWasStopped) return;
+    pendingPostGenSettle = true;
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => { settleTimer = null; executePostTurnSettle(); }, 1200);
   }, disposables);
@@ -324,13 +333,13 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     if (!mvu?.events?.VARIABLE_UPDATE_ENDED) return false;
     registerHostEvent(mvu.events.VARIABLE_UPDATE_ENDED, () => {
       if (uiState.disposed || sharedQueue.proactiveVer !== myProactiveVer) return;
-      if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+      if (!sharedQueue.isMainGenerating && settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
       setTimeout(() => {
         if (uiState.disposed) return;
         syncMvuOnSceneNpcContacts().then(() => {
           if (!uiState.disposed && !uiState.currentChatChar) uiHooks.buildContactList();
         }).catch(() => {});
-        executePostTurnSettle();
+        if (!sharedQueue.isMainGenerating) executePostTurnSettle();
       }, 80);
     }, disposables);
     return true;
@@ -353,11 +362,17 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     te.MESSAGE_DELETED || 'message_deleted', te.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted',
   ].forEach((evName) => registerHostEvent(evName, scheduleReconcile, disposables));
 
+  syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {});
+
   registerHostEvent(te.CHAT_CHANGED || 'chat_id_changed', () => {
     clearTimers();
     lastSettledSignature = '';
     generationWasStopped = false;
+    pendingPostGenSettle = false;
     isSettling = false;
+    setTimeout(() => {
+      if (!uiState.disposed) syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {});
+    }, 120);
     activeAppointmentKeys.clear();
     sharedQueue.firedMainlineHashes = [];
     scheduleReconcile();

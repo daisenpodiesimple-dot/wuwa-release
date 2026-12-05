@@ -24,6 +24,7 @@ import {
   clearMomentsCover,
 } from '../core/moments-media.js';
 import { requestMomentReactions } from '../core/moments-engine.js';
+import { ensureMomentsPageForIndex } from '../core/feed-time-pager.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
 import {
   openFxModal,
@@ -299,7 +300,7 @@ export function bindMomentsComposeAndOverlays({
     inputSel: '#fx-mom-search-input',
     clearSel: '#fx-mom-search-clear',
     focusDelay: 160,
-    onSearch: () => applyMomentsSearchFilter(),
+    onSearch: () => { renderMomentsView(); },
     onToggle: () => { if (typeof onSyncScrollHeader === 'function') onSyncScrollHeader(); },
   });
 
@@ -347,6 +348,11 @@ export function bindMomentsComposeAndOverlays({
   p$('#fx-mom-notif-body').on('click', '[data-jump-post]', function () {
     const pid = p$(this).attr('data-jump-post');
     closeFxModal('#fx-mom-notif-modal');
+    const idx = (getMomentsStore().posts || []).findIndex((x) => x && x.id === pid);
+    if (idx >= 0) {
+      ensureMomentsPageForIndex(idx);
+      renderMomentsView();
+    }
     const card = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${pid}"]`)[0];
     if (card) {
       card.scrollIntoView({ behavior: 'smooth', block: 'center' });

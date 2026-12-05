@@ -10,6 +10,9 @@
   box-sizing: border-box;
 }
 #fx-main-panel.fx-in-chat .fx-header-main {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+#fx-main-panel.fx-in-chat.fx-no-backdrop .fx-header-main {
   grid-template-columns: 68px minmax(0, 1fr) 68px;
 }
 .fx-header-side {

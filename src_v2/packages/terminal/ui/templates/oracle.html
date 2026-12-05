@@ -57,6 +57,18 @@
 
     <div class="fx-ora-stream" id="fx-ora-stream"></div>
 
+    <div class="fx-ora-autocheck-tip" id="fx-ora-autocheck-tip" style="display:none;">
+      <div class="fx-ora-sug-head">
+        <span class="fx-ora-sug-title">自动检查剧情</span>
+        <button type="button" class="fx-ora-tip-close" data-ora-tip="dismiss" title="关闭提示">✕</button>
+      </div>
+      <div class="fx-ora-sug-text" id="fx-ora-autocheck-text"></div>
+      <div class="fx-ora-sug-btns">
+        <button type="button" class="fx-ora-act-btn is-fill" data-ora-tip="keep">保留开启</button>
+        <button type="button" class="fx-ora-act-btn" data-ora-tip="disable">关闭自动检查</button>
+      </div>
+    </div>
+
     <div class="fx-ora-quick-bar">
       <button type="button" class="fx-ora-qbtn" data-ora-quick="check_plot">检查剧情</button>
       <button type="button" class="fx-ora-qbtn" data-ora-quick="diagnose">检查变量</button>
@@ -93,6 +105,7 @@
       <div class="fx-set-sec">
         <div class="fx-set-group-hdr"><span>巡检与上下文</span></div>
         <div class="fx-set-card">
+          <div class="fx-set-monitor" id="fx-ora-monitor"></div>
           <div class="fx-set-row">
             <div class="lbl"><b>定期自动检查剧情</b><small>含后日谈模式，到楼数自动入队检查剧情偏移并亮红点提醒</small></div>
             <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-ora-cfg-auto" checked><span class="fx-slider"></span></label></div>
@@ -114,9 +127,9 @@
           <div class="fx-set-srow">
             <div class="s-head">
               <span class="s-lbl">附带神鱼聊天上下文条数</span>
-              <span class="fx-num-wrap"><input type="number" id="val-orahistory" class="fx-num-edit" min="0" max="30" step="1" value="8"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-orahistory">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-orahistory">▼</button></span></span>
+              <span class="fx-num-wrap"><input type="number" id="val-orahistory" class="fx-num-edit" min="0" max="30" step="1" value="6"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-orahistory">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-orahistory">▼</button></span></span>
             </div>
-            <input type="range" class="fx-set-slider" id="fx-ora-cfg-history" min="0" max="30" value="8">
+            <input type="range" class="fx-set-slider" id="fx-ora-cfg-history" min="0" max="30" value="6">
           </div>
           <div class="fx-set-row">
             <div class="lbl"><b>检查剧情自动附带章节范围</b><small>未在顶栏手动勾选章节时生效</small></div>

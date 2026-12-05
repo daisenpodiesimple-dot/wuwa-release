@@ -52,6 +52,23 @@ export function markUserIdentityEdit() {
 }
 
 /**
+ * 标记用户主动切换了角色归属（牵绊 / 同伴，通知剧情逻辑脚本放行本次修改）
+ */
+export function markUserBondEdit() {
+  const now = Date.now();
+  try {
+    window[ALLOWED_GLOBAL_KEYS.FX_USER_BOND_EDIT] = now;
+  } catch {
+    // ignore
+  }
+  try {
+    getHostWindow()[ALLOWED_GLOBAL_KEYS.FX_USER_BOND_EDIT] = now;
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * 调用剧情逻辑脚本暴露的 calculateStoryLogic 派生修正函数（若已加载）
  * @param {Record<string, any>} statData
  * @returns {Record<string, any>}

@@ -8,49 +8,29 @@ import { uiState } from '../core/state.js';
 import { getFxUserProfile } from '../core/storage-config.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import {
-  MOMENTS_PLAYER_TOKEN,
-  getMomentsConfig,
-  getMomentsStore,
-  markMomentsRead,
-  addPlayerMomentComment,
-  togglePlayerMomentLike,
-  toggleMomentMainlineSync,
-  deleteMomentPost,
-  deleteMomentComment,
+  MOMENTS_PLAYER_TOKEN, getMomentsConfig, getMomentsStore, markMomentsRead,
+  addPlayerMomentComment, togglePlayerMomentLike, toggleMomentMainlineSync, deleteMomentPost, deleteMomentComment,
 } from '../core/moments-store.js';
 import { buildMomentsPlan } from '../core/moments-planner.js';
 import { loadMomentsCoverUrl } from '../core/moments-media.js';
 import {
-  requestMomentsFeed,
-  requestMomentReactions,
-  hasPendingMomentsTask,
-  cancelQueuedMomentPostTasks,
+  requestMomentsFeed, requestMomentReactions, hasPendingMomentsTask, cancelQueuedMomentPostTasks,
 } from '../core/moments-engine.js';
-import { syncHeaderAndViews, openTerminalToChat, switchRootTab } from './shell-layout.js';
+import {
+  resetMomentsPageLimit, expandMomentsPageLimit, isMomentsSortByTimeEnabled, toggleMomentsSortByTime,
+} from '../core/feed-time-pager.js';
+import { syncHeaderAndViews, switchRootTab } from './shell-layout.js';
+import { openCharTagsModal } from './char-tags-modal.js';
 import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
 import { createImmersiveScrollController, createOverlayScrollbarController } from './kit/media.js';
+import { fxCloseEmojiPanel, fxRestoreEmojiPanelToChat, fxOpenScopedEmojiPicker } from './emoji-panel-ui.js';
 import {
-  fxCloseEmojiPanel,
-  fxRestoreEmojiPanelToChat,
-  fxOpenScopedEmojiPicker,
-} from './emoji-panel-ui.js';
-import {
-  hydrateMomentPhotos,
-  updateDiscoverBadge,
-  renderDiscoverTab,
-  buildMomentsStreamHtml,
-  buildInteractBoxHtml,
-  buildReplyDrawerInnerHtml,
-  buildMainlineSyncChipHtml,
+  hydrateMomentPhotos, updateDiscoverBadge, renderDiscoverTab,
+  buildMomentsStreamHtml, buildInteractBoxHtml, buildReplyDrawerInnerHtml, buildMainlineSyncChipHtml,
 } from './moments-render.js';
 import {
-  setMomentsHasCustomCover,
-  syncComposeWorldPlace,
-  openMomentsDigestModal,
-  openRefreshRegionSheet,
-  updateComposeAudienceUI,
-  applyMomentsSearchFilter,
-  bindMomentsComposeAndOverlays,
+  setMomentsHasCustomCover, syncComposeWorldPlace, openMomentsDigestModal,
+  openRefreshRegionSheet, updateComposeAudienceUI, applyMomentsSearchFilter, bindMomentsComposeAndOverlays,
 } from './moments-compose-ui.js';
 import momentsViewHtml from './templates/moments-view.html';
 
@@ -214,6 +194,7 @@ export function renderMomentsView() {
   }).catch(() => {});
 
   const plan = buildMomentsPlan(null);
+  p$('#fx-mom-pop-sort').toggleClass('is-active', isMomentsSortByTimeEnabled());
   const busyFeed = hasPendingMomentsTask(null);
   p$('#fx-moments-refresh-btn').toggleClass('is-spinning', busyFeed);
   updateComposeAudienceUI(plan.friends);
@@ -236,7 +217,8 @@ export function renderMomentsView() {
         : 0;
   uiState.pendingMomentsScrollTop = null;
   const $stream = p$('#fx-mom-stream');
-  $stream.html(buildMomentsStreamHtml(plan, { activeReplyPostId, activeReplyTarget, activeReplyCommentId }));
+  const hasSearch = Boolean(String(p$('#fx-mom-search-input').val() || '').trim());
+  $stream.html(buildMomentsStreamHtml(plan, { activeReplyPostId, activeReplyTarget, activeReplyCommentId, hasSearch }));
   $stream.find('.fx-mom-reply-input').each(function () { bindEmojiTokenInput(this); });
   hydrateMomentPhotos($stream);
   applyMomentsSearchFilter();
@@ -250,6 +232,7 @@ export function renderMomentsView() {
 }
 
 export async function openMomentsSubView() {
+  resetMomentsPageLimit();
   uiState.activeOverlayView = null;
   uiState.activeRootTab = 'discover';
   uiState.activeDiscoverSubView = 'moments';
@@ -312,7 +295,19 @@ export function mountAndBindMomentsUI() {
     }
     openRefreshRegionSheet();
   });
-  p$('#fx-mom-scroll').on('scroll', () => syncScrollHeaderState());
+  p$('#fx-mom-scroll').on('scroll', function () {
+    syncScrollHeaderState();
+    const hasSearch = Boolean(String(p$('#fx-mom-search-input').val() || '').trim());
+    if (!hasSearch && this.scrollHeight - this.scrollTop - this.clientHeight <= 140) {
+      if (expandMomentsPageLimit(getMomentsStore().posts.length)) renderMomentsView();
+    }
+  });
+  p$('#fx-mom-pop-sort').on('click', async () => {
+    const on = await toggleMomentsSortByTime();
+    const sc = p$('#fx-mom-scroll')[0]; if (sc) sc.scrollTop = 0;
+    renderMomentsView();
+    showMomentsToast(on ? '已按时间从新到旧排序' : '已恢复默认排序', false);
+  });
   syncMomentsScrollbar(true);
   p$('#fx-mom-hero-avatar').on('click', (e) => { e.stopPropagation(); switchRootTab('me'); });
 
@@ -354,8 +349,10 @@ export function mountAndBindMomentsUI() {
       if (charKey) {
         const scrollEl = p$('#fx-mom-scroll')[0];
         const momentsScrollTop = scrollEl ? scrollEl.scrollTop : 0;
-        fxRestoreEmojiPanelToChat();
-        openTerminalToChat(charKey, { returnToMoments: true, momentsScrollTop });
+        openCharTagsModal(charKey, {
+          onBeforeChat: () => fxRestoreEmojiPanelToChat(),
+          chatOpts: { returnToMoments: true, momentsScrollTop },
+        });
       }
     })
     .on('click', '[data-mom-action="like"]', async function () {
@@ -395,6 +392,9 @@ export function mountAndBindMomentsUI() {
       refreshSyncChipsInPlace();
       syncMomentsToWorldbookIfNeeded().catch(() => {});
       showMomentsToast(excluded ? '已将该动态排除出正文同步' : '已恢复该动态正文同步', false);
+    })
+    .on('click', '[data-mom-action="load-more"]', function () {
+      if (expandMomentsPageLimit(getMomentsStore().posts.length)) renderMomentsView();
     })
     .on('click', '[data-mom-action="delete"]', async function () {
       const postId = p$(this).attr('data-post-id');

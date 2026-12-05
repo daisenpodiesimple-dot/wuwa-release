@@ -30,8 +30,15 @@ function cancelPendingPortraitSwap() {
   }
 }
 
+export function isBondChar(c) {
+  if (!c || typeof c !== 'object') return false;
+  if (c.归属 === '牵绊') return true;
+  if (c.归属 === '同伴') return false;
+  return Boolean(c.私密资料 || c.性爱状态);
+}
+
 export function hasPrivateModule(c) {
-  return Boolean(c && (c.私密资料 || c.性爱状态));
+  return isBondChar(c);
 }
 
 function syncCharSubTheme(activeSub) {
@@ -100,8 +107,8 @@ export function renderCharsTab(sd) {
       return aHere ? -1 : 1;
     });
 
-  const bondKeys = sortByPresence(Object.keys(roles).filter((k) => hasPrivateModule(roles[k])));
-  const compKeys = sortByPresence(Object.keys(roles).filter((k) => !hasPrivateModule(roles[k])));
+  const bondKeys = sortByPresence(Object.keys(roles).filter((k) => isBondChar(roles[k])));
+  const compKeys = sortByPresence(Object.keys(roles).filter((k) => !isBondChar(roles[k])));
 
   // 若用户未手动切换过且牵绊为空，自动默认进入同伴页
   if (!state.charSubTabUserPicked) {
@@ -252,7 +259,7 @@ export async function renderCharDetail(name, d) {
   const intimacy = Number(rel.亲密度 ?? 0);
   const isHere = String(d.是否在场) === 'true';
   const hasContact = d.联系方式 === true;
-  const hasPriv = hasPrivateModule(d);
+  const hasPriv = isBondChar(d);
   const priv = d.私密资料 || {};
   const isSex = hasPriv && String(d.性爱状态?.是否正在性爱) === 'true';
   const safeNameAttr = escHtml(name);

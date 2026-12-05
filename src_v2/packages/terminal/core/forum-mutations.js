@@ -12,6 +12,7 @@ import {
   normalizeForumIp,
   resolveForumIdFromHint,
 } from '../data/forum-config.js';
+import { resolveFeedMinutesAgo } from './feed-time-pager.js';
 import {
   makeUniqueForumId,
   getForumStore,
@@ -187,19 +188,28 @@ export async function applyAiForumFeed(plan, parsed, { markUnread = false } = {}
     const s = getForumStore();
     const baseTime = plan.worldCtx?.time || getCurrentGameTime();
     const floorId = plan.worldCtx?.floorId ?? Math.max(0, apiGetLastMessageId());
-    const list = Array.isArray(parsed?.posts) ? parsed.posts : [];
+    const rawList = Array.isArray(parsed?.posts) ? parsed.posts : [];
+    let prevOff = 0;
+    const list = rawList
+      .map((it, idx) => {
+        const minAgo = resolveFeedMinutesAgo(it.minutesAgo, idx, prevOff);
+        prevOff = minAgo;
+        return { ...it, _minAgo: minAgo };
+      })
+      .sort((a, b) => a._minAgo - b._minAgo);
     const newEntries = [];
-    let accOffsetMin = list.length > 1 ? Math.floor(Math.random() * 4) : 0;
     const baseTs = Date.now();
 
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
-      if (i > 0) accOffsetMin += 12 + Math.floor(Math.random() * 20);
+      const accOffsetMin = item._minAgo;
       const postTime = shiftForumGameTime(baseTime, -accOffsetMin);
       const postTs = baseTs - accOffsetMin * 60000;
-      let replyMinOffset = 2;
+      const replySpan = Math.max(4, Math.floor(accOffsetMin * 0.75));
+      const avgStep = Math.max(2, Math.floor(replySpan / Math.max(2, (item.replies?.length || 1) + 1)));
+      let replyMinOffset = 1;
       const replies = (item.replies || []).map((r, ri) => {
-        replyMinOffset += 1 + Math.floor(Math.random() * 4);
+        replyMinOffset += Math.max(1, Math.floor(avgStep * (0.5 + Math.random() * 0.8)));
         const rTime = shiftForumGameTime(postTime, Math.min(accOffsetMin, replyMinOffset));
         let subMinOffset = replyMinOffset;
         const subs = (r.subs || []).map((sub, si) => {

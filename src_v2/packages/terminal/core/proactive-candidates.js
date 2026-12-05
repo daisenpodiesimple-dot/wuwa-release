@@ -16,6 +16,7 @@ import {
   getFeixunLogs,
 } from './storage-config.js';
 import { isCharUnavailableToday } from './availability-store.js';
+import { fxParseGameTime } from './time-quote.js';
 
 export function getProactiveConfig() {
   let g = null;
@@ -35,6 +36,11 @@ export function getProactiveConfig() {
   if (typeof g.affinity_weight !== 'boolean') g.affinity_weight = true;
   if (typeof g.affinity_threshold !== 'number') g.affinity_threshold = 50;
   if (typeof g.suppress_streak !== 'boolean') g.suppress_streak = true;
+  if (typeof g.quiet_hours_enabled !== 'boolean') g.quiet_hours_enabled = true;
+  if (typeof g.quiet_start !== 'number' || Number.isNaN(g.quiet_start)) g.quiet_start = 0;
+  if (typeof g.quiet_end !== 'number' || Number.isNaN(g.quiet_end)) g.quiet_end = 8;
+  g.quiet_start = Math.max(0, Math.min(23, Math.floor(g.quiet_start)));
+  g.quiet_end = Math.max(0, Math.min(24, Math.floor(g.quiet_end)));
 
   let st = null;
   try {
@@ -63,6 +69,9 @@ export async function saveProactiveConfig(s) {
       probability: s.probability,
       affinity_weight: s.affinity_weight,
       suppress_streak: s.suppress_streak,
+      quiet_hours_enabled: s.quiet_hours_enabled !== false,
+      quiet_start: Math.max(0, Math.min(23, Math.floor(Number(s.quiet_start) || 0))),
+      quiet_end: Math.max(0, Math.min(24, Math.floor(Number.isFinite(Number(s.quiet_end)) ? Number(s.quiet_end) : 8))),
     };
     const globalCfg = getFxGlobalConfig();
     globalCfg.proactive = gCfg;
@@ -78,6 +87,20 @@ export async function saveProactiveConfig(s) {
   } catch {
     // ignore
   }
+}
+
+export function isInProactiveQuietHours(config, gameTimeStr) {
+  if (!config || config.quiet_hours_enabled === false) return false;
+  const parsed = fxParseGameTime(gameTimeStr);
+  if (!parsed || !parsed.hasClock) return false;
+  const h = parsed.hour;
+  const start = Math.max(0, Math.min(23, Math.floor(Number(config.quiet_start) || 0)));
+  const rawEnd = Number.isFinite(Number(config.quiet_end)) ? Math.floor(Number(config.quiet_end)) : 8;
+  const end = Math.max(0, Math.min(24, rawEnd));
+  if (start === 0 && end === 24) return true;
+  const endMod = end % 24;
+  if (start === endMod) return false;
+  return start < endMod ? h >= start && h < endMod : h >= start || h < endMod;
 }
 
 export function getFemaleCharMap() {

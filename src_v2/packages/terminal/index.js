@@ -46,6 +46,8 @@ import { checkAndEnqueueSummaries } from './core/summary-engine.js';
 import { migrateLegacyFeixunTimesIfNeeded } from './core/feixun-time-migration.js';
 import { syncChattedContactsForRover } from './core/proactive-candidates.js';
 import { reconcileUnavailableWithPresence } from './core/availability-store.js';
+import { syncMvuOnSceneNpcContacts } from './core/contact-unlock.js';
+import { resetMomentsPageLimit, resetForumPageLimit } from './core/feed-time-pager.js';
 import { publishMainlineBridge, initMainlineCoordinator } from './core/mainline-coordinator.js';
 import { renderAllMainlineSmsCards, initMainlineSmsCardObserver } from './core/mainline-sms-cards.js';
 import { cgState, recordCGUnlock, matchCGCharacter, refreshAffections, syncCgToVariables, initCgConfig, fetchCgMap } from './core/cg-store.js';
@@ -114,8 +116,8 @@ import { openForumSettingsView, bindForumSettingsEvents } from './ui/forum-setti
 import { disposePaymentTimers } from './core/payment-engine.js';
 import { renderWalletView } from './ui/payment-ui.js';
 import { handleMainlineBountyDones } from './core/bounty-engine.js';
-import { enqueueTask } from './core/task-queue.js';
-import { maybeEnqueueAutoOracleCheck, syncOracleGuardInjection } from './core/oracle-engine.js';
+import { syncOracleGuardInjection } from './core/oracle-engine.js';
+import { handleTerminalShieldSettingsReady } from './core/prompt-shield.js';
 import { renderBountyView, mountAndBindBountyUI, openBountySubView } from './ui/bounty-tab-ui.js';
 import { openBountySettingsView, bindBountySettingsEvents } from './ui/bounty-settings-ui.js';
 import { renderOracleView, handleOracleBack, refreshOracleDiscoverDot, mountAndBindOracleUI } from './ui/oracle-tab-ui.js';
@@ -349,6 +351,8 @@ async function bootTerminalRuntime() {
       uiState.momentsStatusText = '';
       uiState.forumStatusText = '';
       uiState.bountyStatusText = '';
+      resetMomentsPageLimit();
+      resetForumPageLimit();
       resetForumUiForChatChange();
       syncOracleGuardInjection();
       refreshOracleDiscoverDot();
@@ -375,6 +379,11 @@ async function bootTerminalRuntime() {
     syncSharedQueueLength();
     cleanDirtyFeixunData();
   }, 1000);
+
+  const settingsReadyEvent =
+    (typeof tavern_events !== 'undefined' && tavern_events.CHAT_COMPLETION_SETTINGS_READY) ||
+    'chat_completion_settings_ready';
+  registerHostEvent(settingsReadyEvent, handleTerminalShieldSettingsReady, disposables);
 
   // 监听主聊天生成结束（最新 AI 楼层 CG 解锁与幻觉标签自净；主动消息与飞讯联动统一由 initMainlineCoordinator 仲裁）
   const genEndedEvent =
@@ -416,6 +425,7 @@ async function bootTerminalRuntime() {
   (async () => {
     await waitMvuReadyOptional();
     if (uiState.disposed) return;
+    await syncMvuOnSceneNpcContacts(null, { silent: true });
     await initCgConfig();
     await fetchCgMap();
     await syncCgToVariables();
@@ -438,8 +448,8 @@ async function bootTerminalRuntime() {
           updateDiscoverBadge();
           renderDiscoverTab();
           syncBountyToWorldbook().catch(() => {});
-          maybeEnqueueAutoOracleCheck(enqueueTask).catch(() => {});
-          if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') renderOracleView();
+          syncOracleGuardInjection();
+          if (!uiState.activeOverlayView && uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') renderOracleView();
           if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') renderForumView();

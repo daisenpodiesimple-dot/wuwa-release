@@ -4,7 +4,6 @@
  */
 
 import { readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
-import { FEIXUN_BYPASS_PRIME } from '../data/ai-prompts-data.js';
 import {
   getOraclePersona,
   buildOraclePersonaBlock,
@@ -156,7 +155,7 @@ export async function processOracleTask(task) {
   const persona = getOraclePersona(cfg.personaId);
   const personaBlock = buildOraclePersonaBlock(cfg.personaId, cfg.customPersonaText);
   const personaMsgs = personaBlock ? [{ role: 'system', content: personaBlock }] : [];
-  const historyMsgs = buildRecentOracleHistory(cfg.oracleHistoryCount ?? 8, userPreAppended);
+  const historyMsgs = buildRecentOracleHistory(cfg.oracleHistoryCount ?? 6, userPreAppended);
 
   let generateConfig;
   let fedSummary = '';
@@ -194,7 +193,6 @@ export async function processOracleTask(task) {
       custom_api: buildCustomApiOption(),
       ordered_prompts: [
         ...getFeixunFrontPrompts(),
-        { role: 'system', content: FEIXUN_BYPASS_PRIME },
         { role: 'user', content: ORACLE_PLOT_FORMAT_LOCK },
         { role: 'system', content: ORACLE_PLOT_SYSTEM_PROMPT },
         ...personaMsgs,
@@ -252,7 +250,6 @@ export async function processOracleTask(task) {
           ...(personaProText ? [{ role: 'system', content: personaProText }] : []),
           'chat_history',
           ...(fallbackRules ? [{ role: 'system', content: fallbackRules }] : []),
-          { role: 'system', content: FEIXUN_BYPASS_PRIME },
           { role: 'user', content: ORACLE_DIAGNOSE_FORMAT_LOCK },
           { role: 'system', content: ORACLE_DIAGNOSE_SYSTEM_PROMPT },
           ...personaMsgs,
@@ -282,7 +279,6 @@ export async function processOracleTask(task) {
           'dialogue_examples',
           ...(personaProText ? [{ role: 'system', content: personaProText }] : []),
           'chat_history',
-          { role: 'system', content: FEIXUN_BYPASS_PRIME },
           { role: 'user', content: ORACLE_CHAT_FORMAT_LOCK },
           { role: 'system', content: ORACLE_CHAT_SYSTEM_PROMPT },
           ...personaMsgs,
@@ -355,18 +351,32 @@ export async function processOracleTask(task) {
     uiState.activeRootTab === 'discover' &&
     uiState.activeDiscoverSubView === 'oracle';
   if (isAuto) {
-    await saveOracleChatMeta({ lastAutoFloor: apiGetLastMessageId(), hasUnread: !inOracleView });
+    const curCfg = getOracleConfig();
+    await saveOracleChatMeta({
+      lastAutoFloor: apiGetLastMessageId(),
+      hasUnread: !inOracleView,
+      ...(curCfg.autoCheckPromptDismissed ? {} : { autoCheckDoneOnce: true }),
+    });
     uiHooks.refreshOracleDiscoverDot?.();
+  } else if (mode === 'check_plot') {
+    await saveOracleChatMeta({ lastAutoFloor: apiGetLastMessageId() });
   }
   if (inOracleView) uiHooks.renderOracleView?.();
 }
 
 export async function maybeEnqueueAutoOracleCheck(enqueueTaskFn) {
   syncOracleGuardInjection();
+  if (sharedQueue.isMainGenerating) return;
   const cfg = getOracleConfig();
   if (!cfg.autoCheckEnabled) return;
   const lastId = apiGetLastMessageId();
   if (lastId <= 2) return;
+  const latestMsg = apiGetChatMessages(lastId, {
+    role: 'all',
+    hide_state: 'all',
+    include_swipes: false,
+  })?.[0];
+  if (!latestMsg || latestMsg.role !== 'assistant') return;
 
   const interval = Math.max(3, Math.min(30, Number(cfg.autoCheckInterval) || 10));
   const meta = getOracleChatMeta();
@@ -378,7 +388,6 @@ export async function maybeEnqueueAutoOracleCheck(enqueueTaskFn) {
   if (lastId - lastFloor < interval) return;
   if (sharedQueue.generationQueue.some((t) => t && t.type === 'oracle' && !t._cancelled)) return;
 
-  await saveOracleChatMeta({ lastAutoFloor: lastId });
   await enqueueTaskFn({
     type: 'oracle',
     charKey: 'oracle',

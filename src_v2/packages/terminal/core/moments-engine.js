@@ -3,7 +3,7 @@
  * @description 好友动态 AI 生成引擎（2:2:3 透明选人、入选角色批量 [Pro] 注入、原生世界书自然触发其余角色、保留私聊上下文与有限视角、JSON 容错自动重试）
  */
 
-import { FEIXUN_BYPASS_PRIME, FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
+import { FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
 import {
   MOMENTS_FORMAT_LOCK,
   MOMENTS_RULE_PROMPT,
@@ -180,7 +180,6 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
           'world_info_after',
           ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
           'chat_history',
-          { role: 'system', content: FEIXUN_BYPASS_PRIME },
           { role: 'user', content: MOMENTS_FORMAT_LOCK },
           { role: 'system', content: MOMENTS_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },
           ...(emojiBlock ? [{ role: 'system', content: emojiBlock }] : []),

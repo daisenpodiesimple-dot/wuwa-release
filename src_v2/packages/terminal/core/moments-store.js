@@ -3,15 +3,12 @@
  * @description 好友动态存档读写、唯一 ID 生成与存量撞 ID 自愈、新互动通知与配置管理
  */
 
-import {
-  apiGetVariables,
-  apiInsertOrAssignVariables,
-  apiGetLastMessageId,
-} from './host-env.js';
+import { apiGetVariables, apiInsertOrAssignVariables, apiGetLastMessageId } from './host-env.js';
 import { withStoreLock, uiHooks } from './state.js';
 import { getFxGlobalConfig, saveFxGlobalConfig } from './storage-config.js';
 import { getCurrentGameTime, fxParseGameTime, getDisplayName } from './time-quote.js';
 import { deleteMomentMedia } from './moments-media.js';
+import { resolveFeedMinutesAgo } from './feed-time-pager.js';
 
 export const MOMENTS_PLAYER_TOKEN = '__PLAYER__';
 
@@ -38,6 +35,7 @@ export const DEFAULT_MOMENTS_CONFIG = Object.freeze({
   sync_depth: 4,
   max_participants: 8,
   posts_per_refresh: 3,
+  sort_by_time: false,
 });
 
 function clampInt(val, min, max, fallback) {
@@ -52,21 +50,15 @@ export function getMomentsConfig() {
     floor_gap: clampInt(g.floor_gap, 3, 20, DEFAULT_MOMENTS_CONFIG.floor_gap),
     probability: clampInt(g.probability, 5, 100, DEFAULT_MOMENTS_CONFIG.probability),
     auto_notify: typeof g.auto_notify === 'boolean' ? g.auto_notify : DEFAULT_MOMENTS_CONFIG.auto_notify,
-    auto_react_player:
-      typeof g.auto_react_player === 'boolean'
-        ? g.auto_react_player
-        : DEFAULT_MOMENTS_CONFIG.auto_react_player,
+    auto_react_player: typeof g.auto_react_player === 'boolean' ? g.auto_react_player : DEFAULT_MOMENTS_CONFIG.auto_react_player,
     gender_filter: ['all', 'female', 'male'].includes(g.gender_filter) ? g.gender_filter : 'all',
-    sync_to_mainline:
-      typeof g.sync_to_mainline === 'boolean' ? g.sync_to_mainline : DEFAULT_MOMENTS_CONFIG.sync_to_mainline,
-    sync_prioritize_interacted:
-      typeof g.sync_prioritize_interacted === 'boolean'
-        ? g.sync_prioritize_interacted
-        : DEFAULT_MOMENTS_CONFIG.sync_prioritize_interacted,
+    sync_to_mainline: typeof g.sync_to_mainline === 'boolean' ? g.sync_to_mainline : DEFAULT_MOMENTS_CONFIG.sync_to_mainline,
+    sync_prioritize_interacted: typeof g.sync_prioritize_interacted === 'boolean' ? g.sync_prioritize_interacted : DEFAULT_MOMENTS_CONFIG.sync_prioritize_interacted,
     sync_limit: clampInt(g.sync_limit, 3, 10, DEFAULT_MOMENTS_CONFIG.sync_limit),
     sync_depth: clampInt(g.sync_depth, 0, 20, DEFAULT_MOMENTS_CONFIG.sync_depth),
     max_participants: clampInt(g.max_participants, 4, 15, DEFAULT_MOMENTS_CONFIG.max_participants),
     posts_per_refresh: clampInt(g.posts_per_refresh, 1, 5, DEFAULT_MOMENTS_CONFIG.posts_per_refresh),
+    sort_by_time: typeof g.sort_by_time === 'boolean' ? g.sort_by_time : DEFAULT_MOMENTS_CONFIG.sort_by_time,
   };
 }
 
@@ -177,7 +169,7 @@ export function getMomentsStore() {
   return emptyStore();
 }
 
-async function saveMomentsStore(store) {
+export async function saveMomentsStore(store) {
   const clean = {
     posts: Array.isArray(store.posts) ? store.posts.slice(0, 80) : [],
     checkedTickets: Array.isArray(store.checkedTickets) ? store.checkedTickets.slice(-80) : [],
@@ -366,14 +358,20 @@ export async function applyAiMomentsPosts(plan, parsedPosts, { markUnread = fals
     const s = getMomentsStore();
     const baseTime = plan.worldCtx?.time || getCurrentGameTime();
     const floorId = plan.worldCtx?.floorId ?? Math.max(0, apiGetLastMessageId());
-    const list = Array.isArray(parsedPosts) ? parsedPosts : [];
+    const rawList = Array.isArray(parsedPosts) ? parsedPosts : [];
+    let fallbackPrev = 0;
+    const list = rawList
+      .map((it, idx) => {
+        const minAgo = resolveFeedMinutesAgo(it.minutesAgo, idx, fallbackPrev);
+        fallbackPrev = minAgo;
+        return { ...it, _minAgo: minAgo };
+      })
+      .sort((a, b) => a._minAgo - b._minAgo);
     const newEntries = [];
-    // 同批多条动态时间自然微错开：第 0 条最新（0~2分前），后续逐条往前错开 6~15 分钟
-    let accOffsetMin = list.length > 1 ? Math.floor(Math.random() * 2) : 0;
     const baseTs = Date.now();
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
-      if (i > 0) accOffsetMin += 6 + Math.floor(Math.random() * 10);
+      const accOffsetMin = item._minAgo;
       const itemTime = shiftGameTimeMinutes(baseTime, accOffsetMin);
       const likes = Array.isArray(item.likes) ? item.likes : [];
       const comments = (item.comments || []).map((c, ci) => ({

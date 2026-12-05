@@ -9,7 +9,7 @@ import {
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from './host-env.js';
-import { uiState, uiHooks } from './state.js';
+import { uiState, uiHooks, withStoreLock } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
 
 const REGION_INFER_RULES = [
@@ -76,72 +76,114 @@ export function isCharContactUnlocked(key, ctx) {
 }
 
 /**
- * 扫描 MVU 角色表：若存在未收录的在场 NPC 且已加飞讯（联系方式 === true），
- * 自动以角色名、性别、推断地区（角色所在地 → 主角所在地 → 留空）添加到当前存档飞讯联系人。
+ * 扫描 MVU 角色表：
+ * 1. 若存在未收录的在场 NPC 且已加飞讯（联系方式 === true），自动入库当前存档联系人；
+ * 2. 对内置角色、自定义角色与新入库 NPC 统一做「联系方式 === true」差量比对，新增好友时弹出悬浮球气泡提醒。
  */
-export async function syncMvuOnSceneNpcContacts(statDataOverride = null) {
-  try {
-    const statData =
-      statDataOverride || apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || null;
-    const roles = statData?.['角色'];
-    if (!roles || typeof roles !== 'object') return [];
+export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silent = false } = {}) {
+  return withStoreLock(async () => {
+    try {
+      const statData =
+        statDataOverride || apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || null;
+      const roles = statData?.['角色'];
+      const chatVars = apiGetVariables({ type: 'chat' }) || {};
+      const hasBaseline = Array.isArray(chatVars.fx_notified_contacts);
+      if (!roles || typeof roles !== 'object') {
+        if (silent && !hasBaseline && statData) {
+          await apiInsertOrAssignVariables({ fx_notified_contacts: [] }, { type: 'chat' });
+        }
+        return [];
+      }
 
-    const playerName = String(getPlayerName() || '').trim();
-    const chatVars = apiGetVariables({ type: 'chat' }) || {};
-    const cCustom = { ...(chatVars.fx_custom_chars || {}) };
-    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-    const worldPlace = statData?.['世界']?.['所在地点'] || '';
-    const addedNames = [];
+      const playerName = String(getPlayerName() || '').trim();
+      const cCustom = { ...(chatVars.fx_custom_chars || {}) };
+      const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+      const notifiedSet = new Set(hasBaseline ? chatVars.fx_notified_contacts : []);
+      const allLogs = getFeixunLogs() || {};
+      const forcedUnlocks = chatVars.fx_forced_unlocks || {};
+      const isRoverPlayer = statData?.['玩家']?.['是否是漂泊者'] !== false;
+      const plotWeight = Number(statData?.['剧情权重'] ?? statData?.['世界']?.['剧情权重']) || 0;
+      const worldPlace = statData?.['世界']?.['所在地点'] || '';
+      const addedNpcNames = [];
+      const newlyNotified = [];
 
-    for (const [rawKey, role] of Object.entries(roles)) {
-      const charName = String(rawKey || '').trim();
-      if (!charName || !role || typeof role !== 'object') continue;
-      if (charName === playerName || charName === '漂泊者（男）' || charName === '漂泊者（女）') continue;
-      if (FEIXUN_DB.characters[charName] || cCustom[charName] || gCustom[charName]) continue;
-      if (role['是否在场'] !== true || role['联系方式'] !== true) continue;
+      if (!hasBaseline) {
+        const unlockCtx = { mvuRoles: roles, isRoverPlayer, plotWeight, forcedUnlocks, customKeys: cCustom, allLogs };
+        for (const [k, data] of Object.entries(FEIXUN_DB.characters || {})) {
+          if (isCharContactUnlocked(k, { ...unlockCtx, data })) notifiedSet.add(k);
+        }
+        Object.keys(cCustom).forEach((k) => notifiedSet.add(k));
+        Object.keys(gCustom).forEach((k) => notifiedSet.add(k));
+      }
 
-      const rawGender = String(role['性别'] || '').trim();
-      const gender = ['女', '男', '未知'].includes(rawGender) ? rawGender : '未知';
-      const region =
-        inferRegionTagFromPlace(role['所在地']) ||
-        inferRegionTagFromPlace(worldPlace) ||
-        '';
+      for (const [rawKey, role] of Object.entries(roles)) {
+        const charName = String(rawKey || '').trim();
+        if (!charName || !role || typeof role !== 'object') continue;
+        if (charName === playerName || charName === '漂泊者（男）' || charName === '漂泊者（女）') continue;
 
-      const newChar = {
-        name: charName,
-        gender,
-        avatar: getDefaultAvatarBase64(),
-        signature: '',
-        plotWeight: 1,
-        autoFromMvu: true,
-        ...(region ? { regions: [region] } : {}),
-      };
-      FEIXUN_DB.characters[charName] = newChar;
-      cCustom[charName] = newChar;
-      addedNames.push(charName);
+        const isKnownChar = Boolean(FEIXUN_DB.characters[charName] || cCustom[charName] || gCustom[charName]);
+        if (!isKnownChar) {
+          if (role['是否在场'] !== true || role['联系方式'] !== true) continue;
+          const rawGender = String(role['性别'] || '').trim();
+          const gender = ['女', '男', '未知'].includes(rawGender) ? rawGender : '未知';
+          const region =
+            inferRegionTagFromPlace(role['所在地']) ||
+            inferRegionTagFromPlace(worldPlace) ||
+            '';
+          const newChar = {
+            name: charName,
+            gender,
+            avatar: getDefaultAvatarBase64(),
+            signature: '',
+            plotWeight: 1,
+            autoFromMvu: true,
+            ...(region ? { regions: [region] } : {}),
+          };
+          FEIXUN_DB.characters[charName] = newChar;
+          cCustom[charName] = newChar;
+          addedNpcNames.push(charName);
+          if (!notifiedSet.has(charName)) {
+            notifiedSet.add(charName);
+            if (hasBaseline && !silent) newlyNotified.push(charName);
+          }
+          continue;
+        }
+
+        if (role['联系方式'] === true && !notifiedSet.has(charName)) {
+          notifiedSet.add(charName);
+          if (hasBaseline && !silent) newlyNotified.push(charName);
+        }
+      }
+
+      const patch = {};
+      if (addedNpcNames.length > 0) patch.fx_custom_chars = cCustom;
+      if (!hasBaseline || newlyNotified.length > 0 || addedNpcNames.length > 0) {
+        patch.fx_notified_contacts = Array.from(notifiedSet);
+      }
+      if (Object.keys(patch).length > 0) {
+        await apiInsertOrAssignVariables(patch, { type: 'chat' });
+      }
+      if ((addedNpcNames.length > 0 || newlyNotified.length > 0) && !uiState.currentChatChar) {
+        uiHooks.buildContactList();
+      }
+      if (!silent && newlyNotified.length > 0 && typeof uiHooks.showBallNotify === 'function') {
+        const latest = newlyNotified[newlyNotified.length - 1];
+        uiHooks.showBallNotify({
+          kind: 'contact',
+          title: '新增联系人',
+          body: newlyNotified.length > 1
+            ? `已添加「${latest}」等 ${newlyNotified.length} 位联系人到飞讯`
+            : `已添加「${latest}」到飞讯`,
+          targetType: 'chat',
+          targetKey: latest,
+        });
+      }
+      return newlyNotified;
+    } catch (err) {
+      console.warn('[终端] 同步联系人与加好友提醒失败', err);
+      return [];
     }
-
-    if (addedNames.length === 0) return [];
-
-    await apiInsertOrAssignVariables({ fx_custom_chars: cCustom }, { type: 'chat' });
-    if (!uiState.currentChatChar) uiHooks.buildContactList();
-    if (typeof uiHooks.showBallNotify === 'function') {
-      const latest = addedNames[addedNames.length - 1];
-      uiHooks.showBallNotify({
-        kind: 'contact',
-        title: '新增联系人',
-        body: addedNames.length > 1
-          ? `已添加「${latest}」等 ${addedNames.length} 位联系人到飞讯`
-          : `已添加「${latest}」到飞讯`,
-        targetType: 'chat',
-        targetKey: latest,
-      });
-    }
-    return addedNames;
-  } catch (err) {
-    console.warn('[终端] 自动收录在场 NPC 联系人失败', err);
-    return [];
-  }
+  });
 }
 
 export function getLogsSnapshot() {

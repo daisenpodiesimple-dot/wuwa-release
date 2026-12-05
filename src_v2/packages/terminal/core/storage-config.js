@@ -169,6 +169,7 @@ export function createDefaultGlobalConfig() {
     proactive_notify: true,
     auto_fix_time: false,
     think_enhance: true,
+    jb_enhance: true,
     allow_rel_change: true,
     proactive: {},
     moments: {
@@ -230,6 +231,7 @@ export function getFxGlobalConfig() {
       }
       if (typeof config.proactive_notify !== 'boolean') config.proactive_notify = true;
       if (typeof config.think_enhance !== 'boolean') config.think_enhance = true;
+      if (typeof config.jb_enhance !== 'boolean') config.jb_enhance = true;
       if (typeof config.auto_fix_time !== 'boolean') config.auto_fix_time = false;
       if (typeof config.allow_rel_change !== 'boolean') config.allow_rel_change = true;
       if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};

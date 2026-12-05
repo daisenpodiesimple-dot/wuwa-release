@@ -268,8 +268,10 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
         const renderSrc = fxResolveEmojiRenderSrc(origUrl);
         const escKey = escHtml(matchedKey);
         const imgHtml = `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji" data-mom-emoji-name="${escKey}" alt="${escKey}">`;
+        const isFav = favEmojiSet.has(matchedKey);
+        const favBtnHtml = `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}" aria-label="收藏表情"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>`;
         return isStandaloneEmoji
-          ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}</span></span>`
+          ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}${favBtnHtml}<span class="fx-emoji-hover-tip">${escKey}</span></span></span>`
           : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}</span>`;
       });
     }

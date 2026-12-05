@@ -17,6 +17,7 @@ import {
 } from '../core/storage-config.js';
 import {
   getCurrentPlotWeight,
+  getCurrentGameTime,
   getRoverStatus,
   getDisplayName,
 } from '../core/time-quote.js';
@@ -30,12 +31,28 @@ import {
   getCharAffinity,
   buildProactiveCandidates,
   triggerProactiveOnce,
+  isInProactiveQuietHours,
 } from '../core/proactive-engine.js';
 import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
+
+function ensureQuietHourOptions(p$) {
+  const $s = p$('#fx-cfg-proquiet-start');
+  const $e = p$('#fx-cfg-proquiet-end');
+  if (!$s.length || $s.children().length > 0) return;
+  for (let h = 0; h <= 23; h++) {
+    const lbl = `${String(h).padStart(2, '0')}:00`;
+    $s.append(`<option value="${h}">${lbl}</option>`);
+  }
+  for (let h = 0; h <= 24; h++) {
+    const lbl = `${String(h).padStart(2, '0')}:00`;
+    $e.append(`<option value="${h}">${lbl}</option>`);
+  }
+}
 
 export function fillProactiveSettingsUI(fxSyncSeg) {
   const p$ = getJQ();
   if (!p$) return;
+  ensureQuietHourOptions(p$);
   const cfg = getFxGlobalConfig();
   const pros = getProactiveConfig();
   p$('#fx-cfg-proactive-enabled').prop('checked', Boolean(pros.enabled));
@@ -43,6 +60,11 @@ export function fillProactiveSettingsUI(fxSyncSeg) {
   p$('#fx-cfg-affmin').val(typeof pros.affinity_threshold === 'number' ? pros.affinity_threshold : 50);
   p$('#fx-cfg-proactive-streak').prop('checked', Boolean(pros.suppress_streak));
   p$('#fx-cfg-proactive-notify').prop('checked', cfg.proactive_notify);
+  const qOn = pros.quiet_hours_enabled !== false;
+  p$('#fx-cfg-proactive-quiet').prop('checked', qOn);
+  p$('#fx-cfg-proquiet-start').val(String(pros.quiet_start ?? 0));
+  p$('#fx-cfg-proquiet-end').val(String(pros.quiet_end ?? 8));
+  p$('#fx-proactive-quiet-row').css('display', qOn ? 'flex' : 'none');
   const isCus = pros.mode === 'custom';
   p$('#fx-cfg-proactive-mode').prop('checked', isCus);
   fxSyncSeg('fx-seg-promode', isCus ? 'cus' : 'def');
@@ -60,13 +82,22 @@ export function fillProactiveSettingsUI(fxSyncSeg) {
   else if (pros.last_result === 'miss_prob') resultText = '未中（概率未命中）';
   else if (pros.last_result === 'miss_nocand') resultText = '未中（无合格候选人）';
   else if (pros.last_result === 'miss_skip') resultText = '未中（角色不便通讯跳过）';
+  else if (pros.last_result === 'miss_quiet') resultText = '未发（处于免打扰时段）';
+  const qStart = pros.quiet_start ?? 0;
+  const qEnd = pros.quiet_end ?? 8;
+  const qSame = qStart === qEnd % 24 && !(qStart === 0 && qEnd === 24);
+  const qDesc = pros.quiet_hours_enabled === false
+    ? '已关闭'
+    : qSame
+      ? `${String(qStart).padStart(2, '0')}:00 ~ ${String(qEnd).padStart(2, '0')}:00（起止相同未生效）`
+      : `${String(qStart).padStart(2, '0')}:00 ~ ${String(qEnd).padStart(2, '0')}:00${isInProactiveQuietHours(pros, getCurrentGameTime()) ? '（生效中）' : ''}`;
   p$('#fx-proactive-monitor').html(
     `<span class="mm-k">上次触发楼层</span><b>${pros.last_floor}</b><span class="mm-sep">·</span>` +
     `<span class="mm-k">下次触发楼层</span><b>${nextFloor}</b><br>` +
     `<span class="mm-k">上次触发角色</span><b>${lastName}</b><span class="mm-sep">·</span>` +
     `<span class="mm-k">上次结果</span><b>${resultText}</b><br>` +
-    `<span class="mm-k">好感门槛</span><b>${typeof pros.affinity_threshold === 'number' ? pros.affinity_threshold : 50}</b><span class="mm-sep">·</span>` +
-    `<span class="mm-k">因好感不足被跳过</span><b>${uiState.proactiveSkippedByAffinity}</b> 人`
+    `<span class="mm-k">免打扰时段</span><b>${qDesc}</b><span class="mm-sep">·</span>` +
+    `<span class="mm-k">好感门槛</span><b>${typeof pros.affinity_threshold === 'number' ? pros.affinity_threshold : 50}</b>（跳过 <b>${uiState.proactiveSkippedByAffinity}</b> 人）`
   );
 }
 
@@ -86,10 +117,16 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
     pros.gender_filter = ['all', 'female', 'male'].includes(gf) ? gf : 'all';
     pros.floor_gap = parseInt(p$('#fx-cfg-profloor').val(), 10) || 6;
     pros.probability = parseInt(p$('#fx-cfg-proprob').val(), 10) || 30;
+    pros.quiet_hours_enabled = p$('#fx-cfg-proactive-quiet').is(':checked');
+    pros.quiet_start = parseInt(p$('#fx-cfg-proquiet-start').val(), 10) || 0;
+    const rawEnd = parseInt(p$('#fx-cfg-proquiet-end').val(), 10);
+    pros.quiet_end = Number.isNaN(rawEnd) ? 8 : rawEnd;
+    p$('#fx-proactive-quiet-row').css('display', pros.quiet_hours_enabled ? 'flex' : 'none');
     await saveProactiveConfig(pros);
+    fillProactiveSettingsUI(fxSyncSeg);
   };
 
-  p$('#fx-cfg-proactive-enabled,#fx-cfg-proactive-aff,#fx-cfg-proactive-streak,#fx-cfg-profloor,#fx-cfg-proprob,#fx-cfg-affmin').on('change', saveProactiveFromUI);
+  p$('#fx-cfg-proactive-enabled,#fx-cfg-proactive-aff,#fx-cfg-proactive-streak,#fx-cfg-proactive-quiet,#fx-cfg-proquiet-start,#fx-cfg-proquiet-end,#fx-cfg-profloor,#fx-cfg-proprob,#fx-cfg-affmin').on('change', saveProactiveFromUI);
   p$('#fx-cfg-proactive-notify').on('change', async function () {
     const g = getFxGlobalConfig();
     g.proactive_notify = p$(this).is(':checked');

@@ -18,7 +18,7 @@ import {
   recordForumGuessFail,
 } from '../core/forum-store.js';
 import { createDynamicModal, closeFxModal } from './kit/overlay.js';
-import { openTerminalToChat } from './shell-layout.js';
+import { openCharTagsModal } from './char-tags-modal.js';
 import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 
 const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
@@ -80,7 +80,7 @@ export function buildForumMaskParts({
       : `<span class="fx-frm-reveal-fallback">${escHtml(disp.slice(0, 1))}</span>`;
     revealChipHtml =
       `<button type="button" class="fx-frm-reveal-chip" data-frm-action="open-revealed-chat" ` +
-        `data-role-key="${escHtml(revealedRole)}" title="点击前往与 ${escHtml(disp)} 的飞讯聊天">` +
+        `data-role-key="${escHtml(revealedRole)}" title="查看 ${escHtml(disp)} 的资料">` +
         `${imgHtml}<span>${escHtml(disp)}</span>` +
       `</button>`;
   }
@@ -221,11 +221,13 @@ export async function handleForumGuessAction(act, el, e, { getDetailPostId, onUp
     e.stopPropagation();
     const roleKey = p$(el).attr('data-role-key');
     if (!roleKey) return true;
-    await openTerminalToChat(roleKey, {
-      returnToForum: true,
-      forumListScrollTop: p$('#fx-frm-scroll')[0]?.scrollTop || 0,
-      forumDetailPostId: typeof getDetailPostId === 'function' ? getDetailPostId() : null,
-      forumDetailScrollTop: p$('#fx-frm-detail-scroll')[0]?.scrollTop || 0,
+    openCharTagsModal(roleKey, {
+      chatOpts: {
+        returnToForum: true,
+        forumListScrollTop: p$('#fx-frm-scroll')[0]?.scrollTop || 0,
+        forumDetailPostId: typeof getDetailPostId === 'function' ? getDetailPostId() : null,
+        forumDetailScrollTop: p$('#fx-frm-detail-scroll')[0]?.scrollTop || 0,
+      },
     });
     return true;
   }

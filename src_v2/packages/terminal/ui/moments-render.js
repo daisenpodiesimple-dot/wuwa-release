@@ -31,6 +31,7 @@ import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { hasPendingMomentsTask } from '../core/moments-engine.js';
 import { getForumUnreadMeta } from '../core/forum-store.js';
 import { getBountyPendingBadgeCount } from '../core/bounty-store.js';
+import { getMomentsPageLimit, buildFeedLazyFooterHtml } from '../core/feed-time-pager.js';
 import { hydrateMediaImages } from './kit/media.js';
 
 const SCENE_PALETTES = [
@@ -86,7 +87,7 @@ function resolveAuthorAvatarHtml(authorKey, clickable = false) {
     : fxResolveAvatar(authorKey) || getDefaultAvatarBase64();
   const cls = clickable && !isPlayer ? 'fx-mom-avatar-wrap is-clickable' : 'fx-mom-avatar-wrap';
   const attrs = clickable && !isPlayer
-    ? ` data-mom-open-chat="${escHtml(authorKey)}" title="打开与${escHtml(name)}的飞讯"`
+    ? ` data-mom-open-chat="${escHtml(authorKey)}" title="查看 ${escHtml(name)} 的资料"`
     : '';
   if (avatarSrc) {
     return `<div class="${cls}"${attrs}><img src="${escHtml(avatarSrc)}" alt="${escHtml(name)}"></div>`;
@@ -141,7 +142,7 @@ function buildActorLinkHtml(actorKey, extraCls = '') {
     return extraCls ? `<span class="${extraCls}">${escHtml(name)}</span>` : escHtml(name);
   }
   const cls = extraCls ? `${extraCls} fx-mom-actor-link` : 'fx-mom-actor-link';
-  return `<span class="${cls}" data-mom-open-chat="${escHtml(actorKey)}" title="打开与${escHtml(name)}的飞讯">${escHtml(name)}</span>`;
+  return `<span class="${cls}" data-mom-open-chat="${escHtml(actorKey)}" title="查看 ${escHtml(name)} 的资料">${escHtml(name)}</span>`;
 }
 
 export function buildInteractBoxHtml(post, replyingCommentId = '') {
@@ -281,15 +282,16 @@ export function buildMainlineSyncChipHtml({
   return `<button type="button" class="fx-mom-sync-chip is-unlinked" disabled title="当前未同步正文">未同步正文</button>`;
 }
 
-export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeReplyTarget = '', activeReplyCommentId = '' } = {}) {
-  const posts = plan.posts || [];
-  if (posts.length === 0) {
+export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeReplyTarget = '', activeReplyCommentId = '', hasSearch = false } = {}) {
+  const allPosts = plan.posts || [];
+  if (allPosts.length === 0) {
     const emptyText = plan.friends.length > 0
       ? '这里还很安静。点右下角刷新看看好友动态，或点右下角相机按钮发一条。'
       : '发下来的日常会留在这里。解锁好友后，大家就能互相看到新动态。';
     return `<div class="fx-mom-empty">${escHtml(emptyText)}</div>`;
   }
 
+  const posts = hasSearch ? allPosts : allPosts.slice(0, getMomentsPageLimit());
   const cfg = getMomentsConfig();
   const syncOn = cfg.sync_to_mainline !== false;
   const syncedSet = plan.syncedPostIds || new Set();
@@ -373,6 +375,9 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
     );
   });
 
+  if (!hasSearch) {
+    htmlParts.push(buildFeedLazyFooterHtml(posts.length, allPosts.length, 'data-mom-action'));
+  }
   return htmlParts.join('');
 }
 

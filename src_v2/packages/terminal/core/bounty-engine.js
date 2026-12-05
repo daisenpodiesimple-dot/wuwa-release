@@ -4,7 +4,6 @@
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import { FEIXUN_BYPASS_PRIME } from '../data/ai-prompts-data.js';
 import {
   BOUNTY_COT_PROMPT,
   BOUNTY_FORMAT_LOCK,
@@ -150,7 +149,6 @@ export async function processBountyTask(task) {
             'world_info_after',
             ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
             'chat_history',
-            { role: 'system', content: FEIXUN_BYPASS_PRIME },
             { role: 'user', content: BOUNTY_FORMAT_LOCK },
             { role: 'system', content: BOUNTY_RULE_PROMPT },
             { role: 'system', content: BOUNTY_COT_PROMPT },

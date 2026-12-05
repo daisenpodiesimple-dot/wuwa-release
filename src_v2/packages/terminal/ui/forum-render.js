@@ -11,6 +11,7 @@ import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { getForumConfig, getForumStore, getForumGameDayKey } from '../core/forum-store.js';
 import { getUnlockedContactSet, getMainlineSyncedForumPostIds } from '../core/forum-planner.js';
 import { hasPendingForumTask } from '../core/forum-engine.js';
+import { getForumPageLimit, buildFeedLazyFooterHtml } from '../core/feed-time-pager.js';
 import { hydrateMediaImages } from './kit/media.js';
 import {
   renderTextWithEmojis,
@@ -164,8 +165,11 @@ export function buildForumFeedHtml(posts, activeForum, opts = {}) {
   const uSet = unlockedContactSet || getUnlockedContactSet();
   const todayKey = getForumGameDayKey();
   const nowParsed = fxParseGameTime(getCurrentGameTime());
+  const totalCount = posts.length;
+  const visiblePosts = posts.slice(0, getForumPageLimit());
+  const footerHtml = buildFeedLazyFooterHtml(visiblePosts.length, totalCount, 'data-frm-action');
 
-  return posts
+  const cardsHtml = visiblePosts
     .map((p, idx) => {
       const ch = FORUM_CHANNEL_MAP[p.forum] || FORUM_CHANNELS[0];
       const hot = (p.replies || [])[0];
@@ -227,6 +231,7 @@ export function buildForumFeedHtml(posts, activeForum, opts = {}) {
       );
     })
     .join('');
+  return cardsHtml + footerHtml;
 }
 
 function buildSubItemHtml(postId, floorId, item, isOp, showReplyTarget, activeReplyKey, nowParsed, maskCtx, extraCls = '') {

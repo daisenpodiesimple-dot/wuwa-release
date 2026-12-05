@@ -218,6 +218,7 @@ function migrateCharacter(charData, worldLocation) {
   const rel = deriveRelation(src);
 
   const next = {
+    归属: '牵绊',
     性别: '女',
     身份: '等待AI填入',
     是否在场: isPresent,
