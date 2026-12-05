@@ -261,7 +261,25 @@ export async function renderCharDetail(name, d) {
       <div class="char-hero-header">
           <div class="char-hero-top">
               <div class="giant-name">${escHtml(name)}</div>
-              <div class="char-hero-badges mvu-minimal-hide">
+              <div class="char-tool-icons">
+                  <span class="char-pill-action" title="${hasPriv ? '移回同伴页' : '移入牵绊页'}" data-action="toggle-char-private" data-char="${safeNameAttr}">${hasPriv ? '移回同伴' : '＋ 移入牵绊'}</span>
+                  <span class="char-tool-btn" title="重置角色状态" data-action="reset-character" data-char="${safeNameAttr}">⟳</span>
+                  <span class="char-tool-btn danger" title="删除该角色" data-action="delete-character" data-char="${safeNameAttr}">✕</span>
+              </div>
+          </div>
+          <div class="char-hero-split">
+              <div class="char-hero-col-left">
+                  <div class="char-hero-idline">
+                      <span>${escHtml(d.性别 || '未知')}</span>
+                      <span class="char-id-sep">·</span>
+                      <span class="editable-text char-id-text" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="身份" title="点击修改角色身份">${escHtml(d.身份 || '未知身份')}</span>
+                  </div>
+                  <div class="char-hero-subline mvu-minimal-hide">
+                      <span class="char-eco-tag" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="经济状况" title="点击修改经济状况">💰 ${escHtml(d.经济状况 || '待补充')}</span>
+                      <span class="char-loc-inline" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="所在地" title="当前所在地：${escHtml(d.所在地 || '未知地点')}（点击修改）">📍 <span class="char-loc-text">${escHtml(d.所在地 || '未知地点')}</span></span>
+                  </div>
+              </div>
+              <div class="char-hero-col-right mvu-minimal-hide">
                   <span class="char-rel-badge" data-action="edit-char-rel" data-char="${safeNameAttr}" data-field="关系定位" title="点击修改关系定位"><span class="char-badge-k">关系</span><span class="char-badge-v">${escHtml(relLabel)}</span></span>
                   <div class="attitude-tip-wrap" tabindex="0">
                       <span class="char-att-badge" title="${attitudeTip ? '' : '当前三轴派生心理态度'}"><span class="char-badge-k">态度</span><span class="char-badge-v">${escHtml(tag.text)}</span></span>
@@ -269,22 +287,10 @@ export async function renderCharDetail(name, d) {
                   </div>
               </div>
           </div>
-          <div class="char-hero-meta-row">
-              <span class="env-chip">${escHtml(d.性别 || '未知')} · <span class="editable-text" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="身份" title="点击修改角色身份">${escHtml(d.身份 || '未知身份')}</span></span>
-              <span class="env-chip mvu-minimal-hide" style="cursor:pointer" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="经济状况" title="点击修改经济状况（拮据/温饱/小康/宽裕/富裕/未知）">💰 ${escHtml(d.经济状况 || '待补充')}</span>
-              <span class="char-loc-bar mvu-minimal-hide" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="所在地" title="当前所在地：${escHtml(d.所在地 || '未知地点')}（点击修改）"><span>📍</span><span class="char-loc-text">${escHtml(d.所在地 || '未知地点')}</span></span>
-          </div>
-          <div class="char-header-subrow">
-              <div class="char-status-pills">
-                  <span class="char-mini-pill ${isHere ? 'st-online' : 'st-offline'}" data-action="edit-char-presence" data-char="${safeNameAttr}" title="点击切换在场状态">${isHere ? '🟢 在场' : '⚫ 离场'}</span>
-                  <span class="char-mini-pill ${hasContact ? 'st-online' : 'st-offline'}" data-action="toggle-char-contact" data-char="${safeNameAttr}" title="点击切换飞讯联系方式">${hasContact ? '📱 已加飞讯' : '📵 未加飞讯'}</span>
-                  ${hasPriv ? `<span class="char-mini-pill ${isSex ? 'st-sex' : 'st-offline'}" data-action="toggle-char-sex" data-char="${safeNameAttr}" title="点击切换性爱状态">${isSex ? '🔞 性爱中' : '✅ 正常'}</span>` : ''}
-              </div>
-              <div class="char-tool-icons">
-                  <span class="char-pill-action" title="${hasPriv ? '移回同伴页' : '移入牵绊页'}" data-action="toggle-char-private" data-char="${safeNameAttr}">${hasPriv ? '移回同伴' : '＋ 移入牵绊'}</span>
-                  <span class="char-tool-btn" title="重置角色状态" data-action="reset-character" data-char="${safeNameAttr}">⟳</span>
-                  <span class="char-tool-btn danger" title="删除该角色" data-action="delete-character" data-char="${safeNameAttr}">✕</span>
-              </div>
+          <div class="char-status-bar">
+              <span class="char-mini-pill ${isHere ? 'st-online' : 'st-offline'}" data-action="edit-char-presence" data-char="${safeNameAttr}" title="点击切换在场状态">${isHere ? '🟢 在场' : '⚫ 离场'}</span>
+              <span class="char-mini-pill ${hasContact ? 'st-online' : 'st-offline'}" data-action="toggle-char-contact" data-char="${safeNameAttr}" title="点击切换飞讯联系方式">${hasContact ? '📱 已加飞讯' : '📵 未加飞讯'}</span>
+              ${hasPriv ? `<span class="char-mini-pill ${isSex ? 'st-sex' : 'st-offline'}" data-action="toggle-char-sex" data-char="${safeNameAttr}" title="点击切换性爱状态">${isSex ? '🔞 性爱中' : '✅ 正常'}</span>` : ''}
           </div>
       </div>
 

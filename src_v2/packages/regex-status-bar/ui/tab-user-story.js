@@ -13,22 +13,34 @@ export function renderHeader(sd) {
   const safe = (v, def = '--') => (v !== undefined && v !== null && v !== '' ? v : def);
   const w = sd.世界 || {};
   const plot = sd.剧情 || {};
-  const weatherChip = w.天气
-    ? `<span class="env-chip head-editable" data-head-field="weather" title="双击修改天气">${escHtml(w.天气)}</span>`
+  const locText = safe(w.所在地点, '未知区域');
+  const weatherText = w.天气 ? String(w.天气).trim() : '';
+  const envText = w.环境状态 && w.环境状态 !== '平静' ? String(w.环境状态).trim() : '';
+  const isCombat = plot.战斗状态 === '战斗中';
+  const combatChip = isCombat ? '<span class="env-chip combat" style="flex-shrink:0;">⚔ 战斗</span>' : '';
+
+  const summaryParts = [];
+  if (weatherText) summaryParts.push(escHtml(weatherText));
+  if (envText) summaryParts.push(escHtml(envText));
+  const summaryTail = summaryParts.length
+    ? `<span class="loc-summary-sep">·</span><span class="loc-summary-env">${summaryParts.join('<span class="loc-summary-sep">·</span>')}</span>`
     : '';
-  const envChip =
-    w.环境状态 && w.环境状态 !== '平静'
-      ? `<span class="env-chip head-editable" data-head-field="env" title="双击修改环境状态">${escHtml(w.环境状态)}</span>`
-      : '';
-  const combatChip = plot.战斗状态 === '战斗中' ? '<span class="env-chip combat">⚔ 战斗中</span>' : '';
 
   $('#head-loc').html(
-    '<span class="loc-main">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">' +
-      escHtml(safe(w.所在地点, '未知区域')) +
-      '</span></span>' +
+    `${combatChip}<span class="loc-summary-text">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">${escHtml(locText)}</span>${summaryTail}</span>`
+  );
+
+  const weatherChip = weatherText
+    ? `<span class="env-chip head-editable" data-head-field="weather" title="双击修改天气">🌤 ${escHtml(weatherText)}</span>`
+    : '';
+  const envChip = envText
+    ? `<span class="env-chip head-editable" data-head-field="env" title="双击修改环境状态">🌀 ${escHtml(envText)}</span>`
+    : '';
+  $('#head-env-detail').html(
+    `<span class="head-editable" data-head-field="loc" title="双击修改地点" style="width:100%;color:var(--text-main);">📍 <span class="txt-gradient">${escHtml(locText)}</span></span>` +
       weatherChip +
       envChip +
-      combatChip
+      (isCombat ? '<span class="env-chip combat">⚔ 战斗中</span>' : '')
   );
   const creditsNum = resolvePlayerShellCredits(sd);
   $('#head-credits').html(

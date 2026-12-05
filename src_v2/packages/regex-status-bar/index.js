@@ -288,7 +288,7 @@ async function init() {
   $('.tide-header')
     .off('click')
     .on('click', function (e) {
-      if ($(e.target).closest('.gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
+      if ($(e.target).closest('.header-expand-btn, .header-env-drawer, .gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
       const card = $('.tide-card');
       if (card.hasClass('expanded')) {
         card.removeClass('expanded');
@@ -315,7 +315,17 @@ async function init() {
     }
   }
 
-  $('#head-loc, #head-time, #head-credits')
+  $('#head-env-toggle')
+    .off('click')
+    .on('click', function (e) {
+      e.stopPropagation();
+      const $drawer = $('#head-env-drawer');
+      const nextOpen = !$drawer.hasClass('is-open');
+      $drawer.toggleClass('is-open', nextOpen);
+      $(this).toggleClass('is-open', nextOpen);
+    });
+
+  $('#head-loc, #head-env-detail, #head-time, #head-credits')
     .off('click dblclick')
     .on('click dblclick', '.head-editable', function (e) {
       e.stopPropagation();
@@ -329,6 +339,7 @@ async function init() {
         else mvuMain.editTime();
         return;
       }
+      if ($(this).closest('#head-env-detail').length > 0) return;
       if (fxHeadClickTimer) { clearTimeout(fxHeadClickTimer); fxHeadClickTimer = null; return; }
       fxHeadClickTimer = setTimeout(() => { fxHeadClickTimer = null; fxHeadSingle(); }, fxHeadClickDelay);
     });
