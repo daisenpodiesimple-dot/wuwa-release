@@ -5,28 +5,36 @@
 
 import { formatFeixunRedPacketTag } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import { FEIXUN_DB } from '../data/feixun-db.js';
 import { generateUUID, getNextMsgId, getPlayerName, notify } from './host-env.js';
 import { uiHooks, uiState, withStoreLock } from './state.js';
 import {
-  calcMsgCount,
   getFeixunGroups,
   getFeixunLogs,
-  getFxGlobalConfig,
   saveFeixunLogs,
 } from './storage-config.js';
-import { fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
-import { enqueueTask } from './task-queue.js';
 import {
   enqueueGroupAvailabilityScreen,
-  getEligibleGroupMembers,
   getUnscreenedGroupMembers,
 } from './availability-store.js';
 import { applyWalletTransaction, rollbackAndEraseLedgerEntries, splitRedPacketAmounts } from './economy-wallet.js';
 import { appendPaymentSystemNotice } from './transfer-engine.js';
+import {
+  buildPendingScheduleForRedPacket,
+  triggerRedPacketGroupReaction,
+} from './redpacket-reaction.js';
 
 const activeRpTimers = new Map();
+
+async function markRedPacketReacted(groupId, rpId) {
+  await withStoreLock(async () => {
+    const allLogs = getFeixunLogs();
+    const item = (allLogs[groupId] || []).find((m) => m?.redpacket?.rpId === rpId);
+    if (!item?.redpacket || item.redpacket.reacted) return;
+    item.redpacket.reacted = true;
+    await saveFeixunLogs(allLogs);
+  });
+}
 
 export function disposePaymentTimers() {
   activeRpTimers.forEach((t) => clearTimeout(t));
