@@ -49,12 +49,6 @@ import { openFxSheet, closeFxSheet, isFxSheetOpen } from './kit/overlay.js';
 import { renderOracleMarkdown } from './kit/oracle-markdown.js';
 import oracleHtml from './templates/oracle.html';
 
-const MODE_LABELS = {
-  chat: '对话',
-  diagnose: '变量检查',
-  check_plot: '剧情检查',
-};
-
 function formatValPreview(v) {
   if (v === undefined) return '无';
   if (v === null) return 'null';
@@ -251,21 +245,19 @@ function buildMessageHtml(item, idx, hiddenFromIdx) {
       `<div class="fx-msg-row mine">` +
       `${avatarHtml}` +
       `<div class="fx-msg-wrapper mine">` +
-      `<div class="fx-msg-sender mine">${hiddenIcon}<div class="fx-msg-actions">${delBtnHtml}</div><span>${escHtml(userName)}</span></div>` +
+      `<div class="fx-msg-sender mine"><div class="fx-msg-actions">${delBtnHtml}</div>${hiddenIcon}<span>${escHtml(userName)}</span></div>` +
       `<div class="fx-msg-bubble">${escHtml(item.text || '')}</div>` +
       `</div></div>`
     );
   }
-  const modeName = MODE_LABELS[item.mode] || '回复';
-  const tag = item.auto ? `自动 · ${modeName}` : modeName;
+  const autoTag = item.auto ? '<span class="fx-ora-tag">自动检查</span>' : '';
   const persona = getOraclePersona(item.personaId || getOracleConfig().personaId);
   const avatarUrl = getOraclePersonaAvatarUrl(persona.id);
-  const fedBadge = item.fedSummary ? `<span class="fx-msg-time">${escHtml(item.fedSummary)}</span>` : '';
   return (
     `<div class="fx-msg-row other">` +
     `<img src="${escHtml(avatarUrl)}" class="fx-msg-avatar fx-ora-avatar-img" alt="">` +
     `<div class="fx-msg-wrapper other">` +
-    `<div class="fx-msg-sender"><span>${escHtml(persona.shortName)}</span><span class="fx-ora-tag">${escHtml(tag)}</span><div class="fx-msg-actions">${delBtnHtml}</div>${fedBadge}${hiddenIcon}</div>` +
+    `<div class="fx-msg-sender"><span>${escHtml(persona.shortName)}</span>${autoTag}${hiddenIcon}<div class="fx-msg-actions">${delBtnHtml}</div></div>` +
     `<div class="fx-msg-bubble fx-ora-bubble">` +
     `<div class="fx-ora-md-body">${renderOracleMarkdown(item.reply || '')}</div>` +
     `${buildPatchHtml(item)}${buildSuggestionsHtml(item)}` +
