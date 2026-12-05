@@ -14,7 +14,9 @@ export function parseActions(raw,names) {
     const targets=names.filter(n=>n!=='玩家'&&s.includes(n));
     const receiving=/(?:我(?:的)?(?:体内|身体里|里面)|对我(?:进行)?(?:内射|中出)|给我(?:内射|中出))/.test(s);
     const actor=receiving?'玩家':targets.length===1&&!/我[让叫]/.test(s)?targets[0]:'';
-    actions.push({actor,amount:/大量|量很大|量大|量很多/.test(s)?'大量':/少量|量少|量很少/.test(s)?'少量':'常量',
+    const quantity=s.match(/(?:精液量|射入量|量为|量约)\s*[：:]?\s*(\d+(?:\.\d+)?)\s*(?:单位|ml|毫升)?/i) || s.match(/(\d+(?:\.\d+)?)\s*(?:ml|毫升|单位精液)/i);
+    const units=quantity?Number(quantity[1]):null;
+    actions.push({actor,...(Number.isFinite(units)&&units>=0?{units}:{}),amount:/大量|量很大|量大|量很多/.test(s)?'大量':/少量|量少|量很少/.test(s)?'少量':'常量',
       thick:/浓厚|浓稠|黏稠|粘稠/.test(s)&&!/(?:不|并不|不算)(?:浓厚|浓稠|黏稠|粘稠)/.test(s),
       strong:/强度高|高强度精子/.test(s),protected:/戴(?:着|了)?套|避孕套|屏障生效/.test(s)&&!/(?:破裂|破损|脱落|无屏障)/.test(s)});
   }

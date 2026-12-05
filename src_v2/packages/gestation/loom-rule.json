@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "0.2.0",
+  "id": "wuwa_cycle_portrayal",
+  "name": "鸣潮 · 生理监测演绎",
+  "version": "1.0.0",
+  "enabled": true,
+  "priority": 20,
+  "records": [],
+  "contract": [
+    {
+      "id": "body_language",
+      "when": "always",
+      "position": {
+        "depth": 0,
+        "role": "system"
+      },
+      "text": "【鸣潮生理演绎约定】有本轮监测记录时才使用相应体感。把疲倦、情绪起伏和对风险的反应写进人物当下的行动与对白，保留原有性格。在对白里用“这几天”“有点不舒服”等角色自然会说的话。变量分类和监测术语留在隐藏记录里。人物的知情程度以剧情为准。照护、暂离和妊娠中止分别承接本轮给出的恢复状态。"
+    }
+  ],
+  "pipelines": [],
+  "outputs": [],
+  "views": [],
+  "tools": [],
+  "state": {
+    "initial": {},
+    "owns": [],
+    "schema": {}
+  }
+}

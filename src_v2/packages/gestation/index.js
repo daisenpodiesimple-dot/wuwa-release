@@ -1,5 +1,6 @@
 import { writerPrompt } from './cycle.js';
 import { getHostWindow, mountSingletonRuntime } from '../../shared/bridge/host.js';
+import { sealHistoricalDraws } from './legacy-traits.js';
 import { derive, observe, observePhases, importLegacy } from './ledger.js';
 import { promptFor } from './engine.js';
 import { createWindow } from './view.js';
@@ -34,7 +35,17 @@ async function boot(){
     if(importing||changed||phaseChanged)await c.saveChat();
     if(alive&&c.chat===active()?.chat)refresh();
   }
-  async function onChat(){clear();const current=active()?.chat;if(current!==seenChat){seenChat=current;view?.destroy();view=current?createWindow(host,active,model,save):null;}await update();}
+  async function onChat(){
+    clear();
+    const c=active(),current=c?.chat;
+    if(current!==seenChat){
+      seenChat=current;view?.destroy();
+      if(current && sealHistoricalDraws(current,model().day))await c.saveChat();
+      if(!alive || active()?.chat!==current)return;
+      view=current?createWindow(host,active,model,save):null;
+    }
+    await update();
+  }
   const open=e=>{if(!active())return;e.preventDefault();view?.open(e.detail?.name);};
   function on(k,fn){const ev=ctx.eventTypes[k];if(!ev)return;ctx.eventSource.on(ev,fn);subs.push(()=>ctx.eventSource.removeListener(ev,fn));}
   function dispose(){if(!alive)return;alive=false;subs.splice(0).forEach(fn=>fn());view?.destroy();clear();host.removeEventListener('wuwa:gestation',open);window.removeEventListener('pagehide',dispose);}
@@ -42,7 +53,12 @@ async function boot(){
   on('MESSAGE_SENT',id=>update(Number(id),true));on('MESSAGE_EDITED',id=>update(Number(id),true));
   for(const k of ['MESSAGE_SWIPED','MESSAGE_RECEIVED','MESSAGE_UPDATED'])on(k,id=>update(Number(id)));
   on('MESSAGE_DELETED',()=>update());
-  on('CHAT_CHANGED',onChat);on('GENERATION_AFTER_COMMANDS',()=>update());
+  function updateLatest(){
+    const chat=active()?.chat;
+    const idx=chat?.findLastIndex(m=>!m.is_user && !m.is_system);
+    return update(idx>=0?idx:undefined);
+  }
+  on('CHAT_CHANGED',onChat);on('GENERATION_AFTER_COMMANDS',updateLatest);
   on('WORLDINFO_ENTRIES_LOADED',groups=>{
     const world=host.WuWaShared?.bookName||'WuWa World Info MVU';
     for(const rows of Object.values(groups??{})){
@@ -59,7 +75,7 @@ async function boot(){
   if(!alive||!mvu?.events||typeof eventOn!=='function')return;
   // MVU writes on a separate lifecycle. Read the settled floor once the write is visible.
   for(const k of ['VARIABLE_UPDATE_ENDED','VARIABLE_UPDATE_ENDED_IN_SAME_VALUE','BEFORE_MESSAGE_UPDATE']){
-    if(mvu.events[k]){const sub=eventOn(mvu.events[k],()=>{host.setTimeout(()=>{if(alive)refresh();},120);});subs.push(()=>sub?.stop?.());}
+    if(mvu.events[k]){const sub=eventOn(mvu.events[k],()=>{host.setTimeout(()=>{if(alive)void updateLatest().catch(err=>console.warn('[孕程监测]',err.message));},120);});subs.push(()=>sub?.stop?.());}
   }
 }
 void boot().catch(err=>console.warn('[孕程监测]',err.message));

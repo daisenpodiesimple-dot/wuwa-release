@@ -1,3 +1,4 @@
+import { traits,traitOf,noCycle,blocked,isRetired,actorOf } from './constitution.js';
 import { monitorReadout, presentation } from './readout.js';
 import css from './view.css';
 import scanner from './scanner.json';
@@ -49,6 +50,9 @@ export function createWindow(host,context,getModel,commit){
     const contextRow=node('div','','context-row');body.append(contextRow);const person=selectField('监测人物',all,selected,contextRow);contextRow.append(node('time',model.day===null?'等待卡内日期':labelDay(model.day)));person.addEventListener('change',()=>{selected=person.value;notice.textContent='';paint(true);});
     const p=model.people.get(selected)??newPerson(),stage=stageOf(p,model.day);
     body.append(monitorReadout(node,p,model.day));
+    if(selected!=='玩家' && !p.fixed && !p.traitSource && !p.term && !p.postpartum)body.append(node('small','体质待正文判读'));
+    if(isRetired(actorOf(model.state,selected))){body.append(node('p','人物已永久退场，监测已归档。'));return;}
+    if(p.fixed?.trait==='未初潮'||p.fixed?.noCycle){body.append(node('p',p.fixed.basis+' · 已停止周期及孕程判定。'));return;}
     const nav=node('nav','','monitor-tabs');nav.setAttribute('aria-label','监测内容');body.append(nav);
     for(const label of ['正文提示','判定记录','校准']){
       const item=btn(label,()=>{tab=label;paint(true);body.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});});
@@ -69,16 +73,23 @@ export function createWindow(host,context,getModel,commit){
     if(tab!=='校准'){body.scrollTop=scroll;return;}
     const cfg=group('阶段与游戏条件');cfg.open=true;
     const phase=selectField('当前生理阶段',['待确认',...Object.keys(phaseFactors)],p.phase||'待确认',cfg),
-      trait=selectField('游戏体质',['普通','易孕','难孕'],p.trait,cfg),prot=check('游戏防护效果生效',p.protection,cfg);
+      trait=selected==='玩家'?null:selectField('游戏体质',['采用正文判读',...traits],p.fixed?traitOf(p):p.traitSource==='手动校准'?p.trait:'采用正文判读',cfg),
+      prot=check('游戏防护效果生效',p.protection,cfg);
     const sinceWrap=node('label','本阶段首日（可选）'),since=node('input');since.placeholder='新历624年 6月20日';sinceWrap.append(since);cfg.append(sinceWrap);
     const name=selected;
-    const cycleLocked=!!p.term || !!(p.postpartum && (model.day===null || model.day<=p.postpartum.day+42));
+    if(trait)trait.disabled=!!p.fixed;
+    const loom=host.SaussureLoom;
+    const linked=loom?.getActiveRuleBundles?.()?.some(rule=>rule.id==='wuwa_cycle_portrayal');
+    cfg.append(node('small',linked?'语境织机 · 生理规则已启用':loom?'语境织机已就绪 · 生理规则未启用':'独立监测 · 尚未连接语境织机'));
+    const cycleLocked=noCycle(p)||!!p.term || !!(p.postpartum && (model.day===null || model.day<=p.postpartum.day+42));
     phase.disabled=since.disabled=cycleLocked;
     if(cycleLocked)cfg.append(node('small','此阶段暂停常规周期登记。'));
-    cfg.append(btn('保存设置',()=>save(()=>{const first=solarDay(since.value);if(since.value&&(first===null||model.day===null||first>model.day))throw Error('请填写不晚于本局日期的有效新历日期。');if(since.value){const length={经期:7,卵泡期:6,排卵期:5,黄体期:10}[phase.value];if(!length||model.day-first>=length)throw Error('该首日与当前所选阶段不一致。');}section(at,true).controls.push({kind:'settings',name,phase:phase.value,since:since.value,trait:trait.value,protection:prot.checked});}),'primary'));
+    cfg.append(btn('保存设置',()=>save(()=>{const first=solarDay(since.value);if(since.value&&(first===null||model.day===null||first>model.day))throw Error('请填写不晚于本局日期的有效新历日期。');if(since.value){const length={经期:7,卵泡期:6,排卵期:5,黄体期:10}[phase.value];if(!length||model.day-first>=length)throw Error('该首日与当前所选阶段不一致。');}section(at,true).controls.push({kind:'settings',name,phase:cycleLocked?null:phase.value,since:since.value,trait:trait && !p.fixed?trait.value:null,protection:prot.checked});}),'primary'));
+    if(blocked(p)){body.append(node('p',noCycle(p)?'未初潮，监测暂停。':'不孕体质，保留适用的周期记录。'));return;}
+    const candidates=all.filter(n=>{const record=model.people.get(n);return !blocked(record)&&!isRetired(actorOf(model.state,n));});
     for(const w of model.waiting.filter(w=>!w.actor||w.actor===selected)){
       const d=group('待确认动作 · 楼层 '+w.floor);d.open=true;
-      const who=selectField('此次动作对象',all,w.actor||selected,d),ph=selectField('事件当时阶段',['请选择',...Object.keys(phaseFactors)],p.phase||'请选择',d);
+      const who=selectField('此次动作对象',candidates,w.actor||selected,d),ph=selectField('事件当时阶段',['请选择',...Object.keys(phaseFactors)],p.phase||'请选择',d);
       let date;if(w.day===null){const wrap=node('label','事件日期'),input=node('input');wrap.append(input);d.append(wrap);date=input;}
       d.append(btn('确认此条动作',()=>save(()=>{if(!Object.hasOwn(phaseFactors,ph.value))throw Error('请确认事件当时的阶段。');if(date&&solarDay(date.value)===null)throw Error('请填写有效的新历年月日。');const entry=section(chat[w.floor]);const row=entry.actions[w.index]??entry.manual?.action;if(!row)throw Error('该条动作已变更。');row.override={actor:who.value,phase:ph.value,date:date?.value};})));
     }
@@ -87,10 +98,14 @@ export function createWindow(host,context,getModel,commit){
     if(floors.length){
       const floor=selectField('原玩家消息楼层',floors.map(String),String(floors[0]),manual),amt=selectField('当次量级',Object.keys(quantities),'常量',manual),
         ph=selectField('当时阶段',['请选择',...Object.keys(phaseFactors)],p.phase||'请选择',manual),thick=check('浓厚',false,manual),protect=check('当次有有效防护',false,manual);
+      const quantityLabel=node('label','明确数量（游戏单位，可选）'),quantity=node('input');
+      quantity.type='number';quantity.min='0';quantity.step='any';quantity.placeholder='未填写时使用量级';quantityLabel.append(quantity);manual.append(quantityLabel);
       manual.append(btn('确认该楼已发生并补记',()=>save(()=>{const m=chat[Number(floor.value)],b=section(m,true);
         if(!Object.hasOwn(phaseFactors,ph.value))throw Error('请确认事件当时的阶段。');
         if(b.actions.length||b.manual?.text===m.mes)throw Error('该楼已有动作记录。');
-        b.manual={text:m.mes,action:{actor:name,amount:amt.value,phase:ph.value,thick:thick.checked,protected:protect.checked,draw:tickets()}};})));
+        if(!quantity.validity.valid)throw Error('请填写大于等于零的有效数量。');
+        const units=quantity.value===''?{}:{units:quantity.valueAsNumber};
+        b.manual={text:m.mes,action:{actor:name,amount:amt.value,...units,phase:ph.value,thick:thick.checked,protected:protect.checked,draw:tickets()}};})));
     }else manual.append(node('p','这段聊天还没有玩家消息。','muted'));
     if(p.term){
       const end=group('结束孕程');
