@@ -20,13 +20,20 @@ import {
   buildWechatRedPacketSvg,
 } from './payment-icons.js';
 
-const RP_COVERS = [
-  { id: 'classic', label: '经典红金' },
-  { id: 'huanglong', label: '瑝珑' },
-  { id: 'rinascita', label: '黎那汐塔' },
-  { id: 'lahai', label: '星炬' },
-  { id: 'blackshores', label: '黑海岸' },
-];
+function bindDigitsOnly($input, maxLen = 9, notifyValid = null) {
+  $input
+    .on('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Home', 'End', 'Enter'].includes(e.key)) return;
+      if (!/^[0-9]$/.test(e.key)) e.preventDefault();
+    })
+    .on('input', function () {
+      const cleaned = String(this.value || '').replace(/\D+/g, '').slice(0, maxLen);
+      const normalized = cleaned.replace(/^0+(?=\d)/, '');
+      if (this.value !== normalized) this.value = normalized;
+      if (typeof notifyValid === 'function') notifyValid();
+    });
+}
 
 export function ensurePaymentOverlayView(viewId) {
   const p$ = getJQ();
@@ -147,7 +154,7 @@ export function openTransferPage(charKey) {
         </div>
         <div class="fx-tx-amount-row">
           <span class="fx-tx-symbol">${renderShellCreditMonoSvg(24)}</span>
-          <input type="number" min="1" step="1" class="fx-tx-amount-input fx-no-spin" id="fx-tx-amount" placeholder="0">
+          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="fx-tx-amount-input fx-bare-input" id="fx-tx-amount" placeholder="0">
         </div>
         <div class="fx-tx-err" id="fx-tx-err" aria-live="polite"></div>
         <div class="fx-tx-note-row">
@@ -169,7 +176,7 @@ export function openTransferPage(charKey) {
     $v.find('#fx-tx-err').text(err);
     $v.find('#fx-tx-submit').prop('disabled', !(amt > 0 && amt <= curBal));
   };
-  $v.find('#fx-tx-amount').on('input', syncValid);
+  bindDigitsOnly($v.find('#fx-tx-amount'), 9, syncValid);
   $v.find('#fx-tx-note-toggle').on('click', () => $v.find('#fx-tx-note-input').toggle().focus());
   $v.find('#fx-tx-submit').on('click', () => {
     const amt = Math.round(Number($v.find('#fx-tx-amount').val()) || 0);
@@ -200,12 +207,6 @@ export function openRedPacketPage(groupId) {
 
   const memberCount = Math.max(1, (group.members || []).length);
   const bal = getPlayerBalance();
-  let cover = 'classic';
-  let activeField = 'total';
-
-  const coverItemsHtml = RP_COVERS.map(
-    (c) => `<button type="button" class="fx-rp-cover-item${c.id === cover ? ' is-on' : ''}" data-cover="${c.id}">${escHtml(c.label)}</button>`
-  ).join('');
 
   $v.html(`
     <div class="fx-rp-view">
@@ -214,56 +215,28 @@ export function openRedPacketPage(groupId) {
         <div class="fx-rp-row-card" id="fx-rp-row-count">
           <span class="fx-rp-row-svg">${buildWechatRedPacketSvg(19, 22)}</span>
           <span>红包个数</span>
-          <input type="number" min="1" max="${memberCount}" inputmode="none" class="fx-rp-row-input fx-no-spin" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
+          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="fx-rp-row-input fx-bare-input" id="fx-rp-count" placeholder="填写个数" value="${Math.min(3, Math.max(1, memberCount - 1))}">
           <span>个</span>
         </div>
         <div class="fx-rp-sub-hint">
           <span>本群共 ${memberCount} 人</span>
           <span>余额 ${escHtml(formatShellCredits(bal))} 贝币</span>
         </div>
-        <div class="fx-rp-row-card is-focus" id="fx-rp-row-total">
+        <div class="fx-rp-row-card" id="fx-rp-row-total">
           <span class="fx-rp-row-ico" id="fx-rp-mode-badge">拼</span>
           <span id="fx-rp-amt-label">总金额</span>
-          <input type="number" min="1" inputmode="none" class="fx-rp-row-input fx-no-spin" id="fx-rp-total" placeholder="0">
+          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" class="fx-rp-row-input fx-bare-input" id="fx-rp-total" placeholder="0">
           <span>贝币</span>
         </div>
         <div class="fx-rp-row-card">
-          <input type="text" maxlength="28" class="fx-rp-row-input is-left" id="fx-rp-note" placeholder="恭喜发财，大吉大利">
+          <input type="text" maxlength="28" class="fx-rp-row-input fx-bare-input is-left" id="fx-rp-note" placeholder="恭喜发财，大吉大利">
         </div>
-        <div class="fx-rp-row-card is-clickable" id="fx-rp-cover-toggle">
-          <span>红包封面</span>
-          <span class="fx-rp-cover-val">
-            <span id="fx-rp-cover-label">经典红金</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-          </span>
-        </div>
-        <div class="fx-rp-cover-drawer" id="fx-rp-cover-drawer">${coverItemsHtml}</div>
         <div class="fx-rp-err" id="fx-rp-err" aria-live="polite"></div>
         <div class="fx-rp-big-total"><span class="fx-rp-big-sym">${renderShellCreditMonoSvg(24)}</span><span id="fx-rp-big-num">0</span><span class="fx-rp-big-unit">贝币</span></div>
         <button type="button" class="fx-rp-send-btn" id="fx-rp-send-btn" disabled>塞钱进红包</button>
       </div>
-      <div class="fx-numpad" id="fx-rp-numpad">
-        <button type="button" class="fx-numpad-key" data-k="1">1</button>
-        <button type="button" class="fx-numpad-key" data-k="2">2</button>
-        <button type="button" class="fx-numpad-key" data-k="3">3</button>
-        <button type="button" class="fx-numpad-key" data-k="del"><i class="fa-solid fa-delete-left"></i></button>
-        <button type="button" class="fx-numpad-key" data-k="4">4</button>
-        <button type="button" class="fx-numpad-key" data-k="5">5</button>
-        <button type="button" class="fx-numpad-key" data-k="6">6</button>
-        <button type="button" class="fx-numpad-key is-ok" data-k="ok" disabled>确定</button>
-        <button type="button" class="fx-numpad-key" data-k="7">7</button>
-        <button type="button" class="fx-numpad-key" data-k="8">8</button>
-        <button type="button" class="fx-numpad-key" data-k="9">9</button>
-        <button type="button" class="fx-numpad-key is-zero" data-k="0">0</button>
-      </div>
     </div>
   `);
-
-  const setActiveField = (f) => {
-    activeField = f;
-    $v.find('#fx-rp-row-count').toggleClass('is-focus', f === 'count');
-    $v.find('#fx-rp-row-total').toggleClass('is-focus', f === 'total');
-  };
 
   const calcTotal = () => Math.max(0, Math.round(Number($v.find('#fx-rp-total').val()) || 0));
 
@@ -281,7 +254,6 @@ export function openRedPacketPage(groupId) {
     $v.find('#fx-rp-big-num').text(formatShellCredits(tot));
     const isValid = cnt >= 1 && tot >= cnt && tot <= curBal;
     $v.find('#fx-rp-send-btn').prop('disabled', !isValid);
-    $v.find('#fx-rp-numpad .is-ok').prop('disabled', !isValid);
   };
 
   const submitRp = () => {
@@ -294,34 +266,21 @@ export function openRedPacketPage(groupId) {
       title: `群聊红包 · ${group.name}`,
       amount: tot,
       onVerified: async () => {
-        const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode: 'lucky', note, cover });
+        const res = await sendPlayerRedPacket(groupId, { total: tot, count: cnt, mode: 'lucky', note });
         if (!res.ok) { notify('error', res.reason || '发送失败'); return; }
         handleHeaderBack();
       },
     });
   };
 
-  $v.find('#fx-rp-count').on('focus click', () => setActiveField('count')).on('input', syncRp);
-  $v.find('#fx-rp-total').on('focus click', () => setActiveField('total')).on('input', syncRp);
-  $v.find('#fx-rp-cover-toggle').on('click', () => $v.find('#fx-rp-cover-drawer').toggleClass('is-open'));
-  $v.find('#fx-rp-cover-drawer').on('click', '[data-cover]', function () {
-    cover = p$(this).attr('data-cover') || 'classic';
-    const hit = RP_COVERS.find((c) => c.id === cover);
-    $v.find('#fx-rp-cover-label').text(hit ? hit.label : '经典红金');
-    $v.find('#fx-rp-cover-drawer .fx-rp-cover-item').removeClass('is-on');
-    p$(this).addClass('is-on');
-  });
+  const toggleRowFocus = (sel, active) => $v.find(sel).toggleClass('is-focus', active);
+  $v.find('#fx-rp-count').on('focus', () => toggleRowFocus('#fx-rp-row-count', true)).on('blur', () => toggleRowFocus('#fx-rp-row-count', false));
+  $v.find('#fx-rp-total').on('focus', () => toggleRowFocus('#fx-rp-row-total', true)).on('blur', () => toggleRowFocus('#fx-rp-row-total', false));
+  bindDigitsOnly($v.find('#fx-rp-count'), 4, syncRp);
+  bindDigitsOnly($v.find('#fx-rp-total'), 9, syncRp);
   $v.find('#fx-rp-send-btn').on('click', submitRp);
-  $v.find('#fx-rp-numpad').on('click', '[data-k]', function () {
-    const k = p$(this).attr('data-k');
-    if (k === 'ok') { submitRp(); return; }
-    const $inp = $v.find(activeField === 'count' ? '#fx-rp-count' : '#fx-rp-total');
-    const cur = String($inp.val() || '');
-    if (k === 'del') $inp.val(cur.slice(0, -1));
-    else if (cur.length < 9) $inp.val((cur === '0' ? '' : cur) + k);
-    syncRp();
-  });
 
   syncRp();
   openOverlayView('redpacket');
+  setTimeout(() => $v.find('#fx-rp-total').focus(), 80);
 }

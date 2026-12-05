@@ -25,6 +25,25 @@ import { fxImgMemCache } from './image-cache.js';
 
 const FX_TIME_REGEX = /^(?:新历|第)\d+年\s*\d+月\d+日/;
 const FX_MONTH_DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const FX_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+export function isPostludeModeActive() {
+  try {
+    const latest = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data;
+    const raw = latest?.['剧情']?.['是否为后日谈'];
+    if (raw !== undefined) return raw === true || String(raw).toLowerCase() === 'true';
+    const lastId = apiGetLastMessageId();
+    for (let id = lastId - 1; id >= Math.max(0, lastId - 3); id--) {
+      const s = apiGetVariables({ type: 'message', message_id: id })?.stat_data;
+      const v = s?.['剧情']?.['是否为后日谈'];
+      if (v !== undefined) return v === true || String(v).toLowerCase() === 'true';
+    }
+    const chatRaw = apiGetVariables({ type: 'chat' })?.stat_data?.['剧情']?.['是否为后日谈'];
+    return chatRaw === true || String(chatRaw).toLowerCase() === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export function getCurrentGameTime() {
   try {
@@ -131,6 +150,31 @@ export function fxFormatShortGameTime(parsed, nowParsed) {
   return `${parsed.era || '新历'}${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
 }
 
+export function shiftGameTime(baseTimeStr, deltaMinutes) {
+  if (!deltaMinutes) return baseTimeStr;
+  const p = fxParseGameTime(baseTimeStr);
+  if (!p) return baseTimeStr;
+  const baseYear = 2000 + (p.year % 400);
+  const orig = new Date(baseYear, p.month - 1, p.day, p.hour, p.minute);
+  const d = new Date(orig.getTime() + deltaMinutes * 60000);
+  const dayDelta = Math.round(
+    (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
+      Date.UTC(orig.getFullYear(), orig.getMonth(), orig.getDate())) /
+      86400000
+  );
+  const outYear = p.year + (d.getFullYear() - baseYear);
+  const origWdMatch = String(baseTimeStr || '').match(/周[日一二三四五六]/);
+  const origWdIdx = origWdMatch ? FX_WEEKDAYS.indexOf(origWdMatch[0]) : -1;
+  const wd =
+    origWdIdx >= 0
+      ? FX_WEEKDAYS[((origWdIdx + dayDelta) % 7 + 7) % 7]
+      : FX_WEEKDAYS[d.getDay()] || '';
+  const eraPrefix = String(baseTimeStr || '').trim().startsWith('第') ? '第' : '新历';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${eraPrefix}${outYear}年 ${d.getMonth() + 1}月${d.getDate()}日 ${wd} ${hh}:${mm}`;
+}
+
 export function fxShouldShowTimeDivider(
   lastShownParsed,
   prevParsed,
@@ -166,8 +210,36 @@ export function fxFindLastValidTime(charKey, beforeIndex) {
 }
 
 export async function fxResolveAiExtractedTime(aiResponse, charKey) {
+  const rawStr = String(aiResponse || '');
+  const elapsedMatches = [...rawStr.matchAll(/<elapsed>\s*([+-]?\d+)\s*<\/elapsed>/gi)];
+  if (elapsedMatches.length > 0) {
+    const rawMin = parseInt(elapsedMatches[elapsedMatches.length - 1][1], 10);
+    const deltaMin = Math.max(1, Math.min(3, Number.isFinite(rawMin) ? rawMin : 1));
+    let baseTime = getCurrentGameTime();
+    if (!fxValidateTime(baseTime)) {
+      baseTime = fxFindLastValidTime(charKey) || baseTime;
+    }
+    const nextTime = fxValidateTime(baseTime) ? shiftGameTime(baseTime, deltaMin) : baseTime;
+    if (fxValidateTime(nextTime)) {
+      try {
+        const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
+        if (mvuData?.stat_data) {
+          if (!mvuData.stat_data['世界'] || typeof mvuData.stat_data['世界'] !== 'object') {
+            mvuData.stat_data['世界'] = {};
+          }
+          mvuData.stat_data['世界']['当前时间'] = nextTime;
+          await apiInsertOrAssignVariables(mvuData, { type: 'message', message_id: -1 });
+        }
+      } catch {
+        // ignore
+      }
+      uiHooks.updateCurrentTimeBarUI();
+      return nextTime;
+    }
+  }
+
   const allTimeMatches = [
-    ...String(aiResponse || '').matchAll(/<time>((?:(?!<time>)[\s\S])*)<\/time>/gi),
+    ...rawStr.matchAll(/<time>((?:(?!<time>)[\s\S])*)<\/time>/gi),
   ];
   if (allTimeMatches.length === 0) return getCurrentGameTime();
   const lastTimeMatch = allTimeMatches[allTimeMatches.length - 1];

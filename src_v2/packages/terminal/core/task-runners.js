@@ -142,6 +142,7 @@ export function parseAiSmsItems(aiResponse, aiVisibleLogs = []) {
   if (messagesToPop.length === 0) {
     const fallbackTxt =
       aiResponse
+        .replace(/<elapsed>(?:(?!<elapsed>)[\s\S])*<\/elapsed>/gi, '')
         .replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '')
         .replace(/<[^>]+>/g, '')
         .trim() || '...';
@@ -163,7 +164,7 @@ export async function processPrivateTask(task) {
   const enableRel = shouldEnableRelSyncForChar(charKey);
   const affinityText = buildFeixunRelationContext(charKey, displayName, userName);
   const relTailHint = enableRel
-    ? '\n在 <time> 标签之后，必须附加一行 <rel fav="0" trust="0" intimacy="0"/>（无变动填 0，范围 -5~+1；若为 [自动回复] 则不要输出 <rel>）。'
+    ? '\n在 <elapsed> 标签之后，必须附加一行 <rel fav="0" trust="0" intimacy="0"/>（无变动填 0，范围 -5~+1；若为 [自动回复] 则不要输出 <rel>）。'
     : '';
 
   const prompt = `
@@ -195,10 +196,10 @@ ${buildMsgCountLimit(msgCount, 6)}
 8. 【引用回复（可选）】：仅当需要精准回应较早某条可见消息时，可在 <sms> 开头加 [引用:#编号] （例如 <sms>[引用:#5] 原来是这样</sms>），只能引用【近期通讯记录】中看得到的编号；普通顺承回复无需引用。
 9. 【主动转账（可选，极低频）】：仅当语境极自然地需要由${displayName}转钱给对方（如还钱、报销、垫付或约定打款）时，才可在正文末尾附加一行 <tx_send amount="整数金额" note="简短说明"/>，平常禁止滥发。
 
-【时间流逝 - 必须生成】
-在回复完毕后，你必须在最后使用 <time>更新后的时间</time> 标签输出新的时间，这是强制要求，不可省略。请评估这次交流过去了几分钟。必须严格保持原有时间的文本格式！不允许为时间添加任何形式的括号！${relTailHint}
+【时间流逝】
+回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 [自动回复] 或 <fx_skip> 时省略。${relTailHint}
 
-直接输出你的回复（必须包含 <time> 标签）。`;
+直接输出你的回复。`;
 
   try {
     const emojiBlock = fxBuildEmojiPromptBlock(charKey);
@@ -232,7 +233,13 @@ ${buildMsgCountLimit(msgCount, 6)}
             .concat(curAllLogs.filter((m) => visBatchSet.has(m.globalMsgId)))
         : curAllLogs.slice(-cfgForVis.retain_raw_count);
 
-    const hasRemProse = Boolean(aiResponse.replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '').replace(/<[^>]+>/g, '').trim());
+    const hasRemProse = Boolean(
+      aiResponse
+        .replace(/<elapsed>(?:(?!<elapsed>)[\s\S])*<\/elapsed>/gi, '')
+        .replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '')
+        .replace(/<[^>]+>/g, '')
+        .trim()
+    );
     const messagesToPop = sentTxCount > 0 && !hasRemProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     const isAutoReply =
       messagesToPop.length === 1 && /^\s*\[自动回复\]/.test(String(messagesToPop[0]?.content || ''));
@@ -348,10 +355,10 @@ ${buildMsgCountLimit(msgCount, 8)}
 10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:#编号]（例如 <sms>[引用:#8] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
 11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数" note="祝福语"/>，平常禁止每轮乱发。
 
-【时间流逝 - 必须生成】
-在回复完毕后，你必须在最后使用 <time>更新后的时间</time> 标签输出新的时间，这是强制要求，不可省略。请评估这次交流过去了几分钟。必须严格保持原有时间的文本格式！不允许为时间添加任何形式的括号！
+【时间流逝】
+回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 <fx_skip> 时省略。
 
-直接输出【${displaySpeaker}】的回复（必须包含 <time> 标签）。`;
+直接输出【${displaySpeaker}】的回复。`;
 
   try {
     const emojiBlock = fxBuildEmojiPromptBlock(charKey, groupInfo?.members);
@@ -398,7 +405,13 @@ ${buildMsgCountLimit(msgCount, 8)}
             .concat(curAllLogs.filter((m) => visBatchSet.has(m.globalMsgId)))
         : curAllLogs.slice(-cfgForVis.retain_raw_count);
 
-    const hasGrpProse = Boolean(aiResponse.replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '').replace(/<[^>]+>/g, '').trim());
+    const hasGrpProse = Boolean(
+      aiResponse
+        .replace(/<elapsed>(?:(?!<elapsed>)[\s\S])*<\/elapsed>/gi, '')
+        .replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '')
+        .replace(/<[^>]+>/g, '')
+        .trim()
+    );
     const messagesToPop = sentRpCount > 0 && !hasGrpProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     for (let i = 0; i < messagesToPop.length; i++) {
       if (sharedQueue.activeTaskId !== task.taskId) break;

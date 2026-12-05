@@ -25,10 +25,18 @@ export function buildBountyThinkingMessages() {
   return fxThinkingMessages();
 }
 
-export function sampleRegionKeywords(pool, maxCount = 6) {
+export function sampleRegionKeywords(pool, maxCount = 12) {
   const arr = Array.isArray(pool) ? pool.filter(Boolean) : [];
   if (arr.length <= maxCount) return arr.slice();
   return arr.slice().sort(() => Math.random() - 0.5).slice(0, maxCount);
+}
+
+export function sampleBountyReferenceKeywords(ctx, localCount = 12, crossCount = 4) {
+  const mainPicked = sampleRegionKeywords(ctx?.keywords || [], localCount);
+  const crossPool = BOUNTY_REGION_MAP.other?.keywords || [];
+  const remainingCross = crossPool.filter((k) => !mainPicked.includes(k));
+  const crossPicked = sampleRegionKeywords(remainingCross, crossCount);
+  return Array.from(new Set([...mainPicked, ...crossPicked]));
 }
 
 function detectRegionOptFromPlace(worldPlace) {
@@ -82,7 +90,7 @@ function charMatchesRegion(charKey, ctx, pw) {
 /**
  * 按 35% 已解锁联系人 / 20% 当地未结识角色 / 10% 未登场角色(防剧透匿名) / 35% 本地 NPC 规划本批委托人与叙事原型槽位
  */
-export function planIssuerSlots(ctx, count) {
+export function planIssuerSlots(ctx, count, { refCharCount = 2, allowFutureSpoiler = true } = {}) {
   const pw = getCurrentPlotWeight();
   const unlockedSet = new Set(getUnlockedMomentFriends({ genderFilter: 'all' }));
   const allChars = Object.keys(FEIXUN_DB.characters || {}).filter(
@@ -92,9 +100,9 @@ export function planIssuerSlots(ctx, count) {
   const localUnknown = allChars.filter(
     (k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) <= pw
   );
-  const localFuture = allChars.filter(
-    (k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) > pw
-  );
+  const localFuture = allowFutureSpoiler
+    ? allChars.filter((k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) > pw)
+    : [];
 
   const pickOne = (arr, used) => {
     const pool = arr.filter((k) => !used.has(k));
@@ -106,17 +114,20 @@ export function planIssuerSlots(ctx, count) {
 
   const used = new Set();
   const slots = [];
+  let charSlotsLeft = Math.max(0, Math.round(Number(refCharCount) ?? 2));
   for (let i = 0; i < count; i++) {
-    const r = Math.random();
-    if (r < 0.35) {
-      const k = pickOne(localUnlocked, used);
-      if (k) { slots.push({ issuerType: 'contact', charKey: k, spoilerGuard: false }); continue; }
-    } else if (r < 0.55) {
-      const k = pickOne(localUnknown, used);
-      if (k) { slots.push({ issuerType: 'unknown_char', charKey: k, spoilerGuard: false }); continue; }
-    } else if (r < 0.65) {
-      const k = pickOne(localFuture, used);
-      if (k) { slots.push({ issuerType: 'future_char', charKey: k, spoilerGuard: true }); continue; }
+    if (charSlotsLeft > 0) {
+      const r = Math.random();
+      if (r < 0.45) {
+        const k = pickOne(localUnlocked, used);
+        if (k) { slots.push({ issuerType: 'contact', charKey: k, spoilerGuard: false }); charSlotsLeft--; continue; }
+      } else if (r < 0.78) {
+        const k = pickOne(localUnknown, used);
+        if (k) { slots.push({ issuerType: 'unknown_char', charKey: k, spoilerGuard: false }); charSlotsLeft--; continue; }
+      } else if (allowFutureSpoiler) {
+        const k = pickOne(localFuture, used);
+        if (k) { slots.push({ issuerType: 'future_char', charKey: k, spoilerGuard: true }); charSlotsLeft--; continue; }
+      }
     }
     slots.push({ issuerType: 'npc', charKey: '', spoilerGuard: false });
   }

@@ -111,7 +111,7 @@ export async function openRedPacketModal(groupId, msgId) {
   p$('#fx-main-panel').append(`
     <div class="fx-modal" id="${modalId}" data-fx-dynamic="1">
       <div class="fx-rp-open-shell">
-        <div class="fx-rp-open-card cover-${escHtml(rp.cover || 'classic')}">
+        <div class="fx-rp-open-card">
           <div class="fx-rp-open-cap">
             <div class="fx-rp-open-sender">
               <img class="fx-rp-open-avatar" src="${escHtml(senderAvatar)}" alt="">

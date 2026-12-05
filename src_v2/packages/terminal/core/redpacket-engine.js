@@ -105,7 +105,7 @@ export async function retryRedPacketScreen(groupId, rpId) {
   return true;
 }
 
-export async function sendPlayerRedPacket(groupId, { total, count, note = '', cover = 'classic' }) {
+export async function sendPlayerRedPacket(groupId, { total, count, note = '' }) {
   const rpMode = 'lucky';
   const tot = Math.round(Number(total) || 0);
   const cnt = Math.round(Number(count) || 1);
@@ -141,8 +141,8 @@ export async function sendPlayerRedPacket(groupId, { total, count, note = '', co
     count: cnt,
     mode: rpMode,
     note: cleanNote,
-    cover,
     status: 'open',
+    mvuLedgerLines: res.mvuLine ? [res.mvuLine] : [],
     slots,
     claims: [],
     pendingSchedule: [],
@@ -213,7 +213,6 @@ export async function createIncomingGroupRedPacket(groupId, senderKey, { total, 
     count: cnt,
     mode: rpMode,
     note: cleanNote,
-    cover: 'classic',
     status: 'open',
     slots,
     claims: [],
@@ -282,7 +281,7 @@ export async function refundRedPacketRemainder(groupId, rpId) {
     await saveFeixunLogs(allLogs);
   });
   if (remAmt <= 0) return false;
-  await applyWalletTransaction({
+  const refundRes = await applyWalletTransaction({
     delta: remAmt,
     summary: `群聊「${groupName}」红包余款退回`,
     category: 'redpacket_refund',
@@ -290,6 +289,17 @@ export async function refundRedPacketRemainder(groupId, rpId) {
     refId: rpId,
     mvuLine: `[红包退款] 「${groupName}」未领余款 | +${formatShellCredits(remAmt)}贝币 | 终端已退回`,
   });
+  if (refundRes?.mvuLine) {
+    await withStoreLock(async () => {
+      const allLogs = getFeixunLogs();
+      const item = (allLogs[groupId] || []).find((m) => m?.redpacket?.rpId === rpId);
+      if (item?.redpacket) {
+        if (!Array.isArray(item.redpacket.mvuLedgerLines)) item.redpacket.mvuLedgerLines = [];
+        item.redpacket.mvuLedgerLines.push(refundRes.mvuLine);
+        await saveFeixunLogs(allLogs);
+      }
+    });
+  }
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, false);
   notify('success', `已退回未领余款 ${formatShellCredits(remAmt)} 贝币`);
   return true;
@@ -341,7 +351,7 @@ export async function claimIncomingRedPacket(groupId, msgId) {
   if (isEmpty || !claimedAmount) return { ok: false, empty: true, redpacket: rpSnap };
 
   const groupName = getFeixunGroups()?.[groupId]?.name || '群聊';
-  await applyWalletTransaction({
+  const claimRes = await applyWalletTransaction({
     delta: claimedAmount,
     summary: `抢到「${groupName}」${rpSnap.senderName}的红包`,
     category: 'redpacket_in',
@@ -349,6 +359,17 @@ export async function claimIncomingRedPacket(groupId, msgId) {
     refId: rpSnap.rpId,
     mvuLine: `[群聊红包] 抢到「${groupName}」红包 | +${formatShellCredits(claimedAmount)}贝币 | 终端已入账`,
   });
+  if (claimRes?.mvuLine) {
+    await withStoreLock(async () => {
+      const allLogs = getFeixunLogs();
+      const item = (allLogs[groupId] || []).find((m) => m && m.msgId === msgId && m.redpacket);
+      if (item?.redpacket) {
+        if (!Array.isArray(item.redpacket.mvuLedgerLines)) item.redpacket.mvuLedgerLines = [];
+        item.redpacket.mvuLedgerLines.push(claimRes.mvuLine);
+        await saveFeixunLogs(allLogs);
+      }
+    });
+  }
 
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
   if (rpSnap.slots.length === 0 && !rpSnap.reacted) {

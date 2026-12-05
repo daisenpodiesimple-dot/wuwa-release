@@ -17,7 +17,8 @@ import {
   fxPurgePendingLogs,
   getFxSummaries,
 } from './storage-config.js';
-import { applyWalletTransaction } from './economy-wallet.js';
+import { rollbackAndEraseLedgerEntries } from './economy-wallet.js';
+import { getDisplayName } from './time-quote.js';
 import { clearRedPacketTimersForGroup } from './redpacket-engine.js';
 import { deletePhysicalFeixunMessages } from './physical-sync.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
@@ -95,14 +96,23 @@ export function findAffectedSummaries(charKey, ids) {
   }
 }
 
-function summarizeMessagesEconomy(messages) {
+function summarizeMessagesEconomy(messages, charKey) {
   let netRefund = 0;
   const rpIds = [];
+  const eraseRefIds = [];
+  const eraseLedgerLines = [];
+  const giftRemovals = [];
+  const roleKeys = [charKey, getDisplayName(charKey)];
+
   for (const m of messages || []) {
     if (!m) continue;
     if (m.type === 'redpacket' && m.redpacket) {
       const rp = m.redpacket;
-      if (rp.rpId) rpIds.push(rp.rpId);
+      if (rp.rpId) {
+        rpIds.push(rp.rpId);
+        eraseRefIds.push(rp.rpId);
+      }
+      if (Array.isArray(rp.mvuLedgerLines)) eraseLedgerLines.push(...rp.mvuLedgerLines);
       const userClaimAmt = (rp.claims || [])
         .filter((c) => c && c.isUser)
         .reduce((s, c) => s + (Number(c.amount) || 0), 0);
@@ -113,32 +123,39 @@ function summarizeMessagesEconomy(messages) {
     } else if (m.type === 'transfer' && m.transfer) {
       const tx = m.transfer;
       const amt = Math.max(0, Number(tx.amount) || 0);
+      if (tx.txId) eraseRefIds.push(tx.txId);
+      if (Array.isArray(tx.mvuLedgerLines)) eraseLedgerLines.push(...tx.mvuLedgerLines);
+      if (tx.mvuGiftKey) giftRemovals.push({ roleKeys, giftKey: tx.mvuGiftKey });
       if (tx.fromUser && tx.status !== 'refunded') netRefund += amt;
       else if (!tx.fromUser && tx.status === 'accepted') netRefund -= amt;
     }
   }
-  return { netRefund, rpIds };
+  return { netRefund, rpIds, eraseRefIds, eraseLedgerLines, giftRemovals };
 }
 
 function formatEconomyConfirmHint(summary) {
   if (!summary || !summary.netRefund) return '';
   return summary.netRefund > 0
-    ? `\n同时将退回 ${formatShellCredits(summary.netRefund)} 贝币到钱包。`
-    : `\n同时将收回已领取的 ${formatShellCredits(Math.abs(summary.netRefund))} 贝币。`;
+    ? `\n同时将恢复 ${formatShellCredits(summary.netRefund)} 贝币并清除对应转账/红包记录。`
+    : `\n同时将扣回已领取的 ${formatShellCredits(Math.abs(summary.netRefund))} 贝币并清除对应记录。`;
 }
 
-async function applyEconomyRollback(charKey, summary, refId) {
-  if (!summary || !summary.netRefund) return;
-  const amt = summary.netRefund;
-  const pos = amt > 0;
-  await applyWalletTransaction({
-    delta: amt,
-    allowClamp: !pos,
-    summary: pos ? '撤回飞讯红包/转账退款' : '撤回消息回收已领贝币',
-    category: 'retract_rollback',
-    counterpart: charKey,
-    refId: String(refId || ''),
-    mvuLine: `[飞讯撤回] ${pos ? '退回' : '收回'}贝币 | ${pos ? '+' : '-'}${formatShellCredits(Math.abs(amt))}贝币 | 终端已回滚`,
+async function applyEconomyRollback(summary) {
+  if (!summary) return;
+  if (
+    !summary.netRefund &&
+    summary.eraseRefIds.length === 0 &&
+    summary.eraseLedgerLines.length === 0 &&
+    summary.giftRemovals.length === 0
+  ) {
+    return;
+  }
+  await rollbackAndEraseLedgerEntries({
+    delta: summary.netRefund || 0,
+    allowClamp: !(summary.netRefund > 0),
+    refIds: summary.eraseRefIds,
+    ledgerLines: summary.eraseLedgerLines,
+    giftRemovals: summary.giftRemovals,
   });
 }
 
@@ -154,7 +171,7 @@ export async function fxBatchDelete() {
   const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
   const affectedSums = findAffectedSummaries(charKey, ids);
   const relSummary = summarizeMessagesRelDeltas(targetMsgs);
-  const econSummary = summarizeMessagesEconomy(targetMsgs);
+  const econSummary = summarizeMessagesEconomy(targetMsgs, charKey);
   const relHint = relSummary.hasChange
     ? `\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`
     : '';
@@ -229,7 +246,7 @@ export async function fxBatchDelete() {
       await deletePhysicalFeixunMessages(charKey, targetMsgs);
       const rolledDelta = await rollbackFeixunRelationDeltas(charKey, targetMsgs);
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-      await applyEconomyRollback(charKey, econSummary, targetMsgs[0]?.msgId);
+      await applyEconomyRollback(econSummary);
       await dispatchFeixunSync();
     } catch (err) {
       console.warn('[终端] 批量删除后台落盘或清理异常:', err);
@@ -263,7 +280,7 @@ export async function fxEditMessage(charKey, msgId) {
     removedMessages.map((m) => m.msgId)
   );
   const relSummary = summarizeMessagesRelDeltas(removedMessages);
-  const econSummary = summarizeMessagesEconomy(removedMessages);
+  const econSummary = summarizeMessagesEconomy(removedMessages, charKey);
   let confirmMsg =
     '确定要撤回此消息及其之后的所有回复吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
   if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
@@ -299,7 +316,7 @@ export async function fxEditMessage(charKey, msgId) {
     `已撤回 ${removedMessages.length} 条记录${
       affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
     }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
-      econSummary.netRefund > 0 ? `，将退回 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
+      econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
     }`
   );
 
@@ -325,7 +342,7 @@ export async function fxEditMessage(charKey, msgId) {
       await deletePhysicalFeixunMessages(charKey, removedMessages);
       const rolledDelta = await rollbackFeixunRelationDeltas(charKey, removedMessages);
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-      await applyEconomyRollback(charKey, econSummary, msgId);
+      await applyEconomyRollback(econSummary);
       await dispatchFeixunSync();
     } catch (e) {
       console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);

@@ -362,16 +362,78 @@
   line-height: 1.6;
 }
 
-/* 委托设置与详版弹窗布局 */
-.fx-bty-set-form { display: flex; flex-direction: column; gap: 14px; font-size: 13px; color: var(--fx-text); }
-.fx-bty-set-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.fx-bty-set-input {
-  width: 72px;
-  padding: 5px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--fx-border);
-  background: var(--fx-input-field);
-  color: var(--fx-text);
+/* 附赠奖励标签、后日谈锁遮罩与详版弹窗布局 */
+.fx-bty-bonus-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fx-bty-bonus-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bty-accent);
+  background: var(--bty-accent-soft);
+  border: 1px solid rgba(217, 138, 28, 0.24);
+  line-height: 1.35;
+}
+#fx-discover-open-bounty.is-locked { opacity: 0.62; }
+#fx-discover-open-bounty.is-locked .fx-discover-forum-ico svg { filter: grayscale(0.8); }
+.fx-bty-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--fx-time);
+  background: rgba(128, 138, 152, 0.14);
+  flex-shrink: 0;
+}
+.fx-bty-lock-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  padding: var(--fx-hdr-h, 68px) 24px 24px;
+  background: rgba(250, 250, 252, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#fx-main-panel[data-theme="dark"] .fx-bty-lock-mask {
+  background: rgba(30, 32, 38, 0.68);
+}
+.fx-bty-lock-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fx-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fxLockBreath 2.6s ease-in-out infinite;
+}
+.fx-bty-lock-title-row { display: flex; align-items: center; gap: 10px; margin: 16px 0 10px; }
+.fx-bty-lock-line { width: 26px; height: 1px; background: var(--fx-border); }
+.fx-bty-lock-title { font-size: 14px; font-weight: 700; letter-spacing: 0.2em; color: var(--fx-text); }
+.fx-bty-lock-desc { font-size: 12.5px; color: var(--fx-time); line-height: 1.85; }
+#fx-main-panel .fx-bty-lock-btn {
+  margin-top: 20px;
+  padding: 8px 34px !important;
+  font-size: 12.5px;
+  letter-spacing: 0.2em;
+  color: var(--fx-text) !important;
+  background: transparent !important;
+  border: 1px solid var(--fx-border) !important;
+  border-radius: 99px;
+  cursor: pointer;
 }
 
 .fx-bty-detail-body { display: flex; flex-direction: column; gap: 11px; font-size: 13px; color: var(--fx-text); }

@@ -261,7 +261,8 @@
 .fx-emoji-mgr-row img { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: rgba(128,128,128,0.1); }
 .fx-emoji-mgr-row .fx-emoji-mgr-meta { margin-left: auto; font-size: 10px; color: var(--fx-time); }
 #fx-mention-panel { left: 40px; flex-direction: column; width: 150px; max-height: 200px; overflow-y: auto; }
-.fx-emoji-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 1px; border-radius: 6px; cursor: pointer; transition: background 0.15s; min-width: 0; }
+.fx-emoji-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 1px; border-radius: 6px; cursor: pointer; transition: background 0.15s; min-width: 0; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.feixun-emoji, .fx-mom-inline-emoji, .fx-mom-comment-emoji { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .fx-emoji-card:hover { background: rgba(74,158,255,0.1); }
 .fx-emoji-slot { position: relative; width: 50px; height: 50px; border-radius: 7px; background: rgba(128,128,128,0.08); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
 .fx-emoji-item { width: 50px; height: 50px; cursor: pointer; border-radius: 7px; transition: transform 0.15s, filter 0.15s, opacity 0.15s; object-fit: cover; display: block; }

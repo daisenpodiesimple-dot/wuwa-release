@@ -327,10 +327,13 @@ export function fxBuildEmojiPromptBlock(chatKey, explicitMembers = null, opts = 
   const fmtHint = opts.plainTag
     ? '本次动态与评论仅允许使用以下已解锁的表情包（直接写入 [表情: 名称]，无需 <emoji> 标签，严禁自造未列出的表情包）：'
     : '本次飞讯回复仅允许使用以下已解锁的表情包（格式为 <emoji>[表情: 名称]</emoji>，严禁自造未列出的表情包）：';
+  const selectRule = opts.plainTag
+    ? '选图原则：按当下情绪自然挑选最贴合的一张；适当选用其他声骸、小动物等表情包，往往更能表达自己专属表情包传达不了的情绪。'
+    : '选图原则：不必局限于自己专属的表情包，按当下情绪自然挑选最贴合的一张，且更倾向于优先选用阿布、咕咕河豚、波仔等声骸、小动物或吉祥物表情包。';
   const lines = [
     '<AVAILABLE_EMOJIS>',
     '说明：以下飞讯表情包均为对应角色或小动物、声骸、吉祥物的Q版形象，由先行公约制作并发行。',
-    '选图原则：按当下情绪自然挑选最贴合的一张；适当选用其他声骸、小动物等表情包，往往更能表达自己专属表情包传达不了的情绪。',
+    selectRule,
     fmtHint,
   ];
   active.forEach(({ group }) => {

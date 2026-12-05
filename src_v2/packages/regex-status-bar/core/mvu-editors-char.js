@@ -108,11 +108,15 @@ export async function toggleCharContact(charName) {
 }
 
 export async function editCharField(charName, field) {
-  const allowed = ['内心想法', '心情', '身体状态', '当前活动', '所在地'];
+  const allowed = ['内心想法', '心情', '身体状态', '当前活动', '所在地', '身份', '经济状况'];
   if (!allowed.includes(field)) return;
   const d = await getEditData();
   const cur = d.角色?.[charName]?.[field] || '';
-  const next = prompt(`修改【${charName}】的${field}：${getInjSuffix()}`, cur);
+  const hint =
+    field === '经济状况'
+      ? `修改【${charName}】的经济状况（可选：拮据 / 温饱 / 小康 / 宽裕 / 富裕 / 未知，支持补充如“温饱 · 打工学生”）：${getInjSuffix()}`
+      : `修改【${charName}】的${field}：${getInjSuffix()}`;
+  const next = prompt(hint, cur);
   if (next === null) return;
   try {
     let ok = false;

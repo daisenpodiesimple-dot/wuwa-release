@@ -14,7 +14,7 @@ import {
 import { getHostWin, notify } from './host-env.js';
 import { sharedQueue, uiHooks, uiState } from './state.js';
 import { enqueueTask } from './task-queue.js';
-import { getCurrentGameTime, getDisplayName } from './time-quote.js';
+import { getCurrentGameTime, getDisplayName, isPostludeModeActive } from './time-quote.js';
 import { loadBatchProEntries } from './moments-engine.js';
 import {
   buildCustomApiOption,
@@ -24,20 +24,21 @@ import {
   shouldStreamCustomApi,
   stripThinkTags,
 } from './ai-generate.js';
-import { applyWalletTransaction, getPlayerBalance } from './economy-wallet.js';
+import { applyWalletTransaction, getPlayerBalance, grantBountyBonusItems } from './economy-wallet.js';
 import {
-  MAX_ACTIVE_BOUNTIES,
   getActiveBounties,
+  getBountyAutoState,
   getBountyConfig,
   getBountyStore,
   mutateBountyStore,
+  saveBountyAutoState,
 } from './bounty-store.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import {
   buildBountyThinkingMessages,
   planIssuerSlots,
   resolveBountyRegionContext,
-  sampleRegionKeywords,
+  sampleBountyReferenceKeywords,
 } from './bounty-planner.js';
 
 export { BOUNTY_REGION_OPTIONS, resolveBountyRegionContext };
@@ -60,29 +61,39 @@ export function hasPendingBountyTask() {
   return (sharedQueue.generationQueue || []).some((t) => t && t.type === 'bounty');
 }
 
-export async function refreshLocalBounties(selectedOpt = 'current') {
-  if (hasPendingBountyTask()) {
-    notify('info', '地区委托正在刷新中，请稍候...');
+export async function refreshLocalBounties(selectedOpt = 'current', { silent = false } = {}) {
+  if (!isPostludeModeActive()) {
+    if (!silent) notify('info', '地区委托仅在后日谈模式下可用');
     return false;
   }
-  uiState.bountyStatusText = '正在刷新当地委托...';
-  uiHooks.renderBountyView?.();
+  if (hasPendingBountyTask()) {
+    if (!silent) notify('info', '地区委托正在刷新中，请稍候...');
+    return false;
+  }
+  if (!silent) {
+    uiState.bountyStatusText = '正在刷新当地委托...';
+    uiHooks.renderBountyView?.();
+  }
   await enqueueTask({
     type: 'bounty',
     charKey: '__bounty__',
-    payload: { selectedOpt: selectedOpt || 'current' },
+    payload: { selectedOpt: selectedOpt || 'current', silent: Boolean(silent) },
   });
   return true;
 }
 
 export async function processBountyTask(task) {
   const selectedOpt = task.payload?.selectedOpt || 'current';
+  const silent = Boolean(task.payload?.silent);
   try {
     const cfg = getBountyConfig();
     const ctx = resolveBountyRegionContext(selectedOpt);
     const count = cfg.bounties_per_refresh || 4;
-    const slots = planIssuerSlots(ctx, count);
-    const sampledKeywords = sampleRegionKeywords(ctx.keywords, 6);
+    const slots = planIssuerSlots(ctx, count, {
+      refCharCount: cfg.ref_char_count,
+      allowFutureSpoiler: cfg.allow_future_spoiler,
+    });
+    const sampledKeywords = sampleBountyReferenceKeywords(ctx, 12, 4);
     const refChars = slots.filter((s) => !s.spoilerGuard && s.charKey).map((s) => s.charKey);
     const batchProBlock = refChars.length > 0 ? await loadBatchProEntries(refChars) : '';
 
@@ -112,14 +123,14 @@ export async function processBountyTask(task) {
       '【独立任务 - 生成《鸣潮》地区公告板委托】',
       `当前游戏时间：${getCurrentGameTime()}`,
       `目标地点：${ctx.exactLocation}（所属区域：${ctx.regionName}）`,
-      sampledKeywords.length > 0 ? `本次地区风物参考关键词（可选取材）：${sampledKeywords.join('、')}` : '',
-      `请生成 ${count} 条差异化当地委托 + 1~2 条贴合风土的简短当地告示。`,
+      sampledKeywords.length > 0 ? `本次地区风物与异境参考关键词（可选取材）：${sampledKeywords.join('、')}` : '',
+      `请生成 ${count} 条差异化当地委托 + 1~2 条贴合风土的简短当地告示（可自然包含 1 条心之集域错位、小型索诺拉或跨区异境单）。`,
       '',
-      '【本批委托人 + 叙事原型槽位分配】',
+      '【本批委托人 + 故事类型槽位分配】',
       slotLines,
       '',
-      '请先严格完成前文 <cot> 中的 8 个构思问题（绝不敷衍跑腿），最后只输出单个合法 JSON 对象：',
-      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":28000,"outline":{"truth":"真实隐情与规模边界","twist":"调查波折与反证线索","endings":"2~3条路线抉择与余波"}}]}',
+      '请先严格完成前文 <cot> 中的 8 个构思问题（4 阶段展开 + 合理定价与实物奖励），最后只输出单个合法 JSON 对象：',
+      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":120000,"bonusItems":[{"target":"inventory","name":"物品或声骸名","category":"声骸","qty":1,"desc":"简洁外观与用途"}],"outline":{"truth":"真实原委与来龙去脉","stages":[{"step":1,"name":"初探与疑点","goal":"到场看到的表面状况与不对劲"},{"step":2,"name":"查证与碰撞","goal":"顺线索发现的矛盾证词或异常"},{"step":3,"name":"波折与揭底","goal":"突发状况或对质揭开真相"},{"step":4,"name":"抉择与余波","goal":"2~3条处理路线与收场影响"}]}}]}',
     ].filter(Boolean).join('\n');
 
     const maxRetries = 3;
@@ -181,7 +192,7 @@ export async function processBountyTask(task) {
     if (sharedQueue.activeTaskId !== task.taskId) return;
     if (!parsed) {
       console.error('[终端] 刷新地区委托连续失败:', lastErr);
-      notify('error', '刷新委托失败，请检查 API 设置后重试');
+      if (!silent) notify('error', '刷新委托失败，请检查 API 设置后重试');
       return;
     }
 
@@ -192,7 +203,29 @@ export async function processBountyTask(task) {
 
     const newItems = parsed.bounties.slice(0, count).map((b, idx) => {
       const slot = slots[idx] || { issuerType: 'npc', charKey: '', spoilerGuard: false };
-      const reward = Math.max(1000, Math.round(Number(b.reward) || 15000));
+      const reward = Math.max(10000, Math.round(Number(b.reward) || 60000));
+      const bonusItems = Array.isArray(b.bonusItems)
+        ? b.bonusItems
+            .filter((it) => it && it.name)
+            .slice(0, 2)
+            .map((it) => ({
+              target: it.target === 'asset' ? 'asset' : 'inventory',
+              name: String(it.name || '').trim().slice(0, 32),
+              category: String(it.category || '杂物').trim() || '杂物',
+              qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+              desc: String(it.desc || '').trim().slice(0, 48),
+            }))
+            .filter((it) => it.name)
+        : [];
+      const rawStages = Array.isArray(b.outline?.stages) ? b.outline.stages : [];
+      const stages = rawStages
+        .filter((s) => s && (s.name || s.goal))
+        .slice(0, 4)
+        .map((s, sIdx) => ({
+          step: Number(s.step) || sIdx + 1,
+          name: String(s.name || `阶段${sIdx + 1}`).trim().slice(0, 24),
+          goal: String(s.goal || '').trim(),
+        }));
       return {
         id: `${idPrefix}-${seqBase + idx}`,
         regionId: ctx.regionId,
@@ -206,8 +239,10 @@ export async function processBountyTask(task) {
         summary: String(b.summary || '').trim(),
         delivery: String(b.delivery || '完成后向委托人或终端确认交付').trim(),
         reward,
+        bonusItems,
         outline: {
           truth: String(b.outline?.truth || '常规本地委托，不涉及重大主线危机。').trim(),
+          stages,
           twist: String(b.outline?.twist || '').trim(),
           endings: String(b.outline?.endings || '').trim(),
         },
@@ -235,24 +270,47 @@ export async function processBountyTask(task) {
     });
 
     uiHooks.updateDiscoverBadge?.();
-    notify('success', `已刷新 ${newItems.length} 条当地委托`);
+    if (!silent || cfg.auto_notify) {
+      notify('success', silent ? `后日谈地区委托已更新 (${newItems.length} 条)` : `已刷新 ${newItems.length} 条当地委托`);
+    }
   } catch (e) {
     console.error('[终端] 刷新地区委托异常:', e);
-    notify('error', '刷新委托失败，请检查 API 设置');
+    if (!silent) notify('error', '刷新委托失败，请检查 API 设置');
   } finally {
     uiState.bountyStatusText = '';
     uiHooks.renderBountyView?.();
   }
 }
 
+export async function checkAutoBountyTrigger(floorId) {
+  const cfg = getBountyConfig();
+  if (!cfg.auto_refresh || !isPostludeModeActive()) return false;
+  if (typeof floorId !== 'number' || floorId < 2) return false;
+  if (sharedQueue.generationQueue.length > 0 || sharedQueue.isQueueRunning) return false;
+
+  const autoState = getBountyAutoState();
+  if (floorId - (autoState.last_floor || 0) < cfg.floor_gap) return false;
+
+  await saveBountyAutoState({ last_floor: floorId });
+  if (Math.random() * 100 > cfg.probability) return false;
+
+  await refreshLocalBounties('current', { silent: true });
+  return true;
+}
+
 export async function acceptBounty(bountyId) {
+  if (!isPostludeModeActive()) {
+    notify('info', '地区委托仅在后日谈模式下可用');
+    return false;
+  }
   let ok = false;
   let reason = '';
+  const maxActive = getBountyConfig().max_active_bounties || 3;
   const balanceAtAccept = getPlayerBalance();
   await mutateBountyStore((store) => {
     const activeCount = getActiveBounties(store).length;
-    if (activeCount >= MAX_ACTIVE_BOUNTIES) {
-      reason = `同时最多承接 ${MAX_ACTIVE_BOUNTIES} 条进行中委托`;
+    if (activeCount >= maxActive) {
+      reason = `同时最多承接 ${maxActive} 条进行中委托`;
       return;
     }
     const item = store.items.find((b) => b && b.id === bountyId && b.status === 'available');
@@ -345,22 +403,29 @@ export async function claimBountyReward(bountyId, { manual = false } = {}) {
     if (!res.ok) { notify('error', res.reason || '领赏失败'); return false; }
   }
 
+  const grantedNames =
+    Array.isArray(snap.bonusItems) && snap.bonusItems.length > 0 && !snap.bonusGranted
+      ? await grantBountyBonusItems(snap.bonusItems)
+      : [];
+
   await mutateBountyStore((store) => {
     const item = store.items.find((b) => b && b.id === bountyId);
     if (!item) return;
     item.status = 'completed';
     item.completedAt = getCurrentGameTime();
+    if (grantedNames.length > 0) item.bonusGranted = true;
     if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
   });
 
   await syncMomentsToWorldbookIfNeeded();
   uiHooks.renderBountyView?.();
   uiHooks.updateDiscoverBadge?.();
+  const giftHint = grantedNames.length > 0 ? `，附赠已入库：${grantedNames.join('、')}` : '';
   notify(
     'success',
     snap.alreadyPaidInMainline
-      ? `委托 #${snap.id} 已核销（正文已结算，未重复入账）`
-      : `已领取委托报酬 ${formatShellCredits(snap.reward)} 贝币`
+      ? `委托 #${snap.id} 已核销（正文已结算，未重复入账${giftHint}）`
+      : `已领取委托报酬 ${formatShellCredits(snap.reward)} 贝币${giftHint}`
   );
   return true;
 }

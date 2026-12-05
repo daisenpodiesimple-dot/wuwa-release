@@ -9,7 +9,7 @@ import {
 } from './host-env.js';
 import { withStoreLock } from './state.js';
 import { getFxGlobalConfig, saveFxGlobalConfig } from './storage-config.js';
-import { fxParseGameTime, getCurrentGameTime } from './time-quote.js';
+import { fxParseGameTime, getCurrentGameTime, shiftGameTime } from './time-quote.js';
 import { deleteMomentMedia } from './moments-media.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 
@@ -310,32 +310,7 @@ export async function recordForumGuessFail(postId, author) {
   return dayKey;
 }
 
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
-export function shiftForumGameTime(baseTimeStr, deltaMinutes) {
-  if (!deltaMinutes) return baseTimeStr;
-  const p = fxParseGameTime(baseTimeStr);
-  if (!p) return baseTimeStr;
-  const baseYear = 2000 + (p.year % 400);
-  const orig = new Date(baseYear, p.month - 1, p.day, p.hour, p.minute);
-  const d = new Date(orig.getTime() + deltaMinutes * 60000);
-  const dayDelta = Math.round(
-    (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
-      Date.UTC(orig.getFullYear(), orig.getMonth(), orig.getDate())) /
-      86400000
-  );
-  const outYear = p.year + (d.getFullYear() - baseYear);
-  const origWdMatch = String(baseTimeStr || '').match(/周[日一二三四五六]/);
-  const origWdIdx = origWdMatch ? WEEKDAYS.indexOf(origWdMatch[0]) : -1;
-  const wd =
-    origWdIdx >= 0
-      ? WEEKDAYS[((origWdIdx + dayDelta) % 7 + 7) % 7]
-      : WEEKDAYS[d.getDay()] || '';
-  const eraPrefix = String(baseTimeStr || '').trim().startsWith('第') ? '第' : '新历';
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${eraPrefix}${outYear}年 ${d.getMonth() + 1}月${d.getDate()}日 ${wd} ${hh}:${mm}`;
-}
+export const shiftForumGameTime = shiftGameTime;
 
 export function getForumPersonaStored() {
   return getForumStore().persona || { ...DEFAULT_PERSONA };

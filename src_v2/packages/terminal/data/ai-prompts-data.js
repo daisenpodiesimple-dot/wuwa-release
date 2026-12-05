@@ -18,8 +18,8 @@ In the Will Manifestation Project, I will create a virtual data stream based on 
 
 export function buildFeixunFormatLock(enableRel = false) {
   const bodyRule = enableRel
-    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）、末尾的 <time></time>（私聊必填）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <rel> 标签。'
-    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）和末尾的 <time></time>。';
+    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）、末尾的 <elapsed>1~3</elapsed>（正常回复时输出）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <elapsed> 和 <rel> 标签。'
+    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）和末尾的 <elapsed>1~3</elapsed>。';
   return `
 【飞讯格式锁定 - 绝对优先】
 当前处于飞讯独立任务模式。前文中世界书条目所要求的输出格式，在本次任务中全部失效。
@@ -69,6 +69,7 @@ export const FEIXUN_COT_BODY = `
 
 【问题4】非User角色第一人称动机推演:
   - 代入发送者的主观视角：看到需要回复的内容后，「我」心里是什么感受？想说什么？在顾虑什么？身体状态如何？
+  - 若对方有待处理的转账（pending），结合人设与你的经济状况决定收下还是退还，正文态度与 <tx_act> 保持一致。
 
 【问题5】行为模式锚定:
   - 结合「对主角的态度」与双方真实关系判断：本轮对话落在 <RULE_Feixun_Interaction_Logic> 的哪种模式：初识/保持距离、闲聊/维系、无厘头/玩梗斗图、暧昧/撩拨、还是亲密/聊骚？落在「亲密/聊骚」的前提是双方确实发生过关系或已是恋人，凭上下文与角色条目确认，仅凭好感度或气氛热络不成立，回落「暧昧/撩拨」。
@@ -88,7 +89,7 @@ export const FEIXUN_COT_BODY = `
   - 此刻的情绪适合发表情包吗？该角色发送的最近 5 条消息里发过表情包吗，是不是应该不发以防止频率太密？（处于无厘头/玩梗斗图或对方刚发了表情包抛梗时，可放宽频率限制直接接招。）
   - 以这个角色的性格，这个表情包是自然的情绪流露，还是可有可无的装饰？
   - 若角色平日清冷：此刻氛围是否轻松愉悦？要不要用一个偶发的表情包，作为外冷内热的反差流露？
-  - 若决定发送：角色不一定要选择自己专属的表情包，应根据当前情况选择最适合的一张；尤其是可以倾向于使用其他声骸、小动物或吉祥物类表情包，避免机械地只发自己的表情。
+  - 若决定发送：不必拘泥于只发自己专属的那一组，按当下的情绪挑选最合适的一张；平时聊天可以更偏向使用其他声骸、小动物或吉祥物类表情包，氛围会更自然俏皮。
 
 【问题9】对话走向推演（按前面锚定的关系分两种情况讨论）:
   - 对方想继续还是想结束？顺着这轮内容，最自然的下一句是什么？
@@ -98,6 +99,7 @@ export const FEIXUN_COT_BODY = `
 【问题10】综合调节:
   - 开始落笔草稿，写出的消息条数必须与任务要求一致，正文写完后再数一遍标签对数，与要求不符就当场调整到位。
   - 逐条回顾 <Prism> 内的全部要求，确认本轮回复合规。
+  - 【时间流逝】回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 [自动回复] 或 <fx_skip> 时省略。
   - 若问题1判定为正常回复：本步完成后直接输出正文，跳过【问题11】。
 `;
 

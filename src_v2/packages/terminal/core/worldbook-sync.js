@@ -20,6 +20,7 @@ import {
   getDisplayName,
   fxFormatQuoteForPrompt,
   fxWashEmojiTags,
+  isPostludeModeActive,
 } from './time-quote.js';
 import { syncAllPendingFeixunRecords } from './physical-sync.js';
 import { getMomentsConfig } from './moments-store.js';
@@ -262,7 +263,7 @@ export async function syncForumToWorldbook(chatUid = null) {
 
 export async function syncBountyToWorldbook(chatUid = null) {
   const bCfg = getBountyConfig();
-  const enabled = bCfg.sync_to_mainline !== false;
+  const enabled = bCfg.sync_to_mainline !== false && isPostludeModeActive();
   const digest = enabled ? buildBountyMainlineDigest() : '';
   const content = digest ? `---\n<Active_Region_Bounties>\n${digest}\n</Active_Region_Bounties>\n---` : '';
   return syncScopedWorldbookEntry({

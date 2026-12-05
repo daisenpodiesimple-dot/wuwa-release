@@ -62,11 +62,11 @@ ${getAntiMechPrompt()}
 1. 只需回复1句话。
 2. 如果你想回敬戳回去，请在回复中包含 {{poke}} 标签。
 3. 必须用 <sms></sms> 包裹。
-4. 【时间流逝 - 必须生成】在回复完毕后，你必须在最后使用 <time>更新后的时间</time> 标签输出新的时间，这是强制要求，不可省略。请评估这次交流过去了几分钟。必须严格保持原有时间的文本格式！不允许为时间添加任何形式的括号！
+4. 【时间流逝】回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>1</elapsed>，不必自己算日期时间）；发 [自动回复] 时省略。
 5. 角色不可全知，涉及角色认知部分，要遵守<perspective_limited>内的要求。
 6. 如果你当前状态无法回复（比如死亡、昏迷、身处异世界或失去终端），仅输出一条 <sms>[自动回复] {自动回复内容}</sms>：前文已有你的自动回复时必须原句照抄，没有才自己编写。
 
-直接输出你的回复（必须包含 <time> 标签）。`;
+直接输出你的回复。`;
 
   try {
     let aiResponse = await safeGenerate(prompt, targetName, task.taskId, targetName, 'auto');
@@ -103,6 +103,7 @@ ${getAntiMechPrompt()}
     const finalText = match
       ? match[0].replace(/<\/?sms>/gi, '').trim()
       : aiResponse
+          .replace(/<elapsed>(?:(?!<elapsed>)[\s\S])*<\/elapsed>/gi, '')
           .replace(/<time>(?:(?!<time>)[\s\S])*<\/time>/gi, '')
           .replace(/<[^>]+>/g, '')
           .trim();

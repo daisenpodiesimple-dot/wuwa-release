@@ -20,7 +20,13 @@ import { fxNormalizeEmojiName } from './image-cache.js';
 import { fxResolveSignature, getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
 import { emitLocalAutoReply, isCharUnavailableToday } from './availability-store.js';
-import { applyWalletTransaction } from './economy-wallet.js';
+import {
+  applyWalletTransaction,
+  rollbackAndEraseLedgerEntries,
+  syncTransferGiftRecord,
+} from './economy-wallet.js';
+import { deletePhysicalFeixunMessages } from './physical-sync.js';
+import { dispatchFeixunSync } from './worldbook-sync.js';
 
 function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis).map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`).join('、');
@@ -62,6 +68,17 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
 
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
+  const dayMatch = String(gameTime || '').match(/(\d+月\d+日)/);
+  const shortDay = dayMatch ? dayMatch[1] : '近期';
+  const giftKey = `飞讯转账(${formatShellCredits(amt)}贝币·${shortDay})`;
+  const giftVal = `通过飞讯转赠 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}`;
+  const syncedGiftKey = await syncTransferGiftRecord({
+    roleKeys: [charKey, displayName],
+    op: 'add',
+    giftKey,
+    giftValue: giftVal,
+  });
+
   const entry = {
     msgId: '',
     globalMsgId: generateUUID(),
@@ -71,7 +88,15 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
     senderName: userName,
     content: formatFeixunTransferTag({ amount: amt, note: cleanNote, status: 'pending' }),
     type: 'transfer',
-    transfer: { txId, amount: amt, note: cleanNote, status: 'pending', fromUser: true },
+    transfer: {
+      txId,
+      amount: amt,
+      note: cleanNote,
+      status: 'pending',
+      fromUser: true,
+      mvuLedgerLines: res.mvuLine ? [res.mvuLine] : [],
+      mvuGiftKey: typeof syncedGiftKey === 'string' ? syncedGiftKey : '',
+    },
     isInjected: false,
     injectedFloorId: null,
   };
@@ -214,30 +239,29 @@ export async function cancelOutgoingTransfer(charKey, msgId) {
   }
   const tx = { ...found.transfer };
   const displayName = getDisplayName(charKey);
-  const res = await applyWalletTransaction({
-    delta: tx.amount,
-    summary: `撤回转给${displayName}的转账`,
-    category: 'transfer_refund',
-    counterpart: displayName,
-    refId: tx.txId,
-    mvuLine: `[飞讯退款] 撤回给${displayName}的转账 | +${formatShellCredits(tx.amount)}贝币 | 终端已退回`,
-  });
-  if (!res.ok) return res;
 
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();
     const arr = allLogs[charKey] || [];
-    const item = arr.find((m) => m && m.msgId === msgId && m.transfer);
-    if (!item || item.transfer.status !== 'pending') return;
-    item.transfer.status = 'refunded';
-    item.transfer.settledAt = Date.now();
-    item.content = formatFeixunTransferTag({ amount: item.transfer.amount, note: item.transfer.note, status: 'refunded' });
-    appendPaymentSystemNotice(arr, `你已撤回转给 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`, getCurrentGameTime());
+    allLogs[charKey] = arr.filter((m) => m && m.msgId !== msgId);
     await saveFeixunLogs(allLogs);
   });
 
-  if (uiState.currentChatChar === charKey) uiHooks.renderChatMessages(charKey, true);
-  notify('success', `已撤回并退回 ${formatShellCredits(tx.amount)} 贝币`);
+  await rollbackAndEraseLedgerEntries({
+    delta: tx.amount,
+    allowClamp: false,
+    refIds: tx.txId ? [tx.txId] : [],
+    ledgerLines: Array.isArray(tx.mvuLedgerLines) ? tx.mvuLedgerLines : [],
+    giftRemovals: tx.mvuGiftKey ? [{ roleKeys: [charKey, displayName], giftKey: tx.mvuGiftKey }] : [],
+  });
+
+  try {
+    await deletePhysicalFeixunMessages(charKey, [found]);
+    await dispatchFeixunSync();
+  } catch { /* ignore */ }
+
+  if (uiState.currentChatChar === charKey) uiHooks.renderChatMessages(charKey, false);
+  notify('success', `已撤回转账并恢复 ${formatShellCredits(tx.amount)} 贝币`);
   return { ok: true };
 }
 
@@ -250,13 +274,21 @@ export async function applyAiTransferActions(charKey, aiText) {
   while ((m = re.exec(String(aiText || ''))) !== null) {
     const attrs = m[1] || '';
     const idM = attrs.match(/id\s*=\s*["']([^"']+)["']/i);
-    const actM = attrs.match(/action\s*=\s*["'](accept|refund)["']/i);
-    if (actM) acts.push({ txId: idM ? idM[1].trim() : '', action: actM[1].toLowerCase() });
+    const actM = attrs.match(/action\s*=\s*["'](accept|refund|reject|return|decline)["']/i);
+    if (actM) {
+      const rawAct = actM[1].toLowerCase();
+      acts.push({ txId: idM ? idM[1].trim() : '', action: rawAct === 'accept' ? 'accept' : 'refund' });
+    }
   }
   const curLogs = getFeixunLogs()?.[charKey] || [];
   const pendingOut = curLogs.filter((x) => x?.type === 'transfer' && x.transfer?.fromUser && x.transfer.status === 'pending');
   if (acts.length === 0 && pendingOut.length > 0) {
-    acts.push({ txId: pendingOut[pendingOut.length - 1].transfer.txId, action: 'accept' });
+    const looksLikeRefuse =
+      /(?:退回|退还|还给你|不能收|我不能要|不收你的|不用转|别给我转|不需要这钱|还是你自己留着)/.test(cleaned) &&
+      !/(?:收下|谢谢|那我收|笑纳|就不客气)/.test(cleaned);
+    if (looksLikeRefuse) {
+      acts.push({ txId: pendingOut[pendingOut.length - 1].transfer.txId, action: 'refund' });
+    }
   }
 
   const displayName = getDisplayName(charKey);
@@ -289,11 +321,18 @@ export async function applyAiTransferActions(charKey, aiText) {
         getCurrentGameTime()
       );
       await saveFeixunLogs(allLogs);
-      targetMsg = { ...item.transfer, status: nextSt };
+      targetMsg = { ...item.transfer, msgId: item.msgId, status: nextSt };
     });
 
     if (targetMsg && targetMsg.status === 'refunded') {
-      await applyWalletTransaction({
+      if (targetMsg.mvuGiftKey) {
+        await syncTransferGiftRecord({
+          roleKeys: [charKey, displayName],
+          op: 'remove',
+          giftKey: targetMsg.mvuGiftKey,
+        });
+      }
+      const refundRes = await applyWalletTransaction({
         delta: targetMsg.amount,
         summary: `${displayName}退还转账`,
         category: 'transfer_refund',
@@ -301,6 +340,17 @@ export async function applyAiTransferActions(charKey, aiText) {
         refId: targetMsg.txId,
         mvuLine: `[飞讯退款] ${displayName}退还转账 | +${formatShellCredits(targetMsg.amount)}贝币 | 终端已退回`,
       });
+      if (refundRes?.mvuLine) {
+        await withStoreLock(async () => {
+          const allLogs = getFeixunLogs();
+          const hit = (allLogs[charKey] || []).find((x) => x && x.msgId === targetMsg.msgId && x.transfer);
+          if (hit) {
+            if (!Array.isArray(hit.transfer.mvuLedgerLines)) hit.transfer.mvuLedgerLines = [];
+            hit.transfer.mvuLedgerLines.push(refundRes.mvuLine);
+            await saveFeixunLogs(allLogs);
+          }
+        });
+      }
     }
   }
   return cleaned;

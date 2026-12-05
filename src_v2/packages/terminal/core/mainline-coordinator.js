@@ -22,6 +22,7 @@ import {
 } from './proactive-engine.js';
 import { checkAutoMomentsTrigger } from './moments-engine.js';
 import { checkAutoForumTrigger } from './forum-engine.js';
+import { checkAutoBountyTrigger } from './bounty-engine.js';
 import { enqueueForumSeeds } from './forum-mutations.js';
 import { parsePlotAppointments } from './mainline-time.js';
 import {
@@ -214,6 +215,7 @@ async function executePostTurnSettle() {
       await checkProactiveTrigger();
       await checkAutoMomentsTrigger(latestId);
       await checkAutoForumTrigger(latestId);
+      await checkAutoBountyTrigger(latestId);
       return;
     }
 
@@ -266,6 +268,7 @@ async function executePostTurnSettle() {
       await checkProactiveTrigger();
       await checkAutoMomentsTrigger(latestId);
       await checkAutoForumTrigger(latestId);
+      await checkAutoBountyTrigger(latestId);
     }
   } catch (err) {
     console.warn('[终端] 正文联动回合结算异常', err);

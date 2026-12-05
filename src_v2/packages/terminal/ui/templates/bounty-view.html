@@ -11,6 +11,7 @@
         </svg>
       </span>
       <span class="fx-me-label">地区委托</span>
+      <span class="fx-bty-lock-tag" id="fx-discover-bounty-lock" style="display:none;"><i class="fa-solid fa-lock"></i> 后日谈开放</span>
       <span class="fx-discover-forum-badge" id="fx-discover-bounty-badge" style="display:none;"></span>
       <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
@@ -29,6 +30,10 @@
 
 <template id="fx-tpl-bounty-popover">
   <div class="fx-hdr-popover" id="fx-bounty-popover">
+    <button type="button" class="fx-popover-item" id="fx-bty-pop-digest">
+      <i class="fa-regular fa-eye"></i>
+      <span>正文可见摘要</span>
+    </button>
     <button type="button" class="fx-popover-item" id="fx-bty-pop-settings">
       <i class="fa-solid fa-sliders"></i>
       <span>委托设置</span>
@@ -83,6 +88,111 @@
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
             <path d="M21 3v6h-6"/>
           </svg>
+        </button>
+      </div>
+
+      <div id="fx-bty-postlude-mask" class="fx-bty-lock-mask" style="display:none;">
+        <div class="fx-bty-lock-ring">
+          <i class="fa-solid fa-lock" style="font-size:20px; color:var(--fx-time);"></i>
+        </div>
+        <div class="fx-bty-lock-title-row">
+          <span class="fx-bty-lock-line"></span>
+          <span class="fx-bty-lock-title">地区委托暂未开放</span>
+          <span class="fx-bty-lock-line"></span>
+        </div>
+        <div class="fx-bty-lock-desc">当前处于主线剧情阶段，无法使用地区委托<br>进入后日谈模式后再来承接当地委托</div>
+        <button type="button" class="fx-bty-lock-btn" id="fx-bty-mask-back-btn">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二级视图：委托设置（复用 .fx-set-scope 统一组件） -->
+  <div class="fx-view fx-set-scope" id="fx-view-set-bounty" data-theme="light" data-swipe-back="1">
+    <div class="fx-set-sub-scroll fx-set-body">
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>刷新与承接</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">每次刷新委托数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-btycount" class="fx-num-edit" min="3" max="5" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btycount">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btycount">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-count" min="3" max="5" value="4">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">同时接取委托上限</span>
+              <span class="fx-num-wrap"><input type="number" id="val-btymaxactive" class="fx-num-edit" min="1" max="5" step="1" value="3"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btymaxactive">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btymaxactive">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-maxactive" min="1" max="5" value="3">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">每次随机接入当地角色数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-btyrefchar" class="fx-num-edit" min="0" max="4" step="1" value="2"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btyrefchar">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btyrefchar">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-refchar" min="0" max="4" value="2">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>允许未登场角色匿名发单</b><small>为高剧情权重未登场角色分配商行代发或匿名防剧透槽位</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-bty-cfg-futurespoiler" checked><span class="fx-slider"></span></label></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>后日谈自动刷新</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-row">
+            <div class="lbl"><b>后日谈随剧情自动刷新</b><small>仅在后日谈模式下生效，推进一定楼层后按概率自动刷出新委托</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-bty-cfg-autorefresh"><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">自动刷新间隔楼层</span>
+              <span class="fx-num-wrap"><input type="number" id="val-btyfloor" class="fx-num-edit" min="3" max="20" step="1" value="8"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btyfloor">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btyfloor">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-floorgap" min="3" max="20" value="8">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">自动刷新概率 (%)</span>
+              <span class="fx-num-wrap"><input type="number" id="val-btyprob" class="fx-num-edit" min="5" max="100" step="5" value="25"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btyprob">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btyprob">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-prob" min="5" max="100" step="5" value="25">
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>新委托提醒</b><small>后台自动刷出新委托时弹出轻量提醒</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-bty-cfg-notify" checked><span class="fx-slider"></span></label></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>正文同步与数据</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-row">
+            <div class="lbl"><b>允许正文知晓进行中委托</b><small>在后日谈模式下将已接取的委托大纲以独立世界书条目同步给正文</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-bty-cfg-syncmain" checked><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>世界书注入深度</b><small>默认深度 4，数字越小正文 AI 注意力越强；无进行中委托时自动卸载</small></div>
+            <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-bty-cfg-syncdepth" class="fx-num-edit" min="0" max="20" step="1" value="4" style="width:52px"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-bty-cfg-syncdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-bty-cfg-syncdepth">▼</button></span></span></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>正文可见摘要</b><small>核对实际提供给主线剧情的进行中委托与附赠奖励清单</small></div>
+            <div class="ctl"><button type="button" class="fx-set-btn" id="fx-bty-set-view-digest">查看</button></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>清空当前存档委托</b><small>删除本局所有待接、进行中与已完成委托，不影响钱包贝币</small></div>
+            <div class="ctl"><button type="button" class="fx-set-btn danger" id="fx-bty-clear-all">清空</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fx-set-card fx-set-reset-card">
+        <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-bounty-defaults">
+          <span class="fx-me-label">恢复默认设置</span>
         </button>
       </div>
     </div>

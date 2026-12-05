@@ -16,6 +16,11 @@ import {
 import { bindEmojiImgEvents, buildEmojiSearchResults, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
 import { bindHorizontalDragScroll } from './drag-tabs-helper.js';
 import { insertInlineTextAtCaret } from './composer-draft.js';
+import {
+  positionAnchoredEmojiPanel,
+  startEmojiAnchorTracker,
+  stopEmojiAnchorTracker,
+} from './kit/emoji-anchor.js';
 
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -30,6 +35,7 @@ export function fxSetEmojiPickerContext(ctx) {
 export function fxCloseEmojiPanel(immediate = false) {
   const p$ = getJQ();
   lastEmojiAnchorEl = null;
+  stopEmojiAnchorTracker();
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
   if (!$ep.length || !$ep.is(':visible')) return;
@@ -42,6 +48,7 @@ export function fxRestoreEmojiPanelToChat() {
   const p$ = getJQ();
   customEmojiCtx = null;
   lastEmojiAnchorEl = null;
+  stopEmojiAnchorTracker();
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
   if ($ep.length) {
@@ -49,7 +56,7 @@ export function fxRestoreEmojiPanelToChat() {
   }
 }
 
-/** 统一锚点弹出：默认按钮上方居中，横向不超窗，上方空间不足时翻至按钮下方 */
+/** 统一锚点弹出：默认按钮上方居中，横向不超窗，上方空间不足时翻至按钮下方并实时追踪 */
 export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   const p$ = getJQ();
   const $ep = p$?.('#fx-emoji-panel');
@@ -64,28 +71,9 @@ export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   if (typeof renderFn === 'function') renderFn();
 
   $ep.css({ display: 'flex', visibility: 'hidden', left: '8px', top: '8px', bottom: 'auto', right: 'auto' });
-  const hRect = $host[0].getBoundingClientRect();
-  const pw = $ep[0].offsetWidth || Math.min(306, Math.max(220, hRect.width - 16));
-  const ph = $ep[0].offsetHeight || 294;
-  const pad = 8;
-  const gap = 8;
-  let left = Math.max(pad, (hRect.width - pw) / 2);
-  let top = Math.max(pad, hRect.height - ph - 58);
-  let isBelow = false;
-
-  if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
-    const bRect = triggerEl.getBoundingClientRect();
-    left = Math.max(pad, Math.min(hRect.width - pw - pad, bRect.left + bRect.width / 2 - hRect.left - pw / 2));
-    const above = bRect.top - hRect.top - pad;
-    const below = hRect.bottom - bRect.bottom - pad;
-    isBelow = above < ph + gap && below > above;
-    top = isBelow
-      ? Math.min(hRect.height - ph - pad, bRect.bottom - hRect.top + gap)
-      : Math.max(pad, bRect.top - hRect.top - ph - gap);
-  }
-  $ep.toggleClass('is-below', isBelow)
-    .css({ left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, bottom: 'auto', right: 'auto', visibility: '' })
-    .hide().fadeIn(140);
+  positionAnchoredEmojiPanel(triggerEl);
+  $ep.css('visibility', '').hide().fadeIn(140);
+  startEmojiAnchorTracker(triggerEl, () => fxCloseEmojiPanel(true));
   return true;
 }
 
@@ -406,6 +394,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
       const it = itemsToRender[i];
       const card = docObj.createElement('div');
       card.className = 'fx-emoji-card' + (it.isLocked ? ' is-locked' : '');
+      card.dataset.emojiFullKey = it.fullKey;
       const slot = docObj.createElement('div');
       slot.className = 'fx-emoji-slot';
       const img = docObj.createElement('img');
@@ -453,6 +442,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
       card.appendChild(slot);
       card.appendChild(label);
       card.addEventListener('mouseenter', () => {
+        if (hw?.matchMedia && !hw.matchMedia('(hover: hover)').matches) return;
         if (img.dataset.fxBroken !== '1') showPreview(img.currentSrc || img.src, it.fullKey, Boolean(it.isLocked));
       });
       card.addEventListener('mouseleave', hidePreview);

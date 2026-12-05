@@ -392,6 +392,19 @@ export function buildFeixunContext(charKey, logs, batchIds) {
   } else {
     contextStr += '【近期通讯记录】\n无\n';
   }
+  if (!String(charKey || '').startsWith('group_')) {
+    const pendingTx = (logs || []).filter(
+      (m) => m?.type === 'transfer' && m.transfer?.fromUser && m.transfer.status === 'pending'
+    );
+    if (pendingTx.length > 0) {
+      contextStr += '\n【待处理转账】\n';
+      pendingTx.forEach((m) => {
+        const t = m.transfer;
+        const amtStr = Number(t.amount || 0).toLocaleString('en-US');
+        contextStr += `- 订单 ${t.txId}：对方转给你 ${amtStr} 贝币${t.note ? `（备注：${t.note}）` : ''}，尚未收款或退还。结合人设与经济状况决定收下(<tx_act id="${t.txId}" action="accept"/>)或退还(<tx_act id="${t.txId}" action="refund"/>)，正文态度与选择一致。\n`;
+      });
+    }
+  }
   return contextStr;
 }
 

@@ -288,10 +288,12 @@ export function bindMeTabEvents(disposables) {
   p$('#fx-me-open-feixun').on('click', () => openFeixunSettingsView());
   p$('#fx-me-open-moments').on('click', () => uiHooks.openMomentsSettingsView());
   p$('#fx-me-open-forum').on('click', () => uiHooks.openForumSettingsView());
+  p$('#fx-me-open-bounty').on('click', () => uiHooks.openBountySettingsView());
   p$('#fx-me-open-about').on('click', () => openAboutCardView());
   p$('#fx-main-panel').on('click', '[data-open-fx-settings]', () => openFeixunSettingsView());
   p$('#fx-main-panel').on('click', '[data-open-moments-settings]', () => uiHooks.openMomentsSettingsView());
   p$('#fx-main-panel').on('click', '[data-open-forum-settings]', () => uiHooks.openForumSettingsView());
+  p$('#fx-main-panel').on('click', '[data-open-bounty-settings]', () => uiHooks.openBountySettingsView());
   p$('#fx-main-panel').on('click', '[data-open-fx-api]', () => openApiSettingsView());
 
   p$('#fx-about-check-update').on('click', async () => {

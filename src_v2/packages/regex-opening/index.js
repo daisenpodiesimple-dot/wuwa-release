@@ -4,6 +4,7 @@
  */
 
 import { DisposableStore } from '../../shared/utils/dom.js';
+import { DEFAULT_SHELL_CREDITS } from '../../shared/contracts/economy-constants.js';
 import { toast, ensureJQueryReady } from './core/host-api.js';
 import { state, isRoverMode, customCharMode, emitOpeningEvent } from './core/state.js';
 import {
@@ -158,7 +159,7 @@ async function bootOpeningApp() {
     'launch-preset-opening': (_, el) =>
       handleLaunchPresetOpening(el, { onStopMusic: () => musicCtrl.stopMusic() }),
     'pick-init-credits': (_, el) => {
-      const raw = el.getAttribute('data-amount') || '50000';
+      const raw = el.getAttribute('data-amount') || String(DEFAULT_SHELL_CREDITS);
       $('#ww-init-credits-row .credits-chip').removeClass('active');
       $(el).addClass('active');
       if (raw === 'custom') {
@@ -166,7 +167,7 @@ async function bootOpeningApp() {
         $('#ww-init-credits-custom').show().focus();
       } else {
         state.initCreditsCustom = false;
-        state.initCredits = Math.max(0, parseInt(raw, 10) || 50000);
+        state.initCredits = Math.max(0, parseInt(raw, 10) || DEFAULT_SHELL_CREDITS);
         $('#ww-init-credits-custom').hide();
       }
       renderSummary();

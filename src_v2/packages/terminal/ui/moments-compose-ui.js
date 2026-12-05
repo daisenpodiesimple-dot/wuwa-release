@@ -434,46 +434,4 @@ export function bindMomentsComposeAndOverlays({
       notify('error', err?.message || '发布动态失败');
     }
   });
-
-  const hideEmojiHover = () => {
-    p$('#fx-mom-emoji-hover').removeClass('is-show');
-  };
-  p$('#fx-mom-stream')
-    .on('mouseenter', '.fx-mom-inline-emoji, .fx-mom-comment-emoji', function () {
-      if (this.dataset.fxBroken === '1') return;
-      const $tip = p$('#fx-mom-emoji-hover');
-      const viewEl = p$('#fx-view-moments')[0];
-      if (!$tip.length || !viewEl) return;
-      const src = this.currentSrc || this.getAttribute('src') || '';
-      const origSrc = this.dataset.origSrc || src;
-      const name = this.getAttribute('data-mom-emoji-name') || this.getAttribute('alt') || '';
-      if (!src) return;
-      const tipImg = p$('#fx-mom-emoji-hover-img')[0];
-      if (tipImg) {
-        tipImg.dataset.fxRetry = '0';
-        tipImg.dataset.fxBroken = '0';
-        tipImg.classList.remove('fx-emoji-broken');
-        tipImg.dataset.origSrc = origSrc;
-        tipImg.src = src;
-      }
-      p$('#fx-mom-emoji-hover-name').text(name);
-      const viewRect = viewEl.getBoundingClientRect();
-      const imgRect = this.getBoundingClientRect();
-      const hdrRect = p$('#fx-main-panel .fx-header')[0]?.getBoundingClientRect();
-      const safeTop = hdrRect ? Math.max(0, hdrRect.bottom - viewRect.top) : 0;
-      const tipW = Math.max(118, $tip[0].offsetWidth || 124);
-      const tipH = Math.max(120, $tip[0].offsetHeight || 136);
-      const topSpace = imgRect.top - (viewRect.top + safeTop + 8);
-      const botSpace = viewRect.bottom - 8 - imgRect.bottom;
-      const showBelow = topSpace < tipH && botSpace > topSpace;
-      const rawTop = showBelow
-        ? imgRect.bottom - viewRect.top + 8
-        : imgRect.top - viewRect.top - tipH - 8;
-      const top = Math.max(safeTop + 6, Math.min(viewRect.height - tipH - 8, rawTop));
-      const rawLeft = imgRect.left + imgRect.width / 2 - viewRect.left - tipW / 2;
-      const left = Math.max(10, Math.min(viewRect.width - tipW - 10, rawLeft));
-      $tip.toggleClass('is-below', showBelow).css({ top: `${Math.round(top)}px`, left: `${Math.round(left)}px` }).addClass('is-show');
-    })
-    .on('mouseleave', '.fx-mom-inline-emoji, .fx-mom-comment-emoji', hideEmojiHover);
-  p$('#fx-mom-scroll').on('scroll', hideEmojiHover);
 }

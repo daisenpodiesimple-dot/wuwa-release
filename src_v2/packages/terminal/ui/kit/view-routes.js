@@ -11,6 +11,7 @@ export const OVERLAY_VIEW_MAP = {
   'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
+  'set-bounty': { id: 'fx-view-set-bounty', title: '委托设置' },
   transfer: { id: 'fx-view-transfer', title: '转账' },
   redpacket: { id: 'fx-view-redpacket', title: '发红包' },
   'rp-detail': { id: 'fx-view-rp-detail', title: '红包详情', panelCls: 'fx-rp-detail-hdr' },

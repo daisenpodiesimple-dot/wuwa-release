@@ -14,6 +14,7 @@ import {
   fxParseGameTime,
   fxResolveAvatar,
   fxWashEmojiTags,
+  isPostludeModeActive,
 } from '../core/time-quote.js';
 import {
   MOMENTS_PLAYER_TOKEN,
@@ -198,8 +199,12 @@ export function updateDiscoverBadge() {
   const forumUnread = getForumUnreadMeta();
   const hasMomUnread = count > 0 || notifCount > 0;
   const hasForumUnread = forumUnread.count > 0 || forumUnread.notifCount > 0;
-  const bountyPending = getBountyPendingBadgeCount();
+  const postludeUnlocked = isPostludeModeActive();
+  const bountyPending = postludeUnlocked ? getBountyPendingBadgeCount() : 0;
   p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  const $btyCell = p$('#fx-discover-open-bounty');
+  if ($btyCell.length) $btyCell.toggleClass('is-locked', !postludeUnlocked);
+  p$('#fx-discover-bounty-lock').css('display', postludeUnlocked ? 'none' : 'inline-flex');
   const $btyBadge = p$('#fx-discover-bounty-badge');
   if ($btyBadge.length) {
     if (bountyPending > 0) $btyBadge.text(String(bountyPending)).css('display', 'inline-flex');

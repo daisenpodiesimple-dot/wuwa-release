@@ -145,6 +145,10 @@ export function buildFeixunRelationContext(charKey, displayName, userName) {
     if (snap.relationTag) block += `\n【关系定位】${snap.relationTag}`;
     if (snap.attitude) block += `\n【对主角的态度】${snap.attitude}`;
   }
+  const econState = String(role?.['经济状况'] || '').trim();
+  if (econState) {
+    block += `\n【${displayName}的当前经济状况】${econState}`;
+  }
   const receivedGifts = role?.['收到赠礼'];
   if (receivedGifts && typeof receivedGifts === 'object' && Object.keys(receivedGifts).length > 0) {
     const gList = Object.entries(receivedGifts).map(([k, v]) => `${k}(${v})`).join('；');

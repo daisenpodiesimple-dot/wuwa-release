@@ -149,6 +149,7 @@ export const uiHooks = {
   updateDiscoverBadge: () => {},
   openMomentsSettingsView: () => {},
   openForumSettingsView: () => {},
+  openBountySettingsView: () => {},
   renderCheckpointsMonitor: () => {},
   openTerminalToChat: async () => {},
   openCGGallery: () => {},

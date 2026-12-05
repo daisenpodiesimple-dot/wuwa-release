@@ -264,6 +264,7 @@ export async function renderCharDetail(name, d) {
                   <div class="char-header-top" style="gap:8px; flex-wrap:wrap;">
                       <div class="giant-name">${escHtml(name)}</div>
                       <span class="env-chip">${escHtml(d.性别 || '未知')} · <span class="editable-text" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="身份" title="点击修改角色身份">${escHtml(d.身份 || '未知身份')}</span></span>
+                      <span class="env-chip mvu-minimal-hide" style="cursor:pointer" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="经济状况" title="点击修改经济状况（拮据/温饱/小康/宽裕/富裕/未知）">💰 ${escHtml(d.经济状况 || '待补充')}</span>
                   </div>
                   <div class="char-loc-bar mvu-minimal-hide" data-action="edit-char-field" data-char="${safeNameAttr}" data-field="所在地" title="当前所在地：${escHtml(d.所在地 || '未知地点')}（点击修改）">
                       <span>📍</span><span class="char-loc-text">${escHtml(d.所在地 || '未知地点')}</span>

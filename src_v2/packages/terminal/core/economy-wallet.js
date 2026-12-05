@@ -168,7 +168,181 @@ export async function applyWalletTransaction({
     } catch { /* ignore */ }
 
     try { uiHooks.refreshWalletBalanceUI?.(); } catch { /* ignore */ }
-    return { ok: true, balance: player['贝币'], prevBalance: cur };
+    return { ok: true, balance: player['贝币'], prevBalance: cur, mvuLine: ledgerEntryText };
+  });
+}
+
+function resolveRoleKeysEntry(rolesObj, roleKeys = []) {
+  if (!rolesObj || typeof rolesObj !== 'object') return null;
+  for (const k of roleKeys) {
+    const key = String(k || '').trim();
+    if (key && rolesObj[key] && typeof rolesObj[key] === 'object') return rolesObj[key];
+  }
+  return null;
+}
+
+/**
+ * 同步更新已有角色档案的 `收到赠礼` 字段（仅角色已建档时写入）
+ */
+export async function syncTransferGiftRecord({ roleKeys = [], op = 'add', giftKey = '', giftValue = '' }) {
+  const cleanKey = String(giftKey || '').trim();
+  if (!cleanKey) return false;
+  return withStoreLock(async () => {
+    const { mvu, data } = readLatestMvu();
+    const role = resolveRoleKeysEntry(data?.stat_data?.['角色'], roleKeys);
+    if (!role) return false;
+
+    if (op === 'remove') {
+      const gifts = role['收到赠礼'];
+      if (!gifts || typeof gifts !== 'object' || !(cleanKey in gifts)) return false;
+      delete gifts[cleanKey];
+      if (Object.keys(gifts).length === 0) delete role['收到赠礼'];
+      return writeLatestMvu(mvu, data);
+    }
+
+    if (!role['收到赠礼'] || typeof role['收到赠礼'] !== 'object' || Array.isArray(role['收到赠礼'])) {
+      role['收到赠礼'] = {};
+    }
+    let finalKey = cleanKey;
+    let idx = 2;
+    while (finalKey in role['收到赠礼'] && role['收到赠礼'][finalKey] !== giftValue) {
+      finalKey = `${cleanKey}_${idx++}`;
+    }
+    role['收到赠礼'][finalKey] = String(giftValue || '').trim();
+    const ok = await writeLatestMvu(mvu, data);
+    return ok ? finalKey : false;
+  });
+}
+
+/**
+ * 玩家主动撤回/删消息/取消待收转账时，恢复余额并直接抹除原账本、本地流水与收到赠礼（不留对冲流水）
+ */
+export async function rollbackAndEraseLedgerEntries({
+  delta = 0,
+  allowClamp = true,
+  refIds = [],
+  ledgerLines = [],
+  giftRemovals = [],
+} = {}) {
+  const rawAmt = Math.round(Number(delta) || 0);
+  const refSet = new Set((refIds || []).map((x) => String(x || '').trim()).filter(Boolean));
+  const lineSet = new Set((ledgerLines || []).map((x) => String(x || '').trim()).filter(Boolean));
+  const gifts = Array.isArray(giftRemovals) ? giftRemovals.filter((g) => g && g.giftKey) : [];
+  if (!rawAmt && refSet.size === 0 && lineSet.size === 0 && gifts.length === 0) {
+    return { ok: true, balance: getPlayerBalance() };
+  }
+
+  return withStoreLock(async () => {
+    const { mvu, data } = readLatestMvu();
+    let finalBal = DEFAULT_SHELL_CREDITS;
+    if (data?.stat_data) {
+      if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
+        data.stat_data['玩家'] = {};
+      }
+      const player = data.stat_data['玩家'];
+      const cur = resolvePlayerShellCredits(data.stat_data);
+      let mvuDirty = false;
+
+      if (rawAmt !== 0) {
+        let next = cur + rawAmt;
+        if (next < 0) next = allowClamp ? 0 : cur;
+        player['贝币'] = clampShellCredits(next, 0);
+        finalBal = player['贝币'];
+        mvuDirty = true;
+      } else {
+        finalBal = cur;
+      }
+
+      if (lineSet.size > 0 && Array.isArray(player['_贝币账本'])) {
+        const filtered = player['_贝币账本'].filter((line) => !lineSet.has(String(line || '').trim()));
+        if (filtered.length !== player['_贝币账本'].length) {
+          player['_贝币账本'] = filtered;
+          mvuDirty = true;
+        }
+      }
+
+      const rolesObj = data.stat_data['角色'];
+      gifts.forEach(({ roleKeys = [], giftKey }) => {
+        const role = resolveRoleKeysEntry(rolesObj, roleKeys);
+        const curGifts = role?.['收到赠礼'];
+        if (curGifts && typeof curGifts === 'object' && giftKey in curGifts) {
+          delete curGifts[giftKey];
+          if (Object.keys(curGifts).length === 0) delete role['收到赠礼'];
+          mvuDirty = true;
+        }
+      });
+
+      if (mvuDirty) await writeLatestMvu(mvu, data);
+    }
+
+    if (refSet.size > 0) {
+      try {
+        const localList = getWalletLedger();
+        const filtered = localList.filter((item) => !refSet.has(String(item?.refId || '').trim()));
+        if (filtered.length !== localList.length) {
+          await apiInsertOrAssignVariables({ [WALLET_LEDGER_KEY]: filtered }, { type: 'chat' });
+        }
+      } catch { /* ignore */ }
+    }
+
+    try { uiHooks.refreshWalletBalanceUI?.(); } catch { /* ignore */ }
+    return { ok: true, balance: finalBal };
+  });
+}
+
+function sanitizeMvuDictKey(rawKey) {
+  return String(rawKey || '')
+    .replace(/[/.~\[\]"\\]+/g, ' ')
+    .replace(/^_+/, '')
+    .trim()
+    .slice(0, 32);
+}
+
+/**
+ * 委托领赏附带实物/房产资产入库（物品进 `玩家.物品栏`，房产载具进 `玩家.资产`）
+ */
+export async function grantBountyBonusItems(bonusItems = []) {
+  const list = Array.isArray(bonusItems) ? bonusItems.filter((x) => x && x.name) : [];
+  if (list.length === 0) return [];
+  return withStoreLock(async () => {
+    const { mvu, data } = readLatestMvu();
+    if (!data?.stat_data) return [];
+    if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
+      data.stat_data['玩家'] = {};
+    }
+    const player = data.stat_data['玩家'];
+    const granted = [];
+    for (const item of list) {
+      const safeName = sanitizeMvuDictKey(item.name);
+      if (!safeName) continue;
+      if (item.target === 'asset') {
+        if (!player['资产'] || typeof player['资产'] !== 'object' || Array.isArray(player['资产'])) {
+          player['资产'] = {};
+        }
+        if (!(safeName in player['资产'])) {
+          player['资产'][safeName] = String(item.desc || '委托酬谢资产').trim().slice(0, 40);
+          granted.push(safeName);
+        }
+      } else {
+        if (!player['物品栏'] || typeof player['物品栏'] !== 'object' || Array.isArray(player['物品栏'])) {
+          player['物品栏'] = {};
+        }
+        const qty = Math.max(1, Math.round(Number(item.qty) || 1));
+        const prev = player['物品栏'][safeName];
+        if (prev && typeof prev === 'object') {
+          prev['数量'] = Math.max(1, Math.round(Number(prev['数量']) || 0) + qty);
+        } else {
+          player['物品栏'][safeName] = {
+            数量: qty,
+            描述: String(item.desc || '委托附赠品').trim().slice(0, 40),
+            类型: String(item.category || '杂物').trim() || '杂物',
+          };
+        }
+        granted.push(qty > 1 ? `${safeName}×${qty}` : safeName);
+      }
+    }
+    if (granted.length > 0) await writeLatestMvu(mvu, data);
+    return granted;
   });
 }
 

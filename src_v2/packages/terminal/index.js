@@ -50,7 +50,7 @@ import { loadCustomCharsIntoDB } from './core/storage-config.js';
 import { fxSyncEmojiMap } from './core/emoji-system.js';
 import { registerTerminalFeixunAssets } from './core/group-assets-bridge.js';
 import { cleanDirtyFeixunData } from './core/physical-sync.js';
-import { checkAndCleanDirtyWorldbook } from './core/worldbook-sync.js';
+import { checkAndCleanDirtyWorldbook, syncBountyToWorldbook } from './core/worldbook-sync.js';
 import { checkAndEnqueueSummaries } from './core/summary-engine.js';
 import { migrateLegacyFeixunTimesIfNeeded } from './core/feixun-time-migration.js';
 import { syncChattedContactsForRover } from './core/proactive-candidates.js';
@@ -111,6 +111,7 @@ import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
 import { fxRenderEmojiPanel, fxCloseEmojiPanel, bindEmojiPanelOutsideClick } from './ui/emoji-panel-ui.js';
 import { closeMentionPopup } from './ui/chat-mention-ui.js';
 import { bindGlobalOverlayHandlers } from './ui/kit/overlay.js';
+import { bindGlobalEmojiPreview } from './ui/kit/emoji-preview.js';
 import { bindGlobalInlineEmojiRetry } from './ui/kit/media.js';
 import { bindGroupModalsEvents } from './ui/group-modals-ui.js';
 import { bindSettingsModalsEvents } from './ui/settings-modals-ui.js';
@@ -152,6 +153,7 @@ import { disposePaymentTimers } from './core/payment-engine.js';
 import { renderWalletView } from './ui/payment-ui.js';
 import { handleMainlineBountyDones } from './core/bounty-engine.js';
 import { renderBountyView, mountAndBindBountyUI, openBountySubView } from './ui/bounty-tab-ui.js';
+import { openBountySettingsView, bindBountySettingsEvents } from './ui/bounty-settings-ui.js';
 
 // 保留 FEIXUN_DB 引用供构建器 verifyToken 校验
 void FEIXUN_DB;
@@ -193,6 +195,7 @@ registerTerminalUiHooks({
   updateDiscoverBadge,
   openMomentsSettingsView,
   openForumSettingsView,
+  openBountySettingsView,
   renderCheckpointsMonitor,
   openTerminalToChat,
   openCGGallery,
@@ -340,6 +343,7 @@ async function bootTerminalRuntime() {
   bindSettingsModalsEvents();
   bindMomentsSettingsEvents();
   bindForumSettingsEvents();
+  bindBountySettingsEvents();
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
   bindMeTabEvents(disposables);
@@ -348,6 +352,7 @@ async function bootTerminalRuntime() {
     closeMentionPanel: closeMentionPopup,
   });
   bindEmojiPanelOutsideClick(disposables);
+  bindGlobalEmojiPreview(disposables);
   bindGlobalInlineEmojiRetry();
   bindRootTabSwipe(disposables);
   bindSwipeBackViews(disposables);
@@ -453,6 +458,8 @@ async function bootTerminalRuntime() {
           scanLatestForUnlocks();
           updateCurrentTimeBarUI();
           updateDiscoverBadge();
+          renderDiscoverTab();
+          syncBountyToWorldbook().catch(() => {});
           if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') renderForumView();

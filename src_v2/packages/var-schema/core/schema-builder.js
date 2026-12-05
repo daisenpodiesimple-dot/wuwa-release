@@ -109,6 +109,7 @@ export function buildWuwaMvuSchema(z) {
     .object({
       性别: z.enum(['女', '男', '未知']).prefault('女'),
       身份: z.string().prefault(''),
+      经济状况: z.string().optional(),
       是否在场: smartBoolean.prefault(false),
       所在地: z.string().prefault(''),
       当前活动: z.string().prefault(''),
