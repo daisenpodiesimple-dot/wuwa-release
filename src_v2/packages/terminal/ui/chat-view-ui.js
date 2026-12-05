@@ -58,6 +58,7 @@ import {
   bindChatSendAndBatchBar,
 } from './chat-actions-ui.js';
 import { resetComposerTokens } from './composer-tokens.js';
+import { openCharTagsModal } from './char-tags-modal.js';
 import {
   resolveChatPhotoMeta,
   resolveChatLocationMeta,
@@ -283,7 +284,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
       ? userAvatar
         ? `<img src="${escHtml(userAvatar)}" class="fx-msg-avatar fx-msg-avatar-mine" alt="">`
         : ''
-      : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="双击戳一戳" data-sender="${escHtml(msg.senderName)}">`;
+      : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="单击查看资料 · 双击戳一戳" data-sender="${escHtml(msg.senderName)}">`;
     const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
     const editTitle = isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑';
     const editBtnHtml = !bm && i === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${editTitle}"></i>` : '';
@@ -422,17 +423,21 @@ export function bindChatViewEvents(disposables) {
     else if (kind === 'redpacket') openRedPacketModal(key, msgId);
   });
 
-  let lastAvatarClickTime = 0;
+  let avatarClickTimer = null;
   let lastAvatarClickTarget = null;
-  $area.on('click', '.fx-msg-avatar', function () {
-    if (sharedQueue.isQueueRunning) { notify('warning', '后台任务处理中，请稍后再戳。'); return; }
-    const now = Date.now();
-    if (now - lastAvatarClickTime < 300 && lastAvatarClickTarget === this) {
-      const targetName = p$(this).attr('data-sender');
-      if (targetName && uiState.currentChatChar) handlePokeAction(uiState.currentChatChar, targetName);
+  $area.on('click', '.fx-msg-avatar:not(.fx-msg-avatar-mine)', function () {
+    const targetName = p$(this).attr('data-sender');
+    if (!targetName) return;
+    if (avatarClickTimer && lastAvatarClickTarget === this) {
+      clearTimeout(avatarClickTimer); avatarClickTimer = null; lastAvatarClickTarget = null;
+      if (sharedQueue.isQueueRunning) { notify('warning', '后台任务处理中，请稍后再戳。'); return; }
+      if (uiState.currentChatChar) handlePokeAction(uiState.currentChatChar, targetName);
+      return;
     }
-    lastAvatarClickTime = now;
+    if (avatarClickTimer) clearTimeout(avatarClickTimer);
     lastAvatarClickTarget = this;
+    const profileKey = uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_') ? uiState.currentChatChar : targetName;
+    avatarClickTimer = setTimeout(() => { avatarClickTimer = null; lastAvatarClickTarget = null; openCharTagsModal(profileKey); }, 260);
   });
 
   p$('#fx-scroll-bottom-btn').on('click', () => { $area.animate({ scrollTop: $area[0].scrollHeight }, 200); p$('#fx-scroll-bottom-btn').removeClass('is-show'); });

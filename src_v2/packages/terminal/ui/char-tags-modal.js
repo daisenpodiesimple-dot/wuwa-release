@@ -166,10 +166,14 @@ export function openCharTagsModal(charKey) {
     const cur = getContactFlags(charKey);
     const presentInMvu = isCharPresentInMvu(charKey);
     const unavail = getCharUnavailableRecord(charKey);
-    const btns = [
+    const btns = [];
+    if (uiState.currentChatChar !== charKey) {
+      btns.push('<button type="button" class="fx-prof-act-btn is-full is-active" data-op="private-chat"><i class="fa-solid fa-comment-dots"></i><span>发消息</span></button>');
+    }
+    btns.push(
       `<button type="button" class="fx-prof-act-btn${cur.isPinned ? ' is-active' : ''}" data-op="pin"><i class="fa-solid fa-thumbtack"></i><span>${cur.isPinned ? '取消置顶' : '置顶聊天'}</span></button>`,
-      `<button type="button" class="fx-prof-act-btn${cur.isBottom ? ' is-active' : ''}" data-op="bottom"><i class="fa-solid fa-arrow-down"></i><span>${cur.isBottom ? '取消沉底' : '沉底收纳'}</span></button>`,
-    ];
+      `<button type="button" class="fx-prof-act-btn${cur.isBottom ? ' is-active' : ''}" data-op="bottom"><i class="fa-solid fa-arrow-down"></i><span>${cur.isBottom ? '取消沉底' : '沉底收纳'}</span></button>`
+    );
     if (presentInMvu) {
       btns.push('<button type="button" class="fx-prof-act-btn is-full" disabled style="opacity:0.55;cursor:not-allowed;" title="该角色当前位于主线在场名单中，可正常通讯"><i class="fa-solid fa-signal"></i><span>当前在场 · 可正常通讯</span></button>');
     } else if (unavail) {
@@ -207,6 +211,11 @@ export function openCharTagsModal(charKey) {
 
   $m.on('click', '#fx-ctag-ops [data-op]', async function () {
     const op = p$(this).attr('data-op');
+    if (op === 'private-chat') {
+      closeFxModal($m, { remove: true });
+      await uiHooks.openTerminalToChat(charKey);
+      return;
+    }
     if (op === 'pin') {
       await togglePinContact(charKey);
       renderOps();
