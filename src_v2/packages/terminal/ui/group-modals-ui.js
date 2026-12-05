@@ -28,11 +28,11 @@ import { isCharUnavailableToday, screenGroupAvailability } from '../core/availab
 import {
   getCurrentGameTime,
   getCurrentPlotWeight,
-  getKnownCharSet,
   getRoverStatus,
   getDisplayName,
   fxResolveAvatar,
 } from '../core/time-quote.js';
+import { isCharContactUnlocked, getLogsSnapshot } from '../core/contact-unlock.js';
 import {
   getContactFlags,
   togglePinContact,
@@ -55,7 +55,10 @@ function getSortedUnlockedChars(excludeList = []) {
   const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
   const forced = chatVars.fx_forced_unlocks || [];
-  const knownSet = getKnownCharSet();
+  const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+  const cCustom = chatVars.fx_custom_chars || {};
+  const customKeys = Object.keys(Object.assign({}, gCustom, cCustom));
+  const allLogs = getLogsSnapshot();
   const pinnedChars = chatVars.fx_pinned_chars || [];
   const bottomChars = chatVars.fx_bottom_chars || [];
   const roverStatus = getRoverStatus();
@@ -72,10 +75,9 @@ function getSortedUnlockedChars(excludeList = []) {
       if (!ok) return;
     }
     const data = FEIXUN_DB.characters[key];
-    const contactVal = mvuRoles[key]?.['联系方式'];
-    const unlocked = isRoverPlayer
-      ? plotW > data.plotWeight || contactVal === true || forced.includes(key) || knownSet.has(key)
-      : contactVal === true || forced.includes(key);
+    const unlocked = isCharContactUnlocked(key, {
+      data, mvuRoles, isRoverPlayer, plotWeight: plotW, forcedUnlocks: forced, customKeys, allLogs,
+    });
     if (unlocked) {
       available.push({
         key,

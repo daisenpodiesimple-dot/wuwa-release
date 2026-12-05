@@ -251,6 +251,19 @@ export function openWalletView() {
   openOverlayView('wallet');
 }
 
+const WALLET_CHUNK_SIZE = 15;
+
+function renderLedgerRowHtml(it) {
+  const pos = Number(it.delta) > 0;
+  return `<div class="fx-wallet-row">
+    <div>
+      <div class="fx-wallet-row-title">${escHtml(it.summary || '终端结算')}</div>
+      <div class="fx-wallet-row-sub">${escHtml(it.time || '')} · 余额 ${escHtml(formatShellCredits(it.balanceAfter))}</div>
+    </div>
+    <div class="fx-wallet-delta ${pos ? 'is-pos' : 'is-neg'}">${pos ? '+' : '-'}${escHtml(formatShellCredits(Math.abs(Number(it.delta) || 0)))}</div>
+  </div>`;
+}
+
 export function renderWalletView($target) {
   const p$ = getJQ();
   const $v = $target || p$('#fx-view-wallet');
@@ -274,31 +287,60 @@ export function renderWalletView($target) {
         .join('')}</div>`
     : '';
 
+  const initCount = Math.min(ledger.length, WALLET_CHUNK_SIZE);
   const ledgerHtml = ledger.length
-    ? ledger
-        .map((it) => {
-          const pos = Number(it.delta) > 0;
-          return `<div class="fx-wallet-row">
-            <div>
-              <div class="fx-wallet-row-title">${escHtml(it.summary || '终端结算')}</div>
-              <div class="fx-wallet-row-sub">${escHtml(it.time || '')} · 余额 ${escHtml(formatShellCredits(it.balanceAfter))}</div>
-            </div>
-            <div class="fx-wallet-delta ${pos ? 'is-pos' : 'is-neg'}">${pos ? '+' : '-'}${escHtml(formatShellCredits(Math.abs(Number(it.delta) || 0)))}</div>
-          </div>`;
-        })
-        .join('')
+    ? ledger.slice(0, initCount).map(renderLedgerRowHtml).join('')
     : '<div style="text-align:center;padding:24px;font-size:12px;color:var(--fx-time);">暂无终端交易流水</div>';
+
+  const footerText = !ledger.length
+    ? ''
+    : initCount < ledger.length
+      ? `下滑加载更多（已显示 ${initCount} / ${ledger.length} 条）`
+      : `已显示全部 ${ledger.length} 条记录`;
 
   const creditImg = renderShellCreditIconImg(24, fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL));
   $v.html(`
-    <div style="overflow-y:auto;height:100%;background:var(--fx-bg);">
+    <div id="fx-wallet-scroll" style="overflow-y:auto;height:100%;background:var(--fx-bg);">
       <div class="fx-wallet-hero">
         <div class="fx-wallet-hero-lbl">当前可用贝币</div>
         <div class="fx-wallet-hero-val" style="display:flex;align-items:center;gap:7px;">${creditImg}<span>${escHtml(formatShellCredits(bal))}</span><span style="font-size:14px;font-weight:500;">贝币</span></div>
       </div>
       ${debtHtml}
-      <div class="fx-wallet-sec-title">终端交易明细（最近 ${ledger.length} 条）</div>
-      <div class="fx-wallet-list">${ledgerHtml}</div>
+      <div class="fx-wallet-sec-title">终端交易明细（共 ${ledger.length} 条）</div>
+      <div class="fx-wallet-list" id="fx-wallet-ledger-list">${ledgerHtml}</div>
+      ${footerText ? `<div id="fx-wallet-ledger-more" style="text-align:center;padding:12px 10px 20px;font-size:11.5px;color:var(--fx-time);cursor:${initCount < ledger.length ? 'pointer' : 'default'};">${footerText}</div>` : ''}
     </div>
   `);
+
+  if (initCount < ledger.length) {
+    let loaded = initCount;
+    let loading = false;
+    const $scroll = $v.find('#fx-wallet-scroll');
+    const $list = $v.find('#fx-wallet-ledger-list');
+    const $more = $v.find('#fx-wallet-ledger-more');
+
+    const loadNextChunk = () => {
+      if (loading || loaded >= ledger.length) return;
+      loading = true;
+      $more.text('正在加载更多...');
+      setTimeout(() => {
+        const nextEnd = Math.min(ledger.length, loaded + WALLET_CHUNK_SIZE);
+        const chunkHtml = ledger.slice(loaded, nextEnd).map(renderLedgerRowHtml).join('');
+        $list.append(chunkHtml);
+        loaded = nextEnd;
+        loading = false;
+        if (loaded >= ledger.length) {
+          $more.text(`已显示全部 ${ledger.length} 条记录`).css('cursor', 'default');
+          $scroll.off('scroll.fxWalletMore');
+        } else {
+          $more.text(`下滑加载更多（已显示 ${loaded} / ${ledger.length} 条）`);
+        }
+      }, 40);
+    };
+
+    $scroll.off('scroll.fxWalletMore').on('scroll.fxWalletMore', function () {
+      if (this.scrollHeight - this.scrollTop - this.clientHeight < 120) loadNextChunk();
+    });
+    $more.off('click.fxWalletMore').on('click.fxWalletMore', loadNextChunk);
+  }
 }

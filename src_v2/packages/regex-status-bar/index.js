@@ -49,7 +49,10 @@ function doRenderTab(tabId, sd) {
     else if (tabId === 'page-story') renderStoryTab(sd);
     else if (tabId === 'page-chars') renderCharsTab(sd);
     else if (tabId === 'page-opt') optSettings.renderOptTab();
-    else if (tabId === 'page-settings') optSettings.renderSettingsTab();
+    else if (tabId === 'page-settings') {
+      renderHeader(sd);
+      optSettings.renderSettingsTab();
+    }
     state.tabRendered[tabId] = true;
   } catch (err) {
     $(`#${tabId}`).html(
@@ -299,7 +302,7 @@ async function init() {
   $('.tide-header')
     .off('click')
     .on('click', function (e) {
-      if ($(e.target).closest('.gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
+      if ($(e.target).closest('.header-expand-btn, .gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
       const card = $('.tide-card');
       if (card.hasClass('expanded')) {
         card.removeClass('expanded');
@@ -326,7 +329,17 @@ async function init() {
     }
   }
 
-  $('#head-loc, #head-time')
+  $('#head-env-toggle')
+    .off('click')
+    .on('click', function (e) {
+      e.stopPropagation();
+      const $row1 = $('#head-row1');
+      const nextOpen = !$row1.hasClass('is-expanded');
+      $row1.toggleClass('is-expanded', nextOpen);
+      $(this).attr('title', nextOpen ? '收起环境信息' : '展开完整地点与环境信息');
+    });
+
+  $('#head-loc, #head-time, #head-credits')
     .off('click dblclick')
     .on('click dblclick', '.head-editable', function (e) {
       e.stopPropagation();
@@ -336,6 +349,7 @@ async function init() {
         if (field === 'weather') mvuMain.editWeather();
         else if (field === 'env') mvuMain.editEnvState();
         else if (field === 'loc') mvuMain.editLocation();
+        else if (field === 'credits') mvuEconomy.editUserCredits();
         else mvuMain.editTime();
         return;
       }

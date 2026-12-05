@@ -68,7 +68,6 @@ export function renderCgTab() {
 
   const tabsShell = doc.getElementById('cg-char-tabs-shell');
   const tabsEl = doc.getElementById('cg-char-tabs');
-  const drawerGrid = doc.getElementById('cg-char-drawer-grid');
   const expandBtn = doc.getElementById('cg-char-tabs-expand');
   const contribEl = doc.getElementById('cg-contrib');
   const ft = doc.getElementById('cg-form-tabs');
@@ -78,7 +77,6 @@ export function renderCgTab() {
 
   if (!cgState.curChar) {
     tabsEl.innerHTML = '';
-    if (drawerGrid) drawerGrid.innerHTML = '';
     if (expandBtn) expandBtn.style.display = 'none';
     if (tabsShell) tabsShell.classList.remove('is-expanded');
     if (contribEl) { contribEl.style.display = 'none'; contribEl.innerHTML = ''; }
@@ -133,7 +131,6 @@ export function renderCgTab() {
     .map((c) => `<button type="button" class="cg-chip${c === cgState.curChar ? ' active' : ''}" data-char="${escHtml(c)}" draggable="false">${escHtml(c)}</button>`)
     .join('');
   tabsEl.innerHTML = chipsHtml;
-  if (drawerGrid) drawerGrid.innerHTML = chipsHtml;
   if (expandBtn) {
     expandBtn.style.display = chars.length > 3 ? 'inline-flex' : 'none';
     expandBtn.title = uiState.cgCharTabsExpanded ? '收起角色列表' : `展开全部角色（共 ${chars.length} 位）`;
@@ -296,9 +293,6 @@ export function bindCgTabEvents(disposables) {
   };
 
   p$('#cg-char-tabs').on('click', '.cg-chip', function () {
-    selectCgCharAndAutoCollapse(p$(this).attr('data-char'));
-  });
-  p$('#cg-char-drawer-grid').on('click', '.cg-chip', function () {
     selectCgCharAndAutoCollapse(p$(this).attr('data-char'));
   });
   p$('#cg-form-tabs').on('click', '.cg-chip', function () {

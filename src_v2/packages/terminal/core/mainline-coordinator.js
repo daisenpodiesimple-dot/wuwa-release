@@ -34,6 +34,7 @@ import {
   importMainlineMessages, readMainlineContextForPrompt, syncMainlineWorldbookToggle,
 } from './mainline-sync-store.js';
 import { createIncomingTransfer } from './payment-engine.js';
+import { syncMvuOnSceneNpcContacts } from './contact-unlock.js';
 
 export { syncMainlineWorldbookToggle };
 
@@ -221,6 +222,7 @@ async function executePostTurnSettle() {
 
     await reconcileMainlineWindow();
     const statData = extractFloorStatData(latestMsg);
+    await syncMvuOnSceneNpcContacts(statData);
     const floorTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || curTime;
 
     // 先建群，再解析 <fx_msg> 以确保同楼新建群能立刻被 <fx_msg to="群名"> 识别
@@ -323,7 +325,13 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     registerHostEvent(mvu.events.VARIABLE_UPDATE_ENDED, () => {
       if (uiState.disposed || sharedQueue.proactiveVer !== myProactiveVer) return;
       if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-      setTimeout(() => { if (!uiState.disposed) executePostTurnSettle(); }, 80);
+      setTimeout(() => {
+        if (uiState.disposed) return;
+        syncMvuOnSceneNpcContacts().then(() => {
+          if (!uiState.disposed && !uiState.currentChatChar) uiHooks.buildContactList();
+        }).catch(() => {});
+        executePostTurnSettle();
+      }, 80);
     }, disposables);
     return true;
   };

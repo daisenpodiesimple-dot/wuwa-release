@@ -178,7 +178,7 @@
 
 /* === 顶栏环境胶囊、主角紧凑条、角色双子页、悬浮态度气泡、4块整合卡、约定项 === */
 .env-chip {
-    display: inline-flex; align-items: center; margin-left: 5px; padding: 1px 7px;
+    display: inline-flex; align-items: center; margin-left: 0; padding: 1px 7px;
     border-radius: 999px; font-size: 10px; font-weight: 500;
     background: var(--overlay); border: 1px solid var(--border-mid);
     color: var(--text-sub); vertical-align: middle; white-space: nowrap;
@@ -213,27 +213,61 @@
 .char-subtab-btn:hover { color: var(--text-main); border-color: var(--accent-border); }
 .char-subtab-btn.active { background: var(--accent-dim); border-color: var(--accent-color); color: var(--accent-bright); }
 
-/* 角色名片头：规整三层（标题行 / 所在地细条 / 状态与操作行），窄屏绝不挤压 */
-.char-loc-bar {
-    display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-    padding: 2px 8px; border-radius: 5px; font-size: 11px; color: var(--text-sub);
-    background: var(--surface-2); border: 1px solid var(--border-soft);
-    cursor: pointer; transition: 0.18s ease; width: fit-content;
+/* 角色名片头（方案 A：姓名+右上工具栏 / 左右分栏资料与关系 / 底部等宽状态条） */
+.char-hero-top {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; flex-wrap: nowrap;
 }
-.char-loc-bar:hover { color: var(--accent-bright); border-color: var(--accent-color); }
+.char-hero-split {
+    display: flex; align-items: stretch; gap: 8px;
+    padding: 6px 8px; margin-top: 2px; border-radius: 7px;
+    background: var(--surface-2); border: 1px solid var(--border-soft);
+}
+.char-hero-col-left {
+    flex: 1 1 0; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center; gap: 4px;
+}
+.char-hero-idline {
+    display: flex; align-items: center; gap: 4px; min-width: 0;
+    font-size: 11px; color: var(--text-main); line-height: 1.3;
+}
+.char-id-sep { opacity: 0.45; flex-shrink: 0; }
+.char-id-text {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.char-hero-subline {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+    font-size: 10.5px; color: var(--text-sub);
+}
+.char-eco-tag {
+    flex-shrink: 0; cursor: pointer; white-space: nowrap;
+    border-bottom: 1px dashed var(--border-strong); padding-bottom: 1px;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+.char-eco-tag:hover { color: var(--accent-bright); border-bottom-color: var(--accent-color); }
+.char-loc-inline {
+    flex: 1 1 0; min-width: 0; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 2px;
+    transition: color 0.18s ease;
+}
+.char-loc-inline:hover { color: var(--accent-bright); }
 .char-loc-text {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     border-bottom: 1px dashed var(--border-strong); padding-bottom: 1px;
 }
-.char-loc-bar:hover .char-loc-text { border-bottom-color: var(--accent-color); }
-.char-header-subrow {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 6px; flex-wrap: wrap; margin-top: 2px;
+.char-loc-inline:hover .char-loc-text { border-bottom-color: var(--accent-color); }
+.char-hero-col-right {
+    flex-shrink: 0; padding-left: 8px;
+    border-left: 1px solid var(--border-soft);
+    display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 4px;
 }
-.char-status-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.char-status-bar {
+    display: flex; align-items: center; gap: 6px; margin-top: 4px;
+}
 .char-mini-pill {
-    display: inline-flex; align-items: center; gap: 3px;
-    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    flex: 1 1 0; min-width: 0;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    padding: 3px 6px; border-radius: 6px; font-size: 11px; font-weight: 600;
     border: 1px solid transparent; cursor: pointer; transition: 0.18s ease; white-space: nowrap;
 }
 .char-mini-pill:hover { filter: brightness(1.15); }
@@ -290,10 +324,7 @@
 .rel-axis-fill.trust { background: #38bdf8; }
 .rel-axis-fill.intimacy { background: #c084fc; }
 
-/* 名片头左右分栏：右侧「关系 / 态度」双胶囊 */
-.char-hero-main { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.char-hero-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.char-hero-badges { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 2px; }
+/* 名片头右侧「关系 / 态度」双胶囊样式 */
 .char-rel-badge, .char-att-badge {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 2px 8px 2px 5px; border-radius: 6px; font-size: 11px; line-height: 1.35;

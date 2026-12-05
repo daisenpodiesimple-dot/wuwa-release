@@ -381,7 +381,7 @@
   line-height: 1.35;
 }
 #fx-discover-open-bounty.is-locked { opacity: 0.62; }
-#fx-discover-open-bounty.is-locked .fx-discover-forum-ico svg { filter: grayscale(0.8); }
+#fx-discover-open-bounty.is-locked .fx-discover-forum-ico { filter: grayscale(0.8); }
 .fx-bty-lock-tag {
   display: inline-flex;
   align-items: center;

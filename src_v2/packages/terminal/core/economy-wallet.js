@@ -20,7 +20,6 @@ import { uiHooks, withStoreLock } from './state.js';
 import { getCurrentGameTime } from './time-quote.js';
 
 const WALLET_LEDGER_KEY = 'fx_wallet_ledger';
-const MAX_LOCAL_LEDGER = 60;
 
 function getMvuApi() {
   const hw = getHostWin();
@@ -162,7 +161,7 @@ export async function applyWalletTransaction({
         refId: String(refId || '').trim(),
       });
       await apiInsertOrAssignVariables(
-        { [WALLET_LEDGER_KEY]: localList.slice(0, MAX_LOCAL_LEDGER) },
+        { [WALLET_LEDGER_KEY]: localList },
         { type: 'chat' }
       );
     } catch { /* ignore */ }

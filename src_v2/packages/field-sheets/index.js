@@ -33,6 +33,13 @@ function render(main,ctx){
       });
       input.addEventListener('blur',queue);return input;
     }
+    if(old.matches('.head-editable[data-head-field]')){
+      const edit=action(old.textContent.trim(),()=>{
+        if(old.isConnected && ctx.valid())old.dispatchEvent(new frame.MouseEvent('dblclick',{bubbles:true}));
+      });
+      edit.title=old.title.replace(/^双击/,'点击');
+      return edit;
+    }
     const actuator=old.matches('[data-action],button,.opt-btn,.custom-upload-btn');
     if(actuator){
       const toggle=old.classList.contains('glass-toggle'),checked=old.classList.contains('active');

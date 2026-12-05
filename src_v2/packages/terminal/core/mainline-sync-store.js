@@ -26,6 +26,7 @@ import {
   extractFloorStatData, parseMainlineGroups, parseMainlineProtocols, resolveFeixunGroupKey,
 } from './mainline-parser.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
+import { isCharContactUnlocked } from './contact-unlock.js';
 import { enqueueForumSeeds, reconcileForumSeeds } from './forum-mutations.js';
 
 export async function syncMainlineWorldbookToggle(enabled) {
@@ -70,6 +71,16 @@ export async function ensureMainlineCharsUnlocked(charKeys) {
   if (changed) {
     await apiInsertOrAssignVariables({ fx_forced_unlocks: forced }, { type: 'chat' });
     if (!uiState.currentChatChar) uiHooks.buildContactList();
+    const newest = validKeys[validKeys.length - 1];
+    if (newest) {
+      uiHooks.showBallNotify?.({
+        kind: 'contact',
+        title: '新增联系人',
+        body: `已添加「${getDisplayName(newest)}」到飞讯`,
+        targetType: 'chat',
+        targetKey: newest,
+      });
+    }
   }
   return changed;
 }
@@ -192,6 +203,16 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
     for (const [k, add] of Object.entries(unreadDelta)) unreads[k] = (unreads[k] || 0) + add;
     await saveUnreadCounts(unreads);
     uiHooks.updateFloatingBallBadge();
+    const latestIn = [...messages].reverse().find((m) => !m.isUser && unreadDelta[m.threadKey]);
+    if (latestIn) {
+      uiHooks.showBallNotify?.({
+        kind: 'message',
+        title: getDisplayName(latestIn.threadKey),
+        body: fxWashEmojiTags(latestIn.content || '').slice(0, 40) || '收到新消息',
+        targetType: 'chat',
+        targetKey: latestIn.threadKey,
+      });
+    }
   }
   if (importedCount > 0) {
     if (getFxGlobalConfig().sync_mode === 'worldbook') {
@@ -348,24 +369,23 @@ export function readMainlineContextForPrompt() {
     const roverStatus = getRoverStatus();
     const unlockedSet = new Set();
 
+    const cCustom = chatVars.fx_custom_chars || {};
+    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+    const customKeys = Object.keys({ ...gCustom, ...cCustom });
+    const allLogsSnap = getFeixunLogs() || {};
+
     Object.entries(FEIXUN_DB.characters).forEach(([key, data]) => {
       if (key === '漂泊者（男）' || key === '漂泊者（女）') {
         if (!roverStatus?.['是否存在']) return;
         if ((roverStatus['性别'] === '男' && key !== '漂泊者（男）') ||
             (roverStatus['性别'] === '女' && key !== '漂泊者（女）')) return;
       }
-      const contact = roles[key]?.['联系方式'];
-      const unlocked = isRoverPlayer
-        ? plotW > (data.plotWeight || 0) || contact === true || forced.includes(key)
-        : contact === true || forced.includes(key);
-      if (unlocked) unlockedSet.add(key);
-    });
-
-    // 自定义联系人与 MVU 角色中明确建立联系方式的角色一并纳入
-    const cCustom = chatVars.fx_custom_chars || {};
-    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-    Object.keys({ ...gCustom, ...cCustom }).forEach((k) => {
-      if (roles[k]?.['联系方式'] !== false) unlockedSet.add(k);
+      if (isCharContactUnlocked(key, {
+        data, mvuRoles: roles, isRoverPlayer, plotWeight: plotW,
+        forcedUnlocks: forced, customKeys, allLogs: allLogsSnap,
+      })) {
+        unlockedSet.add(key);
+      }
     });
 
     const unlockedNames = Array.from(unlockedSet);

@@ -47,7 +47,7 @@ body.mvu-minimal .mvu-minimal-hide { display: none !important; }
 
 .char-portrait-layer {
     position: absolute;
-    top: 0; bottom: 44px; left: 0; right: 0;
+    inset: 0;
     background-color: #0f141e;
     background-size: auto 100%; /* 默认匹配高度 */
     /* portrait-fit-width 模式：匹配横向宽度 */

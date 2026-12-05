@@ -207,6 +207,49 @@
   word-break: break-word;
 }
 
+/* 飞讯/动态表情独立悬浮收藏按钮（不占聊天气泡空间，右优先左兜底） */
+.fx-global-emoji-fav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 192;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-bg);
+  color: var(--fx-time);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.86);
+  transition: opacity 0.16s ease, transform 0.18s var(--fx-ease-out), color 0.16s ease, border-color 0.16s ease, background 0.16s ease, visibility 0s linear 0.16s;
+}
+.fx-global-emoji-fav.is-show {
+  opacity: 0.96;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 0.16s ease, transform 0.18s var(--fx-ease-out), color 0.16s ease, border-color 0.16s ease, background 0.16s ease, visibility 0s linear 0s;
+}
+.fx-global-emoji-fav:hover {
+  color: #f5b82e;
+  border-color: rgba(245, 184, 46, 0.6);
+  background: var(--fx-bg);
+  transform: scale(1.08);
+}
+.fx-global-emoji-fav.is-fav {
+  color: #f5b82e;
+  border-color: rgba(245, 184, 46, 0.5);
+}
+
 /* 聊天「回到底部」按钮：平滑弹出与悬浮轻抬 */
 #fx-scroll-bottom-btn {
   display: flex !important;
@@ -230,10 +273,9 @@
 }
 #fx-scroll-bottom-btn.is-show:active { transform: scale(0.92); }
 
-/* 通用网格折叠抽屉（用于独立 API 字段、手动思维链选择、CG 进度面板与角色抽屉） */
+/* 通用网格折叠抽屉（用于独立 API 字段、手动思维链选择与 CG 进度面板） */
 .fx-fold-shell,
-.cg-panel-drawer,
-.cg-char-drawer {
+.cg-panel-drawer {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
@@ -241,8 +283,7 @@
   transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
 }
 .fx-fold-shell.is-open,
-.cg-mode-panel.is-open .cg-panel-drawer,
-.cg-char-tabs-shell.is-expanded .cg-char-drawer {
+.cg-mode-panel.is-open .cg-panel-drawer {
   grid-template-rows: 1fr;
   opacity: 1;
   pointer-events: auto;

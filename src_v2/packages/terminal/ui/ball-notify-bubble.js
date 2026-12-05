@@ -1,0 +1,184 @@
+/**
+ * @file ball-notify-bubble.js
+ * @description 终端悬浮球侧边气泡通知（默认出左、左空间不足出右，适配昼夜模式，统一承载消息/联系人/动态/委托/论坛/红包提醒）
+ */
+
+import { escHtml } from '../../../shared/utils/dom.js';
+import { getHostWin, getJQ } from '../core/host-env.js';
+import { uiState, uiHooks } from '../core/state.js';
+
+const BUBBLE_ID = 'fx-ball-notify';
+let activeState = null;
+let autoHideTimer = null;
+
+function clearAutoTimer() {
+  if (autoHideTimer) {
+    clearTimeout(autoHideTimer);
+    autoHideTimer = null;
+  }
+}
+
+function getViewportSize() {
+  const hw = getHostWin();
+  try {
+    const vv = hw.visualViewport;
+    if (vv && vv.width) return { w: Math.round(vv.width), h: Math.round(vv.height) };
+  } catch { /* ignore */ }
+  return { w: hw.innerWidth || 800, h: hw.innerHeight || 600 };
+}
+
+export function placeBallNotifyBubble() {
+  const $ball = uiState.floatingBall;
+  if (!$ball || !$ball.length) return;
+  const $bub = $ball.find(`#${BUBBLE_ID}`);
+  if (!$bub.length || !$bub.hasClass('is-show')) return;
+
+  const ballEl = $ball[0];
+  const rect = ballEl.getBoundingClientRect();
+  const vp = getViewportSize();
+  const bubW = Math.max(196, Math.min(248, $bub[0]?.offsetWidth || 224));
+  const fitsLeft = rect.left >= bubW + 14;
+
+  $bub
+    .toggleClass('side-l', fitsLeft)
+    .toggleClass('side-r', !fitsLeft)
+    .toggleClass('edge-t', rect.top < 46)
+    .toggleClass('edge-b', rect.top >= 46 && vp.h - rect.bottom < 46);
+}
+
+export function dismissBallNotify(rpId = null) {
+  if (rpId && activeState?.rpId && activeState.rpId !== rpId) return;
+  clearAutoTimer();
+  activeState = null;
+  const $ball = uiState.floatingBall;
+  if ($ball && $ball.length) {
+    $ball.find(`#${BUBBLE_ID}`).removeClass('is-show');
+  }
+}
+
+function scheduleAutoDismiss(ms) {
+  clearAutoTimer();
+  const wait = Math.max(2500, Number(ms) || 8500);
+  autoHideTimer = setTimeout(() => {
+    autoHideTimer = null;
+    dismissBallNotify();
+  }, wait);
+}
+
+function getKindIconHtml(kind) {
+  if (kind === 'redpacket') return '<i class="fa-solid fa-envelope-open-text"></i>';
+  if (kind === 'contact') return '<i class="fa-solid fa-user-plus"></i>';
+  if (kind === 'moments') return '<i class="fa-solid fa-camera-retro"></i>';
+  if (kind === 'forum') return '<i class="fa-solid fa-comments"></i>';
+  if (kind === 'bounty') return '<i class="fa-solid fa-scroll"></i>';
+  return '<i class="fa-solid fa-comment-dots"></i>';
+}
+
+function ensureBubbleEl($ball) {
+  const p$ = getJQ();
+  if (!p$ || !$ball || !$ball.length) return null;
+  let $bub = $ball.find(`#${BUBBLE_ID}`);
+  if ($bub.length) return $bub;
+
+  $bub = p$(
+    `<div id="${BUBBLE_ID}" class="fx-ball-notify side-l" role="button" tabindex="0">` +
+      '<span class="fx-bn-ico" aria-hidden="true"></span>' +
+      '<div class="fx-bn-text">' +
+        '<div class="fx-bn-title"></div>' +
+        '<div class="fx-bn-body"></div>' +
+      '</div>' +
+      '<span class="fx-bn-pill" style="display:none;">去抢</span>' +
+      '<button type="button" class="fx-bn-close" aria-label="关闭">&times;</button>' +
+    '</div>'
+  );
+
+  $bub.on('mousedown touchstart', (e) => e.stopPropagation());
+  $bub.on('mouseenter', () => clearAutoTimer());
+  $bub.on('mouseleave', () => {
+    if (activeState) scheduleAutoDismiss(activeState.durationMs || 8500);
+  });
+  $bub.find('.fx-bn-close').on('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dismissBallNotify();
+  });
+  $bub.on('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const cur = activeState;
+    dismissBallNotify();
+    if (!cur) return;
+    if (cur.targetType === 'chat' && cur.targetKey) {
+      uiHooks.openTerminalToChat?.(cur.targetKey);
+    } else if (cur.targetType === 'moments') {
+      uiHooks.openMomentsSubView?.();
+    } else if (cur.targetType === 'forum') {
+      uiHooks.openForumSubView?.();
+    } else if (cur.targetType === 'bounty') {
+      uiHooks.openBountySubView?.();
+    } else {
+      uiHooks.openTerminalPanel?.({ tab: 'feixun' });
+    }
+  });
+
+  $ball.append($bub);
+  return $bub;
+}
+
+/**
+ * 在悬浮球侧边弹出通知气泡（仅在终端面板关闭时显示；默认出左、左侧空间不足出右）
+ */
+export function showBallNotify(opts = {}) {
+  const $ball = uiState.floatingBall;
+  if (!$ball || !$ball.length) return;
+  if (uiHooks.isPanelVisible?.()) return;
+
+  const {
+    kind = 'message',
+    title = '终端新消息',
+    body = '',
+    targetType = 'list',
+    targetKey = '',
+    rpId = null,
+    durationMs = kind === 'redpacket' ? 15000 : 8500,
+  } = opts || {};
+
+  // 若当前正在显示红包提醒，普通提示不轻易顶掉
+  if (activeState?.kind === 'redpacket' && kind !== 'redpacket') return;
+
+  const $bub = ensureBubbleEl($ball);
+  if (!$bub) return;
+
+  const safeTitle = String(title || '终端新消息').trim().slice(0, 28);
+  const safeBody = String(body || '').trim().slice(0, 64);
+
+  activeState = { kind, title: safeTitle, body: safeBody, targetType, targetKey, rpId, durationMs };
+  $bub
+    .toggleClass('is-redpacket', kind === 'redpacket')
+    .attr('data-kind', kind);
+  $bub.find('.fx-bn-ico').html(getKindIconHtml(kind));
+  $bub.find('.fx-bn-title').html(escHtml(safeTitle));
+  $bub.find('.fx-bn-body').html(escHtml(safeBody)).toggle(Boolean(safeBody));
+  $bub.find('.fx-bn-pill').toggle(kind === 'redpacket');
+
+  $bub.addClass('is-show');
+  placeBallNotifyBubble();
+  scheduleAutoDismiss(durationMs);
+}
+
+export function showRedPacketToast({ groupId, rpId, groupName, senderName, note }) {
+  if (!groupId) return;
+  showBallNotify({
+    kind: 'redpacket',
+    title: `${groupName || '群聊'} · ${senderName || '群成员'}发了红包`,
+    body: note || '恭喜发财，大吉大利',
+    targetType: 'chat',
+    targetKey: groupId,
+    rpId: rpId || null,
+    durationMs: 15000,
+  });
+}
+
+export function dismissRedPacketToast(rpId = null) {
+  dismissBallNotify(rpId);
+}

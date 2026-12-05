@@ -16,6 +16,7 @@ import {
   syncSharedQueueLength,
 } from './state.js';
 import {
+  getFeixunLogs,
   getUnreadCounts,
   saveUnreadCounts,
   getFxGlobalConfig,
@@ -407,6 +408,16 @@ export async function startQueueProcessor() {
           await saveUnreadCounts(unreads);
           uiHooks.updateFloatingBallBadge();
           if (!uiState.currentChatChar) uiHooks.buildContactList();
+          const lastArr = getFeixunLogs()[currentTask.charKey] || [];
+          const lastMsg = lastArr[lastArr.length - 1];
+          const preview = lastMsg ? String(lastMsg.content || '').replace(/\[表情[：:]\s*([^\]]+)\]/g, '[$1]').replace(/\s+/g, ' ').trim() : '收到新回复';
+          uiHooks.showBallNotify?.({
+            kind: 'message',
+            title: getDisplayName(currentTask.charKey),
+            body: preview || '收到新消息',
+            targetType: 'chat',
+            targetKey: currentTask.charKey,
+          });
         } else if (uiState.currentChatChar === currentTask.charKey) {
           uiHooks.renderChatMessages(uiState.currentChatChar, true);
         }

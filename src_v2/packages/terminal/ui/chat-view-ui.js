@@ -42,7 +42,7 @@ import {
 } from '../core/send-delete.js';
 import { switchSubView, updateFloatingBallBadge, updateCurrentTimeBarUI } from './shell-layout.js';
 import { renderContactList } from './contact-list-ui.js';
-import { fxRenderEmojiPanel, fxSyncChatEmojiFavButtons, fxRestoreEmojiPanelToChat, fxOpenAnchoredEmojiPanel } from './emoji-panel-ui.js';
+import { fxRenderEmojiPanel, fxRestoreEmojiPanelToChat, fxOpenAnchoredEmojiPanel } from './emoji-panel-ui.js';
 import { refreshGroupHeaderUI } from './group-modals-ui.js';
 import { updateChatRelBarUI } from './chat-rel-bar-ui.js';
 import {
@@ -270,12 +270,10 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
         const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
         const renderSrc = fxResolveEmojiRenderSrc(origUrl);
         const escKey = escHtml(matchedKey);
-        const isFav = favEmojiSet.has(matchedKey);
-        const starBtnHtml = !bm ? `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>` : '';
         const imgHtml = `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji" data-mom-emoji-name="${escKey}" alt="${escKey}">`;
         return isStandaloneEmoji
-          ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}</span>${starBtnHtml}</span>`
-          : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}${starBtnHtml}</span>`;
+          ? `<span class="fx-emoji-msg-unit ${isMine ? 'mine' : 'other'}"><span class="fx-emoji-img-box">${imgHtml}</span></span>`
+          : `<span class="fx-emoji-inline-unit ${isMine ? 'mine' : 'other'}">${imgHtml}</span>`;
       });
     }
 
@@ -355,15 +353,6 @@ export function bindChatViewEvents(disposables) {
     else if (act === 'reply-msg') fxSetPendingReply(ck, mid);
   });
   $area.on('click', 'img.feixun-emoji', function (e) { if (fxEmojiManualRetry(this)) e.stopPropagation(); });
-  $area.on('click', '.fx-emoji-fav-btn', async function (e) {
-    e.stopPropagation();
-    const fullKey = p$(this).attr('data-emoji-key');
-    if (!fullKey) return;
-    const res = await fxToggleFavoriteEmoji(fullKey);
-    fxSyncChatEmojiFavButtons(fullKey, res.added);
-    notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`);
-    if (p$('#fx-emoji-panel').is(':visible') && !uiState.emojiManageMode && uiState.activeEmojiTabId === '__fav__' && uiState.currentChatChar) fxRenderEmojiPanel(uiState.currentChatChar, false);
-  });
   $area.on('click', '.fx-msg-quote', function (e) { e.stopPropagation(); fxJumpToQuotedMessage(p$(this).attr('data-char'), p$(this).attr('data-target-msgid')); });
   $area.on('click', '.fx-time-divider-pill', function (e) {
     e.stopPropagation();

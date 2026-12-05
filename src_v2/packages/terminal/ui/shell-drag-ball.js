@@ -19,6 +19,7 @@ import {
   fxEmojiImgLoadHandler,
   fxEmojiImgErrorHandler,
 } from '../core/emoji-loader.js';
+import { placeBallNotifyBubble, dismissBallNotify } from './ball-notify-bubble.js';
 
 function getFloatingBallSize(cfg) {
   const raw = typeof cfg?.terminal_ball_size === 'number' ? cfg.terminal_ball_size : getFxGlobalConfig().terminal_ball_size;
@@ -147,8 +148,9 @@ export function fxClampBall(opt) {
   const t = parseFloat(uiState.floatingBall.css('top')) || 0;
   const nl = Math.max(0, Math.min(l, maxX));
   const nt = Math.max(0, Math.min(t, maxY));
-  if (Math.round(nl) === Math.round(l) && Math.round(nt) === Math.round(t)) return;
+  if (Math.round(nl) === Math.round(l) && Math.round(nt) === Math.round(t)) { placeBallNotifyBubble(); return; }
   uiState.floatingBall.css({ left: `${Math.round(nl)}px`, top: `${Math.round(nt)}px` });
+  placeBallNotifyBubble();
   if (opt && opt.save) {
     apiInsertOrAssignVariables({ fx_ball_position: { top: Math.round(nt), left: Math.round(nl) } }, { type: 'global' }).catch(() => {});
   }
@@ -370,9 +372,11 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
           const sz = $ball[0]?.offsetWidth || getFloatingBallSize();
           ui.position.left = Math.max(0, Math.min(ui.position.left, hw.innerWidth - sz));
           ui.position.top = Math.max(0, Math.min(ui.position.top, hw.innerHeight - sz));
+          placeBallNotifyBubble();
         },
         stop(_e, ui) {
           if (isDragging) apiInsertOrAssignVariables({ fx_ball_position: { top: ui.position.top, left: ui.position.left } }, { type: 'global' }).catch(() => {});
+          placeBallNotifyBubble();
           setTimeout(() => { isDragging = false; }, 100);
         },
       });
@@ -380,6 +384,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
     $ball.on('click', () => {
       if (isDragging) return;
       if (uiState.activeOverlayView === 'set-general' && p$('#fx-main-panel').is(':visible')) return;
+      dismissBallNotify();
       openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
     });
     p$('body').append($ball);
