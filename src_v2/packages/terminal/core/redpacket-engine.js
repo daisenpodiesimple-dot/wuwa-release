@@ -13,6 +13,7 @@ import {
   saveFeixunLogs,
 } from './storage-config.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
+import { cancelGroupQueueTasks } from './task-queue.js';
 import {
   enqueueGroupAvailabilityScreen,
   getUnscreenedGroupMembers,
@@ -184,6 +185,7 @@ export async function sendPlayerRedPacket(groupId, { total, count, note = '' }) 
 
     if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
 
+    cancelGroupQueueTasks(groupId);
     if (needsScreen) {
       enqueueGroupAvailabilityScreen(groupId, {
         priority: true,
@@ -211,7 +213,11 @@ export async function sendPlayerRedPacket(groupId, { total, count, note = '' }) 
   }
 }
 
-export async function createIncomingGroupRedPacket(groupId, senderKey, { total, count, note = '' }) {
+export async function createIncomingGroupRedPacket(
+  groupId,
+  senderKey,
+  { total, count, note = '', sourceTaskId = null }
+) {
   const rpMode = 'lucky';
   const tot = Math.round(Number(total) || 0);
   const cnt = Math.max(1, Math.round(Number(count) || 1));
@@ -265,6 +271,7 @@ export async function createIncomingGroupRedPacket(groupId, senderKey, { total, 
 
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
 
+  cancelGroupQueueTasks(groupId, { exceptTaskId: sourceTaskId });
   if (needsScreen) {
     enqueueGroupAvailabilityScreen(groupId, {
       priority: true,

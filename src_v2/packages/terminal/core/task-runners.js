@@ -375,7 +375,7 @@ ${buildMsgCountLimit(msgCount, 8)}
       const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
       const tot = tM ? parseInt(tM[1], 10) : 0;
       const cnt = cM ? parseInt(cM[1], 10) : 3;
-      if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: 'lucky', note: nM ? nM[1] : '' }).catch(() => null))) sentRpCount++;
+      if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: 'lucky', note: nM ? nM[1] : '', sourceTaskId: task.taskId }).catch(() => null))) sentRpCount++;
     }
     aiResponse = aiResponse.replace(rpSendRe, '').trim();
 
@@ -443,7 +443,7 @@ ${buildMsgCountLimit(msgCount, 8)}
       }
     }
 
-    if (sharedQueue.activeTaskId === task.taskId) {
+    if (sentRpCount === 0 && sharedQueue.activeTaskId === task.taskId && !task._cancelled) {
       const aiMentions = extractMentions(aiResponse, groupInfo.members);
       messagesToPop.forEach((item) => {
         const qSender = item && item.replyTo && item.replyTo.senderName;
@@ -483,7 +483,7 @@ ${buildMsgCountLimit(msgCount, 8)}
     const hasMoreGroup = (sharedQueue.generationQueue || []).some(
       (t) => t && t.type === 'group' && t.charKey === charKey && t.taskId !== task.taskId
     );
-    if (!hasMoreGroup) {
+    if (sentRpCount === 0 && !task._cancelled && sharedQueue.activeTaskId === task.taskId && !hasMoreGroup) {
       screenGroupAvailability(charKey).catch(() => {});
     }
   } catch (err) {

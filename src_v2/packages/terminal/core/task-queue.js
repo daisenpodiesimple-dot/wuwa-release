@@ -38,6 +38,53 @@ import { processBountyTask } from './bounty-engine.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getFeixunGroups } from './storage-config.js';
 
+const GROUP_INTERRUPT_TYPES = new Set(['group', 'poke', 'proactive']);
+
+export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
+  if (!groupId || !String(groupId).startsWith('group_')) return 0;
+  const runningTask = sharedQueue.isQueueRunning ? sharedQueue.generationQueue[0] : null;
+  let cancelledCount = 0;
+
+  const kept = [];
+  for (const t of sharedQueue.generationQueue) {
+    const isTarget = Boolean(
+      t &&
+        t.charKey === groupId &&
+        GROUP_INTERRUPT_TYPES.has(t.type) &&
+        (!exceptTaskId || t.taskId !== exceptTaskId)
+    );
+    if (!isTarget) {
+      kept.push(t);
+      continue;
+    }
+    t._cancelled = true;
+    cancelledCount++;
+    if (t === runningTask) {
+      kept.push(t);
+      if (sharedQueue.activeTaskId === t.taskId) sharedQueue.activeTaskId = null;
+      sharedQueue.currentTaskDesc = '';
+      try {
+        const stopById = resolveApiFn('stopGenerationById');
+        if (stopById) stopById(t.taskId);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (cancelledCount > 0) {
+    sharedQueue.generationQueue = kept;
+    syncSharedQueueLength();
+    uiHooks.updateGlobalBannerUI();
+    if (uiState.currentChatChar === groupId) {
+      uiHooks.syncTypingBubbleUI(groupId, false);
+    } else if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') {
+      uiHooks.buildContactList();
+    }
+  }
+  return cancelledCount;
+}
+
 export async function enqueueTask(task) {
   if (sharedQueue.generationQueue.length >= 5) {
     if (!task?.silent) notify('warning', '排队任务已达5条上限，新请求已被忽略。');
@@ -105,11 +152,19 @@ export async function startQueueProcessor() {
       while (
         sharedQueue.isMainGenerating &&
         sharedQueue.isQueueRunning &&
+        !currentTask._cancelled &&
         Date.now() - waitStart < 60000
       ) {
         await new Promise((r) => setTimeout(r, 300));
       }
       if (!sharedQueue.isQueueRunning) break;
+    }
+    if (currentTask._cancelled) {
+      const curIdx = sharedQueue.generationQueue.indexOf(currentTask);
+      if (curIdx !== -1) sharedQueue.generationQueue.splice(curIdx, 1);
+      syncSharedQueueLength();
+      uiHooks.updateGlobalBannerUI();
+      continue;
     }
 
     const currentTask = sharedQueue.generationQueue[0];
@@ -159,13 +214,15 @@ export async function startQueueProcessor() {
       if (!sharedQueue.isQueueRunning) break;
     }
 
-    if (!isNonChatTask && sharedQueue.maskedCharKey !== currentTask.charKey) {
+    if (!currentTask._cancelled && !isNonChatTask && sharedQueue.maskedCharKey !== currentTask.charKey) {
       sharedQueue.maskedCharKey = currentTask.charKey;
       await dispatchFeixunSync();
     }
 
     try {
-      if (currentTask.type === 'private') await processPrivateTask(currentTask);
+      if (currentTask._cancelled) {
+        // 已被当前频道发红包等事件定点废除，跳过执行
+      } else if (currentTask.type === 'private') await processPrivateTask(currentTask);
       else if (currentTask.type === 'group') await processGroupTask(currentTask);
       else if (currentTask.type === 'poke') await processPokeTask(currentTask);
       else if (currentTask.type === 'proactive') await processProactiveTask(currentTask);
@@ -185,7 +242,29 @@ export async function startQueueProcessor() {
       }
     }
 
-    if (sharedQueue.isQueueRunning && sharedQueue.activeTaskId === currentTask.taskId) {
+    if (!sharedQueue.isQueueRunning) {
+      sharedQueue.maskedCharKey = null;
+      await dispatchFeixunSync();
+      break;
+    }
+
+    if (currentTask._cancelled) {
+      const curIdx = sharedQueue.generationQueue.indexOf(currentTask);
+      if (curIdx !== -1) sharedQueue.generationQueue.splice(curIdx, 1);
+      syncSharedQueueLength();
+      uiHooks.updateGlobalBannerUI();
+      const nextTask = sharedQueue.generationQueue[0];
+      if (
+        sharedQueue.maskedCharKey === currentTask.charKey &&
+        (!nextTask || nextTask.charKey !== currentTask.charKey)
+      ) {
+        sharedQueue.maskedCharKey = null;
+        await dispatchFeixunSync();
+      }
+      continue;
+    }
+
+    if (sharedQueue.activeTaskId === currentTask.taskId) {
       if (!isNonChatTask) producedCharsInRun.add(currentTask.charKey);
       sharedQueue.generationQueue.shift();
       syncSharedQueueLength();

@@ -97,7 +97,7 @@ function snapshotNearBottom(doc) {
 function buildTypingRowHtml(charKey, animateLast) {
   if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return '';
   const activeTask = sharedQueue.generationQueue[0];
-  if (!activeTask || activeTask.charKey !== charKey) return '';
+  if (!activeTask || activeTask._cancelled || activeTask.charKey !== charKey) return '';
   if (!['private', 'proactive', 'group', 'poke'].includes(activeTask.type)) return '';
   let tName = '';
   let tAvatar = getDefaultAvatarBase64();

@@ -129,7 +129,7 @@ export function buildContactList() {
       : null;
   const TYPING_TASK_TYPES = new Set(['private', 'proactive', 'group', 'poke']);
   const typingKey =
-    activeTask && TYPING_TASK_TYPES.has(activeTask.type)
+    activeTask && !activeTask._cancelled && TYPING_TASK_TYPES.has(activeTask.type)
       ? activeTask.charKey || ''
       : '';
   const typingSpeaker =
