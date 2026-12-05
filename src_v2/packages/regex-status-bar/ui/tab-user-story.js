@@ -32,7 +32,7 @@ export function renderHeader(sd) {
   );
   const creditsNum = resolvePlayerShellCredits(sd);
   $('#head-credits').html(
-    `${renderShellCreditIconImg(13)}<span class="credits-badge-val">${escHtml(formatShellCredits(creditsNum))}</span>`
+    `<span class="head-editable credits-badge-inner" data-head-field="credits" title="双击修改贝币余额">${renderShellCreditIconImg(13)}<span class="credits-badge-val">${escHtml(formatShellCredits(creditsNum))}</span></span>`
   );
   $('#head-time').html(
     '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(w.当前时间)) + '</span>'
