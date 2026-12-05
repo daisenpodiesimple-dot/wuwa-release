@@ -23,9 +23,9 @@ export function renderHeader(sd) {
   const combatChip = plot.战斗状态 === '战斗中' ? '<span class="env-chip combat">⚔ 战斗中</span>' : '';
 
   $('#head-loc').html(
-    '📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">' +
+    '<span class="loc-main">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">' +
       escHtml(safe(w.所在地点, '未知区域')) +
-      '</span>' +
+      '</span></span>' +
       weatherChip +
       envChip +
       combatChip

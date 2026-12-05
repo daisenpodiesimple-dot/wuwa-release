@@ -28,8 +28,16 @@
 }
 
 .loc-box {
-    font-size: 11px; color: var(--text-sub); display: flex; align-items: center; gap: 4px;
-    flex: 1 1 auto; word-break: break-word; padding-top: 2px;
+    font-size: 11px; color: var(--text-sub); display: flex; align-items: center;
+    flex-wrap: wrap; row-gap: 4px; column-gap: 5px;
+    flex: 1 1 200px; min-width: 0; padding-top: 2px;
+}
+.loc-main {
+    display: inline-flex; align-items: center; gap: 3px;
+    max-width: 100%; line-height: 1.35; word-break: keep-all; overflow-wrap: break-word;
+}
+.loc-box .env-chip {
+    margin-left: 0; white-space: normal; line-height: 1.35; max-width: 100%;
 }
 
 /* 顶部右侧容器：包含时间和开关 */
