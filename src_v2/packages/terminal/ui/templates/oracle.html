@@ -1,4 +1,4 @@
-<!-- 故事神「鱼」模板片段：由 oracle-tab-ui.js 挂载至「发现」页、「我」页与主视图容器 -->
+<!-- 故事神鱼模板片段：由 oracle-tab-ui.js 挂载至「发现」页、「功能设置」页与主视图容器 -->
 <template id="fx-tpl-oracle-discover-cell">
   <div class="fx-me-group fx-discover-oracle-group">
     <button type="button" class="fx-me-cell fx-discover-oracle-cell" id="fx-discover-open-oracle">
@@ -11,7 +11,7 @@
           <g stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity="0.8"><path d="M 103 48 C 106 58, 99 68, 96 80 M 97 52 C 98 64, 90 74, 85 88 M 91 56 C 90 66, 84 74, 79 83"/></g>
         </svg>
       </span>
-      <span class="fx-me-label">故事神「鱼」</span>
+      <span class="fx-me-label">故事神鱼</span>
       <span class="fx-ora-red-dot" id="fx-discover-oracle-dot" style="display:none;"></span>
       <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
@@ -29,13 +29,13 @@
         <g stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity="0.8"><path d="M 103 48 C 106 58, 99 68, 96 80 M 97 52 C 98 64, 90 74, 85 88 M 91 56 C 90 66, 84 74, 79 83"/></g>
       </svg>
     </span>
-    <span class="fx-me-label">故事神「鱼」设置</span>
+    <span class="fx-me-label">神鱼设置</span>
     <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
   </button>
 </template>
 
 <template id="fx-tpl-oracle-hdr-btns">
-  <button type="button" class="fx-hdr-icon-btn" id="fx-oracle-settings-btn" title="故事神「鱼」设置" style="display:none;">
+  <button type="button" class="fx-hdr-icon-btn" id="fx-oracle-settings-btn" title="神鱼设置" style="display:none;">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3"/>
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
@@ -64,7 +64,7 @@
     </div>
 
     <div class="fx-ora-composer">
-      <input type="text" class="fx-ora-input" id="fx-ora-input" maxlength="600" placeholder="聊最近剧情，或让神「鱼」帮忙改变量、切章节..." autocomplete="off">
+      <input type="text" class="fx-ora-input" id="fx-ora-input" maxlength="600" placeholder="聊最近剧情，或让神鱼帮忙改变量、切章节..." autocomplete="off">
       <button type="button" class="fx-ora-send-btn" id="fx-ora-send-btn" data-ora-action="send">发送</button>
     </div>
 
@@ -72,11 +72,11 @@
     <div class="fx-mom-sheet-mask" id="fx-ora-chapters-sheet">
       <div class="fx-mom-sheet-panel fx-mom-region-panel">
         <div class="fx-mom-region-hdr">
-          <span>选择发给神「鱼」的剧情条目</span>
+          <span>选择发给神鱼的剧情条目</span>
           <button type="button" class="fx-mom-modal-close" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-region-body fx-ora-sheet-body">
-          <div class="fx-ora-ch-tip">不勾选任何条目时默认自动跟随当前章；勾选后将把选中章节的完整内容发给神「鱼」参考。</div>
+          <div class="fx-ora-ch-tip">不勾选任何条目时默认自动跟随当前章；勾选后将把选中章节的完整内容发给神鱼参考。</div>
           <div class="fx-ora-ch-list" id="fx-ora-ch-list"></div>
           <div class="fx-ora-sheet-foot">
             <button type="button" class="fx-ora-act-btn" data-ora-action="reset-chapters">恢复自动跟随</button>
@@ -87,7 +87,7 @@
     </div>
   </div>
 
-  <!-- 独立二级视图：故事神「鱼」设置（与动态/论坛/委托设置完全统一） -->
+  <!-- 独立二级视图：神鱼设置（与动态/论坛/委托设置完全统一） -->
   <div class="fx-view fx-set-scope" id="fx-view-set-oracle" data-theme="light" data-swipe-back="1">
     <div class="fx-set-sub-scroll fx-set-body">
       <div class="fx-set-sec">
@@ -111,6 +111,13 @@
             </div>
             <input type="range" class="fx-set-slider" id="fx-ora-cfg-floors" min="0" max="10" value="5">
           </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">附带神鱼聊天上下文条数</span>
+              <span class="fx-num-wrap"><input type="number" id="val-orahistory" class="fx-num-edit" min="0" max="30" step="1" value="8"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-orahistory">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-orahistory">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-ora-cfg-history" min="0" max="30" value="8">
+          </div>
           <div class="fx-set-row">
             <div class="lbl"><b>检查剧情自动附带章节范围</b><small>未在顶栏手动勾选章节时生效</small></div>
             <div class="ctl">
@@ -127,7 +134,7 @@
         <div class="fx-set-group-hdr"><span>说话人格</span></div>
         <div class="fx-set-card">
           <div class="fx-set-row">
-            <div class="lbl"><b>当前人格</b><small>仅影响回复语气，不影响变量补丁与纠偏话术的准确性</small></div>
+            <div class="lbl"><b>当前人格</b><small>切换故事神鱼的当前人格与说话语气</small></div>
             <div class="ctl">
               <select class="fx-ora-sel" id="fx-ora-cfg-persona">
                 <option value="leviathan">鸣式·利维亚坦（默认）</option>
@@ -139,7 +146,7 @@
             </div>
           </div>
           <div class="fx-set-row fx-ora-custom-row" id="fx-ora-custom-persona-row" style="display:none;">
-            <textarea class="fx-ora-custom-ta" id="fx-ora-cfg-custom-persona" rows="3" maxlength="800" placeholder="写下你想让故事神「鱼」使用的角色身份、口癖和说话风格..."></textarea>
+            <textarea class="fx-ora-custom-ta" id="fx-ora-cfg-custom-persona" rows="3" maxlength="800" placeholder="写下你想让故事神鱼使用的角色身份、口癖和说话风格..."></textarea>
           </div>
         </div>
       </div>
@@ -148,9 +155,26 @@
         <div class="fx-set-group-hdr"><span>记录管理</span></div>
         <div class="fx-set-card">
           <div class="fx-set-row">
-            <div class="lbl"><b>清空当前聊天的神「鱼」记录</b><small>同时清空本存档的撤销记录，不影响主线正文</small></div>
+            <div class="lbl"><b>清空当前聊天的神鱼记录</b><small>同时清空本存档的撤销记录，不影响主线正文</small></div>
             <div class="ctl"><button type="button" class="fx-ora-danger-btn" id="fx-ora-btn-clear-logs">清空</button></div>
           </div>
+        </div>
+      </div>
+
+      <div class="fx-set-sec">
+        <div class="fx-set-group-hdr"><span>关于此功能</span></div>
+        <div class="fx-set-card">
+          <div class="fx-set-row">
+            <div class="lbl"><b>致谢</b><small>感谢 @Prince 授权「故事神谕」插件，本功能基于其设计思路适配接入</small></div>
+          </div>
+          <a class="fx-set-row fx-ora-about-link" href="https://github.com/namelessone88/story-oracle" target="_blank" rel="noopener noreferrer">
+            <div class="lbl"><b>GitHub 仓库</b><small>namelessone88/story-oracle</small></div>
+            <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </a>
+          <a class="fx-set-row fx-ora-about-link" href="https://discord.com/channels/1134557553011998840/1512227308612620389" target="_blank" rel="noopener noreferrer">
+            <div class="lbl"><b>类脑 Discord 社区</b><small>直达「故事神谕」原帖讨论区</small></div>
+            <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </a>
         </div>
       </div>
     </div>

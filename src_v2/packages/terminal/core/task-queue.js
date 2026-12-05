@@ -158,7 +158,7 @@ export async function startQueueProcessor() {
     } else if (currentTask.type === 'oracle') {
       const m = currentTask.payload?.mode;
       sharedQueue.currentTaskDesc =
-        m === 'diagnose' ? '故事神「鱼」正在核查变量...' : m === 'check_plot' ? '故事神「鱼」正在检查剧情...' : '故事神「鱼」正在思考...';
+        m === 'diagnose' ? '故事神鱼正在核查变量...' : m === 'check_plot' ? '故事神鱼正在检查剧情...' : '故事神鱼正在思考...';
     }
     const isNonChatTask =
       currentTask.type === 'moments' ||

@@ -1,6 +1,6 @@
 /**
  * @file oracle-store.js
- * @description 故事神「鱼」配置、对话记录、自选章节、巡检元数据与柔和拉回注入持久化存取
+ * @description 故事神鱼配置、对话记录、自选章节、巡检元数据与柔和拉回注入持久化存取
  */
 
 import { readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
@@ -23,6 +23,7 @@ export const DEFAULT_ORACLE_CONFIG = {
   autoCheckEnabled: true,
   autoCheckInterval: 10,
   recentFloors: 5,
+  oracleHistoryCount: 8,
   versionWindow: 1,
   personaId: 'leviathan',
   customPersonaText: '',
@@ -63,6 +64,34 @@ export async function appendOracleLogs(items) {
   return merged;
 }
 
+export async function deleteOracleLogById(entryId) {
+  const next = getOracleLogs().filter((item) => item && item.id !== entryId);
+  await apiInsertOrAssignVariables({ [ORACLE_LOGS_KEY]: next }, { type: 'chat' });
+  return next;
+}
+
+export async function setOracleLogApplied(entryId, applied) {
+  const logs = getOracleLogs();
+  let matched = false;
+  const next = logs.map((item) => {
+    if (entryId && item && item.id === entryId && item.patch) {
+      matched = true;
+      return { ...item, patch: { ...item.patch, applied: Boolean(applied) } };
+    }
+    return item;
+  });
+  if (!matched && !applied) {
+    for (let i = next.length - 1; i >= 0; i--) {
+      if (next[i]?.patch?.applied) {
+        next[i] = { ...next[i], patch: { ...next[i].patch, applied: false } };
+        break;
+      }
+    }
+  }
+  await apiInsertOrAssignVariables({ [ORACLE_LOGS_KEY]: next }, { type: 'chat' });
+  return next;
+}
+
 export async function appendUserOracleMessage(mode, text) {
   const labelMap = { check_plot: '检查剧情', diagnose: '检查变量' };
   const entry = {
@@ -70,7 +99,7 @@ export async function appendUserOracleMessage(mode, text) {
     role: 'user',
     mode,
     ts: Date.now(),
-    text: String(text || '').trim() || labelMap[mode] || '向神「鱼」提问',
+    text: String(text || '').trim() || labelMap[mode] || '向神鱼提问',
   };
   await appendOracleLogs([entry]);
   return entry;
@@ -171,7 +200,7 @@ export function syncOracleGuardInjection() {
   safeInject([{
     id: ORACLE_GUARD_ID,
     content:
-      `[故事神「鱼」 · 柔和过渡提示 (${curDisplay || guard.chapterDisplay || '当前章节'})]\n` +
+      `[故事神鱼 · 柔和过渡提示 (${curDisplay || guard.chapterDisplay || '当前章节'})]\n` +
       '请在不生硬打断当前角色互动的前提下，于未来 1~2 回合内自然地把场景和话题衔接回当前章节目标。' +
       hintLine,
     position: 'in_chat',

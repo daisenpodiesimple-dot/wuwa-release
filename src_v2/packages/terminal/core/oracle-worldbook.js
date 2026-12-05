@@ -1,6 +1,6 @@
 /**
  * @file oracle-worldbook.js
- * @description 故事神「鱼」世界书读取（✍️章节解析与自选、00_📌 / [mvu_update] / 人格Pro词条 EJS渲染、隐藏代码变量打包）
+ * @description 故事神鱼世界书读取（✍️章节解析与自选、00_📌 / [mvu_update] / 人格Pro词条 EJS渲染、隐藏代码变量打包）
  */
 
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';

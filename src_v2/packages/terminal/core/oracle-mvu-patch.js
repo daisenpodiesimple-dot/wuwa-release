@@ -188,7 +188,7 @@ export async function clearOracleUndoStack() {
 /**
  * 走 MVU 原生管线应用补丁：Mvu.parseMessage -> calculateStoryLogic -> Mvu.replaceMvuData
  */
-export async function applyOracleJsonPatch(ops, summary = '') {
+export async function applyOracleJsonPatch(ops, summary = '', entryId = '') {
   const list = Array.isArray(ops) ? ops : [];
   if (!list.length) throw new Error('没有可应用的变量修改项');
 
@@ -244,6 +244,7 @@ export async function applyOracleJsonPatch(ops, summary = '') {
   const stack = getOracleUndoStack();
   stack.push({
     id: `undo_${Date.now().toString(36)}`,
+    entryId: String(entryId || ''),
     floorId: pinBefore.floorId,
     swipeId: pinBefore.swipeId,
     ts: Date.now(),
@@ -281,5 +282,5 @@ export async function undoLastOraclePatch() {
   stack.pop();
   await saveOracleUndoStack(stack);
   refreshHostMvuStatusBar(top.floorId);
-  return { ok: true, summary: top.summary, remaining: stack.length };
+  return { ok: true, summary: top.summary, entryId: top.entryId || '', remaining: stack.length };
 }

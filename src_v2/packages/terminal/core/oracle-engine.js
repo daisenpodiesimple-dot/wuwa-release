@@ -1,6 +1,6 @@
 /**
  * @file oracle-engine.js
- * @description 故事神「鱼」三模式生成调度、队列执行器与每10楼自动巡检
+ * @description 故事神鱼三模式生成调度、队列执行器与每10楼自动巡检
  */
 
 import { readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
@@ -56,6 +56,8 @@ export {
   getOracleLogs,
   clearOracleLogs,
   appendOracleLogs,
+  deleteOracleLogById,
+  setOracleLogApplied,
   appendUserOracleMessage,
   getOracleManualChapters,
   saveOracleManualChapters,
@@ -99,11 +101,13 @@ function extractLatestUpdateBlock() {
   return '';
 }
 
-function buildRecentOracleHistory(maxRounds = 4, skipLatestUser = false) {
-  const logs = getOracleLogs().filter((x) => x && (x.role === 'user' || x.role === 'oracle') && !x.auto);
+function buildRecentOracleHistory(maxCount = 8, skipLatestUser = false) {
+  const limit = Math.max(0, Math.min(30, Number(maxCount) || 0));
+  if (limit === 0) return [];
+  const logs = getOracleLogs().filter((x) => x && (x.role === 'user' || x.role === 'oracle'));
   const sliced = skipLatestUser && logs.length && logs[logs.length - 1].role === 'user' ? logs.slice(0, -1) : logs;
   return sliced
-    .slice(-(maxRounds * 2))
+    .slice(-limit)
     .map((item) => ({
       role: item.role === 'user' ? 'user' : 'assistant',
       content: String(item.role === 'user' ? item.text || '' : item.reply || '').slice(0, 1200),
@@ -152,6 +156,7 @@ export async function processOracleTask(task) {
   const persona = getOraclePersona(cfg.personaId);
   const personaBlock = buildOraclePersonaBlock(cfg.personaId, cfg.customPersonaText);
   const personaMsgs = personaBlock ? [{ role: 'system', content: personaBlock }] : [];
+  const historyMsgs = buildRecentOracleHistory(cfg.oracleHistoryCount ?? 8, userPreAppended);
 
   let generateConfig;
   let fedSummary = '';
@@ -194,6 +199,7 @@ export async function processOracleTask(task) {
         { role: 'system', content: ORACLE_PLOT_SYSTEM_PROMPT },
         ...personaMsgs,
         { role: 'system', content: ORACLE_PLOT_COT },
+        ...historyMsgs,
         { role: 'user', content: plotUserMsg },
         ...fxThinkingMessages(),
       ],
@@ -202,7 +208,6 @@ export async function processOracleTask(task) {
     const manualOutline = manualKeys.length ? await buildStoryOutlinePack(statData, { manualKeys }) : null;
     if (isTaskCancelled(task)) return;
     fedSummary = manualOutline ? manualOutline.fedSummary : '全量世界书';
-    const historyMsgs = buildRecentOracleHistory(4, userPreAppended);
     const latestUserRef = getLatestRealUserFloorRef();
     const personaProText = persona.proCharName
       ? await readPersonaProEntryIfDisabled(persona.proCharName, statData)
@@ -210,7 +215,7 @@ export async function processOracleTask(task) {
     if (isTaskCancelled(task)) return;
 
     const refParts = [];
-    if (persona.triggerKeywords) refParts.push(`[当前神「鱼」人格：${persona.triggerKeywords}]`);
+    if (persona.triggerKeywords) refParts.push(`[当前神鱼人格：${persona.triggerKeywords}]`);
     if (latestUserRef) refParts.push(`【正文最新用户楼层（仅作参考与触发世界书）】\n${latestUserRef}`);
     refParts.push(internalBlock);
     if (manualOutline) refParts.push(`【用户自选参考的剧情大纲】\n${manualOutline.promptText}`);
@@ -299,7 +304,7 @@ export async function processOracleTask(task) {
       uiHooks.renderOracleView?.();
       return;
     }
-    if (!isAuto) notify('warning', err?.message || '故事神「鱼」生成失败', undefined, '故事神「鱼」');
+    if (!isAuto) notify('warning', err?.message || '故事神鱼生成失败', undefined, '故事神鱼');
     uiHooks.renderOracleView?.();
     return;
   }
@@ -308,7 +313,7 @@ export async function processOracleTask(task) {
   const cleaned = stripThinkTags(typeof raw === 'string' ? raw : '').trim();
   const patchInfo = extractAndInspectPatch(cleaned, statData);
   const suggestions = parseOracleSuggestions(cleaned);
-  const displayReply = cleanReplyDisplayText(cleaned) || '（神「鱼」未返回文字内容）';
+  const displayReply = cleanReplyDisplayText(cleaned) || '（神鱼未返回文字内容）';
 
   const turnId = `ora_${Date.now().toString(36)}`;
   const oracleEntry = {
@@ -339,7 +344,7 @@ export async function processOracleTask(task) {
       role: 'user',
       mode,
       ts: Date.now(),
-      text: userText || labelMap[mode] || '向神「鱼」提问',
+      text: userText || labelMap[mode] || '向神鱼提问',
     });
   }
   batch.push(oracleEntry);

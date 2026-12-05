@@ -1,6 +1,6 @@
 /**
  * @file oracle-tab-ui.js
- * @description 发现页「故事神「鱼」」挂载、Markdown对话流、即时发送与正在输入动画、自选章节与一键填入主对话框
+ * @description 发现页「故事神鱼」挂载、Markdown对话流、即时发送与正在输入动画、自选章节与一键填入主对话框
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -12,8 +12,8 @@ import {
   getHostWin,
   getJQ,
   notify,
+  hostConfirm,
   getPlayerName,
-  apiInsertOrAssignVariables,
 } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
 import { getFxUserProfile } from '../core/storage-config.js';
@@ -31,6 +31,8 @@ import {
 import {
   getOracleConfig,
   getOracleLogs,
+  deleteOracleLogById,
+  setOracleLogApplied,
   appendUserOracleMessage,
   getOracleManualChapters,
   saveOracleManualChapters,
@@ -103,6 +105,25 @@ export function refreshOracleDiscoverDot() {
   const $dot = p$ && p$('#fx-discover-oracle-dot');
   if (!$dot || !$dot.length) return;
   $dot.toggle(Boolean(getOracleChatMeta()?.hasUnread));
+}
+
+const ORACLE_HEADER_SIGN = '感谢 @Prince 授权「故事神谕」插件';
+
+function syncOracleHeaderSign() {
+  const p$ = getJQ();
+  const $sign = p$ && p$('#fx-header-sign');
+  if (!$sign || !$sign.length) return;
+  $sign.text(ORACLE_HEADER_SIGN).show().removeClass('fx-marquee');
+  setTimeout(() => {
+    const domNode = $sign[0];
+    if (domNode && domNode.scrollWidth > domNode.clientWidth + 2) {
+      $sign
+        .html(
+          `<div class="fx-marquee-content"><span>${escHtml(ORACLE_HEADER_SIGN)}</span><span style="padding-left:30px;">${escHtml(ORACLE_HEADER_SIGN)}</span></div>`
+        )
+        .addClass('fx-marquee');
+    }
+  }, 300);
 }
 
 function renderTopBar() {
@@ -187,7 +208,7 @@ function buildWelcomeHtml() {
   const cfg = getOracleConfig();
   const persona = getOraclePersona(cfg.personaId);
   const avatarUrl = getOraclePersonaAvatarUrl(persona.id);
-  const name = persona.shortName || '故事神「鱼」';
+  const name = persona.shortName || '故事神鱼';
   return (
     `<div class="fx-msg-row other">` +
     `<img src="${escHtml(avatarUrl)}" class="fx-msg-avatar fx-ora-avatar-img" alt="">` +
@@ -202,7 +223,7 @@ function buildTypingBubbleHtml() {
   const cfg = getOracleConfig();
   const persona = getOraclePersona(cfg.personaId);
   const avatarUrl = getOraclePersonaAvatarUrl(persona.id);
-  const name = persona.shortName || '故事神「鱼」';
+  const name = persona.shortName || '故事神鱼';
   return (
     `<div class="fx-msg-row other fx-typing-row fx-anim-fade-up">` +
     `<img src="${escHtml(avatarUrl)}" class="fx-msg-avatar fx-ora-avatar-img" alt="">` +
@@ -214,7 +235,12 @@ function buildTypingBubbleHtml() {
   );
 }
 
-function buildMessageHtml(item) {
+function buildMessageHtml(item, idx, hiddenFromIdx) {
+  const isHidden = idx < hiddenFromIdx;
+  const hiddenIcon = isHidden
+    ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="不会进入神鱼上下文：超出「附带神鱼聊天上下文条数」范围"></i>'
+    : '';
+  const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-ora-action="delete-msg" data-ora-id="${escHtml(item.id)}" title="删除该记录"></i>`;
   if (item.role === 'user') {
     const userName = getPlayerName();
     const userAvatar = getFxUserProfile().avatar;
@@ -225,7 +251,7 @@ function buildMessageHtml(item) {
       `<div class="fx-msg-row mine">` +
       `${avatarHtml}` +
       `<div class="fx-msg-wrapper mine">` +
-      `<div class="fx-msg-sender mine"><span>${escHtml(userName)}</span></div>` +
+      `<div class="fx-msg-sender mine">${hiddenIcon}<div class="fx-msg-actions">${delBtnHtml}</div><span>${escHtml(userName)}</span></div>` +
       `<div class="fx-msg-bubble">${escHtml(item.text || '')}</div>` +
       `</div></div>`
     );
@@ -239,7 +265,7 @@ function buildMessageHtml(item) {
     `<div class="fx-msg-row other">` +
     `<img src="${escHtml(avatarUrl)}" class="fx-msg-avatar fx-ora-avatar-img" alt="">` +
     `<div class="fx-msg-wrapper other">` +
-    `<div class="fx-msg-sender"><span>${escHtml(persona.shortName)}</span><span class="fx-ora-tag">${escHtml(tag)}</span>${fedBadge}</div>` +
+    `<div class="fx-msg-sender"><span>${escHtml(persona.shortName)}</span><span class="fx-ora-tag">${escHtml(tag)}</span><div class="fx-msg-actions">${delBtnHtml}</div>${fedBadge}${hiddenIcon}</div>` +
     `<div class="fx-msg-bubble fx-ora-bubble">` +
     `<div class="fx-ora-md-body">${renderOracleMarkdown(item.reply || '')}</div>` +
     `${buildPatchHtml(item)}${buildSuggestionsHtml(item)}` +
@@ -253,11 +279,15 @@ export function renderOracleView() {
   if (getOracleChatMeta()?.hasUnread) {
     saveOracleChatMeta({ hasUnread: false }).then(() => refreshOracleDiscoverDot()).catch(() => {});
   }
+  syncOracleHeaderSign();
   renderTopBar();
   const $stream = p$('#fx-ora-stream');
   const logs = getOracleLogs();
+  const cfg = getOracleConfig();
+  const histLimit = Math.max(0, Math.min(30, Number(cfg.oracleHistoryCount ?? 8) || 0));
+  const hiddenFromIdx = Math.max(0, logs.length - histLimit);
   const busy = isOracleQueuedOrRunning();
-  const parts = logs.length ? logs.map(buildMessageHtml) : [buildWelcomeHtml()];
+  const parts = logs.length ? logs.map((it, idx) => buildMessageHtml(it, idx, hiddenFromIdx)) : [buildWelcomeHtml()];
   if (busy) parts.push(buildTypingBubbleHtml());
   $stream.html(parts.join(''));
   const el = $stream[0];
@@ -307,7 +337,7 @@ let oracleSubmitting = false;
 
 async function submitOracleTask(mode, promptText) {
   if (oracleSubmitting || isOracleQueuedOrRunning()) {
-    notify('info', '故事神「鱼」正在处理中，请稍候', undefined, '故事神「鱼」');
+    notify('info', '故事神鱼正在处理中，请稍候', undefined, '故事神鱼');
     return;
   }
   oracleSubmitting = true;
@@ -324,16 +354,6 @@ async function submitOracleTask(mode, promptText) {
   } finally {
     oracleSubmitting = false;
   }
-}
-
-async function markLogApplied(entryId) {
-  const logs = getOracleLogs();
-  const next = logs.map((item) =>
-    item && item.id === entryId && item.patch
-      ? { ...item, patch: { ...item.patch, applied: true } }
-      : item
-  );
-  await apiInsertOrAssignVariables({ fx_oracle_logs: next }, { type: 'chat' });
 }
 
 export function mountAndBindOracleUI() {
@@ -398,31 +418,37 @@ export function mountAndBindOracleUI() {
         await saveOracleManualChapters(keys);
         closeFxSheet('#fx-ora-chapters-sheet');
         renderTopBar();
-        notify('success', keys.length ? `已自选 ${keys.length} 个剧情条目` : '已切回自动跟随当前章', undefined, '故事神「鱼」');
+        notify('success', keys.length ? `已自选 ${keys.length} 个剧情条目` : '已切回自动跟随当前章', undefined, '故事神鱼');
       } else if (act === 'reset-chapters') {
         await saveOracleManualChapters([]);
         closeFxSheet('#fx-ora-chapters-sheet');
         renderTopBar();
-        notify('info', '已恢复自动跟随当前章', undefined, '故事神「鱼」');
+        notify('info', '已恢复自动跟随当前章', undefined, '故事神鱼');
+      } else if (act === 'delete-msg') {
+        const id = p$(this).attr('data-ora-id');
+        if (!id || !hostConfirm('确定删除这条神鱼聊天记录吗？')) return;
+        await deleteOracleLogById(id);
+        renderOracleView();
       } else if (act === 'apply-patch') {
         const id = p$(this).attr('data-ora-id');
         const entry = getOracleLogs().find((x) => x && x.id === id);
         if (!entry?.patch?.ops?.length) return;
         try {
-          const res = await applyOracleJsonPatch(entry.patch.ops);
+          const res = await applyOracleJsonPatch(entry.patch.ops, '', id);
           if (res.unchanged) {
-            notify('info', '当前变量值已经一致，没有产生新改动', undefined, '故事神「鱼」');
+            notify('info', '当前变量值已经一致，没有产生新改动', undefined, '故事神鱼');
           } else {
-            await markLogApplied(id);
-            notify('success', `已应用 ${res.applied} 项变量修改`, undefined, '故事神「鱼」');
+            await setOracleLogApplied(id, true);
+            notify('success', `已应用 ${res.applied} 项变量修改`, undefined, '故事神鱼');
           }
           renderOracleView();
         } catch (err) {
-          notify('error', err?.message || '应用变量修改失败', undefined, '故事神「鱼」');
+          notify('error', err?.message || '应用变量修改失败', undefined, '故事神鱼');
         }
       } else if (act === 'undo-patch') {
         const res = await undoLastOraclePatch();
-        notify(res.ok ? 'success' : 'warning', res.ok ? '已撤销上次变量修改' : res.reason, undefined, '故事神「鱼」');
+        if (res.ok) await setOracleLogApplied(res.entryId, false);
+        notify(res.ok ? 'success' : 'warning', res.ok ? '已撤销上次变量修改' : res.reason, undefined, '故事神鱼');
         renderOracleView();
       } else if (act === 'fill-input' || act === 'copy-sug' || act === 'enable-guard') {
         const id = p$(this).attr('data-ora-id');
@@ -432,21 +458,21 @@ export function mountAndBindOracleUI() {
         if (!sug?.text) return;
         if (act === 'fill-input') {
           const ok = fillHostChatInput(sug.text);
-          notify(ok ? 'success' : 'warning', ok ? '已填入主对话框' : '未找到主聊天输入框', undefined, '故事神「鱼」');
+          notify(ok ? 'success' : 'warning', ok ? '已填入主对话框' : '未找到主聊天输入框', undefined, '故事神鱼');
         } else if (act === 'copy-sug') {
           const ok = await copyTextSafe(sug.text);
-          notify(ok ? 'success' : 'warning', ok ? '已复制到剪贴板' : '复制失败', undefined, '故事神「鱼」');
+          notify(ok ? 'success' : 'warning', ok ? '已复制到剪贴板' : '复制失败', undefined, '故事神鱼');
         } else if (act === 'enable-guard') {
           const stat = readLatestMvuData(-1)?.stat_data || null;
           const curDisplay = String(stat?.剧情?.剧情显示 || stat?.剧情显示 || '').trim();
           await setOracleGuard({ hint: sug.text, chapterDisplay: curDisplay });
           renderTopBar();
-          notify('success', '已开启柔和拉回提示（最多持续 3 轮，切章自动关闭）', undefined, '故事神「鱼」');
+          notify('success', '已开启柔和拉回提示（最多持续 3 轮，切章自动关闭）', undefined, '故事神鱼');
         }
       } else if (act === 'clear-guard') {
         await clearOracleGuard();
         renderTopBar();
-        notify('info', '已关闭柔和拉回提示', undefined, '故事神「鱼」');
+        notify('info', '已关闭柔和拉回提示', undefined, '故事神鱼');
       }
     })
     .on('keydown', '#fx-ora-input', function (e) {

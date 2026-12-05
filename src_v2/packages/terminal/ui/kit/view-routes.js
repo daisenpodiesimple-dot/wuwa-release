@@ -13,7 +13,7 @@ export const OVERLAY_VIEW_MAP = {
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
   'set-bounty': { id: 'fx-view-set-bounty', title: '委托设置' },
-  'set-oracle': { id: 'fx-view-set-oracle', title: '故事神「鱼」设置' },
+  'set-oracle': { id: 'fx-view-set-oracle', title: '神鱼设置' },
   transfer: { id: 'fx-view-transfer', title: '转账' },
   redpacket: { id: 'fx-view-redpacket', title: '发红包' },
   'rp-detail': { id: 'fx-view-rp-detail', title: '红包详情', panelCls: 'fx-rp-detail-hdr' },
@@ -89,10 +89,10 @@ export function resolveTargetViewConfig() {
     if (uiState.activeDiscoverSubView === 'oracle') {
       return {
         id: 'fx-view-oracle',
-        title: '故事神「鱼」',
+        title: '故事神鱼',
         depth: 1,
         showTabs: false,
-        hdrBtns: ['#fx-back-btn', '#fx-oracle-settings-btn'],
+        hdrBtns: ['#fx-back-btn', '#fx-header-sign', '#fx-oracle-settings-btn'],
         onRender: () => uiHooks.renderOracleView?.(),
       };
     }

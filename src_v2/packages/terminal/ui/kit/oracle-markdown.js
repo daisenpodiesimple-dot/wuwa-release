@@ -1,6 +1,6 @@
 /**
  * @file kit/oracle-markdown.js
- * @description 故事神「鱼」轻量安全 Markdown 渲染器（先 escHtml 防注入，再解析常用排版）
+ * @description 故事神鱼轻量安全 Markdown 渲染器（先 escHtml 防注入，再解析常用排版）
  */
 
 import { escHtml } from '../../../../shared/utils/dom.js';
