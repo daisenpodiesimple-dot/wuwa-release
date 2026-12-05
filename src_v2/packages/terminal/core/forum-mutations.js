@@ -4,7 +4,7 @@
  */
 
 import { apiGetLastMessageId } from './host-env.js';
-import { withStoreLock } from './state.js';
+import { withStoreLock, uiHooks } from './state.js';
 import { getCurrentGameTime } from './time-quote.js';
 import { deleteMomentMedia } from './moments-media.js';
 import {
@@ -285,6 +285,15 @@ export async function applyAiForumFeed(plan, parsed, { markUnread = false } = {}
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
     await saveForumStore(s);
   });
+  if (markUnread && addedCount > 0) {
+    const chName = FORUM_CHANNEL_MAP[firstPost?.forum]?.name || '索拉论坛';
+    uiHooks.showBallNotify?.({
+      kind: 'forum',
+      title: chName,
+      body: firstPost?.title ? `新帖：${firstPost.title}` : `收到 ${addedCount} 条新帖子`,
+      targetType: 'forum',
+    });
+  }
   return { addedCount, firstPost };
 }
 
@@ -383,6 +392,14 @@ export async function applyAiForumReplies(plan, parsed, { markUnread = false } =
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
     await saveForumStore(s);
   });
+  if (markUnread && (addedFloors > 0 || addedSubs > 0 || playerReplyLikes > 0)) {
+    uiHooks.showBallNotify?.({
+      kind: 'forum',
+      title: '索拉论坛',
+      body: addedFloors + addedSubs > 0 ? '有人回复了你关注的帖子' : '你的评论收到了新点赞',
+      targetType: 'forum',
+    });
+  }
   return { addedFloors, addedSubs, addedLikes, playerReplyLikes, elapsedMinutes, nextWorldTime };
 }
 

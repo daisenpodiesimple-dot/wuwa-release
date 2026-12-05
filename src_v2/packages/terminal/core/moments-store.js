@@ -8,9 +8,9 @@ import {
   apiInsertOrAssignVariables,
   apiGetLastMessageId,
 } from './host-env.js';
-import { withStoreLock } from './state.js';
+import { withStoreLock, uiHooks } from './state.js';
 import { getFxGlobalConfig, saveFxGlobalConfig } from './storage-config.js';
-import { getCurrentGameTime, fxParseGameTime } from './time-quote.js';
+import { getCurrentGameTime, fxParseGameTime, getDisplayName } from './time-quote.js';
 import { deleteMomentMedia } from './moments-media.js';
 
 export const MOMENTS_PLAYER_TOKEN = '__PLAYER__';
@@ -413,6 +413,7 @@ export async function applyAiMomentsPosts(plan, parsedPosts, { markUnread = fals
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
     await saveMomentsStore(s);
   });
+  if (markUnread && addedCount > 0) uiHooks.showBallNotify?.({ kind: 'moments', title: '好友动态', body: latestAuthor ? `${getDisplayName(latestAuthor)} 发布了新动态` : `收到 ${addedCount} 条新动态`, targetType: 'moments' });
   return { addedCount, latestAuthor };
 }
 
@@ -480,6 +481,7 @@ export async function applyAiMomentsReactions(plan, { likes = [], comments = [] 
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
     await saveMomentsStore(s);
   });
+  if (markUnread && (addedLikes > 0 || addedComments > 0)) uiHooks.showBallNotify?.({ kind: 'moments', title: '好友动态', body: `${latestAuthor ? getDisplayName(latestAuthor) : '好友'}${addedComments > 0 ? '评论了动态' : '赞了你的动态'}`, targetType: 'moments' });
   return { addedLikes, addedComments, latestAuthor };
 }
 

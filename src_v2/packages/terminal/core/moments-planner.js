@@ -20,13 +20,13 @@ import {
   getCurrentGameTime,
   getCurrentWorldPlace,
   getCurrentPlotWeight,
-  getKnownCharSet,
   getRoverStatus,
   getDisplayName,
   fxParseGameTime,
   fxFormatShortGameTime,
   fxWashEmojiTags,
 } from './time-quote.js';
+import { isCharContactUnlocked } from './contact-unlock.js';
 import { matchesGenderFilter } from './proactive-candidates.js';
 import {
   MOMENTS_PLAYER_TOKEN,
@@ -75,8 +75,8 @@ export function getUnlockedMomentFriends(opts = {}) {
   const plotWeight = getCurrentPlotWeight();
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
   const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks : [];
-  const knownSet = getKnownCharSet();
   const roverStatus = getRoverStatus();
+  const allLogs = getFeixunLogs() || {};
   const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
   const cCustom = chatVars.fx_custom_chars || {};
   const customKeys = new Set(Object.keys({ ...gCustom, ...cCustom }));
@@ -91,15 +91,9 @@ export function getUnlockedMomentFriends(opts = {}) {
       }
       if (!ok) return;
     }
-    const contactVal = mvuRoles[key]?.['联系方式'];
-    const isCustom = customKeys.has(key);
-    const isUnlocked = isRoverPlayer
-      ? plotWeight > (data.plotWeight || 0) ||
-        contactVal === true ||
-        forcedUnlocks.includes(key) ||
-        isCustom ||
-        knownSet.has(key)
-      : contactVal === true || forcedUnlocks.includes(key) || isCustom;
+    const isUnlocked = isCharContactUnlocked(key, {
+      data, mvuRoles, isRoverPlayer, plotWeight, forcedUnlocks, customKeys, allLogs,
+    });
     if (!isUnlocked) return;
     if (genderFilter !== 'all' && !matchesGenderFilter(key, genderFilter, mvuRoles)) return;
     unlocked.push(key);

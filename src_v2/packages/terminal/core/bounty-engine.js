@@ -274,6 +274,14 @@ export async function processBountyTask(task) {
     });
 
     uiHooks.updateDiscoverBadge?.();
+    if (newItems.length > 0) {
+      uiHooks.showBallNotify?.({
+        kind: 'bounty',
+        title: '地区委托',
+        body: `收到 ${newItems.length} 条新的当地委托`,
+        targetType: 'bounty',
+      });
+    }
     if (!silent || cfg.auto_notify) {
       notify('success', silent ? `后日谈地区委托已更新 (${newItems.length} 条)` : `已刷新 ${newItems.length} 条当地委托`);
     }
@@ -382,6 +390,12 @@ export async function handleMainlineBountyDones(doneList, floorId) {
     await syncMomentsToWorldbookIfNeeded();
     uiHooks.renderBountyView?.();
     uiHooks.updateDiscoverBadge?.();
+    uiHooks.showBallNotify?.({
+      kind: 'bounty',
+      title: '地区委托',
+      body: '委托已完成，可前往领取报酬',
+      targetType: 'bounty',
+    });
     notify('success', '委托已完成，可前往「发现 → 地区委托」领取报酬');
   }
 }

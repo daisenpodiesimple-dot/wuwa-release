@@ -288,7 +288,7 @@ async function init() {
   $('.tide-header')
     .off('click')
     .on('click', function (e) {
-      if ($(e.target).closest('.gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
+      if ($(e.target).closest('.credits-badge, .gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover').length) return;
       const card = $('.tide-card');
       if (card.hasClass('expanded')) {
         card.removeClass('expanded');

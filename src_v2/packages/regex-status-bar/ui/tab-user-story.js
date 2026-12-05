@@ -30,6 +30,10 @@ export function renderHeader(sd) {
       envChip +
       combatChip
   );
+  const creditsNum = resolvePlayerShellCredits(sd);
+  $('#head-credits').html(
+    `${renderShellCreditIconImg(13)}<span class="credits-badge-val">${escHtml(formatShellCredits(creditsNum))}</span>`
+  );
   $('#head-time').html(
     '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(w.当前时间)) + '</span>'
   );

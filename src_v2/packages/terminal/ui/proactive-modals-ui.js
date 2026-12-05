@@ -17,10 +17,10 @@ import {
 } from '../core/storage-config.js';
 import {
   getCurrentPlotWeight,
-  getKnownCharSet,
   getRoverStatus,
   getDisplayName,
 } from '../core/time-quote.js';
+import { isCharContactUnlocked, getLogsSnapshot } from '../core/contact-unlock.js';
 import {
   getProactiveConfig,
   saveProactiveConfig,
@@ -126,7 +126,7 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
     const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
     const chatVars = apiGetVariables({ type: 'chat' }) || {};
     const forced = chatVars.fx_forced_unlocks || [];
-    const knownSet = getKnownCharSet();
+    const allLogs = getLogsSnapshot();
     const pinned = chatVars.fx_pinned_chars || [];
     const bottom = chatVars.fx_bottom_chars || [];
     const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
@@ -141,11 +141,9 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
         if (!ok) return;
       }
       const data = FEIXUN_DB.characters[key];
-      const contactVal = mvuRoles[key]?.['联系方式'];
-      const isCustom = customCharKeys.includes(key);
-      const isUnlocked = isRoverPlayer
-        ? plotW > data.plotWeight || contactVal === true || forced.includes(key) || isCustom || knownSet.has(key)
-        : contactVal === true || forced.includes(key) || isCustom;
+      const isUnlocked = isCharContactUnlocked(key, {
+        data, mvuRoles, isRoverPlayer, plotWeight: plotW, forcedUnlocks: forced, customKeys: customCharKeys, allLogs,
+      });
       if (isUnlocked || (pros.whitelist || []).includes(key)) {
         available.push({ key, data, isPinned: pinned.includes(key), isBottom: bottom.includes(key) });
       }

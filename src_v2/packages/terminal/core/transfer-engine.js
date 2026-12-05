@@ -191,6 +191,13 @@ export async function createIncomingTransfer(charKey, amount, note = '', meta = 
       await saveUnreadCounts(unreads);
       uiHooks.buildContactList();
       uiHooks.updateFloatingBallBadge();
+      uiHooks.showBallNotify?.({
+        kind: 'message',
+        title: getDisplayName(charKey),
+        body: `向你转账 ${formatShellCredits(cleanAmount)} 贝币`,
+        targetType: 'chat',
+        targetKey: charKey,
+      });
     }
   }
   return created;

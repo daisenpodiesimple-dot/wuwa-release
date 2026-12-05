@@ -27,11 +27,11 @@ import {
   getCurrentPlotWeight,
   fxResolveAvatar,
   fxResolveSignature,
-  getKnownCharSet,
   getRoverStatus,
   getDisplayName,
   fxWashEmojiTags,
 } from '../core/time-quote.js';
+import { isCharContactUnlocked } from '../core/contact-unlock.js';
 import { switchSubView, updateCurrentTimeBarUI } from './shell-layout.js';
 import { bindToggleSearchBar } from './kit/overlay.js';
 import { openCharTagsModal } from './char-tags-modal.js';
@@ -110,7 +110,6 @@ export function buildContactList() {
 
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
   const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
-  const knownSet = getKnownCharSet();
   const pinnedChars = Array.isArray(chatVars.fx_pinned_chars) ? chatVars.fx_pinned_chars.slice() : [];
   const bottomChars = Array.isArray(chatVars.fx_bottom_chars) ? chatVars.fx_bottom_chars.slice() : [];
   const unreadCounts = getUnreadCounts();
@@ -149,15 +148,10 @@ export function buildContactList() {
       }
       if (!ok) return;
     }
-    const contactVal = mvuRoles[key]?.['联系方式'];
-    const isCustom = customCharKeys.includes(key);
-    const isUnlocked = isRoverPlayer
-      ? currentPlotWeight > data.plotWeight ||
-        contactVal === true ||
-        forcedUnlocks.includes(key) ||
-        isCustom ||
-        knownSet.has(key)
-      : contactVal === true || forcedUnlocks.includes(key) || isCustom;
+    const isUnlocked = isCharContactUnlocked(key, {
+      data, mvuRoles, isRoverPlayer, plotWeight: currentPlotWeight,
+      forcedUnlocks, customKeys: customCharKeys, allLogs,
+    });
     displayList.push({
       key,
       isGroup: false,

@@ -12,6 +12,7 @@ import {
 } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts, saveUnreadCounts } from '../core/storage-config.js';
+import { dismissBallNotify } from './ball-notify-bubble.js';
 import { dispatchFeixunSync } from '../core/worldbook-sync.js';
 import { fxExitBatchMode } from '../core/send-delete.js';
 import { LS_THEME } from '../data/cg-embedded-map.js';
@@ -369,6 +370,7 @@ function detectUnauthOpeningState() {
 export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnauth = false } = {}) {
   const p$ = getJQ();
   if (!p$) return;
+  dismissBallNotify();
   p$('#fx-unauth-mask').css('display', !skipUnauth && detectUnauthOpeningState() ? 'flex' : 'none');
 
   if (cgCharacter && cgState.cgMap.角色[cgCharacter]) {

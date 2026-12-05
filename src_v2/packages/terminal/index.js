@@ -107,7 +107,7 @@ import {
   bindChatViewEvents,
 } from './ui/chat-view-ui.js';
 import { setPendingAttachment } from './ui/chat-composer-ui.js';
-import { showRedPacketToast, dismissRedPacketToast } from './ui/redpacket-toast.js';
+import { showBallNotify, dismissBallNotify, showRedPacketToast, dismissRedPacketToast } from './ui/ball-notify-bubble.js';
 import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
 import { fxRenderEmojiPanel, fxCloseEmojiPanel, bindEmojiPanelOutsideClick } from './ui/emoji-panel-ui.js';
 import { closeMentionPopup } from './ui/chat-mention-ui.js';
@@ -133,18 +133,8 @@ import {
   destroyCgViewer,
 } from './ui/cg-viewer-ui.js';
 import { revokeAllMomentBlobs } from './core/moments-media.js';
-import {
-  renderDiscoverTab,
-  renderMomentsView,
-  updateDiscoverBadge,
-  mountAndBindMomentsUI,
-} from './ui/moments-tab-ui.js';
-import {
-  renderForumView,
-  handleForumBack,
-  mountAndBindForumUI,
-  resetForumUiForChatChange,
-} from './ui/forum-tab-ui.js';
+import { renderDiscoverTab, renderMomentsView, updateDiscoverBadge, mountAndBindMomentsUI, openMomentsSubView } from './ui/moments-tab-ui.js';
+import { renderForumView, handleForumBack, mountAndBindForumUI, resetForumUiForChatChange, openForumSubView } from './ui/forum-tab-ui.js';
 import {
   openMomentsSettingsView,
   bindMomentsSettingsEvents,
@@ -182,10 +172,9 @@ registerTerminalUiHooks({
   renderMomentsView,
   renderForumView,
   renderBountyView,
-  openBountySubView: () => {
-    openTerminalPanel({ tab: 'discover', skipUnauth: true });
-    openBountySubView();
-  },
+  openMomentsSubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openMomentsSubView().catch(() => {}); },
+  openForumSubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openForumSubView().catch(() => {}); },
+  openBountySubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openBountySubView(); },
   handleMainlineBountyDones,
   refreshWalletBalanceUI: () => {
     renderMeTab();
@@ -199,8 +188,11 @@ registerTerminalUiHooks({
   openBountySettingsView,
   renderCheckpointsMonitor,
   openTerminalToChat,
+  openTerminalPanel,
   openCGGallery,
   showCgViewer,
+  showBallNotify,
+  dismissBallNotify,
   showRedPacketToast,
   dismissRedPacketToast,
   isPanelVisible,

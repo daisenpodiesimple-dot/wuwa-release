@@ -4,7 +4,10 @@
  */
 
 import { escHtml } from '../../../../shared/utils/dom.js';
-import { getHostDoc, getJQ } from '../../core/host-env.js';
+import { getHostDoc, getJQ, notify } from '../../core/host-env.js';
+import { uiState } from '../../core/state.js';
+import { fxGetFavoriteEmojis, fxToggleFavoriteEmoji } from '../../core/emoji-system.js';
+import { fxRenderEmojiPanel } from '../emoji-panel-ui.js';
 
 const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -26,6 +29,28 @@ function ensureGlobalPreviewEl(p$) {
     $panel.append($tip);
   }
   return $tip;
+}
+
+function ensureGlobalFavBtnEl(p$) {
+  const $panel = p$('#fx-main-panel');
+  if (!$panel.length) return null;
+  let $btn = $panel.find('#fx-global-emoji-fav');
+  if (!$btn.length) {
+    $btn = p$(
+      '<button type="button" class="fx-global-emoji-fav" id="fx-global-emoji-fav" title="加入收藏" aria-label="收藏表情">' +
+        '<i class="fa-regular fa-star"></i>' +
+      '</button>'
+    );
+    $panel.append($btn);
+  }
+  return $btn;
+}
+
+function canShowFloatingFav(targetEl, meta) {
+  if (!targetEl || !meta || meta.fromPickerCard || !meta.name) return false;
+  if (uiState.batchMode && targetEl.closest('#fx-chat-area')) return false;
+  if (targetEl.closest('#fx-view-forum')) return false;
+  return Boolean(targetEl.closest('#fx-chat-area, #fx-view-moments'));
 }
 
 function extractEmojiMeta(el) {
@@ -67,14 +92,32 @@ export function bindGlobalEmojiPreview(disposables) {
   if (!$panel.length) return;
 
   let pressTimer = null;
+  let hideTimer = null;
   let activeEl = null;
   let startX = 0;
   let startY = 0;
   let suppressClickUntil = 0;
 
+  const cancelHideTimer = () => {
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+  };
+
   const hidePreview = () => {
+    cancelHideTimer();
     p$('#fx-global-emoji-hover').removeClass('is-show');
+    p$('#fx-global-emoji-fav').removeClass('is-show');
     activeEl = null;
+  };
+
+  const scheduleHide = () => {
+    cancelHideTimer();
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      hidePreview();
+    }, 220);
   };
 
   const clearTimer = () => {
@@ -120,16 +163,66 @@ export function bindGlobalEmojiPreview(disposables) {
 
     activeEl = targetEl;
     $tip.toggleClass('is-below', showBelow).css({ top: `${Math.round(top)}px`, left: `${Math.round(left)}px` }).addClass('is-show');
+
+    const $favBtn = ensureGlobalFavBtnEl(p$);
+    if ($favBtn && $favBtn.length) {
+      if (canShowFloatingFav(targetEl, meta)) {
+        const isFav = fxGetFavoriteEmojis().includes(meta.name);
+        $favBtn
+          .attr('data-emoji-key', meta.name)
+          .attr('title', isFav ? '取消收藏' : '加入收藏')
+          .toggleClass('is-fav', isFav);
+        $favBtn.find('i').attr('class', `${isFav ? 'fa-solid' : 'fa-regular'} fa-star`);
+        const btnSz = 28;
+        const rightLeft = eRect.right - pRect.left + 6;
+        const fitsRight = rightLeft + btnSz <= pRect.width - 8;
+        const favLeft = fitsRight
+          ? rightLeft
+          : Math.max(8, eRect.left - pRect.left - btnSz - 6);
+        const rawFavTop = eRect.top + eRect.height / 2 - pRect.top - btnSz / 2;
+        const favTop = Math.max(safeTop + 6, Math.min(pRect.height - btnSz - 8, rawFavTop));
+        $favBtn
+          .toggleClass('is-left', !fitsRight)
+          .css({ top: `${Math.round(favTop)}px`, left: `${Math.round(favLeft)}px` })
+          .addClass('is-show');
+      } else {
+        $favBtn.removeClass('is-show');
+      }
+    }
   };
 
   $panel
     .on('mouseenter.fxEmojiPreview', TARGET_SEL, function (ev) {
       if (ev.pointerType === 'touch') return;
       if (this.classList.contains('fx-emoji-card')) return;
+      cancelHideTimer();
       showForElement(this);
     })
     .on('mouseleave.fxEmojiPreview', TARGET_SEL, function () {
-      if (activeEl === this) hidePreview();
+      if (activeEl === this) scheduleHide();
+    })
+    .on('mouseenter.fxEmojiPreview', '#fx-global-emoji-fav', () => {
+      cancelHideTimer();
+    })
+    .on('mouseleave.fxEmojiPreview', '#fx-global-emoji-fav', () => {
+      scheduleHide();
+    })
+    .on('click.fxEmojiPreview', '#fx-global-emoji-fav', async function (e) {
+      e.stopPropagation();
+      const fullKey = p$(this).attr('data-emoji-key');
+      if (!fullKey) return;
+      const res = await fxToggleFavoriteEmoji(fullKey);
+      p$(this).toggleClass('is-fav', res.added).attr('title', res.added ? '取消收藏' : '加入收藏');
+      p$(this).find('i').attr('class', `${res.added ? 'fa-solid' : 'fa-regular'} fa-star`);
+      notify(res.added ? 'success' : 'info', res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`);
+      if (
+        p$('#fx-emoji-panel').is(':visible') &&
+        !uiState.emojiManageMode &&
+        uiState.activeEmojiTabId === '__fav__' &&
+        uiState.currentChatChar
+      ) {
+        fxRenderEmojiPanel(uiState.currentChatChar, false);
+      }
     });
 
   const panelEl = $panel[0];

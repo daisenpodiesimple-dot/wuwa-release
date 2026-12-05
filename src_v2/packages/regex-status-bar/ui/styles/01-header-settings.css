@@ -37,6 +37,32 @@
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: 1 0 auto;
 }
 
+.credits-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: monospace; font-weight: 700; font-size: 11px;
+    color: #f3c669;
+    background: linear-gradient(135deg, rgba(243, 198, 105, 0.14), rgba(243, 198, 105, 0.05));
+    border: 1px solid rgba(243, 198, 105, 0.38);
+    padding: 2px 7px; border-radius: 4px;
+    flex: 0 0 auto; white-space: nowrap; cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.credits-badge:hover {
+    border-color: rgba(243, 198, 105, 0.72);
+    background: linear-gradient(135deg, rgba(243, 198, 105, 0.22), rgba(243, 198, 105, 0.09));
+    box-shadow: 0 0 6px rgba(243, 198, 105, 0.22);
+}
+.credits-badge img { display: block; flex-shrink: 0; }
+body.day-mode .credits-badge {
+    color: #9a6510;
+    background: linear-gradient(135deg, rgba(217, 148, 28, 0.14), rgba(217, 148, 28, 0.05));
+    border-color: rgba(196, 130, 20, 0.38);
+}
+body.day-mode .credits-badge:hover {
+    border-color: rgba(196, 130, 20, 0.7);
+    background: linear-gradient(135deg, rgba(217, 148, 28, 0.22), rgba(217, 148, 28, 0.1));
+}
+
 .time-badge {
     font-family: monospace; color: var(--accent-bright);
     background: var(--surface-3); padding: 2px 4px; border-radius: 4px;
