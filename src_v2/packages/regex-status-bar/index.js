@@ -27,6 +27,9 @@ import * as customPanel from './ui/custom-portrait-panel.js';
 const { state } = settings;
 const disposables = new DisposableStore();
 
+import {bindDock,renderDock} from './ui/field-dock.js';
+import {renderTerminalHeader} from './ui/terminal-header.js';
+
 function syncGearActive(isSettingsActive) {
   $('#gear-settings-btn').toggleClass('active', Boolean(isSettingsActive));
 }
@@ -58,7 +61,8 @@ function doRenderTab(tabId, sd) {
 export function render(forcedData) {
   try {
     const sd = forcedData || mvuMain.getData();
-    renderHeader(sd);
+    renderDock(sd);
+
     settings.markAllTabsDirty();
     const activeTabId = $('.tab-page.active').attr('id');
     if (activeTabId) doRenderTab(activeTabId, sd);
@@ -125,6 +129,7 @@ export function openSettings(e) {
 
 function bindGlobalDelegation() {
   disposables.delegateActions(document.body, 'click', {
+    'edit-story-records': () => switchTab('page-story',document.querySelector('[data-tab=page-story]'),'theme-purple'),
     'open-settings': (e) => openSettings(e),
     'switch-tab': (_e, el) => switchTab(el.dataset.tab || 'page-user', el, el.dataset.theme || 'theme-blue'),
 
@@ -239,6 +244,12 @@ function bindGlobalDelegation() {
 }
 
 async function init() {
+  bindDock((id,actor)=>{
+    if(id==='page-chars' && actor) state.currentActiveChar=actor;
+    $('.tab-page').removeClass('active');$('#'+id).addClass('active');
+    doRenderTab(id,mvuMain.getData());
+  },disposables,mvuMain.getData);
+  renderDock(mvuMain.getData());
   settings.initHostToastrDefaults();
   settings.registerRerenderHook(render);
   bindGlobalDelegation();
@@ -250,8 +261,8 @@ async function init() {
   try { await loadAllCustomPortraits(); } catch { /* ignore */ }
 
   $('body').addClass('theme-blue');
-  $('.tab-page').removeClass('active');
-  $('#page-user').addClass('active');
+  if(document.querySelector('.tide-card').hidden) $('.tab-page').removeClass('active');
+  if (!document.querySelector('.tide-card').hidden) render();
 
   await settings.loadSettings();
   settings.applyDayNight();

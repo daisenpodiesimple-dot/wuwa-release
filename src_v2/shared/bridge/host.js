@@ -10,19 +10,12 @@ import { ALLOWED_GLOBAL_KEYS } from '../contracts/registry.js';
  * @returns {Window & typeof globalThis}
  */
 export function getHostWindow() {
+  if (typeof window === 'undefined') return globalThis;
+  let host = window;
   try {
-    if (
-      typeof window !== 'undefined' &&
-      window.parent &&
-      window.parent !== window &&
-      window.parent.document
-    ) {
-      return window.parent;
-    }
-  } catch {
-    // 若运行于严格跨域沙盒则安全回退当前窗口
-  }
-  return typeof window !== 'undefined' ? window : globalThis;
+    while (host.parent !== host && host.parent.document) host = host.parent;
+  } catch { /* The nearest accessible parent owns the card. */ }
+  return host;
 }
 
 /**

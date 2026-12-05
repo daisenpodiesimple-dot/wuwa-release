@@ -1,0 +1,15 @@
+{
+  "name": "people",
+  "displayName": "人物档案",
+  "kind": "script",
+  "enabled": true,
+  "version": "1.0.0",
+  "entry": "index.js",
+  "verifyToken": "wuwa:people",
+  "localCardScriptFile": "人物档案.js",
+  "allowLargeDataFiles": [
+    "standing-art.json",
+    "npc-archive.json",
+    "paper-art.json"
+  ]
+}

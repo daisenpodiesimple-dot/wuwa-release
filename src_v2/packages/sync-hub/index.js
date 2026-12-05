@@ -192,16 +192,17 @@ async function bootSyncHub() {
       }
 
       const bootUpdatedScripts = manual ? [] : collectBootUpdatedScripts(hostWin);
-      const scriptRes = manual
+      const embedded = globalThis.__wuwaReviewEmbedded === true;
+      const scriptRes = manual && !embedded
         ? await syncAllHotUpdateScripts()
         : { checkedCount: 0, updatedNames: [], reloadSelfIfNeeded: async () => false };
 
       const manifest = await fetchReleaseManifest();
       if (disposed) return null;
 
-      const regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
-      const scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
-      const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
+      const regexRes = embedded ? { updated: false } : await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      const scriptTreeRes = embedded ? { updated: false } : await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
+      const varChanged = !embedded && await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
 
       const selfUpdated = manual ? await scriptRes.reloadSelfIfNeeded() : false;
       if (disposed || selfUpdated) {

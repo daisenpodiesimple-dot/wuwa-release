@@ -352,7 +352,7 @@ export function switchRootTab(nextTab) {
   uiHooks.renderContactList();
 }
 
-function detectUnauthOpeningState() {
+export function detectUnauthOpeningState() {
   try {
     const msg0 = apiGetChatMessages(0);
     const msgLatest = apiGetChatMessages(-1);

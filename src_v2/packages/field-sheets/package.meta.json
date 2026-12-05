@@ -1,0 +1,10 @@
+{
+  "name": "field-sheets",
+  "displayName": "终端操作台",
+  "kind": "script",
+  "enabled": true,
+  "version": "1.0.0",
+  "entry": "index.js",
+  "verifyToken": "wuwa:field-sheet",
+  "localCardScriptFile": "终端操作台.js"
+}

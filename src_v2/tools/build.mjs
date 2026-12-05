@@ -269,7 +269,9 @@ async function buildRegexPackage(pkg) {
 
   const wrapFence = meta.wrapMarkdownHtmlFence !== false;
   const fenceLang = typeof meta.fenceLang === 'string' ? meta.fenceLang : 'html';
-  const replaceString = wrapFence ? `\`\`\`${fenceLang}\n${cardHtml.trim()}\n\`\`\`` : cardHtml;
+  const padding = meta.separateParagraph ? '\n\n' : '';
+  const fencedHtml = wrapFence ? `\`\`\`${fenceLang}\n${cardHtml.trim()}\n\`\`\`` : cardHtml;
+  const replaceString = padding + fencedHtml + padding;
   const outFileName = meta.outputFileName || `${meta.scriptName || meta.name}.txt`;
   const outPath = path.join(outDir, outFileName);
   fs.writeFileSync(outPath, replaceString.replace(/\n/g, '\r\n'), 'utf8');

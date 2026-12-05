@@ -3,6 +3,7 @@
  * @description 顶栏、状态页（page-user）与剧情页（page-story）渲染
  */
 
+import { absoluteTime } from '../../../shared/contracts/solaris-calendar.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { resolvePlayerShellCredits, formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
@@ -23,7 +24,7 @@ export function renderHeader(sd) {
   const combatChip = plot.战斗状态 === '战斗中' ? '<span class="env-chip combat">⚔ 战斗中</span>' : '';
 
   $('#head-loc').html(
-    '📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">' +
+    '<span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">' +
       escHtml(safe(w.所在地点, '未知区域')) +
       '</span>' +
       weatherChip +
@@ -31,7 +32,7 @@ export function renderHeader(sd) {
       combatChip
   );
   $('#head-time').html(
-    '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(w.当前时间)) + '</span>'
+    '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(absoluteTime(w.当前时间))) + '</span>'
   );
 
   const btn = $('#inj-toggle-btn');

@@ -1,0 +1,10 @@
+{
+  "name": "gestation",
+  "displayName": "孕程监测",
+  "kind": "script",
+  "enabled": true,
+  "version": "1.1.0",
+  "entry": "index.js",
+  "verifyToken": "wuwa:gestation",
+  "localCardScriptFile": "孕程监测.js"
+}

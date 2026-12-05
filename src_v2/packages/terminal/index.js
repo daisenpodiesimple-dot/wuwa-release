@@ -1,3 +1,4 @@
+import { bindCardIntegrations } from './ui/card-integrations.js';
 /**
  * @file index.js
  * @description 「终端」（飞讯 v3.3.0 + CG图鉴 v1.12.1 整合版）V2 主装配入口
@@ -344,6 +345,7 @@ async function bootTerminalRuntime() {
   mountAndBindForumUI();
   mountAndBindBountyUI();
   bindSettingsModalsEvents();
+  bindCardIntegrations(hw, disposables);
   bindMomentsSettingsEvents();
   bindForumSettingsEvents();
   bindBountySettingsEvents();
