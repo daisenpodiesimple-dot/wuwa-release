@@ -141,34 +141,47 @@ export async function startQueueProcessor() {
   if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').addClass('fx-generating');
   const producedCharsInRun = new Set();
 
-  while (sharedQueue.generationQueue.length > 0 && sharedQueue.isQueueRunning) {
-    // 若未启用独立自定义 API 且主聊天正在生成，礼让等待主聊天完成，避免抢占主 API
-    const customApi = getFxGlobalConfig().fx_custom_api;
-    const usingSharedMainApi = !(customApi && customApi.enabled && customApi.apiurl);
-    if (usingSharedMainApi && sharedQueue.isMainGenerating) {
-      sharedQueue.currentTaskDesc = '等待正文回复完成...';
-      uiHooks.updateGlobalBannerUI();
-      const waitStart = Date.now();
-      while (
-        sharedQueue.isMainGenerating &&
-        sharedQueue.isQueueRunning &&
-        !currentTask._cancelled &&
-        Date.now() - waitStart < 60000
-      ) {
-        await new Promise((r) => setTimeout(r, 300));
+  try {
+    while (sharedQueue.generationQueue.length > 0 && sharedQueue.isQueueRunning) {
+      const currentTask = sharedQueue.generationQueue[0];
+      if (!currentTask) {
+        sharedQueue.generationQueue.shift();
+        syncSharedQueueLength();
+        continue;
       }
-      if (!sharedQueue.isQueueRunning) break;
-    }
-    if (currentTask._cancelled) {
-      const curIdx = sharedQueue.generationQueue.indexOf(currentTask);
-      if (curIdx !== -1) sharedQueue.generationQueue.splice(curIdx, 1);
-      syncSharedQueueLength();
-      uiHooks.updateGlobalBannerUI();
-      continue;
-    }
+      if (currentTask._cancelled) {
+        sharedQueue.generationQueue.shift();
+        syncSharedQueueLength();
+        uiHooks.updateGlobalBannerUI();
+        continue;
+      }
 
-    const currentTask = sharedQueue.generationQueue[0];
-    sharedQueue.activeTaskId = currentTask.taskId;
+      // 若未启用独立自定义 API 且主聊天正在生成，礼让等待主聊天完成，避免抢占主 API
+      const customApi = getFxGlobalConfig().fx_custom_api;
+      const usingSharedMainApi = !(customApi && customApi.enabled && customApi.apiurl);
+      if (usingSharedMainApi && sharedQueue.isMainGenerating) {
+        sharedQueue.currentTaskDesc = '等待正文回复完成...';
+        uiHooks.updateGlobalBannerUI();
+        const waitStart = Date.now();
+        while (
+          sharedQueue.isMainGenerating &&
+          sharedQueue.isQueueRunning &&
+          !currentTask._cancelled &&
+          Date.now() - waitStart < 60000
+        ) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        if (!sharedQueue.isQueueRunning) break;
+        if (currentTask._cancelled) {
+          const curIdx = sharedQueue.generationQueue.indexOf(currentTask);
+          if (curIdx !== -1) sharedQueue.generationQueue.splice(curIdx, 1);
+          syncSharedQueueLength();
+          uiHooks.updateGlobalBannerUI();
+          continue;
+        }
+      }
+
+      sharedQueue.activeTaskId = currentTask.taskId;
     if (currentTask.type === 'group') {
       sharedQueue.currentTaskDesc = `群聊: ${getDisplayName(currentTask.payload.currentSpeaker)} 正在输入...`;
     } else if (currentTask.type === 'private' || currentTask.type === 'proactive') {
@@ -296,18 +309,19 @@ export async function startQueueProcessor() {
       await dispatchFeixunSync();
       break;
     }
+    }
+  } finally {
+    sharedQueue.isQueueRunning = false;
+    sharedQueue.activeTaskId = null;
+    if (sharedQueue.maskedCharKey !== null) {
+      sharedQueue.maskedCharKey = null;
+      await dispatchFeixunSync().catch(() => {});
+    }
+    sharedQueue.currentTaskDesc = '';
+    if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').removeClass('fx-generating');
+    uiHooks.updateGlobalBannerUI();
+    if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
+    else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') uiHooks.renderBountyView?.();
+    checkAndEnqueueSummaries();
   }
-
-  sharedQueue.isQueueRunning = false;
-  sharedQueue.activeTaskId = null;
-  if (sharedQueue.maskedCharKey !== null) {
-    sharedQueue.maskedCharKey = null;
-    await dispatchFeixunSync();
-  }
-  sharedQueue.currentTaskDesc = '';
-  if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').removeClass('fx-generating');
-  uiHooks.updateGlobalBannerUI();
-  if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
-  else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') uiHooks.renderBountyView?.();
-  checkAndEnqueueSummaries();
 }
