@@ -20,7 +20,7 @@ export function syncHeaderLayoutMode() {
   header.classList.remove('is-two-row');
   const cs = window.getComputedStyle(header);
   const availW = header.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-  const needTwoRow = availW > 0 && (locBox.scrollWidth > locBox.clientWidth + 1 || locBox.scrollWidth + rightEl.offsetWidth + 10 > availW);
+  const needTwoRow = availW > 0 && (locBox.scrollWidth > locBox.clientWidth + 1 || rightEl.offsetWidth + 40 > availW);
   if (needTwoRow) {
     header.classList.add('is-two-row');
     if (row1 && wasExpanded) row1.classList.add('is-expanded');
