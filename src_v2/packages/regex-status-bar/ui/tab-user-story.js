@@ -17,30 +17,16 @@ export function renderHeader(sd) {
   const weatherText = w.天气 ? String(w.天气).trim() : '';
   const envText = w.环境状态 && w.环境状态 !== '平静' ? String(w.环境状态).trim() : '';
   const isCombat = plot.战斗状态 === '战斗中';
-  const combatChip = isCombat ? '<span class="env-chip combat" style="flex-shrink:0;">⚔ 战斗</span>' : '';
-
-  const summaryParts = [];
-  if (weatherText) summaryParts.push(escHtml(weatherText));
-  if (envText) summaryParts.push(escHtml(envText));
-  const summaryTail = summaryParts.length
-    ? `<span class="loc-summary-sep">·</span><span class="loc-summary-env">${summaryParts.join('<span class="loc-summary-sep">·</span>')}</span>`
+  const combatChip = isCombat ? '<span class="env-chip combat" style="margin-left:0;margin-right:4px;">⚔ 战斗中</span>' : '';
+  const weatherChip = weatherText
+    ? `<span class="env-chip head-editable" data-head-field="weather" title="双击修改天气">${escHtml(weatherText)}</span>`
+    : '';
+  const envChip = envText
+    ? `<span class="env-chip head-editable" data-head-field="env" title="双击修改环境状态">${escHtml(envText)}</span>`
     : '';
 
   $('#head-loc').html(
-    `${combatChip}<span class="loc-summary-text">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">${escHtml(locText)}</span>${summaryTail}</span>`
-  );
-
-  const weatherChip = weatherText
-    ? `<span class="env-chip head-editable" data-head-field="weather" title="双击修改天气">🌤 ${escHtml(weatherText)}</span>`
-    : '';
-  const envChip = envText
-    ? `<span class="env-chip head-editable" data-head-field="env" title="双击修改环境状态">🌀 ${escHtml(envText)}</span>`
-    : '';
-  $('#head-env-detail').html(
-    `<span class="head-editable" data-head-field="loc" title="双击修改地点" style="width:100%;color:var(--text-main);">📍 <span class="txt-gradient">${escHtml(locText)}</span></span>` +
-      weatherChip +
-      envChip +
-      (isCombat ? '<span class="env-chip combat">⚔ 战斗中</span>' : '')
+    `${combatChip}<span class="loc-place-item">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">${escHtml(locText)}</span></span>${weatherChip}${envChip}`
   );
   const creditsNum = resolvePlayerShellCredits(sd);
   $('#head-credits').html(

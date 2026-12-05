@@ -12,14 +12,11 @@
 
 <div class="tide-card">
     <div class="tide-header">
-        <div class="tide-header-row1">
+        <div class="tide-header-row1" id="head-row1">
             <div class="loc-box" id="head-loc">--</div>
             <button type="button" class="header-expand-btn" id="head-env-toggle" data-action="toggle-header-env" title="展开完整地点与环境信息" aria-label="展开环境信息">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
-        </div>
-        <div class="header-env-drawer" id="head-env-drawer">
-            <div class="header-env-drawer-inner" id="head-env-detail"></div>
         </div>
         <div class="header-right">
              <div class="credits-badge" id="head-credits">--</div>
@@ -33,9 +30,10 @@
         </div>
     </div>
 
-    <div class="char-portrait-layer"></div>
+    <div class="tide-body-wrap">
+        <div class="char-portrait-layer"></div>
 
-    <div class="tide-viewport">
+        <div class="tide-viewport">
         <div id="page-user" class="tab-page active">
             <div id="sex-monitor" class="sex-monitor-box" style="display:none"></div>
             <div class="grid-2-col">
@@ -263,6 +261,7 @@
                 </div>
             </div>
         </div>
+    </div>
     </div>
 
     <div class="tide-nav">

@@ -47,14 +47,14 @@
 #fx-main-panel[data-theme="dark"] .fx-icon-opt img { filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.6)) drop-shadow(0 0 4px rgba(226, 232, 240, 0.28)) drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.62)); }
 .fx-icon-opt span { font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; line-height: 1.2; }
 
-/* CG 图鉴角色横向拖拽栏 + 右侧展开按钮 + 向下展开动画抽屉 */
+/* CG 图鉴角色横向拖拽栏 + 右侧原地展开（同索拉论坛热议/地区委托，零重复列表） */
 .cg-char-tabs-shell { padding: 10px 16px 2px; flex-shrink: 0; display: flex; flex-direction: column; }
-.cg-char-tabs-row { display: flex; align-items: center; gap: 6px; }
+.cg-char-tabs-row { display: flex; align-items: flex-start; gap: 6px; }
 #fx-main-panel .cg-tabs-expand-btn,
 #fx-main-panel .cg-tabs-expand-btn:hover,
 #fx-main-panel .cg-tabs-expand-btn:active,
 #fx-main-panel .cg-tabs-expand-btn:focus {
-  width: 28px; height: 28px; padding: 0 !important; margin: 0 !important; border-radius: 50%;
+  width: 28px; height: 28px; padding: 0 !important; margin: 1px 0 0 !important; border-radius: 50%;
   border: 1px solid var(--cg-border) !important; background: var(--cg-card) !important; color: var(--cg-sub) !important;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;
   outline: none !important; box-shadow: none !important; transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
@@ -63,13 +63,9 @@
 .cg-char-tabs-shell.is-expanded .cg-tabs-expand-btn { color: var(--cg-accent) !important; border-color: var(--cg-accent) !important; }
 .cg-tabs-expand-btn svg { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .cg-char-tabs-shell.is-expanded .cg-tabs-expand-btn svg { transform: rotate(180deg); }
-.cg-char-drawer {
-  display: grid; grid-template-rows: 0fr; opacity: 0; pointer-events: none; margin-top: 0;
-  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, margin-top 0.22s ease;
+.cg-char-tabs-shell.is-expanded #cg-char-tabs {
+  flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 188px;
 }
-.cg-char-tabs-shell.is-expanded .cg-char-drawer { grid-template-rows: 1fr; opacity: 1; pointer-events: auto; margin-top: 8px; }
-.cg-char-drawer-inner { overflow: hidden; min-height: 0; }
-.cg-char-drawer-grid { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px; border-radius: 12px; background: var(--cg-card); border: 1px solid var(--cg-border); max-height: 188px; overflow-y: auto; }
 
 /* 表情面板：顶部搜索框 + 底部横向拖拽 + 右侧向上展开分组浮层动画 */
 .fx-emoji-inner { position: relative; }

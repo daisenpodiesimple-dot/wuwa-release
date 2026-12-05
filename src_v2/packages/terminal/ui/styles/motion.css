@@ -273,10 +273,9 @@
 }
 #fx-scroll-bottom-btn.is-show:active { transform: scale(0.92); }
 
-/* 通用网格折叠抽屉（用于独立 API 字段、手动思维链选择、CG 进度面板与角色抽屉） */
+/* 通用网格折叠抽屉（用于独立 API 字段、手动思维链选择与 CG 进度面板） */
 .fx-fold-shell,
-.cg-panel-drawer,
-.cg-char-drawer {
+.cg-panel-drawer {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
@@ -284,8 +283,7 @@
   transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
 }
 .fx-fold-shell.is-open,
-.cg-mode-panel.is-open .cg-panel-drawer,
-.cg-char-tabs-shell.is-expanded .cg-char-drawer {
+.cg-mode-panel.is-open .cg-panel-drawer {
   grid-template-rows: 1fr;
   opacity: 1;
   pointer-events: auto;

@@ -183,6 +183,47 @@ export function renderCharsTab(sd) {
       this.scrollLeft += e.originalEvent.deltaY;
     }
   });
+
+  const $pageChars = $('#page-chars');
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipeTracking = false;
+  $pageChars
+    .off('touchstart.charSwipe touchend.charSwipe touchcancel.charSwipe')
+    .on('touchstart.charSwipe', function (e) {
+      if (cKeys.length <= 1) { swipeTracking = false; return; }
+      const tgt = e.target;
+      if (tgt && $(tgt).closest('#char-nav, input, select, textarea').length) { swipeTracking = false; return; }
+      const t = e.originalEvent?.touches?.[0];
+      if (!t) { swipeTracking = false; return; }
+      swipeStartX = t.clientX;
+      swipeStartY = t.clientY;
+      swipeTracking = true;
+    })
+    .on('touchend.charSwipe', function (e) {
+      if (!swipeTracking || cKeys.length <= 1) return;
+      swipeTracking = false;
+      const t = e.originalEvent?.changedTouches?.[0];
+      if (!t) return;
+      const dx = t.clientX - swipeStartX;
+      const dy = t.clientY - swipeStartY;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+      const curIdx = cKeys.indexOf(state.currentActiveChar);
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = dx < 0 ? (baseIdx + 1) % cKeys.length : (baseIdx - 1 + cKeys.length) % cKeys.length;
+      const nextKey = cKeys[nextIdx];
+      if (!nextKey || nextKey === state.currentActiveChar) return;
+      state.currentActiveChar = nextKey;
+      const $pills = $('#char-nav .char-pill');
+      $pills.removeClass('active');
+      const $targetPill = $pills.eq(nextIdx).addClass('active');
+      if ($targetPill[0] && typeof $targetPill[0].scrollIntoView === 'function') {
+        $targetPill[0].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+      const freshSd = getData();
+      renderCharDetail(nextKey, freshSd.角色?.[nextKey]);
+    })
+    .on('touchcancel.charSwipe', function () { swipeTracking = false; });
 }
 
 function splitAppearanceAndTacet(d) {
