@@ -3,6 +3,8 @@
  * @description MVU V2 二级分类变量结构 Zod Schema 纯构造函数（世界 / 玩家 / 角色 / 剧情）
  */
 
+import { absoluteTime } from '../../../shared/contracts/solaris-calendar.js';
+import { pregnancyFields } from './pregnancy.js';
 import { isV1StatData, migrateV1ToV2 } from '../../../shared/migration/v1-to-v2.js';
 import { DEFAULT_SHELL_CREDITS } from '../../../shared/contracts/economy-constants.js';
 
@@ -107,6 +109,7 @@ export function buildWuwaMvuSchema(z) {
 
   const CharacterSchema = z
     .object({
+      ...pregnancyFields(z),
       性别: z.enum(['女', '男', '未知']).prefault('女'),
       身份: z.string().prefault(''),
       经济状况: z.string().optional(),
@@ -182,7 +185,7 @@ export function buildWuwaMvuSchema(z) {
 
     世界: z
       .object({
-        当前时间: z.string().describe('由AI维护的新历纯文本时间').prefault('新历624年 1月1日 周一 00:00'),
+        当前时间: z.string().transform(absoluteTime).describe('由AI维护的新历纯文本时间').prefault('新历624年 1月1日 周一 00:00'),
         所在地点: z.string().prefault('未知地点'),
         天气: z.string().prefault('晴朗'),
         环境状态: z.string().prefault('平静'),
@@ -197,6 +200,7 @@ export function buildWuwaMvuSchema(z) {
 
     玩家: z
       .object({
+        ...pregnancyFields(z),
         是否是漂泊者: smartNullableBoolean.prefault(null),
         性别: z.enum(['男', '女', '未知']).prefault('男'),
         年龄: z.string().optional(),

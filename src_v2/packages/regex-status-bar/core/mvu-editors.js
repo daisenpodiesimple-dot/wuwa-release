@@ -12,7 +12,13 @@ import {
 import { getInjSuffix, injectChangePrompt, triggerRerender, toast } from './state-settings.js';
 
 export function getData() {
-  try { return typeof getAllVariables === 'function' ? getAllVariables().stat_data || {} : {}; } catch { return {}; }
+  try {
+    if(typeof getVariables==='function' && typeof getCurrentMessageId==='function'){
+      const floor=getVariables({type:'message',message_id:getCurrentMessageId()});
+      if(floor?.stat_data)return floor.stat_data;
+    }
+    return typeof getAllVariables==='function' ? getAllVariables().stat_data || {} : {};
+  } catch { return {}; }
 }
 
 export async function getEditData() {

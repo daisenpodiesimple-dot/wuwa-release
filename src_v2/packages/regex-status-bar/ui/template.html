@@ -10,31 +10,15 @@
 </head>
 <body>
 
-<div class="tide-card">
-    <div class="tide-header">
-        <div class="tide-header-row1" id="head-row1">
-            <div class="loc-box" id="head-loc">--</div>
-            <button type="button" class="header-expand-btn" id="head-env-toggle" data-action="toggle-header-env" title="展开完整地点与环境信息" aria-label="展开环境信息">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-        </div>
-        <div class="header-right">
-             <div class="credits-badge" id="head-credits">--</div>
-             <div class="time-badge" id="head-time">--</div>
-             <div class="gear-btn" id="gear-settings-btn" data-action="open-settings" title="设置">
-                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                     <circle cx="12" cy="12" r="3"></circle>
-                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                 </svg>
-             </div>
-        </div>
-    </div>
-
+<details id="ww-dock" class="ww-ui"><summary><span class="ww-compass" aria-hidden="true">✧</span><span class="ww-readings"><strong id="ww-place">地点未记录</strong><time id="ww-clock">时间未记录</time></span><span class="ww-trace" aria-hidden="true"></span><span class="ww-enter">终端 <i aria-hidden="true">›</i></span></summary>
+<div id="ww-shortcuts"></div><div class="ww-tools"><button type="button" data-route="wuwa:hud-float">悬浮显示</button><button type="button" data-sheet="page-opt">行动</button><button type="button" data-sheet="page-settings">设置</button></div><output id="ww-result" role="status"></output></details>
+<div class="tide-card" hidden>
+    <header class="ww-sheet-heading"><button type="button" id="ww-sheet-back">‹ 返回终端</button><strong id="ww-sheet-title"></strong></header>
     <div class="tide-body-wrap">
         <div class="char-portrait-layer"></div>
 
         <div class="tide-viewport">
-        <div id="page-user" class="tab-page active">
+        <div id="page-user" class="tab-page">
             <div id="sex-monitor" class="sex-monitor-box" style="display:none"></div>
             <div class="grid-2-col">
                 <div class="data-block">
@@ -110,6 +94,12 @@
 
         <div id="page-settings" class="tab-page">
             <div class="data-block">
+                <div class="block-header">地点、环境与资产</div>
+                <div class="row"><span class="label">地点与环境</span><span id="head-loc" class="val"></span></div>
+                <div class="row"><span class="label">时间</span><span id="head-time" class="val"></span></div>
+                <div class="row"><span class="label">贝币余额</span><span id="head-credits" class="val"></span></div>
+            </div>
+            <div class="data-block">
                 <div class="block-header">通用设置</div>
 
                 <div class="setting-row">
@@ -154,7 +144,8 @@
 
             <div class="data-block">
                 <div class="block-header">快捷修改</div>
-                <div class="custom-hint" style="margin-bottom:8px;">点击下方按钮修改，或双击顶部的地点/天气/时间直接修改。</div>
+                <button class="mini-reset-btn" type="button" data-action="edit-story-records">管理剧情记录</button>
+                <div class="custom-hint" style="margin-bottom:8px;">可直接点选上方读数，或使用下方按钮。</div>
                 <div class="setting-row" style="flex-wrap:wrap; gap:8px;">
                     <span class="mini-reset-btn" data-action="edit-location" title="修改当前地点" style="padding:5px 12px;">修改当前地点</span>
                     <span class="mini-reset-btn" data-action="edit-weather" title="修改当前天气" style="padding:5px 12px;">修改当前天气</span>
@@ -264,12 +255,7 @@
     </div>
     </div>
 
-    <div class="tide-nav">
-        <div class="nav-btn" data-action="switch-tab" data-tab="page-user" data-theme="theme-blue"><div class="nav-icon">👤</div><div>状态</div></div>
-        <div class="nav-btn" data-action="switch-tab" data-tab="page-story" data-theme="theme-purple"><div class="nav-icon">📖</div><div>剧情</div></div>
-        <div class="nav-btn" data-action="switch-tab" data-tab="page-chars" data-theme="theme-pink"><div class="nav-icon">👥</div><div>角色</div></div>
-        <div class="nav-btn nav-btn-action" id="nav-action" data-action="switch-tab" data-tab="page-opt" data-theme="theme-green"><div class="nav-icon">⚡</div><div>行动</div></div>
-    </div>
+
 </div>
 
 <div id="profile-edit-overlay">

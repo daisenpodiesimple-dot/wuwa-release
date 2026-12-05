@@ -178,6 +178,9 @@ function mountFeixunPhoneCard() {
   // 监听父窗口跨楼层同步事件与飞讯资源就绪通知（页面卸载自动解绑）
   try {
     const hostWin = getHostWindow();
+    const syncSkin=()=>hostWin.dispatchEvent(new hostWin.CustomEvent('wuwa:phone-appearance',{detail:{target:shell}}));
+    disposables.listen(hostWin,'wuwa:appearance-ready',syncSkin);
+    syncSkin();
     disposables.listen(hostWin, FX_EVENT_PHONE_PREFS_CHANGED, (ev) => {
       const detail = /** @type {CustomEvent} */ (ev)?.detail;
       if (!detail) return;

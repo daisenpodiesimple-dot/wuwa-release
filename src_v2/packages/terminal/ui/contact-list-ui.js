@@ -96,12 +96,7 @@ export async function renderContactList() {
   fxPreloadImages();
 }
 
-export function buildContactList() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $list = p$('#fx-contact-container').empty();
-  contactMetaMap.clear();
-
+function collectContacts(){
   const currentPlotWeight = getCurrentPlotWeight();
   const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
   const mvuRoles = mvuStat['角色'] || {};
@@ -112,32 +107,12 @@ export function buildContactList() {
   const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
   const pinnedChars = Array.isArray(chatVars.fx_pinned_chars) ? chatVars.fx_pinned_chars.slice() : [];
   const bottomChars = Array.isArray(chatVars.fx_bottom_chars) ? chatVars.fx_bottom_chars.slice() : [];
-  const unreadCounts = getUnreadCounts();
   const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
   const cCustom = chatVars.fx_custom_chars || {};
   const customCharKeys = Object.keys(Object.assign({}, gCustom, cCustom));
 
-  const searchTerm = String(p$('#fx-search-input').val() || '').toLowerCase();
-  const allLogs = getFeixunLogs();
   const allGroups = getFeixunGroups();
   const roverStatus = getRoverStatus();
-  const nowParsed = fxParseGameTime(getCurrentGameTime());
-  const activeTask =
-    sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0
-      ? sharedQueue.generationQueue[0]
-      : null;
-  const TYPING_TASK_TYPES = new Set(['private', 'proactive', 'group', 'poke']);
-  const typingKey =
-    activeTask && !activeTask._cancelled && TYPING_TASK_TYPES.has(activeTask.type)
-      ? activeTask.charKey || ''
-      : '';
-  const typingSpeaker =
-    activeTask?.type === 'group'
-      ? activeTask.payload?.currentSpeaker || ''
-      : activeTask?.type === 'poke'
-        ? activeTask.payload?.targetName || ''
-        : '';
-
   let displayList = [];
   Object.entries(FEIXUN_DB.characters).forEach(([key, data]) => {
     if (key === '漂泊者（男）' || key === '漂泊者（女）') {
@@ -175,6 +150,39 @@ export function buildContactList() {
     });
   });
 
+  return displayList;
+}
+export function directoryEntries(){
+  return collectContacts().filter(c=>c.isUnlocked).map(c=>({key:c.key,name:getDisplayName(c.key),group:c.isGroup}));
+}
+
+export function buildContactList() {
+  const p$ = getJQ();
+  if (!p$) return;
+  const $list = p$('#fx-contact-container').empty();
+  contactMetaMap.clear();
+
+  const unreadCounts = getUnreadCounts();
+  const searchTerm = String(p$('#fx-search-input').val() || '').toLowerCase();
+  const allLogs = getFeixunLogs();
+  const nowParsed = fxParseGameTime(getCurrentGameTime());
+  const activeTask =
+    sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0
+      ? sharedQueue.generationQueue[0]
+      : null;
+  const typingTaskTypes = new Set(['private', 'proactive', 'group', 'poke']);
+  const typingKey =
+    activeTask && !activeTask._cancelled && typingTaskTypes.has(activeTask.type)
+      ? activeTask.charKey || ''
+      : '';
+  const typingSpeaker =
+    activeTask?.type === 'group'
+      ? activeTask.payload?.currentSpeaker || ''
+      : activeTask?.type === 'poke'
+        ? activeTask.payload?.targetName || ''
+        : '';
+
+  let displayList = collectContacts();
   displayList = displayList.map((c) => {
     const logs = allLogs[c.key] || [];
     c.latestTime = 0;

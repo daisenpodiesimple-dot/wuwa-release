@@ -10,6 +10,7 @@
   "styleEntry": "ui/styles/main.css",
   "entry": "index.js",
   "wrapMarkdownHtmlFence": true,
+  "separateParagraph": true,
   "fenceLang": "",
   "preserveUserDisabled": true,
   "findRegex": "<StatusPlaceHolderImpl\\/>",

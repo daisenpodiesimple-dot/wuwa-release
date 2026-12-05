@@ -1,0 +1,88 @@
+[
+  {
+    "prependRuntime": true,
+    "before": "function estimateTokenCount(text){if(!text)return 0;const s=String(text);",
+    "after": "function estimateTokenCount(text){if(!text)return 0;const s=Array.isArray(text)?loomText(text):String(text);"
+  },
+  {
+    "before": "const content=String(msg.content??msg.mes??\"\");const role=msg.role",
+    "after": "const content=msg.content!==undefined?msg.content:msg.mes??\"\";const role=msg.role"
+  },
+  {
+    "before": "if(!inferredIdent&&isSys&&content.trim()){const cTrim=content.trim();",
+    "after": "if(!inferredIdent&&isSys&&loomText(content).trim()){const cTrim=loomText(content).trim();"
+  },
+  {
+    "before": "function normLinebreaks(s){return String(s??\"\")",
+    "after": "function normLinebreaks(s){return loomText(s)"
+  },
+  {
+    "before": "assembledText:promptMessages[pIdx].content",
+    "after": "assembledText:loomText(promptMessages[pIdx].content),...(Array.isArray(promptMessages[pIdx].content)?{content:promptMessages[pIdx].content}:{})",
+    "matches": 2
+  },
+  {
+    "before": "let floors=initialFloors;if(initialFloors.length>600)",
+    "after": "let floors=initialFloors.slice();if(initialFloors.length>600)"
+  },
+  {
+    "before": "lastNormalizedFloorsCache={chatId,sig:currentSig,floors,floorTokens}",
+    "after": "lastNormalizedFloorsCache={chatId,sig:currentSig,floors:initialFloors,floorTokens}"
+  },
+  {
+    "before": "name:f.name,content:f.assembledText,_floorId",
+    "after": "name:f.name,content:Array.isArray(f.content)?f.content:f.assembledText,_floorId"
+  },
+  {
+    "before": "assembledText:rawResult,content:rawResult,_mutated",
+    "after": "assembledText:rawResult,content:loomReplaceFloorText(targetFloor.content,rawResult),_mutated"
+  },
+  {
+    "before": "const nextText=typeof rawResult.assembledText",
+    "after": "const nextText=Array.isArray(rawResult.content)?loomText(rawResult.content):typeof rawResult.assembledText"
+  },
+  {
+    "before": "assembledText:nextText,content:nextText,_mutated",
+    "after": "assembledText:nextText,content:Array.isArray(rawResult.content)?rawResult.content:loomReplaceFloorText(targetFloor.content,nextText),_mutated"
+  },
+  {
+    "before": "const text=typeof item.content===\"string\"?item.content:typeof item.mes",
+    "after": "const text=Array.isArray(item.content)?loomText(item.content):typeof item.content===\"string\"?item.content:typeof item.mes"
+  },
+  {
+    "before": "assembledText:text,content:text,isHidden:Boolean(item.isHidden)",
+    "after": "assembledText:text,content:Array.isArray(item.content)?item.content:text,isHidden:Boolean(item.isHidden)"
+  },
+  {
+    "before": "outboundMessages=modifiedContext.map(m=>({role:m.role||\"user\",content:String(m.content??m.assembledText??m.mes??\"\"),...m.name?{name:String(m.name)}:{}}))",
+    "after": "outboundMessages=modifiedContext.map(loomOutbound)"
+  },
+  {
+    "before": "outboundMessages=sourceArray.map(m=>{const cleanMsg={role:m.role||\"user\",content:String(m.content??m.assembledText??m.mes??\"\")};if(m.name)cleanMsg.name=String(m.name);if(m.identifier)cleanMsg.identifier=m.identifier;return cleanMsg})",
+    "after": "outboundMessages=sourceArray.map(loomOutbound)"
+  },
+  {
+    "before": "const safeOriginal=fallback.promptMessages.map(m=>({role:m.role||\"user\",content:String(m.content??m.mes??\"\"),...m.name?{name:String(m.name)}:{},...m.identifier?{identifier:m.identifier}:{}}))",
+    "after": "const safeOriginal=fallback.promptMessages.map(m=>deepClone(loomOutbound(m)))"
+  },
+  {
+    "before": "if(isPlainObject(m)&&typeof m.content===\"string\"&&m.content.includes(\"<state_init>\")){m.content=m.content.replace(/\\n?<state_init>[\\s\\S]*?<\\/state_init>\\n?/gi,\"\\n\").replace(/^\\n+|\\n+$/g,\"\")",
+    "after": "if(isPlainObject(m)){m.content=loomMapText(m.content,text=>text.includes(\"<state_init>\")?text.replace(/\\n?<state_init>[\\s\\S]*?<\\/state_init>\\n?/gi,\"\\n\").replace(/^\\n+|\\n+$/g,\"\"):text)"
+  },
+  {
+    "before": "const curContent=String(promptMsgs[pIdx]?.content||\"\");if(!curContent)continue;let nextContent=curContent;for(const stItem of task.items){if(!nextContent)break;if(stItem.recDef&&isPlainObject(stItem.recDef.from)){nextContent=LocationExtractor.stripByRecordFrom(nextContent,stItem.recDef.from,{fallbackTag:stItem.tag})}else if(stItem.tag){nextContent=TagExtractor.stripTagsFromText(nextContent,[stItem.tag])}}",
+    "after": "const curContent=promptMsgs[pIdx]?.content;const nextContent=loomMapText(curContent,text=>{let nextContent=text;for(const stItem of task.items){if(!nextContent)break;if(stItem.recDef&&isPlainObject(stItem.recDef.from)){nextContent=LocationExtractor.stripByRecordFrom(nextContent,stItem.recDef.from,{fallbackTag:stItem.tag})}else if(stItem.tag){nextContent=TagExtractor.stripTagsFromText(nextContent,[stItem.tag])}}return nextContent});"
+  },
+  {
+    "before": "if(!isPlainObject(m)||typeof m.content!==\"string\"||!m.content.includes(\"{{\"))continue;let nextC=m.content;for(const[mKey,mVal]of exposedMacroValues.entries()){const token=`{{${mKey}}}`;if(nextC.includes(token)){nextC=nextC.split(token).join(mVal)}}",
+    "after": "if(!isPlainObject(m))continue;const nextC=loomMapText(m.content,text=>{if(!text.includes(\"{{\"))return text;let nextC=text;for(const[mKey,mVal]of exposedMacroValues.entries()){const token=`{{${mKey}}}`;if(nextC.includes(token)){nextC=nextC.split(token).join(mVal)}}return nextC});"
+  },
+  {
+    "before": "const chars=Array.from(String(msg.content||\"\"));const truncated=chars.length>act.maxLen?chars.slice(0,act.maxLen).join(\"\")+\"…\":msg.content",
+    "after": "const truncated=loomTruncate(msg.content,act.maxLen)"
+  },
+  {
+    "before": "const content=String(cleanMsg?.content??\"\");const tokens=estimateTokenCount(content);",
+    "after": "const content=loomText(cleanMsg?.content);const tokens=estimateTokenCount(content);"
+  }
+]

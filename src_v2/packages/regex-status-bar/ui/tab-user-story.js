@@ -3,6 +3,7 @@
  * @description 顶栏、状态页（page-user）与剧情页（page-story）渲染
  */
 
+import { absoluteTime } from '../../../shared/contracts/solaris-calendar.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { resolvePlayerShellCredits, formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
@@ -26,14 +27,14 @@ export function renderHeader(sd) {
     : '';
 
   $('#head-loc').html(
-    `${combatChip}<span class="loc-place-item">📍 <span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">${escHtml(locText)}</span></span>${weatherChip}${envChip}`
+    `${combatChip}<span class="loc-place-item"><span class="txt-gradient head-editable" data-head-field="loc" title="双击修改地点">${escHtml(locText)}</span></span>${weatherChip}${envChip}`
   );
   const creditsNum = resolvePlayerShellCredits(sd);
   $('#head-credits').html(
     `<span class="head-editable credits-badge-inner" data-head-field="credits" title="双击修改贝币余额">${renderShellCreditIconImg(13)}<span class="credits-badge-val">${escHtml(formatShellCredits(creditsNum))}</span></span>`
   );
   $('#head-time').html(
-    '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(w.当前时间)) + '</span>'
+    '<span class="head-editable" data-head-field="time" title="双击修改时间">' + escHtml(safe(absoluteTime(w.当前时间))) + '</span>'
   );
 
   const btn = $('#inj-toggle-btn');

@@ -1,0 +1,10 @@
+{
+  "name": "directory",
+  "displayName": "通讯录",
+  "kind": "script",
+  "enabled": true,
+  "version": "1.0.0",
+  "entry": "index.js",
+  "verifyToken": "wuwa:directory",
+  "localCardScriptFile": "通讯录.js"
+}
