@@ -12,6 +12,7 @@ export const OVERLAY_VIEW_MAP = {
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
   'set-bounty': { id: 'fx-view-set-bounty', title: '委托设置' },
+  'set-oracle': { id: 'fx-view-set-oracle', title: '故事神「鱼」设置' },
   transfer: { id: 'fx-view-transfer', title: '转账' },
   redpacket: { id: 'fx-view-redpacket', title: '发红包' },
   'rp-detail': { id: 'fx-view-rp-detail', title: '红包详情', panelCls: 'fx-rp-detail-hdr' },
@@ -23,7 +24,7 @@ export const OVERLAY_VIEW_MAP = {
 export const ALL_CTX_HDR_BTNS_SEL =
   '#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, ' +
   '#cg-header-search-btn, #cg-header-plus-btn, #fx-chat-more-btn, ' +
-  '#fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn, #fx-bounty-more-btn';
+  '#fx-moments-search-btn, #fx-moments-plus-btn, #fx-forum-search-btn, #fx-forum-plus-btn, #fx-bounty-more-btn, #fx-oracle-settings-btn';
 
 /** 声明式解析当前应激活视图与顶栏布局配置 */
 export function resolveTargetViewConfig() {
@@ -81,6 +82,16 @@ export function resolveTargetViewConfig() {
         showTabs: false,
         hdrBtns: ['#fx-back-btn', '#fx-bounty-more-btn'],
         onRender: () => uiHooks.renderBountyView?.(),
+      };
+    }
+    if (uiState.activeDiscoverSubView === 'oracle') {
+      return {
+        id: 'fx-view-oracle',
+        title: '故事神「鱼」',
+        depth: 1,
+        showTabs: false,
+        hdrBtns: ['#fx-back-btn', '#fx-oracle-settings-btn'],
+        onRender: () => uiHooks.renderOracleView?.(),
       };
     }
     return {

@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Leviathan (Color)">
+  <defs>
+    <!-- Horn gradient: pale violet to luminous mint-white tip -->
+    <linearGradient id="lv-horn" x1="93" y1="33" x2="121" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9675b2"/>
+      <stop offset="48%" stop-color="#d7c2ea"/>
+      <stop offset="80%" stop-color="#a6eedb"/>
+      <stop offset="100%" stop-color="#f7f2ff"/>
+    </linearGradient>
+
+    <!-- Sleek head & crown lavender-violet gradient -->
+    <linearGradient id="lv-head" x1="64" y1="30" x2="114" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#765794"/>
+      <stop offset="48%" stop-color="#b48ec9"/>
+      <stop offset="86%" stop-color="#d8b9e6"/>
+      <stop offset="100%" stop-color="#a584be"/>
+    </linearGradient>
+
+    <!-- Seafoam / turquoise dorsal fin-plates & tail gradient -->
+    <linearGradient id="lv-teal" x1="12" y1="54" x2="76" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9bf2e4"/>
+      <stop offset="50%" stop-color="#5cc8be"/>
+      <stop offset="100%" stop-color="#3c8a8c"/>
+    </linearGradient>
+
+    <!-- Deep violet-indigo fish body base -->
+    <linearGradient id="lv-body" x1="18" y1="64" x2="82" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#624d85"/>
+      <stop offset="55%" stop-color="#483b66"/>
+      <stop offset="100%" stop-color="#322a4d"/>
+    </linearGradient>
+
+    <!-- Warm ivory / pale gold ventral throat & belly -->
+    <linearGradient id="lv-belly" x1="92" y1="50" x2="48" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c9b896"/>
+      <stop offset="38%" stop-color="#ece2c8"/>
+      <stop offset="76%" stop-color="#c3ad85"/>
+      <stop offset="100%" stop-color="#877559"/>
+    </linearGradient>
+
+    <!-- Ear-fin gradient -->
+    <linearGradient id="lv-ear" x1="26" y1="15" x2="74" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#92ebe0"/>
+      <stop offset="55%" stop-color="#57b2ab"/>
+      <stop offset="100%" stop-color="#7c5d99"/>
+    </linearGradient>
+
+    <!-- Tail fin gradient -->
+    <linearGradient id="lv-tail" x1="8" y1="120" x2="62" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#90e9dd"/>
+      <stop offset="52%" stop-color="#5ebcb5"/>
+      <stop offset="100%" stop-color="#6c548f"/>
+    </linearGradient>
+
+    <!-- Clip strictly to the arched fish torso for clean interlocking scales -->
+    <clipPath id="lv-body-clip">
+      <path d="M 18 76 C 32 62, 58 53, 91 49 C 89 64, 79 81, 66 95 C 57 104, 48 111, 38 114 C 24 110, 14 96, 18 76 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. Far-Side Flowing Whisker -->
+  <path
+    d="M 59 38 C 46 34, 34 42, 22 39 C 12 37, 14 29, 7 25"
+    stroke="#6d7ba1"
+    stroke-width="2.1"
+    stroke-linecap="round"
+  />
+
+  <!-- 2. Background Long Fin-Ear -->
+  <path
+    d="M 64 34
+       C 52 24, 38 17, 22 14
+       C 30 20, 32 25, 29 29
+       C 36 29, 41 32, 40 36
+       C 48 35, 55 37, 61 39 Z"
+    fill="#56a6a1"
+    stroke="#2a243d"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+
+  <!-- 3. Sweeping Forked Fish Tail Fin (completes the giant fish silhouette) -->
+  <path
+    d="M 41 108
+       C 29 109, 17 113, 8 121
+       C 18 120, 26 119, 32 117
+       C 30 120, 28 122, 26 124
+       C 38 122, 48 118, 57 112
+       C 58 116, 61 119, 66 121
+       C 63 114, 62 106, 65 96 Z"
+    fill="url(#lv-tail)"
+    stroke="#2a243d"
+    stroke-width="2.1"
+    stroke-linejoin="round"
+  />
+  <!-- Tail fin rays -->
+  <path
+    d="M 44 109 C 34 112, 24 115, 16 119 M 50 109 C 44 114, 38 118, 32 121"
+    stroke="#2a243d"
+    stroke-width="1.2"
+    stroke-linecap="round"
+    opacity="0.45"
+  />
+
+  <!-- 4. Wavy Dangling Chin Tendrils -->
+  <g stroke="#ab9978" stroke-width="1.75" stroke-linecap="round">
+    <path d="M 103 48 C 106 58, 99 68, 96 80"/>
+    <path d="M 97 52 C 98 64, 90 74, 85 88"/>
+    <path d="M 91 56 C 90 66, 84 74, 79 83"/>
+  </g>
+
+  <!-- 5. Main Arched Fish Torso Silhouette -->
+  <path
+    d="M 18 76
+       C 32 62, 58 53, 91 49
+       C 89 64, 79 81, 66 95
+       C 57 104, 48 111, 38 114
+       C 24 110, 14 96, 18 76 Z"
+    fill="url(#lv-body)"
+    stroke="#2a243d"
+    stroke-width="2.3"
+    stroke-linejoin="round"
+  />
+
+  <!-- 6. Interlocking Multicolor Fish Scales & Cream-Gold Belly Plates -->
+  <g clip-path="url(#lv-body-clip)">
+    <!-- Ventral cream-gold throat & belly band -->
+    <path
+      d="M 93 48
+         C 77 58, 63 72, 52 89
+         C 46 98, 41 106, 36 116
+         L 70 114 L 94 52 Z"
+      fill="url(#lv-belly)"
+    />
+
+    <!-- Ventral ribbed belly armor lines -->
+    <g stroke="#665845" stroke-width="1.4" stroke-linecap="round" opacity="0.68">
+      <path d="M 86 58 C 78 59, 71 63, 65 69"/>
+      <path d="M 80 69 C 72 70, 64 75, 58 81"/>
+      <path d="M 73 81 C 65 82, 57 87, 50 93"/>
+      <path d="M 65 92 C 57 94, 49 99, 43 105"/>
+    </g>
+
+    <!-- Row 1 scales (upper flank) -->
+    <path d="M 17 79 C 24 87, 35 85, 39 75 C 31 73, 23 75, 17 79 Z" fill="#63d1c6" stroke="#2a243d" stroke-width="1.4"/>
+    <path d="M 37 75 C 44 83, 55 81, 59 71 C 51 69, 43 71, 37 75 Z" fill="#9a78b8" stroke="#2a243d" stroke-width="1.4"/>
+    <path d="M 56 70 C 62 78, 72 76, 76 66 C 68 64, 61 66, 56 70 Z" fill="#e5dac0" stroke="#53463d" stroke-width="1.35"/>
+
+    <!-- Row 2 scales (mid flank) -->
+    <path d="M 15 92 C 22 100, 34 98, 38 88 C 30 85, 21 87, 15 92 Z" fill="#8f6cae" stroke="#2a243d" stroke-width="1.4"/>
+    <path d="M 34 89 C 41 97, 52 95, 56 85 C 48 82, 40 84, 34 89 Z" fill="#58c4ba" stroke="#2a243d" stroke-width="1.4"/>
+    <path d="M 52 84 C 58 92, 68 89, 72 79 C 65 77, 57 79, 52 84 Z" fill="#7d5e9c" stroke="#2a243d" stroke-width="1.4"/>
+
+    <!-- Row 3 scales (lower curve toward tail) -->
+    <path d="M 22 104 C 29 111, 40 109, 44 100 C 37 97, 28 99, 22 104 Z" fill="#60ccc2" stroke="#2a243d" stroke-width="1.4"/>
+    <path d="M 40 101 C 47 108, 57 105, 61 96 C 54 94, 46 96, 40 101 Z" fill="#9e7cba" stroke="#2a243d" stroke-width="1.4"/>
+  </g>
+
+  <!-- 7. Layered Dorsal Fin-Scale Collar Plates (3 overlapping jagged tiers) -->
+  <!-- Tier 3 (rear dorsal fin-plate) -->
+  <path
+    d="M 57 59
+       C 41 61, 23 65, 9 73
+       C 20 74, 27 76, 31 79
+       C 41 74, 50 73, 56 75
+       C 61 70, 63 64, 57 59 Z"
+    fill="url(#lv-teal)"
+    stroke="#2a243d"
+    stroke-width="2.0"
+    stroke-linejoin="round"
+  />
+  <path d="M 36 65 C 44 64, 51 66, 54 71 C 47 71, 40 72, 33 75 C 33 70, 34 67, 36 65 Z" fill="#8b6aa8" opacity="0.8"/>
+
+  <!-- Tier 2 (middle collar plate) -->
+  <path
+    d="M 68 48
+       C 51 49, 34 52, 18 59
+       C 29 61, 36 63, 39 67
+       C 49 62, 59 62, 66 65
+       C 70 60, 72 54, 68 48 Z"
+    fill="url(#lv-teal)"
+    stroke="#2a243d"
+    stroke-width="2.0"
+    stroke-linejoin="round"
+  />
+  <path d="M 46 53 C 54 52, 61 54, 65 59 C 58 60, 50 60, 42 63 C 42 58, 43 55, 46 53 Z" fill="#9270b0" opacity="0.8"/>
+
+  <!-- Tier 1 (upper neck collar plate) -->
+  <path
+    d="M 78 40
+       C 64 40, 50 42, 37 47
+       C 46 50, 52 53, 54 57
+       C 64 52, 74 52, 81 56
+       C 84 50, 83 44, 78 40 Z"
+    fill="url(#lv-teal)"
+    stroke="#2a243d"
+    stroke-width="2.0"
+    stroke-linejoin="round"
+  />
+
+  <!-- 8. Prominent Spire Horn -->
+  <path
+    d="M 92 31 L 121 6 L 99 33 Z"
+    fill="url(#lv-horn)"
+    stroke="#2a243d"
+    stroke-width="2.0"
+    stroke-linejoin="round"
+  />
+  <path d="M 98 26 L 105 24 M 105 20 L 111 18 M 111 14 L 116 12" stroke="#6f588a" stroke-width="1.25" stroke-linecap="round" opacity="0.72"/>
+
+  <!-- 9. Sleek Lower Jaw, Open Mouth & Sharp Fangs -->
+  <path
+    d="M 81 52
+       C 93 49, 104 44, 111 42
+       C 109 45, 108 48, 111 49
+       C 102 53, 92 58, 82 60 Z"
+    fill="#a8bfb0"
+    stroke="#2a243d"
+    stroke-width="1.95"
+    stroke-linejoin="round"
+  />
+  <!-- Dark mouth cavity -->
+  <path d="M 87 50 L 110 40 L 107 45 L 88 52 Z" fill="#291f38"/>
+  <!-- Crisp jagged fangs -->
+  <path
+    d="M 94 47.5 L 96 50 L 98 45.5 L 100 48.2 L 102.5 43.5 L 104.5 46 L 107.5 41.5"
+    stroke="#f7f3eb"
+    stroke-width="1.3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 10. Sleek Armored Head & Tapered Snout -->
+  <path
+    d="M 62 41
+       C 68 35, 76 31, 85 30
+       C 93 29, 101 30, 108 32
+       C 113 33.5, 116 36.5, 117 39
+       C 109 41, 99 44.5, 88 50
+       C 79 53, 69 52, 62 46.5 Z"
+    fill="url(#lv-head)"
+    stroke="#2a243d"
+    stroke-width="2.1"
+    stroke-linejoin="round"
+  />
+  <!-- Turquoise cheek blend -->
+  <path d="M 65 45.5 C 75 46.5, 86 45.5, 96 42.5 C 89 48.5, 79 52, 68 49.5 Z" fill="#64c8bd" opacity="0.72"/>
+  <!-- Segmented brow notches -->
+  <path d="M 77 32.5 L 82 34.5 M 86 30.8 L 91 32.8" stroke="#5a3f75" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- 11. Foreground Long Fin-Ear -->
+  <path
+    d="M 75 37
+       C 65 26, 52 19, 36 15
+       C 44 22, 46 28, 43 32
+       C 50 32, 55 35, 54 39
+       C 61 38, 68 40, 73 42 Z"
+    fill="url(#lv-ear)"
+    stroke="#2a243d"
+    stroke-width="2.0"
+    stroke-linejoin="round"
+  />
+  <path d="M 72 38 C 63 31, 53 25, 42 20" stroke="#2a243d" stroke-width="1.2" stroke-linecap="round" opacity="0.52"/>
+
+  <!-- 12. Multiple Glowing Luminous Slit Eyes (3 eyes, clean ethereal glow) -->
+  <g fill="#ffffff">
+    <!-- Front upper eye -->
+    <path d="M 96 37.2 Q 101.2 34.8 106.0 36.4 Q 101.2 38.7 96 37.2 Z"/>
+    <!-- Lower cheek eye -->
+    <path d="M 89.5 42.0 Q 94.4 39.8 99.0 41.3 Q 94.4 43.4 89.5 42.0 Z"/>
+    <!-- Rear temple eye -->
+    <path d="M 83.0 38.8 Q 87.2 37.0 91.0 38.2 Q 87.2 40.0 83.0 38.8 Z"/>
+  </g>
+
+  <!-- 13. Iconic Long Sinuous Foreground Whisker / Barbel -->
+  <path
+    d="M 84 45.5
+       C 77 52, 76 60, 81 63
+       C 87 66, 92 62, 93 69
+       C 94 81, 71 95, 44 93
+       C 27 92, 16 86, 6 82"
+    stroke="#2a243d"
+    stroke-width="4.2"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 84 45.5
+       C 77 52, 76 60, 81 63
+       C 87 66, 92 62, 93 69
+       C 94 81, 71 95, 44 93
+       C 27 92, 16 86, 6 82"
+    stroke="#90a8ce"
+    stroke-width="2.0"
+    stroke-linecap="round"
+  />
+</svg>

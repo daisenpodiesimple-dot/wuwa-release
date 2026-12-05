@@ -263,6 +263,12 @@ export function handleHeaderBack() {
     syncHeaderAndViews();
     return;
   }
+  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') {
+    if (uiHooks.handleOracleBack?.()) return;
+    uiState.activeDiscoverSubView = null;
+    syncHeaderAndViews();
+    return;
+  }
   if (
     uiState.activeRootTab === 'feixun' &&
     uiState.activeSubView === 'chat' &&

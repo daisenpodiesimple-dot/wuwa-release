@@ -3,13 +3,13 @@
 .fx-set-sub-scroll::-webkit-scrollbar { width: 4px; }
 .fx-set-sub-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.25); border-radius: 2px; }
 
-#fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-set-forum, #fx-view-set-bounty, #fx-view-api, #fx-view-about { background: transparent; overflow: hidden; }
+#fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-set-forum, #fx-view-set-bounty, #fx-view-set-oracle, #fx-view-api, #fx-view-about { background: transparent; overflow: hidden; }
 .fx-set-sub-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 22px !important; gap: 16px !important; }
 #fx-view-about .fx-about-scroll { padding: 0 0 24px !important; gap: 0 !important; }
 .fx-set-sub-scroll > * { flex-shrink: 0; }
-#fx-view-set-general .fx-set-sec, #fx-view-set-feixun .fx-set-sec, #fx-view-set-moments .fx-set-sec, #fx-view-set-forum .fx-set-sec, #fx-view-set-bounty .fx-set-sec { gap: 8px; }
+#fx-view-set-general .fx-set-sec, #fx-view-set-feixun .fx-set-sec, #fx-view-set-moments .fx-set-sec, #fx-view-set-forum .fx-set-sec, #fx-view-set-bounty .fx-set-sec, #fx-view-set-oracle .fx-set-sec { gap: 8px; }
 .fx-set-group-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; color: var(--fx-time); user-select: none; }
-#fx-view-set-general .fx-set-card, #fx-view-set-feixun .fx-set-card, #fx-view-set-moments .fx-set-card, #fx-view-set-forum .fx-set-card, #fx-view-set-bounty .fx-set-card, #fx-view-api .fx-set-card { margin-top: 0; background: var(--fx-list-item-bg); border-color: var(--fx-border); }
+#fx-view-set-general .fx-set-card, #fx-view-set-feixun .fx-set-card, #fx-view-set-moments .fx-set-card, #fx-view-set-forum .fx-set-card, #fx-view-set-bounty .fx-set-card, #fx-view-set-oracle .fx-set-card, #fx-view-api .fx-set-card { margin-top: 0; background: var(--fx-list-item-bg); border-color: var(--fx-border); }
 .fx-set-reset-card { padding: 0 !important; overflow: hidden; flex-shrink: 0; }
 #fx-main-panel .fx-wx-danger-cell,
 #fx-main-panel .fx-wx-danger-cell:hover,

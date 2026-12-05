@@ -37,6 +37,7 @@ import { processMomentsTask } from './moments-engine.js';
 import { processForumTask } from './forum-engine.js';
 import { processAvailabilityTask } from './availability-store.js';
 import { processBountyTask } from './bounty-engine.js';
+import { processOracleTask } from './oracle-engine.js';
 import { processRedPacketClaimTask, wakeAllRedPacketClaimTasks } from './redpacket-claim-task.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getFeixunGroups } from './storage-config.js';
@@ -229,6 +230,8 @@ export async function stopAllFeixunQueueTasks() {
   } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') {
     uiState.bountyStatusText = '';
     uiHooks.renderBountyView?.();
+  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') {
+    uiHooks.renderOracleView?.();
   }
   await dispatchFeixunSync();
   checkAndEnqueueSummaries();
@@ -322,13 +325,18 @@ export async function startQueueProcessor() {
       sharedQueue.currentTaskDesc = `群聊「${gName}」红包领取中...`;
     } else if (currentTask.type === 'bounty') {
       sharedQueue.currentTaskDesc = '正在刷新地区委托...';
+    } else if (currentTask.type === 'oracle') {
+      const m = currentTask.payload?.mode;
+      sharedQueue.currentTaskDesc =
+        m === 'diagnose' ? '故事神「鱼」正在核查变量...' : m === 'check_plot' ? '故事神「鱼」正在检查剧情...' : '故事神「鱼」正在思考...';
     }
     const isNonChatTask =
       currentTask.type === 'moments' ||
       currentTask.type === 'forum' ||
       currentTask.type === 'availability' ||
       currentTask.type === 'redpacket_claim' ||
-      currentTask.type === 'bounty';
+      currentTask.type === 'bounty' ||
+      currentTask.type === 'oracle';
     uiHooks.updateGlobalBannerUI();
     if (!isNonChatTask) {
       uiHooks.syncTypingBubbleUI(currentTask.charKey, true);
@@ -357,6 +365,7 @@ export async function startQueueProcessor() {
       else if (currentTask.type === 'availability') await processAvailabilityTask(currentTask);
       else if (currentTask.type === 'redpacket_claim') await processRedPacketClaimTask(currentTask);
       else if (currentTask.type === 'bounty') await processBountyTask(currentTask);
+      else if (currentTask.type === 'oracle') await processOracleTask(currentTask);
     } catch (e) {
       console.error('[终端] 队列任务执行异常', e);
     } finally {
@@ -399,6 +408,8 @@ export async function startQueueProcessor() {
 
       if (currentTask.type === 'bounty') {
         uiHooks.renderBountyView?.();
+      } else if (currentTask.type === 'oracle') {
+        uiHooks.renderOracleView?.();
       } else if (!isNonChatTask) {
         const produced =
           typeof currentTask._producedCount === 'number' ? currentTask._producedCount : 1;

@@ -29,23 +29,14 @@ import chatMediaCardsCss from './ui/styles/chat-media-cards.css';
 import paymentCss from './ui/styles/payment.css';
 import paymentDetailCss from './ui/styles/payment-detail.css';
 import bountyCss from './ui/styles/bounty.css';
+import oracleCss from './ui/styles/oracle.css';
 import motionCss from './ui/styles/motion.css';
 import panelHtml from './ui/templates/panel.html';
 import settingsViewsHtml from './ui/templates/settings-views.html';
 import modalsHtml from './ui/templates/modals.html';
 
-import {
-  getHostWin,
-  getHostDoc,
-  getJQ,
-  apiGetVariables,
-} from './core/host-env.js';
-import {
-  sharedQueue,
-  uiState,
-  syncSharedQueueLength,
-  registerTerminalUiHooks,
-} from './core/state.js';
+import { getHostWin, getHostDoc, getJQ, apiGetVariables } from './core/host-env.js';
+import { sharedQueue, uiState, syncSharedQueueLength, registerTerminalUiHooks } from './core/state.js';
 import { loadCustomCharsIntoDB } from './core/storage-config.js';
 import { fxSyncEmojiMap } from './core/emoji-system.js';
 import { registerTerminalFeixunAssets } from './core/group-assets-bridge.js';
@@ -55,30 +46,10 @@ import { checkAndEnqueueSummaries } from './core/summary-engine.js';
 import { migrateLegacyFeixunTimesIfNeeded } from './core/feixun-time-migration.js';
 import { syncChattedContactsForRover } from './core/proactive-candidates.js';
 import { reconcileUnavailableWithPresence } from './core/availability-store.js';
-import {
-  publishMainlineBridge,
-  initMainlineCoordinator,
-} from './core/mainline-coordinator.js';
-import {
-  renderAllMainlineSmsCards,
-  initMainlineSmsCardObserver,
-} from './core/mainline-sms-cards.js';
-import {
-  cgState,
-  recordCGUnlock,
-  matchCGCharacter,
-  refreshAffections,
-  syncCgToVariables,
-  initCgConfig,
-  fetchCgMap,
-} from './core/cg-store.js';
-import {
-  cgImgOnLoad,
-  cgSwitchImg,
-  openCGFull,
-  scanLatestForUnlocks,
-  initCgHostObservers,
-} from './core/cg-floor-cards.js';
+import { publishMainlineBridge, initMainlineCoordinator } from './core/mainline-coordinator.js';
+import { renderAllMainlineSmsCards, initMainlineSmsCardObserver } from './core/mainline-sms-cards.js';
+import { cgState, recordCGUnlock, matchCGCharacter, refreshAffections, syncCgToVariables, initCgConfig, fetchCgMap } from './core/cg-store.js';
+import { cgImgOnLoad, cgSwitchImg, openCGFull, scanLatestForUnlocks, initCgHostObservers } from './core/cg-floor-cards.js';
 
 import {
   isPanelVisible,
@@ -143,8 +114,12 @@ import { openForumSettingsView, bindForumSettingsEvents } from './ui/forum-setti
 import { disposePaymentTimers } from './core/payment-engine.js';
 import { renderWalletView } from './ui/payment-ui.js';
 import { handleMainlineBountyDones } from './core/bounty-engine.js';
+import { enqueueTask } from './core/task-queue.js';
+import { maybeEnqueueAutoOracleCheck, syncOracleGuardInjection } from './core/oracle-engine.js';
 import { renderBountyView, mountAndBindBountyUI, openBountySubView } from './ui/bounty-tab-ui.js';
 import { openBountySettingsView, bindBountySettingsEvents } from './ui/bounty-settings-ui.js';
+import { renderOracleView, handleOracleBack, refreshOracleDiscoverDot, mountAndBindOracleUI } from './ui/oracle-tab-ui.js';
+import { openOracleSettingsView, bindOracleSettingsEvents } from './ui/oracle-settings-ui.js';
 
 // 保留 FEIXUN_DB 引用供构建器 verifyToken 校验
 void FEIXUN_DB;
@@ -172,6 +147,9 @@ registerTerminalUiHooks({
   renderMomentsView,
   renderForumView,
   renderBountyView,
+  renderOracleView,
+  handleOracleBack,
+  refreshOracleDiscoverDot,
   openMomentsSubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openMomentsSubView().catch(() => {}); },
   openForumSubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openForumSubView().catch(() => {}); },
   openBountySubView: () => { openTerminalPanel({ tab: 'discover', skipUnauth: true }); openBountySubView(); },
@@ -186,6 +164,7 @@ registerTerminalUiHooks({
   openMomentsSettingsView,
   openForumSettingsView,
   openBountySettingsView,
+  openOracleSettingsView,
   renderCheckpointsMonitor,
   openTerminalToChat,
   openTerminalPanel,
@@ -303,7 +282,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${paymentDetailCss}\n${bountyCss}\n${motionCss}`;
+  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${paymentDetailCss}\n${bountyCss}\n${oracleCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {
@@ -335,10 +314,12 @@ async function bootTerminalRuntime() {
   mountAndBindMomentsUI();
   mountAndBindForumUI();
   mountAndBindBountyUI();
+  mountAndBindOracleUI();
   bindSettingsModalsEvents();
   bindMomentsSettingsEvents();
   bindForumSettingsEvents();
   bindBountySettingsEvents();
+  bindOracleSettingsEvents();
   bindApiAndSummaryModalsEvents(disposables);
   bindCgTabEvents(disposables);
   bindMeTabEvents(disposables);
@@ -369,6 +350,8 @@ async function bootTerminalRuntime() {
       uiState.forumStatusText = '';
       uiState.bountyStatusText = '';
       resetForumUiForChatChange();
+      syncOracleGuardInjection();
+      refreshOracleDiscoverDot();
       checkAndCleanDirtyWorldbook(true).catch(() => {});
       updateCurrentTimeBarUI();
       updateFloatingBallBadge();
@@ -455,6 +438,8 @@ async function bootTerminalRuntime() {
           updateDiscoverBadge();
           renderDiscoverTab();
           syncBountyToWorldbook().catch(() => {});
+          maybeEnqueueAutoOracleCheck(enqueueTask).catch(() => {});
+          if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') renderOracleView();
           if (uiState.currentChatChar) updateChatRelBarUI(uiState.currentChatChar);
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') renderMomentsView();
           if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') renderForumView();
