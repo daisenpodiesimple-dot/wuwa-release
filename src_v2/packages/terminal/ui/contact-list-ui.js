@@ -187,6 +187,8 @@ export function buildContactList() {
       c.latestTimeText = formatContactTime(lastLog.gameTime, nowParsed);
       if (lastLog.type === 'poke') {
         c.latestMsg = String(lastLog.content || '').trim();
+      } else if (lastLog.type === 'proactive_error') {
+        c.latestMsg = '[通讯传输失败，点击重试]';
       } else {
         const prefix = c.isGroup
           ? lastLog.isUser

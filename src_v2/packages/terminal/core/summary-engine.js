@@ -67,7 +67,7 @@ export async function checkAndEnqueueSummaries() {
   });
 
   Object.keys(allLogs).forEach((charKey) => {
-    const logs = allLogs[charKey];
+    const logs = (allLogs[charKey] || []).filter((m) => m && m.type !== 'proactive_error');
     if (!logs || logs.length === 0) return;
 
     const coveredSet = new Set();
@@ -233,7 +233,7 @@ export async function fxRunInlineSummariesIfNeeded(charKey, batchIds) {
 
   let ranAny = false;
   while (sharedQueue.isQueueRunning) {
-    const logs = getFeixunLogs()[charKey] || [];
+    const logs = (getFeixunLogs()[charKey] || []).filter((m) => m && m.type !== 'proactive_error');
     if (logs.length === 0) break;
     const effectiveLogs =
       batchSet.size > 0 ? logs.filter((m) => !batchSet.has(m.globalMsgId)) : logs;
