@@ -68,6 +68,7 @@ import {
   createIncomingTransfer,
   createIncomingGroupRedPacket,
 } from './payment-engine.js';
+import { extractAiTransferTags, extractAiRedPacketTags } from './redpacket-claim-task.js';
 
 export {
   enqueueTask,
@@ -207,17 +208,9 @@ ${buildMsgCountLimit(msgCount, 6)}
     if (sharedQueue.activeTaskId !== task.taskId) return;
     aiResponse = stripThinkTags(aiResponse);
     aiResponse = await applyAiTransferActions(charKey, aiResponse);
-    const txSendRe = /<tx_send\b([^>]*?)(?:\/>|>\s*<\/tx_send>)/gi;
-    let sentTxCount = 0;
-    let tsm;
-    while ((tsm = txSendRe.exec(aiResponse)) !== null) {
-      const attrs = tsm[1] || '';
-      const aM = attrs.match(/amount\s*=\s*["']?(\d+)["']?/i);
-      const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
-      const amt = aM ? parseInt(aM[1], 10) : 0;
-      if (amt > 0 && (await createIncomingTransfer(charKey, amt, nM ? nM[1] : '').catch(() => null))) sentTxCount++;
-    }
-    aiResponse = aiResponse.replace(txSendRe, '').trim();
+    const txParsed = extractAiTransferTags(aiResponse);
+    const pendingTransfers = txParsed.items;
+    aiResponse = txParsed.cleaned;
     const relExtracted = extractAndStripRelTag(aiResponse);
     aiResponse = relExtracted.cleaned;
 
@@ -240,7 +233,7 @@ ${buildMsgCountLimit(msgCount, 6)}
         .replace(/<[^>]+>/g, '')
         .trim()
     );
-    const messagesToPop = sentTxCount > 0 && !hasRemProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
+    const messagesToPop = pendingTransfers.length > 0 && !hasRemProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     const isAutoReply =
       messagesToPop.length === 1 && /^\s*\[自动回复\]/.test(String(messagesToPop[0]?.content || ''));
     const relResult =
@@ -278,6 +271,15 @@ ${buildMsgCountLimit(msgCount, 6)}
       if (i < messagesToPop.length - 1 && isWatchingChat(charKey)) {
         uiHooks.renderChatMessages(charKey, true);
         await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+    if (pendingTransfers.length > 0 && sharedQueue.activeTaskId === task.taskId && !task._cancelled) {
+      if (messagesToPop.length > 0 && isWatchingChat(charKey)) {
+        uiHooks.renderChatMessages(charKey, true);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      for (const tx of pendingTransfers) {
+        await createIncomingTransfer(charKey, tx.amt, tx.note).catch(() => null);
       }
     }
     if (appliedRelDelta || cappedAxes.length > 0) {
@@ -365,20 +367,9 @@ ${buildMsgCountLimit(msgCount, 8)}
     let aiResponse = await safeGenerate(prompt, currentSpeaker, task.taskId, currentSpeaker, 'skip', emojiBlock);
     if (sharedQueue.activeTaskId !== task.taskId) return;
     aiResponse = stripThinkTags(aiResponse);
-    const rpSendRe = /<rp_send\b([^>]*?)(?:\/>|>\s*<\/rp_send>)/gi;
-    let sentRpCount = 0;
-    let rsm;
-    while ((rsm = rpSendRe.exec(aiResponse)) !== null) {
-      const attrs = rsm[1] || '';
-      const tM = attrs.match(/total\s*=\s*["']?(\d+)["']?/i);
-      const cM = attrs.match(/count\s*=\s*["']?(\d+)["']?/i);
-      const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
-      const tot = tM ? parseInt(tM[1], 10) : 0;
-      const maxRpCnt = Math.max(1, (groupInfo?.members || []).length || 1);
-      const cnt = Math.min(maxRpCnt, Math.max(1, cM ? parseInt(cM[1], 10) : Math.min(3, maxRpCnt)));
-      if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: 'lucky', note: nM ? nM[1] : '', sourceTaskId: task.taskId }).catch(() => null))) sentRpCount++;
-    }
-    aiResponse = aiResponse.replace(rpSendRe, '').trim();
+    const rpParsed = extractAiRedPacketTags(aiResponse, (groupInfo?.members || []).length);
+    const pendingRedPackets = rpParsed.items;
+    aiResponse = rpParsed.cleaned;
 
     if (/<fx_skip/i.test(aiResponse) || /fx_skip>/i.test(aiResponse)) {
       task._producedCount = 0;
@@ -413,7 +404,7 @@ ${buildMsgCountLimit(msgCount, 8)}
         .replace(/<[^>]+>/g, '')
         .trim()
     );
-    const messagesToPop = sentRpCount > 0 && !hasGrpProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
+    const messagesToPop = pendingRedPackets.length > 0 && !hasGrpProse ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     for (let i = 0; i < messagesToPop.length; i++) {
       if (sharedQueue.activeTaskId !== task.taskId) break;
       const item = messagesToPop[i];
@@ -441,6 +432,16 @@ ${buildMsgCountLimit(msgCount, 8)}
       if (i < messagesToPop.length - 1 && isWatchingChat(charKey)) {
         uiHooks.renderChatMessages(charKey, true);
         await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+    let sentRpCount = 0;
+    if (pendingRedPackets.length > 0 && sharedQueue.activeTaskId === task.taskId && !task._cancelled) {
+      if (messagesToPop.length > 0 && isWatchingChat(charKey)) {
+        uiHooks.renderChatMessages(charKey, true);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      for (const rpSpec of pendingRedPackets) {
+        if (await createIncomingGroupRedPacket(charKey, currentSpeaker, { ...rpSpec, mode: 'lucky', sourceTaskId: task.taskId }).catch(() => null)) sentRpCount++;
       }
     }
 

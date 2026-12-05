@@ -14,6 +14,11 @@ export {
 export {
   disposePaymentTimers,
   clearRedPacketTimersForGroup,
+  processRedPacketClaimTask,
+  wakeAllRedPacketClaimTasks,
+} from './redpacket-claim-task.js';
+
+export {
   sendPlayerRedPacket,
   createIncomingGroupRedPacket,
   claimIncomingRedPacket,

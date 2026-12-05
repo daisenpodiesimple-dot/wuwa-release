@@ -155,6 +155,8 @@ export const uiHooks = {
   openTerminalToChat: async () => {},
   openCGGallery: () => {},
   showCgViewer: () => {},
+  showRedPacketToast: () => {},
+  dismissRedPacketToast: () => {},
   isPanelVisible: () => false,
 };
 

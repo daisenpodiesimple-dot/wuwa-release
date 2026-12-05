@@ -47,8 +47,8 @@ export function buildPendingScheduleForRedPacket(groupId, rpObj) {
   if (slotCount <= 0) return [];
   const shuffled = eligible.slice().sort(() => Math.random() - 0.5);
   let cursorTs = Date.now();
-  const stepMin = rpObj.fromUser ? 1200 : 4000;
-  const stepSpan = rpObj.fromUser ? 2200 : 4800;
+  const stepMin = 1200;
+  const stepSpan = 2200;
   return shuffled.slice(0, slotCount).map((memberKey) => {
     cursorTs += stepMin + Math.floor(Math.random() * stepSpan);
     return { key: memberKey, name: getDisplayName(memberKey), at: cursorTs };

@@ -36,6 +36,7 @@ import { processMomentsTask } from './moments-engine.js';
 import { processForumTask } from './forum-engine.js';
 import { processAvailabilityTask } from './availability-store.js';
 import { processBountyTask } from './bounty-engine.js';
+import { processRedPacketClaimTask, wakeAllRedPacketClaimTasks } from './redpacket-claim-task.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getFeixunGroups } from './storage-config.js';
 
@@ -180,7 +181,7 @@ export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
 }
 
 export async function enqueueTask(task) {
-  if (sharedQueue.generationQueue.length >= 5) {
+  if (!task?._bypassLimit && sharedQueue.generationQueue.length >= 5) {
     if (!task?.silent) notify('warning', '排队任务已达5条上限，新请求已被忽略。');
     return;
   }
@@ -214,6 +215,7 @@ export async function stopAllFeixunQueueTasks() {
   sharedQueue.activeTaskId = null;
   sharedQueue.maskedCharKey = null;
   sharedQueue.currentTaskDesc = '';
+  wakeAllRedPacketClaimTasks();
   abortFeixunGeneration(stopIds, { allowStopAllFallback: true });
   syncSharedQueueLength();
   uiHooks.updateGlobalBannerUI();
@@ -265,7 +267,7 @@ export async function startQueueProcessor() {
       // 若未启用独立自定义 API 且主聊天正在生成，礼让等待主聊天完成，避免抢占主 API
       const customApi = getFxGlobalConfig().fx_custom_api;
       const usingSharedMainApi = !(customApi && customApi.enabled && customApi.apiurl);
-      if (usingSharedMainApi && sharedQueue.isMainGenerating) {
+      if (currentTask.type !== 'redpacket_claim' && usingSharedMainApi && sharedQueue.isMainGenerating) {
         sharedQueue.currentTaskDesc = '等待正文回复完成...';
         uiHooks.updateGlobalBannerUI();
         const waitStart = Date.now();
@@ -314,6 +316,9 @@ export async function startQueueProcessor() {
     } else if (currentTask.type === 'availability') {
       const gName = getFeixunGroups()?.[currentTask.payload?.groupId]?.name || '群聊';
       sharedQueue.currentTaskDesc = `正在核验「${gName}」成员状态...`;
+    } else if (currentTask.type === 'redpacket_claim') {
+      const gName = getFeixunGroups()?.[currentTask.payload?.groupId]?.name || '群聊';
+      sharedQueue.currentTaskDesc = `群聊「${gName}」红包领取中...`;
     } else if (currentTask.type === 'bounty') {
       sharedQueue.currentTaskDesc = '正在刷新地区委托...';
     }
@@ -321,6 +326,7 @@ export async function startQueueProcessor() {
       currentTask.type === 'moments' ||
       currentTask.type === 'forum' ||
       currentTask.type === 'availability' ||
+      currentTask.type === 'redpacket_claim' ||
       currentTask.type === 'bounty';
     uiHooks.updateGlobalBannerUI();
     if (!isNonChatTask) {
@@ -348,6 +354,7 @@ export async function startQueueProcessor() {
       else if (currentTask.type === 'moments') await processMomentsTask(currentTask);
       else if (currentTask.type === 'forum') await processForumTask(currentTask);
       else if (currentTask.type === 'availability') await processAvailabilityTask(currentTask);
+      else if (currentTask.type === 'redpacket_claim') await processRedPacketClaimTask(currentTask);
       else if (currentTask.type === 'bounty') await processBountyTask(currentTask);
     } catch (e) {
       console.error('[终端] 队列任务执行异常', e);

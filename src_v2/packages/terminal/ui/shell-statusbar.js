@@ -32,7 +32,9 @@ export function updateGlobalBannerUI() {
     const iconCls =
       activeType === 'availability'
         ? 'fa-solid fa-shield-halved fa-fade'
-        : 'fa-solid fa-spinner fa-spin';
+        : activeType === 'redpacket_claim'
+          ? 'fa-solid fa-envelope-open-text fa-fade'
+          : 'fa-solid fa-spinner fa-spin';
     const desc = escHtml(sharedQueue.currentTaskDesc || '处理中...');
     const extra = qLen > 1 ? ` (排队 ${qLen} 条)` : '';
     $bar.html(

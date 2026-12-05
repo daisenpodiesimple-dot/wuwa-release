@@ -107,6 +107,7 @@ import {
   bindChatViewEvents,
 } from './ui/chat-view-ui.js';
 import { setPendingAttachment } from './ui/chat-composer-ui.js';
+import { showRedPacketToast, dismissRedPacketToast } from './ui/redpacket-toast.js';
 import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
 import { fxRenderEmojiPanel, fxCloseEmojiPanel, bindEmojiPanelOutsideClick } from './ui/emoji-panel-ui.js';
 import { closeMentionPopup } from './ui/chat-mention-ui.js';
@@ -200,6 +201,8 @@ registerTerminalUiHooks({
   openTerminalToChat,
   openCGGallery,
   showCgViewer,
+  showRedPacketToast,
+  dismissRedPacketToast,
   isPanelVisible,
 });
 
