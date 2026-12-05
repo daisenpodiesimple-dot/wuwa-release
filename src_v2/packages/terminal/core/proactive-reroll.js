@@ -3,7 +3,7 @@
  * @description 角色主动飞讯失败占位记录与一键重 roll（重新发起主动通讯）引擎
  */
 
-import { escHtml } from '../../../shared/utils/html.js';
+import { escHtml } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
   getJQ,
