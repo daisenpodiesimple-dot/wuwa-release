@@ -317,6 +317,9 @@
 #fx-main-panel .fx-mom-sync-chip.is-off {
   background: rgba(128, 138, 152, 0.12) !important; color: var(--fx-time) !important; opacity: 0.72;
 }
+#fx-main-panel .fx-mom-sync-chip.is-unlinked {
+  background: rgba(128, 138, 152, 0.1) !important; color: var(--fx-time) !important; opacity: 0.52; cursor: default;
+}
 #fx-main-panel .fx-mom-del-link {
   padding: 0 3px !important; margin: 0 !important; border: none !important; background: transparent !important;
   color: var(--fx-mom-link) !important; opacity: 0.72; font-size: calc(11.5px * var(--fx-font-scale, 1));

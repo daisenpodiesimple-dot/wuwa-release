@@ -17,7 +17,7 @@ export const MAX_ACTIVE_BOUNTIES = 3;
 export const DEFAULT_BOUNTY_CONFIG = Object.freeze({
   bounties_per_refresh: 4,
   max_active_bounties: 3,
-  ref_char_count: 2,
+  ref_char_count: 4,
   allow_future_spoiler: true,
   auto_refresh: false,
   floor_gap: 8,
@@ -37,7 +37,7 @@ export function getBountyConfig() {
   return {
     bounties_per_refresh: clampInt(g.bounties_per_refresh, 3, 5, DEFAULT_BOUNTY_CONFIG.bounties_per_refresh),
     max_active_bounties: clampInt(g.max_active_bounties, 1, 5, DEFAULT_BOUNTY_CONFIG.max_active_bounties),
-    ref_char_count: clampInt(g.ref_char_count, 0, 4, DEFAULT_BOUNTY_CONFIG.ref_char_count),
+    ref_char_count: clampInt(g.ref_char_count, 0, 10, DEFAULT_BOUNTY_CONFIG.ref_char_count),
     allow_future_spoiler:
       typeof g.allow_future_spoiler === 'boolean' ? g.allow_future_spoiler : DEFAULT_BOUNTY_CONFIG.allow_future_spoiler,
     auto_refresh: typeof g.auto_refresh === 'boolean' ? g.auto_refresh : DEFAULT_BOUNTY_CONFIG.auto_refresh,

@@ -35,9 +35,11 @@ import {
 } from './bounty-store.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import {
+  buildBountyPoolPromptLines,
   buildBountyThinkingMessages,
-  planIssuerSlots,
+  resolveBountyIssuerMeta,
   resolveBountyRegionContext,
+  sampleBountyCandidatePool,
   sampleBountyReferenceKeywords,
 } from './bounty-planner.js';
 
@@ -89,12 +91,12 @@ export async function processBountyTask(task) {
     const cfg = getBountyConfig();
     const ctx = resolveBountyRegionContext(selectedOpt);
     const count = cfg.bounties_per_refresh || 4;
-    const slots = planIssuerSlots(ctx, count, {
+    const poolInfo = sampleBountyCandidatePool(ctx, {
       refCharCount: cfg.ref_char_count,
       allowFutureSpoiler: cfg.allow_future_spoiler,
     });
     const sampledKeywords = sampleBountyReferenceKeywords(ctx, 12, 4);
-    const refChars = slots.filter((s) => !s.spoilerGuard && s.charKey).map((s) => s.charKey);
+    const refChars = poolInfo.candidateKeys;
     const batchProBlock = refChars.length > 0 ? await loadBatchProEntries(refChars) : '';
 
     const scanTokens = Array.from(
@@ -111,14 +113,6 @@ export async function processBountyTask(task) {
       });
     }
 
-    const slotLines = slots.map((s, idx) => {
-      const arcTxt = s.archetype ? ` ｜ 叙事原型：【${s.archetype.label}】(${s.archetype.desc})` : '';
-      if (s.issuerType === 'contact') return `${idx + 1}. 飞讯已结识角色：${getDisplayName(s.charKey)}（署真名）${arcTxt}`;
-      if (s.issuerType === 'unknown_char') return `${idx + 1}. 当地未结识角色：${getDisplayName(s.charKey)}（署真名）${arcTxt}`;
-      if (s.issuerType === 'future_char') return `${idx + 1}. 主线未登场角色（防剧透！匿名/化名/商行代发，严禁泄露真名）${arcTxt}`;
-      return `${idx + 1}. 本地普通人 / 地方组织（如商行、餐馆、巡尉、研究员、修会执事、异境守门人等具体鲜活小人物）${arcTxt}`;
-    }).join('\n');
-
     const prompt = [
       '【独立任务 - 生成《鸣潮》地区公告板委托】',
       `当前游戏时间：${getCurrentGameTime()}`,
@@ -126,11 +120,10 @@ export async function processBountyTask(task) {
       sampledKeywords.length > 0 ? `本次地区风物与异境参考关键词（可选取材）：${sampledKeywords.join('、')}` : '',
       `请生成 ${count} 条差异化当地委托 + 1~2 条贴合风土的简短当地告示（可自然包含 1 条心之集域错位、小型索诺拉或跨区异境单）。`,
       '',
-      '【本批委托人 + 故事类型槽位分配】',
-      slotLines,
+      buildBountyPoolPromptLines(poolInfo, count),
       '',
       '请先严格完成前文 <cot> 中的 8 个构思问题（4 阶段展开 + 合理定价与实物奖励），每条委托对象内必须保留完整的 outline（truth 与 4 步 stages），最后只输出单个合法 JSON 对象：',
-      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":120000,"bonusItems":[{"target":"inventory","name":"物品或声骸名","category":"声骸","qty":1,"desc":"简洁外观与用途"}],"outline":{"truth":"真实原委与来龙去脉","stages":[{"step":1,"name":"初探与疑点","goal":"到场看到的表面状况与不对劲"},{"step":2,"name":"查证与碰撞","goal":"顺线索发现的矛盾证词或异常"},{"step":3,"name":"波折与揭底","goal":"突发状况或对质揭开真相"},{"step":4,"name":"抉择与余波","goal":"2~3条处理路线与收场影响"}]}}]}',
+      '{"notices":["当地简讯1"],"bounties":[{"title":"简洁委托名","issuerName":"署名","issuerKey":"","location":"具体子地点","summary":"委托人口吻写的60~120字说明","delivery":"明确交付与验收方式","reward":120000,"bonusItems":[{"target":"inventory","name":"物品或声骸名","category":"声骸","qty":1,"desc":"简洁外观与用途"}],"outline":{"truth":"真实原委与来龙去脉","stages":[{"step":1,"name":"初探与疑点","goal":"到场看到的表面状况与不对劲"},{"step":2,"name":"查证与碰撞","goal":"顺线索发现的矛盾证词或异常"},{"step":3,"name":"波折与揭底","goal":"突发状况或对质揭开真相"},{"step":4,"name":"抉择与余波","goal":"2~3条处理路线与收场影响"}]}}]}',
     ].filter(Boolean).join('\n');
 
     const maxRetries = 3;
@@ -211,7 +204,7 @@ export async function processBountyTask(task) {
     const createdAt = getCurrentGameTime();
 
     const newItems = parsed.bounties.slice(0, count).map((b, idx) => {
-      const slot = slots[idx] || { issuerType: 'npc', charKey: '', spoilerGuard: false };
+      const issuerMeta = resolveBountyIssuerMeta(b, poolInfo);
       const reward = Math.max(10000, Math.round(Number(b.reward) || 60000));
       const bonusItems = Array.isArray(b.bonusItems)
         ? b.bonusItems
@@ -241,10 +234,12 @@ export async function processBountyTask(task) {
         regionName: ctx.regionName,
         location: String(b.location || ctx.exactLocation).trim(),
         title: String(b.title || '当地委托').trim().slice(0, 28),
-        issuerName: String(b.issuerName || (slot.charKey && !slot.spoilerGuard ? getDisplayName(slot.charKey) : '当地委托人')).trim(),
-        issuerType: slot.issuerType,
-        issuerCharKey: slot.spoilerGuard ? '' : slot.charKey,
-        spoilerGuard: Boolean(slot.spoilerGuard),
+        issuerName: String(
+          b.issuerName || (issuerMeta.issuerCharKey ? getDisplayName(issuerMeta.issuerCharKey) : '当地委托人')
+        ).trim(),
+        issuerType: issuerMeta.issuerType,
+        issuerCharKey: issuerMeta.issuerCharKey,
+        spoilerGuard: Boolean(issuerMeta.spoilerGuard),
         summary: String(b.summary || '').trim(),
         delivery: String(b.delivery || '完成后向委托人或终端确认交付').trim(),
         reward,

@@ -481,6 +481,7 @@ export function mountAndBindForumUI() {
         if (!pid) return;
         const excluded = await toggleForumPostMainlineSync(pid);
         syncForumToWorldbook().catch(() => {});
+        if (getDetailPostId() === pid) renderForumDetail(false, doClosePostDetail);
         renderForumFeed(false);
         showForumToast(excluded ? '已排除出正文同步' : '已恢复正文同步');
       } else if (act === 'delete-post') {

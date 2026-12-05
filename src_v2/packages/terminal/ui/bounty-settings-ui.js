@@ -99,7 +99,7 @@ export function bindBountySettingsEvents() {
 
   bindNumEdit('fx-bty-cfg-count', 'val-btycount', 3, 5, false);
   bindNumEdit('fx-bty-cfg-maxactive', 'val-btymaxactive', 1, 5, false);
-  bindNumEdit('fx-bty-cfg-refchar', 'val-btyrefchar', 0, 4, false);
+  bindNumEdit('fx-bty-cfg-refchar', 'val-btyrefchar', 0, 10, false);
   bindNumEdit('fx-bty-cfg-floorgap', 'val-btyfloor', 3, 20, false);
   bindNumEdit('fx-bty-cfg-prob', 'val-btyprob', 5, 100, false);
 
@@ -109,7 +109,7 @@ export function bindBountySettingsEvents() {
     await saveBountyConfig({
       bounties_per_refresh: Math.max(3, Math.min(5, parseInt(p$('#fx-bty-cfg-count').val(), 10) || 4)),
       max_active_bounties: Math.max(1, Math.min(5, parseInt(p$('#fx-bty-cfg-maxactive').val(), 10) || 3)),
-      ref_char_count: Number.isNaN(refRaw) ? 2 : Math.max(0, Math.min(4, refRaw)),
+      ref_char_count: Number.isNaN(refRaw) ? 4 : Math.max(0, Math.min(10, refRaw)),
       allow_future_spoiler: p$('#fx-bty-cfg-futurespoiler').is(':checked'),
       auto_refresh: p$('#fx-bty-cfg-autorefresh').is(':checked'),
       floor_gap: Math.max(3, Math.min(20, parseInt(p$('#fx-bty-cfg-floorgap').val(), 10) || 8)),

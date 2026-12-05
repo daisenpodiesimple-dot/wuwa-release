@@ -11,7 +11,9 @@ import {
   BOUNTY_REGION_MAP,
 } from '../data/bounty-prompts.js';
 import { getCharRegions } from '../data/char-regions.js';
-import { getCurrentPlotWeight, getCurrentWorldPlace } from './time-quote.js';
+import { apiGetVariables } from './host-env.js';
+import { getFeixunLogs } from './storage-config.js';
+import { getCurrentPlotWeight, getCurrentWorldPlace, getDisplayName } from './time-quote.js';
 import { getUnlockedMomentFriends } from './moments-planner.js';
 import { fxThinkingMessages, fxThinkingMode } from './ai-generate.js';
 
@@ -87,63 +89,151 @@ function charMatchesRegion(charKey, ctx, pw) {
   return tags.some((t) => matchTags.includes(t));
 }
 
-/**
- * 按 35% 已解锁联系人 / 20% 当地未结识角色 / 10% 未登场角色(防剧透匿名) / 35% 本地 NPC 规划本批委托人与叙事原型槽位
- */
-export function planIssuerSlots(ctx, count, { refCharCount = 2, allowFutureSpoiler = true } = {}) {
-  const pw = getCurrentPlotWeight();
-  const unlockedSet = new Set(getUnlockedMomentFriends({ genderFilter: 'all' }));
-  const allChars = Object.keys(FEIXUN_DB.characters || {}).filter(
-    (k) => k && !k.startsWith('group_') && k !== '漂泊者（男）' && k !== '漂泊者（女）'
-  );
-  const localUnlocked = allChars.filter((k) => unlockedSet.has(k) && charMatchesRegion(k, ctx, pw));
-  const localUnknown = allChars.filter(
-    (k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) <= pw
-  );
-  const localFuture = allowFutureSpoiler
-    ? allChars.filter((k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) > pw)
-    : [];
-
-  const pickOne = (arr, used) => {
-    const pool = arr.filter((k) => !used.has(k));
-    if (pool.length === 0) return null;
-    const hit = pool[Math.floor(Math.random() * pool.length)];
-    used.add(hit);
-    return hit;
-  };
-
-  const used = new Set();
-  const slots = [];
-  let charSlotsLeft = Math.max(0, Math.round(Number(refCharCount) ?? 2));
-  for (let i = 0; i < count; i++) {
-    if (charSlotsLeft > 0) {
-      const r = Math.random();
-      if (r < 0.45) {
-        const k = pickOne(localUnlocked, used);
-        if (k) { slots.push({ issuerType: 'contact', charKey: k, spoilerGuard: false }); charSlotsLeft--; continue; }
-      } else if (r < 0.78) {
-        const k = pickOne(localUnknown, used);
-        if (k) { slots.push({ issuerType: 'unknown_char', charKey: k, spoilerGuard: false }); charSlotsLeft--; continue; }
-      } else if (allowFutureSpoiler) {
-        const k = pickOne(localFuture, used);
-        if (k) { slots.push({ issuerType: 'future_char', charKey: k, spoilerGuard: true }); charSlotsLeft--; continue; }
-      }
+function weightedPickWithoutReplacement(pool, count, weightFn) {
+  const left = pool.slice();
+  const picked = [];
+  while (picked.length < count && left.length > 0) {
+    let total = 0;
+    const weights = left.map((k) => {
+      const w = Math.max(1, Number(weightFn(k)) || 1);
+      total += w;
+      return w;
+    });
+    let r = Math.random() * total;
+    let idx = left.length - 1;
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { idx = i; break; }
     }
-    slots.push({ issuerType: 'npc', charKey: '', spoilerGuard: false });
+    picked.push(left.splice(idx, 1)[0]);
+  }
+  return picked;
+}
+
+/**
+ * 抽样当地委托候选角色池（不锁死单条槽位，交由 AI 自主挑选角色与搭配叙事原型）
+ */
+export function sampleBountyCandidatePool(ctx, { refCharCount = 4, allowFutureSpoiler = true } = {}) {
+  const limit = Math.max(0, Math.min(10, Math.round(Number(refCharCount) ?? 4)));
+  const pw = getCurrentPlotWeight();
+  const unlockedList = getUnlockedMomentFriends({ genderFilter: 'all' });
+  const unlockedSet = new Set(unlockedList);
+  const allPlayableKeys = Array.from(
+    new Set([...Object.keys(FEIXUN_DB.characters || {}), ...unlockedList])
+  ).filter((k) => k && !k.startsWith('group_') && k !== '漂泊者（男）' && k !== '漂泊者（女）');
+
+  const futureCount = allowFutureSpoiler
+    ? allPlayableKeys.filter(
+        (k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) > pw
+      ).length
+    : 0;
+
+  if (limit === 0) {
+    return {
+      contacts: [],
+      unknowns: [],
+      candidateKeys: [],
+      allPlayableKeys,
+      unlockedSet,
+      plotWeight: pw,
+      allowFutureSpoiler: Boolean(allowFutureSpoiler && futureCount > 0),
+    };
   }
 
-  const corePool = BOUNTY_ARCHETYPES.filter((a) => a.id !== 'persona').sort(() => Math.random() - 0.5);
-  const personaArc = BOUNTY_ARCHETYPES.find((a) => a.id === 'persona');
-  let coreCursor = 0;
-  let usedPersona = false;
-  return slots.map((s) => {
-    const canPersona = !usedPersona && personaArc && !s.spoilerGuard && s.charKey;
-    if (canPersona && Math.random() < 0.55) {
-      usedPersona = true;
-      return { ...s, archetype: personaArc };
-    }
-    const arc = corePool[coreCursor % corePool.length];
-    coreCursor++;
-    return { ...s, archetype: arc };
-  });
+  const mvuRoles = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data?.['角色'] || {};
+  const allLogs = getFeixunLogs();
+  const weightOf = (k) => {
+    const onScene = mvuRoles[k]?.['是否在场'] === true ? 1.5 : 1.0;
+    const hasChat = Array.isArray(allLogs[k]) && allLogs[k].length > 0 ? 1.25 : 1.0;
+    const fav = Number(mvuRoles[k]?.['对主角关系']?.['好感度']) || 0;
+    return Math.max(8, (20 + Math.max(0, fav) * 0.35) * onScene * hasChat);
+  };
+
+  const localUnlocked = allPlayableKeys.filter((k) => unlockedSet.has(k) && charMatchesRegion(k, ctx, pw));
+  const localUnknown = allPlayableKeys.filter(
+    (k) => !unlockedSet.has(k) && charMatchesRegion(k, ctx, pw) && (FEIXUN_DB.characters[k]?.plotWeight || 0) <= pw
+  );
+
+  const contactQuota = Math.min(localUnlocked.length, Math.max(1, Math.round(limit * 0.7)));
+  const pickedContacts = weightedPickWithoutReplacement(localUnlocked, contactQuota, weightOf);
+  const remainAfterContacts = Math.max(0, limit - pickedContacts.length);
+  const pickedUnknowns = weightedPickWithoutReplacement(localUnknown, remainAfterContacts, weightOf);
+  const remainTotal = Math.max(0, limit - pickedContacts.length - pickedUnknowns.length);
+  if (remainTotal > 0) {
+    const restUnlocked = localUnlocked.filter((k) => !pickedContacts.includes(k));
+    pickedContacts.push(...weightedPickWithoutReplacement(restUnlocked, remainTotal, weightOf));
+  }
+
+  return {
+    contacts: pickedContacts,
+    unknowns: pickedUnknowns,
+    candidateKeys: [...pickedContacts, ...pickedUnknowns],
+    allPlayableKeys,
+    unlockedSet,
+    plotWeight: pw,
+    allowFutureSpoiler: Boolean(allowFutureSpoiler && futureCount > 0),
+  };
+}
+
+/**
+ * 组装给 AI 自主搭配的「可选当地角色参考池 + 故事路数」提示块
+ */
+export function buildBountyPoolPromptLines(poolInfo, count) {
+  const contactNames = (poolInfo.contacts || []).map((k) => getDisplayName(k));
+  const unknownNames = (poolInfo.unknowns || []).map((k) => getDisplayName(k));
+  const poolLines = [
+    `- 飞讯已结识好友（可直接署真名发单）：${contactNames.length ? contactNames.join('、') : '暂无'}`,
+    `- 当地已登场未结识角色（可署真名发单）：${unknownNames.length ? unknownNames.join('、') : '暂无'}`,
+    '- 本地普通人 / 地方组织（如商行、餐馆、巡尉、研究员、修会执事、异境守门人等具体鲜活小人物）：可随时选用',
+    poolInfo.allowFutureSpoiler
+      ? '- 未登场角色匿名槽位（防剧透）：若剧情合适，可自选 0~1 条采用匿名/化名/商行代发（严禁泄露真名）'
+      : '',
+  ].filter(Boolean);
+  const archetypeLines = BOUNTY_ARCHETYPES.map((a) => `- 【${a.label}】：${a.desc}`);
+  return [
+    '【可选当地角色参考池（由你自主挑选，不强制全用）】',
+    ...poolLines,
+    '',
+    '【可选故事路数（自由搭配）】',
+    ...archetypeLines,
+    '',
+    `发单分配要求：请从参考池与本地普通人中自行组合搭配本批 ${count} 条委托（保留至少 1~2 条本地普通人或地方组织单子，挑选性格与近期剧情贴合的角色发出其余委托，熟人不过半），自行决定每条委托的故事路数。若某条由参考池中的角色发单，在 JSON 的 issuerKey 填入其精确姓名，普通人或防剧透匿名单 issuerKey 留空串 ""。`,
+  ].join('\n');
+}
+
+function matchPlayableCharKey(text, keys) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  for (const k of keys) {
+    if (k === t || getDisplayName(k) === t) return k;
+  }
+  return '';
+}
+
+/** 根据 AI 实际返回的 issuerKey / issuerName 反查委托人类型与头像映射（防剧透拦截未登场角色） */
+export function resolveBountyIssuerMeta(bountyItem, poolInfo) {
+  const rawKey = String(bountyItem?.issuerKey || '').trim();
+  const rawName = String(bountyItem?.issuerName || '').trim();
+  const unlockedSet = poolInfo?.unlockedSet || new Set();
+  const allKeys = poolInfo?.allPlayableKeys || [];
+  const candidateKeys = poolInfo?.candidateKeys || [];
+  const pw = Number(poolInfo?.plotWeight) || 0;
+
+  let matchedKey = matchPlayableCharKey(rawKey, candidateKeys) || matchPlayableCharKey(rawKey, allKeys);
+  if (!matchedKey && rawName) {
+    matchedKey = matchPlayableCharKey(rawName, candidateKeys) || matchPlayableCharKey(rawName, Array.from(unlockedSet));
+  }
+  if (!matchedKey) {
+    return { issuerType: 'npc', issuerCharKey: '', spoilerGuard: false };
+  }
+  const isUnlocked = unlockedSet.has(matchedKey);
+  const isIntroduced = (FEIXUN_DB.characters[matchedKey]?.plotWeight || 0) <= pw;
+  if (!isUnlocked && !isIntroduced) {
+    return { issuerType: 'future_char', issuerCharKey: '', spoilerGuard: true };
+  }
+  return {
+    issuerType: isUnlocked ? 'contact' : 'unknown_char',
+    issuerCharKey: matchedKey,
+    spoilerGuard: false,
+  };
 }

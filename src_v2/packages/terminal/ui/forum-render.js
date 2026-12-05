@@ -8,14 +8,15 @@ import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getCurrentGameTime, fxParseGameTime } from '../core/time-quote.js';
 import { formatRelativeMomentTime } from '../core/moments-planner.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
-import { getForumStore, getForumGameDayKey } from '../core/forum-store.js';
-import { getUnlockedContactSet } from '../core/forum-planner.js';
+import { getForumConfig, getForumStore, getForumGameDayKey } from '../core/forum-store.js';
+import { getUnlockedContactSet, getMainlineSyncedForumPostIds } from '../core/forum-planner.js';
 import { hasPendingForumTask } from '../core/forum-engine.js';
 import { hydrateMediaImages } from './kit/media.js';
 import {
   renderTextWithEmojis,
   buildScenePhotoHtml,
   buildPlayerPhotoHtml,
+  buildMainlineSyncChipHtml,
 } from './moments-render.js';
 import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 import { buildForumMaskParts } from './forum-guess-ui.js';
@@ -180,14 +181,15 @@ export function buildForumFeedHtml(posts, activeForum, opts = {}) {
         ? `<div class="fx-frm-hot-snippet"><span class="fx-frm-hot-name">${escHtml(hot.author)}：</span><span>${renderTextWithEmojis(hot.text, true)}</span></div>`
         : '';
       const relTime = formatRelativeMomentTime(p.time, nowParsed) || p.time || '';
-      const isSynced = syncOn && syncedSet.has(p.id);
-      const syncChip = syncOn
-        ? isSynced
-          ? `<button type="button" class="fx-mom-sync-chip" data-frm-action="toggle-sync" data-id="${escHtml(p.id)}" title="这篇帖子会同步给正文，点击可排除">正文可见</button>`
-          : p.excludeFromMainline
-            ? `<button type="button" class="fx-mom-sync-chip is-off" data-frm-action="toggle-sync" data-id="${escHtml(p.id)}" title="已排除正文同步，点击恢复">已排除</button>`
-            : ''
-        : '';
+      const syncChip = buildMainlineSyncChipHtml({
+        syncOn,
+        isSynced: syncOn && syncedSet.has(p.id),
+        excluded: Boolean(p.excludeFromMainline),
+        actionAttrName: 'data-frm-action',
+        idAttrName: 'data-id',
+        actionTargetId: p.id,
+        itemLabel: '这篇帖子',
+      });
 
       const { avatarHtml, revealChipHtml } = buildForumMaskParts({
         postId: p.id, author: p.author, authorRoleKey: p.authorRoleKey, clueText: p.title,
@@ -343,6 +345,16 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
   const mediaHtml = post.imageId ? buildPlayerPhotoHtml(post) : post.scene ? buildScenePhotoHtml(post) : '';
   const postRelTime = formatRelativeMomentTime(post.time, nowParsed) || post.time || '';
   const placeSuffix = post.place && post.place !== post.ip ? ` · ${post.place}` : '';
+  const syncOn = getForumConfig().sync_to_mainline !== false;
+  const syncChip = buildMainlineSyncChipHtml({
+    syncOn,
+    isSynced: syncOn && getMainlineSyncedForumPostIds().has(post.id),
+    excluded: Boolean(post.excludeFromMainline),
+    actionAttrName: 'data-frm-action',
+    idAttrName: 'data-id',
+    actionTargetId: post.id,
+    itemLabel: '这篇帖子',
+  });
 
   return (
     `<div class="fx-frm-detail-op">` +
@@ -368,6 +380,7 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
             `<i class="${busyReplies ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-comment-dots'}"></i>` +
             `<span>${busyReplies ? '等待回复...' : '看看新回复'}</span>` +
           `</button>` +
+          syncChip +
         `</div>` +
         `<div class="fx-frm-foot-right">` +
           `<button type="button" class="fx-frm-act-btn" data-frm-action="focus-reply" title="回复主楼">${ICON_REPLY}<span>${countForumReplies(post)}</span></button>` +

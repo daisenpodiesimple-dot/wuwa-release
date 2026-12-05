@@ -261,6 +261,26 @@ export function renderDiscoverTab() {
   updateDiscoverBadge();
 }
 
+export function buildMainlineSyncChipHtml({
+  syncOn,
+  isSynced,
+  excluded,
+  idAttrName,
+  actionAttrName,
+  actionTargetId,
+  itemLabel = '内容',
+}) {
+  if (!syncOn) return '';
+  const safeId = escHtml(actionTargetId || '');
+  if (isSynced) {
+    return `<button type="button" class="fx-mom-sync-chip" ${actionAttrName}="toggle-sync" ${idAttrName}="${safeId}" title="${escHtml(itemLabel)}会同步给正文，点击可排除">正文可见</button>`;
+  }
+  if (excluded) {
+    return `<button type="button" class="fx-mom-sync-chip is-off" ${actionAttrName}="toggle-sync" ${idAttrName}="${safeId}" title="已排除正文同步，点击恢复">已排除</button>`;
+  }
+  return `<button type="button" class="fx-mom-sync-chip is-unlinked" disabled title="当前未同步正文">未同步正文</button>`;
+}
+
 export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeReplyTarget = '', activeReplyCommentId = '' } = {}) {
   const posts = plan.posts || [];
   if (posts.length === 0) {
@@ -296,13 +316,15 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
       post.place && !post.scene && !post.imageId
         ? `<div class="fx-mom-place"><i class="fa-solid fa-location-dot"></i><span>${escHtml(post.place)}</span></div>`
         : '';
-    const syncChipHtml = syncOn
-      ? (isSynced
-          ? `<button type="button" class="fx-mom-sync-chip" data-mom-action="toggle-sync" data-post-id="${escHtml(post.id)}" title="这条动态会同步给正文剧情，点击可设为不同步">正文可见</button>`
-          : post.excludeFromMainline
-            ? `<button type="button" class="fx-mom-sync-chip is-off" data-mom-action="toggle-sync" data-post-id="${escHtml(post.id)}" title="已手动排除出正文同步，点击恢复">已排除同步</button>`
-            : '')
-      : '';
+    const syncChipHtml = buildMainlineSyncChipHtml({
+      syncOn,
+      isSynced,
+      excluded: Boolean(post.excludeFromMainline),
+      actionAttrName: 'data-mom-action',
+      idAttrName: 'data-post-id',
+      actionTargetId: post.id,
+      itemLabel: '这条动态',
+    });
     const delBtnHtml = isPlayerPost
       ? `<button type="button" class="fx-mom-del-link" data-mom-action="delete" data-post-id="${escHtml(post.id)}">删除</button>`
       : `<button type="button" class="fx-mom-del-link is-icon-only" data-mom-action="delete" data-post-id="${escHtml(post.id)}" title="删除这条动态"><i class="fa-regular fa-trash-can"></i></button>`;

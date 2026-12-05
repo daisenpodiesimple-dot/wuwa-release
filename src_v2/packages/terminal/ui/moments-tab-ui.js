@@ -41,6 +41,7 @@ import {
   buildMomentsStreamHtml,
   buildInteractBoxHtml,
   buildReplyDrawerInnerHtml,
+  buildMainlineSyncChipHtml,
 } from './moments-render.js';
 import {
   setMomentsHasCustomCover,
@@ -126,12 +127,15 @@ function refreshSyncChipsInPlace() {
       $slot.empty();
       return;
     }
-    const isSynced = syncedSet.has(post.id);
-    const chipHtml = isSynced
-      ? `<button type="button" class="fx-mom-sync-chip" data-mom-action="toggle-sync" data-post-id="${post.id}" title="这条动态会同步给正文剧情，点击可设为不同步">正文可见</button>`
-      : post.excludeFromMainline
-        ? `<button type="button" class="fx-mom-sync-chip is-off" data-mom-action="toggle-sync" data-post-id="${post.id}" title="已手动排除出正文同步，点击恢复">已排除同步</button>`
-        : '';
+    const chipHtml = buildMainlineSyncChipHtml({
+      syncOn,
+      isSynced: syncedSet.has(post.id),
+      excluded: Boolean(post.excludeFromMainline),
+      actionAttrName: 'data-mom-action',
+      idAttrName: 'data-post-id',
+      actionTargetId: post.id,
+      itemLabel: '这条动态',
+    });
     $slot.html(chipHtml);
   });
 }
