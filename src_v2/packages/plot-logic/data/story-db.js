@@ -1,3 +1,7 @@
+import {routeStep} from '../../journey/route-step.js';
+import {optionalAnchors} from '../../../shared/contracts/branch-routes.js';
+import { getHostWindow } from '../../../shared/bridge/host.js';
+import { BOOKMARK_KEY, ROUTE_STEP_EVENT } from '../../../shared/contracts/journey.js';
 /**
  * @file story-db.js
  * @description 鸣潮剧情章节数据库单一真理源（v1.0 ~ v3.8）、解析器与章节推进纯计算辅助
@@ -303,39 +307,12 @@ export function getStoryDisplayString(majorVerIdx, partIdx, isPostScript, custom
  * @param {boolean} isPostScript
  */
 export function computeNextStoryStep(storyMap, majorVerIdx, partIdx, isPostScript) {
-  let nextMajor = majorVerIdx;
-  let nextPart = partIdx;
-  let nextPS = Boolean(isPostScript);
-  let hitFinalEnd = false;
-
-  const currentVerData = storyMap[nextMajor];
-  if (currentVerData) {
-    const totalParts = currentVerData.parts.length;
-    if (nextPS) {
-      if (nextPart >= totalParts - 1) {
-        nextPS = false;
-        nextMajor += 1;
-        nextPart = 0;
-        if (nextMajor >= storyMap.length) {
-          nextMajor = storyMap.length - 1;
-          nextPS = true;
-          hitFinalEnd = true;
-        }
-      } else {
-        nextPS = false;
-        nextPart += 1;
-      }
-    } else if (nextPart >= totalParts - 1) {
-      nextPS = true;
-    } else {
-      nextPart += 1;
-    }
+  const host = getHostWindow();
+  if (typeof host[BOOKMARK_KEY] === 'function') {
+    const req = {storyMap, majorVerIdx, partIdx, isPostScript, step:null};
+    host.dispatchEvent(new host.CustomEvent(ROUTE_STEP_EVENT,{detail:req}));
+    if(req.step) return req.step;
   }
 
-  return {
-    majorVerIdx: nextMajor,
-    partIdx: nextPart,
-    isPostScript: nextPS,
-    hitFinalEnd,
-  };
+  return routeStep({storyMap,majorVerIdx,partIdx,isPostScript},null,{},optionalAnchors) || {majorVerIdx,partIdx,isPostScript,hitFinalEnd:false};
 }

@@ -5,9 +5,9 @@
 
 import { computeNextStoryStep, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
 import {
-  TERM_COND_ADVANCE,
+
   TERM_COND_JUMP,
-  buildAiAdvanceTransPrompt,
+
   buildAiJumpTransPrompt,
 } from '../data/attitude-prompts.js';
 import {
@@ -15,6 +15,7 @@ import {
   confirmDialog,
   deepEqual,
   getCurrentDepth,
+  getHostWin,
   readMvuMessage,
   replaceMvuMessage,
   toast,
@@ -22,7 +23,8 @@ import {
 import { isV1StatData, needsV1MigrationOrCleanup } from '../../../shared/migration/v1-to-v2.js';
 import { calculateStoryLogic } from './story-calculator.js';
 import { syncInjections } from './prompt-injections.js';
-import { createBackupContext, plotRuntimeState } from './manual-actions.js';
+import { ADVANCE_OFFER, chatStamp, chapterRevision } from '../../../shared/contracts/chapter-command.js';
+import { createBackupContext, manualAction, plotRuntimeState } from './manual-actions.js';
 import { runV1AutoMigration } from './v1-migration-flow.js';
 
 /**
@@ -131,137 +133,31 @@ function scheduleAiJumpFlow(data, hooks) {
 /**
  * 处理 AI 触发的剧情推进指令（含大版本末尾进入后日谈 vs 跳过后日谈双阶段确认弹窗）
  */
+const scheduledOffers = new Set();
 function scheduleAiAdvanceFlow(data, hooks) {
+  const host = getHostWin(), floor = getCurrentDepth();
+  if (floor <= 0) return;
+  const stamp = chatStamp(host, floor), revision = chapterRevision(data);
+  const reason = data.剧情?.章节终止条件 || '未指定原因';
+  const offer = new host.CustomEvent(ADVANCE_OFFER, {cancelable:true, detail:{stamp,reason,revision}});
+  // Keep the pending MVU command on this swipe until the player accepts or rejects it.
+  if (!host.dispatchEvent(offer) || scheduledOffers.has(stamp)) return;
+  scheduledOffers.add(stamp);
   setTimeout(async () => {
-    if (hooks.isDisposed?.()) return;
-    const currentDepth = getCurrentDepth();
-    if (currentDepth <= 0) {
-      console.warn('[StoryCtrl] 拦截了首层自动推进请求');
-      return;
-    }
-
-    const storyMap = getStoryMap();
-    const reason = data.剧情?.章节终止条件 || '（未指定原因）';
-    const preCurMajor = data._storyState ? data._storyState.majorVerIdx : 0;
-    const preCurPart = data._storyState ? data._storyState.partIdx : 0;
-    const preWasPS = data._storyState ? data._storyState.isPostScript : false;
-
-    const preStep = computeNextStoryStep(storyMap, preCurMajor, preCurPart, preWasPS);
-    const nextChapterTitle = getStoryDisplayString(
-      preStep.majorVerIdx,
-      preStep.partIdx,
-      preStep.isPostScript,
-      storyMap
-    );
-    const currentChapterTitle = getStoryDisplayString(preCurMajor, preCurPart, preWasPS, storyMap);
-    const atVersionEnd = !preWasPS && preStep.isPostScript;
-
-    // 弹窗一：章节终止条件确认
-    let confirmMessage = `【剧情推进提示】\nAI 检测到当前章节「${currentChapterTitle}」终止条件已满足：\n“${reason}”\n\n`;
-    if (!atVersionEnd) {
-      confirmMessage += `即将推进至下一章节：\n👉 ${nextChapterTitle}\n\n`;
-    }
-    confirmMessage += '是否推进剧情？\n\n点击 [确定] 允许推进。\n点击 [取消] 拒绝推进。';
-    const userConfirmed = confirmDialog(confirmMessage);
-
-    // 弹窗二：大版本主线完结分流确认
-    let jumpNextVersion = false;
-    if (userConfirmed && atVersionEnd) {
-      const epilogueTitle = getStoryDisplayString(preCurMajor, preCurPart, true, storyMap);
-      const hasNextVersion = preCurMajor + 1 < storyMap.length;
-      const nextVerTitle = hasNextVersion
-        ? getStoryDisplayString(preCurMajor + 1, 0, false, storyMap)
-        : null;
-      let msg2 = `【大版本完结提示】\n检测到当前大版本主线已完结。\n\n是否进入后日谈模式？\n\n[确定] 进入后日谈：${epilogueTitle}\n`;
-      if (nextVerTitle) {
-        msg2 += `[取消] 跳过后日谈，直接推进至下一版本：${nextVerTitle}\n`;
-      } else {
-        msg2 += '（下一版本尚未更新，取消后将默认留在本版本后日谈）\n';
-      }
-      msg2 += '\n后日谈模式不会主动推进主线，尽量不要引导AI主动推进主线（会导致剧情跑偏）；若要推进到下一个章节，请手动在剧情控制台进行。';
-      const enterEpilogue = confirmDialog(msg2);
-      if (!enterEpilogue) {
-        if (hasNextVersion) jumpNextVersion = true;
-        else toast('warning', '下一版本尚未更新，已默认进入本版本后日谈。');
-      }
-    }
-
-    plotRuntimeState.isLogicUpdating = true;
     try {
-      const currentMvuData = await readMvuMessage(-1);
-      if (!currentMvuData) return;
-      const currentStatData = currentMvuData.stat_data || {};
-
-      if (userConfirmed) {
-        currentStatData._backupContext = createBackupContext(currentStatData);
-        const oldState = currentStatData._backupContext.storyState;
-        const oldTitle = getStoryDisplayString(
-          oldState.majorVerIdx,
-          oldState.partIdx,
-          oldState.isPostScript,
-          storyMap
-        );
-
-        const step = computeNextStoryStep(
-          storyMap,
-          oldState.majorVerIdx,
-          oldState.partIdx,
-          oldState.isPostScript
-        );
-        if (step.hitFinalEnd) {
-          toast('warning', '已是最终版本，无法继续推进。');
-        }
-        let nextMajor = step.majorVerIdx;
-        let nextPart = step.partIdx;
-        let nextPS = step.isPostScript;
-
-        if (jumpNextVersion) {
-          nextMajor = oldState.majorVerIdx + 1;
-          nextPart = 0;
-          nextPS = false;
-        }
-        const newTitle = getStoryDisplayString(nextMajor, nextPart, nextPS, storyMap);
-
-        if (!currentStatData.剧情 || typeof currentStatData.剧情 !== 'object') {
-          currentStatData.剧情 = {};
-        }
-        if (!currentStatData.剧情.主线进度 || typeof currentStatData.剧情.主线进度 !== 'object') {
-          currentStatData.剧情.主线进度 = {};
-        }
-        if (jumpNextVersion) {
-          currentStatData.指令 = {
-            推进剧情: null,
-            跳转版本: null,
-            跳转版本_选项: { v: nextMajor, p: nextPart, ps: false },
-            修改后日谈模式为: null,
-            重置高潮计数_角色名: null,
-          };
-        }
-
-        currentStatData._trans_depth = currentDepth;
-        currentStatData._trans_prompt = buildAiAdvanceTransPrompt(oldTitle, newTitle);
-        currentStatData.剧情.章节终止条件 = TERM_COND_ADVANCE;
-
-        const processedData = calculateStoryLogic(currentStatData);
-        currentMvuData.stat_data = processedData;
-        syncInjections(processedData);
-        await replaceMvuMessage(currentMvuData, -1);
-        hooks.onUiUpdate?.(processedData);
-        toast('info', '剧情已推进');
-      } else {
-        if (currentStatData.指令) currentStatData.指令.推进剧情 = null;
-        const processedData = calculateStoryLogic(currentStatData);
-        currentMvuData.stat_data = processedData;
-        syncInjections(processedData);
-        await replaceMvuMessage(currentMvuData, -1);
-        hooks.onUiUpdate?.(processedData);
-        toast('warning', '剧情推进已取消');
+      if (hooks.isDisposed?.() || chatStamp(host, getCurrentDepth()) !== stamp) return;
+      const map = getStoryMap(), st = data._storyState || {};
+      const v = st.majorVerIdx ?? 0, p = st.partIdx ?? 0, ps = !!st.isPostScript;
+      const step = computeNextStoryStep(map,v,p,ps);
+      const target = getStoryDisplayString(step.majorVerIdx,step.partIdx,step.isPostScript,map);
+      const yes = !step.hitFinalEnd && confirmDialog('是否推进到「'+target+'」？\n本次依据：'+reason);
+      let skip = false;
+      if (yes && !ps && step.isPostScript && !step.returned) {
+        const next = computeNextStoryStep(map,v,p,true);
+        if (!next.hitFinalEnd) skip = confirmDialog('是否跳过本版后日谈，直接进入下一主线？\n取消可进入本版后日谈。');
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      plotRuntimeState.isLogicUpdating = false;
-    }
+      await manualAction(yes ? {推进剧情:true} : {},hooks,{ai:true,skip,reject:!yes,stamp,revision});
+    } finally { scheduledOffers.delete(stamp); }
   }, 10);
 }
 

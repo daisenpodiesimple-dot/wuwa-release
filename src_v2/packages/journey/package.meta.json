@@ -1,0 +1,16 @@
+{
+  "name": "journey",
+  "displayName": "漂泊行迹",
+  "kind": "script",
+  "enabled": true,
+  "version": "4.2.0",
+  "entry": "index.js",
+  "verifyToken": "wuwa-journey:open",
+  "localCardScriptFile": "漂泊行迹.js",
+  "tavernButtons": [
+    {
+      "name": "漂泊行迹",
+      "visible": true
+    }
+  ]
+}

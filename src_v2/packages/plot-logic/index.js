@@ -1,3 +1,5 @@
+import { CHAPTER_COMMAND } from '../../shared/contracts/chapter-command.js';
+import { manualAction } from './core/manual-actions.js';
 /**
  * @file index.js
  * @description `plot-logic`（剧情控制台 + 内置剧情数据库）V2 主装配入口
@@ -119,6 +121,16 @@ async function bootPlotLogicRuntime() {
     isUiVisible: isStoryUiVisible,
     isDisposed: () => disposed,
   };
+
+  const commandHost = getHostWin();
+  function onChapterCommand(event) {
+    const request = event.detail;
+    if (!request?.stamp || !request.revision || disposed) return;
+    event.preventDefault();
+    request.result = manualAction(request.command || {}, flowHooks, request);
+  }
+  commandHost.addEventListener(CHAPTER_COMMAND,onChapterCommand);
+  eventCleanups.push(() => commandHost.removeEventListener(CHAPTER_COMMAND,onChapterCommand));
 
   const scheduleV1MigrationCheck = (trigger, delayMs = 350) => {
     if (disposed) return;
