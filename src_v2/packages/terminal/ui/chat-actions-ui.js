@@ -123,6 +123,8 @@ export function updateSendButtonIcon() {
     $sendBtn.attr('title', `触发已发出 ${quietCount} 条消息的回复`);
   } else if (draftCount >= 2) {
     $sendBtn.attr('title', `连续发送 ${draftCount} 条并触发回复`);
+  } else if (isGroup && draftCount === 0 && !hasQuiet) {
+    $sendBtn.attr('title', '随机触发群成员回复');
   } else {
     $sendBtn.attr('title', '发送并触发回复');
   }

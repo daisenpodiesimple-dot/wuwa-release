@@ -252,42 +252,36 @@ export async function handleGroupSendMessage(groupId, text, isDice = false, repl
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
   const config = getFxGlobalConfig();
-  const quietItems = !isDice ? fxConsumeQuietPending(groupId) : [];
+
+  if (isDice) {
+    const replyQueue = buildGroupReplyQueue('', group, config, true);
+    dispatchGroupTasks(groupId, group, replyQueue, gameTime, config, []);
+    return;
+  }
+
+  const quietItems = fxConsumeQuietPending(groupId);
   const quietBatchIds = quietItems.map((item) => item.globalMsgId);
   const quietText = quietItems.map((item) => item.content).join('\n');
 
   const curLogs = getFeixunLogs()[groupId] || [];
-  const entry = !isDice
-    ? {
-        msgId: getNextMsgId(curLogs),
-        globalMsgId: generateUUID(),
-        timestamp: Date.now(),
-        gameTime,
-        isUser: true,
-        senderName: userName,
-        content: text.trim(),
-        type: 'text',
-        isInjected: false,
-        injectedFloorId: null,
-      }
-    : {
-        msgId: getNextMsgId(curLogs),
-        globalMsgId: generateUUID(),
-        timestamp: Date.now(),
-        gameTime,
-        isUser: false,
-        senderName: '系统',
-        content: `${userName} 戳了戳群成员`,
-        type: 'poke',
-        isInjected: false,
-        injectedFloorId: null,
-      };
-  if (!isDice && replyTo) entry.replyTo = replyTo;
+  const entry = {
+    msgId: getNextMsgId(curLogs),
+    globalMsgId: generateUUID(),
+    timestamp: Date.now(),
+    gameTime,
+    isUser: true,
+    senderName: userName,
+    content: text.trim(),
+    type: 'text',
+    isInjected: false,
+    injectedFloorId: null,
+  };
+  if (replyTo) entry.replyTo = replyTo;
   fxAppendLogsOptimistic(groupId, [entry]);
   uiHooks.renderChatMessages(groupId, true);
 
   const mentionSource = quietText ? `${quietText}\n${text}` : text;
-  const replyQueue = buildGroupReplyQueue(mentionSource, group, config, isDice);
+  const replyQueue = buildGroupReplyQueue(mentionSource, group, config, false);
   const mergedBatchIds = entry.globalMsgId ? [...quietBatchIds, entry.globalMsgId] : quietBatchIds;
   dispatchGroupTasks(groupId, group, replyQueue, gameTime, config, mergedBatchIds);
 }
