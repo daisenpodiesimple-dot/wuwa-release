@@ -209,10 +209,19 @@ export function syncHeaderAndViews() {
   releaseHdrTrans();
 }
 
+const FEATURE_SUB_OVERLAYS = new Set(['set-feixun', 'set-moments', 'set-forum', 'set-bounty', 'set-oracle']);
+
 /** 打开二级设置/关于/API 等覆盖页面，统一切换样板与滚顶重置 */
 export function openOverlayView(viewKey, { beforeSync = null, afterSync = null } = {}) {
   const p$ = getJQ();
   if (!p$ || !viewKey) return;
+  if (uiState.activeOverlayView === 'set-features' && FEATURE_SUB_OVERLAYS.has(viewKey)) {
+    uiState.overlayReturnView = 'set-features';
+  } else if (viewKey === 'set-features') {
+    uiState.overlayReturnView = null;
+  } else {
+    uiState.overlayReturnView = null;
+  }
   uiState.activeOverlayView = viewKey;
   if (typeof beforeSync === 'function') beforeSync();
   const meta = OVERLAY_VIEW_MAP[viewKey];
@@ -230,9 +239,11 @@ export function handleHeaderBack() {
   }
   if (uiState.activeOverlayView) {
     clearThinkPolling();
-    uiState.activeOverlayView = null;
+    const returnView = uiState.overlayReturnView;
+    uiState.overlayReturnView = null;
+    uiState.activeOverlayView = returnView || null;
     syncHeaderAndViews();
-    if (uiState.activeRootTab === 'feixun') {
+    if (!returnView && uiState.activeRootTab === 'feixun') {
       if (uiState.activeSubView === 'chat' && uiState.currentChatChar) {
         const ck = uiState.currentChatChar;
         const unreads = getUnreadCounts();
@@ -319,6 +330,7 @@ export function handleHeaderBack() {
 
 export function switchSubView(subView) {
   clearThinkPolling();
+  uiState.overlayReturnView = null;
   uiState.activeOverlayView = null;
   uiState.activeRootTab = 'feixun';
   uiState.activeSubView = subView;
@@ -331,6 +343,7 @@ export function switchRootTab(nextTab) {
   if (p$) p$('#fx-unauth-mask').css('display', detectUnauthOpeningState() ? 'flex' : 'none');
   clearThinkPolling();
   const hadOverlay = Boolean(uiState.activeOverlayView);
+  uiState.overlayReturnView = null;
   uiState.activeOverlayView = null;
   uiState.chatReturnTarget = null;
   if (target === 'cg') {

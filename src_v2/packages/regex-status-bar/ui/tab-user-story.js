@@ -9,6 +9,26 @@ import { renderShellCreditIconImg } from '../../../shared/contracts/economy-icon
 import { state } from '../core/state-settings.js';
 import { getProfileCached, buildProfileExtraRows } from '../core/profile-store.js';
 
+export function syncHeaderLayoutMode() {
+  const header = document.querySelector('.tide-header');
+  const locBox = document.getElementById('head-loc');
+  const rightEl = header?.querySelector('.header-right');
+  const row1 = document.getElementById('head-row1');
+  if (!header || !locBox || !rightEl) return;
+  const wasExpanded = Boolean(row1?.classList.contains('is-expanded'));
+  if (row1 && wasExpanded) row1.classList.remove('is-expanded');
+  header.classList.remove('is-two-row');
+  const cs = window.getComputedStyle(header);
+  const availW = header.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  const needTwoRow = availW > 0 && (locBox.scrollWidth > locBox.clientWidth + 1 || locBox.scrollWidth + rightEl.offsetWidth + 10 > availW);
+  if (needTwoRow) {
+    header.classList.add('is-two-row');
+    if (row1 && wasExpanded) row1.classList.add('is-expanded');
+  } else if (row1) {
+    row1.classList.remove('is-expanded');
+  }
+}
+
 export function renderHeader(sd) {
   const safe = (v, def = '--') => (v !== undefined && v !== null && v !== '' ? v : def);
   const w = sd.世界 || {};
@@ -41,6 +61,8 @@ export function renderHeader(sd) {
     if (state.isInjectionEnabled) btn.addClass('active');
     else btn.removeClass('active');
   }
+  syncHeaderLayoutMode();
+  requestAnimationFrame(syncHeaderLayoutMode);
 }
 
 export async function renderUserTab(sd) {

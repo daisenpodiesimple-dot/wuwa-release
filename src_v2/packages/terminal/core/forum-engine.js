@@ -14,6 +14,7 @@ import {
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getHostWin, notify, getPlayerName, apiGetVariables, apiInsertOrAssignVariables } from './host-env.js';
 import { sharedQueue, uiState, uiHooks } from './state.js';
+import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import {
   getFeixunFrontPrompts,
   buildFeixunScanInject,
@@ -202,7 +203,7 @@ async function generateAndParseForum(plan, taskId, silent = false) {
   let retry = 0;
   const maxRetries = 3;
   let lastErr = null;
-  while (retry < maxRetries && sharedQueue.activeTaskId === taskId) {
+  while (retry < maxRetries && !isTaskCancelled(taskId)) {
     try {
       const generateConfig = {
         generation_id: taskId,
@@ -249,7 +250,7 @@ async function generateAndParseForum(plan, taskId, silent = false) {
       });
     } catch (err) {
       lastErr = err;
-      if (sharedQueue.activeTaskId !== taskId) break;
+      if (isTaskCancelled(taskId) || isCancelledError(err)) return null;
       retry++;
       if (retry < maxRetries) {
         console.warn(`[终端] 索拉论坛生成失败，准备重试 (${retry}/${maxRetries})`, err);

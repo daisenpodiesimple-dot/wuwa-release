@@ -13,6 +13,7 @@ import {
 } from '../data/bounty-prompts.js';
 import { getHostWin, notify } from './host-env.js';
 import { sharedQueue, uiHooks, uiState } from './state.js';
+import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import { enqueueTask } from './task-queue.js';
 import { getCurrentGameTime, getDisplayName, isPostludeModeActive } from './time-quote.js';
 import { loadBatchProEntries } from './moments-engine.js';
@@ -131,7 +132,7 @@ export async function processBountyTask(task) {
     let parsed = null;
     let lastErr = null;
 
-    while (retryCount < maxRetries && sharedQueue.activeTaskId === task.taskId) {
+    while (retryCount < maxRetries && !isTaskCancelled(task)) {
       try {
         const raw = await callFeixunGenerateRaw({
           generation_id: task.taskId,
@@ -178,7 +179,7 @@ export async function processBountyTask(task) {
         parsed = obj;
         break;
       } catch (innerErr) {
-        if (sharedQueue.activeTaskId !== task.taskId) return;
+        if (isTaskCancelled(task) || isCancelledError(innerErr)) return;
         lastErr = innerErr;
         retryCount++;
         if (retryCount < maxRetries) {
@@ -191,7 +192,7 @@ export async function processBountyTask(task) {
       }
     }
 
-    if (sharedQueue.activeTaskId !== task.taskId) return;
+    if (isTaskCancelled(task)) return;
     if (!parsed) {
       console.error('[终端] 刷新地区委托连续失败:', lastErr);
       if (!silent) notify('error', '刷新委托失败，请检查 API 设置后重试');

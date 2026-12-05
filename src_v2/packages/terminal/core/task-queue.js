@@ -3,12 +3,7 @@
  * @description 飞讯后台生成任务队列调度器（入队插队策略、同频道遮罩合并、停止与消费循环）
  */
 
-import {
-  getHostWin,
-  notify,
-  generateUUID,
-  resolveApiFn,
-} from './host-env.js';
+import { notify, generateUUID } from './host-env.js';
 import {
   sharedQueue,
   uiState,
@@ -20,6 +15,7 @@ import {
   getUnreadCounts,
   saveUnreadCounts,
   getFxGlobalConfig,
+  getFeixunGroups,
 } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
@@ -38,148 +34,27 @@ import { processForumTask } from './forum-engine.js';
 import { processAvailabilityTask } from './availability-store.js';
 import { processBountyTask } from './bounty-engine.js';
 import { processOracleTask } from './oracle-engine.js';
-import { processRedPacketClaimTask, wakeAllRedPacketClaimTasks } from './redpacket-claim-task.js';
+import { processRedPacketClaimTask } from './redpacket-claim-task.js';
+import {
+  stopGroupTasks,
+  stopSummaryTasks,
+  stopAllQueueTasks,
+  stopTaskById,
+  stopTasksByType,
+  generationStop,
+} from './generation-stop.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
-import { getFeixunGroups } from './storage-config.js';
 
-const GROUP_INTERRUPT_TYPES = new Set(['group', 'poke', 'proactive']);
+export {
+  stopGroupTasks as cancelGroupQueueTasks,
+  stopSummaryTasks as stopSummaryQueueTasks,
+  stopTaskById,
+  stopTasksByType,
+  generationStop,
+};
 
-function invokeStopAll(hw, thList) {
-  const directStopAll = typeof stopAllGeneration === 'function' ? stopAllGeneration : null;
-  const stopAllCandidates = [
-    directStopAll,
-    globalThis.stopAllGeneration,
-    hw?.stopAllGeneration,
-    ...thList.map((th) => (typeof th.stopAllGeneration === 'function' ? th.stopAllGeneration.bind(th) : null)),
-    resolveApiFn('stopAllGeneration'),
-  ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
-  for (const fn of stopAllCandidates) {
-    try {
-      const res = fn();
-      if (res && typeof res.then === 'function') {
-        res.then((ok) => console.log('[终端] stopAllGeneration 异步结果:', ok)).catch(() => {});
-        return true;
-      }
-      if (res) {
-        console.log('[终端] 已通过 stopAllGeneration 停止所有生成');
-        return true;
-      }
-    } catch { /* ignore */ }
-  }
-  return false;
-}
-
-function collectByIdStopCandidates(hw, thList) {
-  const directStopById = typeof stopGenerationById === 'function' ? stopGenerationById : null;
-  return [
-    directStopById,
-    globalThis.stopGenerationById,
-    ...thList.map((th) => (typeof th.stopGenerationById === 'function' ? th.stopGenerationById.bind(th) : null)),
-    hw?.stopGenerationById,
-    resolveApiFn('stopGenerationById'),
-  ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
-}
-
-function abortFeixunGeneration(genIds, { allowStopAllFallback = false } = {}) {
-  const hw = getHostWin();
-  const thList = [globalThis.TavernHelper, hw?.TavernHelper].filter(Boolean);
-  const idList = Array.from(
-    new Set((Array.isArray(genIds) ? genIds : [genIds]).map((x) => String(x || '').trim()).filter(Boolean))
-  );
-  const byIdCandidates = collectByIdStopCandidates(hw, thList);
-
-  const tryStopOneId = (genId) => {
-    for (let i = 0; i < byIdCandidates.length; i++) {
-      try {
-        const res = byIdCandidates[i](genId);
-        if (res && typeof res.then === 'function') {
-          const rest = byIdCandidates.slice(i + 1);
-          res
-            .then(async (ok) => {
-              if (ok) {
-                console.log('[终端] 已通过 stopGenerationById 停止生成:', genId);
-                return;
-              }
-              for (const nextFn of rest) {
-                try {
-                  const r2 = await nextFn(genId);
-                  if (r2) {
-                    console.log('[终端] 已通过备用 stopGenerationById 停止生成:', genId);
-                    return;
-                  }
-                } catch { /* ignore */ }
-              }
-              console.warn('[终端] stopGenerationById 未命中活跃生成:', genId);
-              if (allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
-            })
-            .catch(() => {
-              if (allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
-            });
-          return true;
-        }
-        if (res) {
-          console.log('[终端] 已通过 stopGenerationById 停止生成:', genId);
-          return true;
-        }
-      } catch { /* ignore */ }
-    }
-    return false;
-  };
-
-  let anyStopped = false;
-  for (const genId of idList) {
-    if (tryStopOneId(genId)) anyStopped = true;
-  }
-
-  if (!anyStopped) {
-    if (idList.length > 0) {
-      console.warn('[终端] stopGenerationById 未命中活跃生成:', idList, '候选数:', byIdCandidates.length);
-    }
-    if (allowStopAllFallback && !sharedQueue.isMainGenerating) {
-      anyStopped = invokeStopAll(hw, thList);
-    }
-  }
-  return anyStopped;
-}
-
-export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
-  if (!groupId || !String(groupId).startsWith('group_')) return 0;
-  const runningTask = sharedQueue.isQueueRunning ? sharedQueue.generationQueue[0] : null;
-  let cancelledCount = 0;
-
-  const kept = [];
-  for (const t of sharedQueue.generationQueue) {
-    const isTarget = Boolean(
-      t &&
-        t.charKey === groupId &&
-        GROUP_INTERRUPT_TYPES.has(t.type) &&
-        (!exceptTaskId || t.taskId !== exceptTaskId)
-    );
-    if (!isTarget) {
-      kept.push(t);
-      continue;
-    }
-    t._cancelled = true;
-    cancelledCount++;
-    if (t === runningTask) {
-      kept.push(t);
-      if (sharedQueue.activeTaskId === t.taskId) sharedQueue.activeTaskId = null;
-      sharedQueue.currentTaskDesc = '';
-      abortFeixunGeneration(t.taskId, { allowStopAllFallback: false });
-    }
-  }
-
-  if (cancelledCount > 0) {
-    sharedQueue.generationQueue = kept;
-    syncSharedQueueLength();
-    uiHooks.updateGlobalBannerUI();
-    if (uiState.currentChatChar === groupId) {
-      uiHooks.syncTypingBubbleUI(groupId, false);
-    } else if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') {
-      uiHooks.buildContactList();
-    }
-  }
-  return cancelledCount;
+export async function stopAllFeixunQueueTasks() {
+  return stopAllQueueTasks({ onAfterSync: () => checkAndEnqueueSummaries() });
 }
 
 export async function enqueueTask(task) {
@@ -200,51 +75,6 @@ export async function enqueueTask(task) {
   syncSharedQueueLength();
   uiHooks.updateGlobalBannerUI();
   startQueueProcessor();
-}
-
-export async function stopAllFeixunQueueTasks() {
-  const inFlight = sharedQueue.inFlightGenIds instanceof Set ? Array.from(sharedQueue.inFlightGenIds) : [];
-  const stopIds = [
-    ...inFlight,
-    sharedQueue.activeTaskId,
-    sharedQueue.generationQueue[0]?.taskId,
-  ].filter(Boolean);
-  sharedQueue.generationQueue.forEach((t) => {
-    if (t) t._cancelled = true;
-  });
-  sharedQueue.generationQueue = [];
-  sharedQueue.isQueueRunning = false;
-  sharedQueue.activeTaskId = null;
-  sharedQueue.maskedCharKey = null;
-  sharedQueue.currentTaskDesc = '';
-  wakeAllRedPacketClaimTasks();
-  abortFeixunGeneration(stopIds, { allowStopAllFallback: true });
-  syncSharedQueueLength();
-  uiHooks.updateGlobalBannerUI();
-  notify('warning', '已停止所有飞讯后台任务。');
-  if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
-  if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'moments') {
-    uiHooks.renderMomentsView();
-  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
-    uiHooks.renderForumView();
-  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') {
-    uiState.bountyStatusText = '';
-    uiHooks.renderBountyView?.();
-  } else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') {
-    uiHooks.renderOracleView?.();
-  }
-  await dispatchFeixunSync();
-  checkAndEnqueueSummaries();
-}
-
-export function stopSummaryQueueTasks() {
-  const inFlight = sharedQueue.inFlightGenIds instanceof Set ? Array.from(sharedQueue.inFlightGenIds) : [];
-  const sumIds = inFlight.filter((id) => String(id).startsWith('fx_sum_'));
-  sharedQueue.summaryQueue = [];
-  sharedQueue.isSummaryRunning = false;
-  if (sumIds.length > 0) abortFeixunGeneration(sumIds, { allowStopAllFallback: false });
-  uiHooks.updateGlobalBannerUI();
-  notify('info', '已停止后台记忆归档任务。');
 }
 
 export async function startQueueProcessor() {
@@ -457,6 +287,7 @@ export async function startQueueProcessor() {
     uiHooks.updateGlobalBannerUI();
     if (!uiState.currentChatChar && uiState.activeRootTab === 'feixun') uiHooks.buildContactList();
     else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'bounty') uiHooks.renderBountyView?.();
+    else if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle') uiHooks.renderOracleView?.();
     checkAndEnqueueSummaries();
   }
 }

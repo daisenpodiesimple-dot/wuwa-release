@@ -13,7 +13,7 @@ import * as mvuEconomy from './core/mvu-editors-economy.js';
 import * as mvuPlot from './core/mvu-editors-plot.js';
 import * as mvuChar from './core/mvu-editors-char.js';
 import * as profile from './core/profile-store.js';
-import { renderHeader, renderUserTab, renderStoryTab } from './ui/tab-user-story.js';
+import { renderHeader, syncHeaderLayoutMode, renderUserTab, renderStoryTab } from './ui/tab-user-story.js';
 import {
   renderCharsTab,
   switchCharSubTab,
@@ -263,6 +263,15 @@ async function init() {
   settings.applyMinimal();
 
   render();
+
+  const headerEl = document.querySelector('.tide-header');
+  if (headerEl && typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => syncHeaderLayoutMode());
+    ro.observe(headerEl);
+    disposables.add(() => ro.disconnect());
+  } else {
+    disposables.listen(window, 'resize', () => syncHeaderLayoutMode());
+  }
 
   if (window.eventOn && window.Mvu) {
     eventOn(Mvu.events.VARIABLE_UPDATE_ENDED, (vars) => {

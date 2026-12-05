@@ -13,6 +13,7 @@ import {
 } from '../data/moments-prompts.js';
 import { getHostWin, notify, getPlayerName } from './host-env.js';
 import { sharedQueue, uiState, uiHooks } from './state.js';
+import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import {
   getFeixunFrontPrompts,
   buildFeixunScanInject,
@@ -161,7 +162,7 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
   let retry = 0;
   const maxRetries = 3;
   let lastErr = null;
-  while (retry < maxRetries && sharedQueue.activeTaskId === taskId) {
+  while (retry < maxRetries && !isTaskCancelled(taskId)) {
     try {
       const generateConfig = {
         generation_id: taskId,
@@ -208,7 +209,7 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
       });
     } catch (err) {
       lastErr = err;
-      if (sharedQueue.activeTaskId !== taskId) break;
+      if (isTaskCancelled(taskId) || isCancelledError(err)) return null;
       retry++;
       if (retry < maxRetries) {
         console.warn(`[终端] 好友动态生成失败，准备重试 (${retry}/${maxRetries})`, err);

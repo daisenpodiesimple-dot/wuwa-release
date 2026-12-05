@@ -285,6 +285,7 @@ export function bindMeTabEvents(disposables) {
   });
 
   p$('#fx-me-open-general').on('click', () => openGeneralSettingsView());
+  p$('#fx-me-open-features').on('click', () => openOverlayView('set-features'));
   p$('#fx-me-open-feixun').on('click', () => openFeixunSettingsView());
   p$('#fx-me-open-moments').on('click', () => uiHooks.openMomentsSettingsView());
   p$('#fx-me-open-forum').on('click', () => uiHooks.openForumSettingsView());

@@ -1,0 +1,276 @@
+/* ===== 故事神「鱼」视图、Markdown、图标与设置页样式 ===== */
+
+#fx-main-panel {
+  --fx-ora-card: #ffffff;
+  --fx-ora-sub: #f4f6fb;
+  --fx-ora-border: rgba(15, 23, 42, 0.08);
+  --fx-ora-accent: #6c5ce7;
+  --fx-ora-text: #1e293b;
+  --fx-ora-muted: #64748b;
+}
+#fx-main-panel[data-theme="dark"] {
+  --fx-ora-card: #222630;
+  --fx-ora-sub: #1a1d25;
+  --fx-ora-border: rgba(255, 255, 255, 0.09);
+  --fx-ora-accent: #8b7cf8;
+  --fx-ora-text: #e2e8f0;
+  --fx-ora-muted: #94a3b8;
+}
+
+.fx-discover-oracle-ico {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #7c5dfa;
+}
+#fx-main-panel[data-theme="dark"] .fx-discover-oracle-ico {
+  color: #9b82ff;
+}
+.fx-ora-me-ico {
+  color: #a855f7;
+}
+#fx-main-panel[data-theme="dark"] .fx-ora-me-ico {
+  color: #c084fc;
+}
+.fx-ora-mono-svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.fx-ora-mono-svg.is-me {
+  width: 20px;
+  height: 20px;
+}
+.fx-ora-red-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+#fx-view-oracle {
+  display: none;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--fx-ora-sub);
+  color: var(--fx-ora-text);
+}
+#fx-view-oracle.active { display: flex; }
+
+.fx-ora-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--fx-ora-card);
+  border-bottom: 1px solid var(--fx-ora-border);
+  flex-shrink: 0;
+}
+.fx-ora-chapter {
+  font-size: calc(13px * var(--fx-font-scale, 1));
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-ora-fed-pill {
+  flex-shrink: 0;
+  border: 1px solid rgba(108, 92, 231, 0.32);
+  background: rgba(108, 92, 231, 0.1);
+  color: var(--fx-ora-accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: calc(11px * var(--fx-font-scale, 1));
+  cursor: pointer;
+}
+
+.fx-ora-guard-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(108, 92, 231, 0.1);
+  border-bottom: 1px solid rgba(108, 92, 231, 0.2);
+  font-size: calc(11.5px * var(--fx-font-scale, 1));
+  color: var(--fx-ora-accent);
+  flex-shrink: 0;
+}
+.fx-ora-guard-close {
+  border: none;
+  background: transparent;
+  color: var(--fx-ora-accent);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.fx-ora-stream {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 15px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.fx-ora-stream .fx-msg-wrapper.other {
+  max-width: 84%;
+}
+.fx-ora-avatar-img {
+  object-fit: contain;
+  background: var(--fx-ora-card);
+  border: 1px solid var(--fx-ora-border);
+  padding: 2px;
+  box-sizing: border-box;
+  cursor: default;
+}
+.fx-ora-bubble {
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
+}
+.fx-ora-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fx-ora-accent);
+  background: rgba(108, 92, 231, 0.12);
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Markdown 轻量排版 */
+.fx-ora-md-p { margin: 0 0 6px; }
+.fx-ora-md-p:last-child { margin-bottom: 0; }
+.fx-ora-md-h { font-weight: 700; margin: 8px 0 4px; line-height: 1.4; }
+.fx-ora-md-h1 { font-size: calc(14.5px * var(--fx-font-scale, 1)); }
+.fx-ora-md-h2 { font-size: calc(13.5px * var(--fx-font-scale, 1)); }
+.fx-ora-md-h3, .fx-ora-md-h4 { font-size: calc(12.8px * var(--fx-font-scale, 1)); }
+.fx-ora-md-list { margin: 4px 0 7px; padding-left: 18px; }
+.fx-ora-md-list li { margin-bottom: 3px; }
+.fx-ora-md-quote {
+  margin: 6px 0;
+  padding: 4px 9px;
+  border-left: 3px solid var(--fx-ora-accent);
+  background: var(--fx-ora-sub);
+  border-radius: 0 6px 6px 0;
+  color: var(--fx-ora-muted);
+}
+.fx-ora-md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--fx-ora-sub);
+  border: 1px solid var(--fx-ora-border);
+}
+.fx-ora-md-pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fx-ora-sub);
+  border: 1px solid var(--fx-ora-border);
+  overflow-x: auto;
+  font-size: 0.9em;
+  line-height: 1.45;
+}
+.fx-ora-md-hr {
+  border: none;
+  border-top: 1px solid var(--fx-ora-border);
+  margin: 8px 0;
+}
+
+.fx-ora-warn-box {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #d97706;
+  font-size: calc(11.5px * var(--fx-font-scale, 1));
+}
+.fx-ora-patches {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--fx-ora-sub);
+  border: 1px solid var(--fx-ora-border);
+}
+.fx-ora-patch-row { font-size: calc(11.5px * var(--fx-font-scale, 1)); margin-bottom: 5px; line-height: 1.45; }
+.fx-ora-patch-op {
+  display: inline-block; padding: 0 5px; border-radius: 4px; font-size: calc(10.5px * var(--fx-font-scale, 1));
+  background: rgba(108, 92, 231, 0.14); color: var(--fx-ora-accent); margin-right: 4px;
+}
+.fx-ora-patch-path { font-weight: 700; color: var(--fx-ora-text); }
+.fx-ora-patch-diff { color: var(--fx-ora-muted); }
+.fx-ora-patch-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+.fx-ora-sugs { margin-top: 9px; display: flex; flex-direction: column; gap: 6px; }
+.fx-ora-sug-card {
+  padding: 8px 10px; border-radius: 9px; background: var(--fx-ora-sub); border: 1px solid var(--fx-ora-border);
+}
+.fx-ora-sug-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.fx-ora-sug-title { font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 700; }
+.fx-ora-sug-text { font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-ora-muted); line-height: 1.5; }
+.fx-ora-sug-btns { display: flex; gap: 6px; margin-top: 6px; }
+
+.fx-ora-act-btn {
+  padding: 4px 10px; border-radius: 7px; border: 1px solid var(--fx-ora-border);
+  background: var(--fx-ora-card); color: var(--fx-ora-text); font-size: calc(11.5px * var(--fx-font-scale, 1)); cursor: pointer;
+}
+.fx-ora-act-btn.is-primary { background: #10b981; color: #ffffff; border-color: #10b981; }
+.fx-ora-act-btn.is-fill { background: var(--fx-ora-accent); color: #ffffff; border-color: var(--fx-ora-accent); }
+.fx-ora-act-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.fx-ora-quick-bar { display: flex; gap: 6px; padding: 6px 12px 4px; overflow-x: auto; flex-shrink: 0; }
+.fx-ora-qbtn {
+  flex-shrink: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--fx-ora-border);
+  background: var(--fx-ora-card); color: var(--fx-ora-text); font-size: calc(11.5px * var(--fx-font-scale, 1)); cursor: pointer;
+}
+.fx-ora-qbtn.is-undo { color: #d97706; border-color: rgba(245, 158, 11, 0.35); }
+
+.fx-ora-composer {
+  display: flex; gap: 8px; padding: 8px 12px 10px; background: var(--fx-ora-card);
+  border-top: 1px solid var(--fx-ora-border); flex-shrink: 0;
+}
+.fx-ora-input {
+  flex: 1; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--fx-ora-border);
+  background: var(--fx-ora-sub); color: var(--fx-ora-text); font-size: calc(12.5px * var(--fx-font-scale, 1)); outline: none;
+}
+.fx-ora-send-btn {
+  padding: 0 14px; border-radius: 9px; border: none; background: var(--fx-ora-accent);
+  color: #ffffff; font-weight: 600; font-size: calc(12.5px * var(--fx-font-scale, 1)); cursor: pointer;
+}
+.fx-ora-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.fx-ora-sheet-body { display: flex; flex-direction: column; gap: 10px; }
+.fx-ora-sel {
+  padding: 4px 8px; border-radius: 7px; border: 1px solid var(--fx-ora-border);
+  background: var(--fx-ora-sub); color: var(--fx-ora-text); font-size: calc(12px * var(--fx-font-scale, 1));
+}
+.fx-ora-sheet-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.fx-ora-danger-btn {
+  padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.1); color: #ef4444; cursor: pointer; font-size: calc(12px * var(--fx-font-scale, 1));
+}
+.fx-ora-custom-row { flex-direction: column; align-items: stretch; }
+.fx-ora-custom-ta {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--fx-ora-border); background: var(--fx-ora-sub); color: var(--fx-ora-text);
+  font-size: calc(12px * var(--fx-font-scale, 1)); resize: vertical; outline: none;
+}
+
+.fx-ora-ch-tip { font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-ora-muted); line-height: 1.5; }
+.fx-ora-ch-list { max-height: 48vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fx-ora-ch-group-title { font-size: calc(11.5px * var(--fx-font-scale, 1)); font-weight: 700; color: var(--fx-ora-accent); margin-bottom: 4px; }
+.fx-ora-ch-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 8px;
+  background: var(--fx-ora-sub); border: 1px solid var(--fx-ora-border); font-size: calc(12px * var(--fx-font-scale, 1)); cursor: pointer;
+}

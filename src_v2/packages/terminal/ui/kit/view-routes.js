@@ -8,6 +8,7 @@ import { getDisplayName } from '../../core/time-quote.js';
 
 export const OVERLAY_VIEW_MAP = {
   'set-general': { id: 'fx-view-set-general', title: '通用设置' },
+  'set-features': { id: 'fx-view-set-features', title: '功能设置' },
   'set-feixun': { id: 'fx-view-set-feixun', title: '飞讯设置' },
   'set-moments': { id: 'fx-view-set-moments', title: '动态设置' },
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
@@ -31,9 +32,10 @@ export function resolveTargetViewConfig() {
   const fromMomentsChat = uiState.chatReturnTarget?.type === 'moments';
   if (uiState.activeOverlayView) {
     const info = OVERLAY_VIEW_MAP[uiState.activeOverlayView] || { id: 'fx-view-set-general', title: '设置' };
+    const baseDepth = fromMomentsChat ? 3 : 2;
     return {
       ...info,
-      depth: fromMomentsChat ? 3 : 2,
+      depth: uiState.overlayReturnView ? baseDepth + 1 : baseDepth,
       showTabs: false,
       hdrBtns: ['#fx-back-btn'],
     };

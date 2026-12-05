@@ -13,6 +13,7 @@ import {
 } from './host-env.js';
 import { sharedQueue, uiHooks, withStoreLock } from './state.js';
 import { getFeixunGroups, getFeixunLogs, saveFeixunLogs } from './storage-config.js';
+import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { resolveGameDayKey } from './relation-sync.js';
 import {
@@ -334,7 +335,7 @@ export async function processAvailabilityTask(task) {
   let parsedResult = null;
   let lastError = null;
 
-  while (retryCount < maxRetries && sharedQueue.activeTaskId === task.taskId) {
+  while (retryCount < maxRetries && !isTaskCancelled(task)) {
     try {
       const raw = await callFeixunGenerateRaw({
         generation_id: task.taskId,
@@ -369,7 +370,7 @@ export async function processAvailabilityTask(task) {
       parsedResult = parsed;
       break;
     } catch (err) {
-      if (sharedQueue.activeTaskId !== task.taskId) return;
+      if (isTaskCancelled(task) || isCancelledError(err)) return;
       lastError = err;
       retryCount++;
       if (retryCount < maxRetries) {
@@ -381,7 +382,7 @@ export async function processAvailabilityTask(task) {
     }
   }
 
-  if (sharedQueue.activeTaskId !== task.taskId) return;
+  if (isTaskCancelled(task)) return;
 
   if (!parsedResult) {
     console.error(`[终端] 群聊「${groupName}」成员可用性筛查连续失败，未写入当日缓存:`, lastError);

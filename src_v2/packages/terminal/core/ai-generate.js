@@ -13,6 +13,12 @@ import {
   getHostWin, notify, generateUUID, resolveApiFn, apiGetChatMessages, apiGetLastMessageId,
 } from './host-env.js';
 import { sharedQueue } from './state.js';
+import {
+  createCancelledError,
+  isCancelledError,
+  isGenerationCancelled,
+  isTaskCancelled,
+} from './generation-stop.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
 import {
   getDisplayName,
@@ -256,20 +262,26 @@ export async function callFeixunGenerateRaw(generateConfig) {
   const cfg = generateConfig && typeof generateConfig === 'object' ? { ...generateConfig } : {};
   if (!cfg.generation_id) cfg.generation_id = generateUUID();
   const genId = String(cfg.generation_id);
+  if (isGenerationCancelled(genId)) throw createCancelledError();
   if (!(sharedQueue.inFlightGenIds instanceof Set)) sharedQueue.inFlightGenIds = new Set();
   sharedQueue.inFlightGenIds.add(genId);
   try {
+    let result;
     const directGenRaw = typeof generateRaw === 'function' ? generateRaw : null;
     const genFn = directGenRaw || resolveApiFn('generateRaw');
-    if (genFn) return await genFn(cfg);
-    const st = globalThis.SillyTavern || getHostWin()?.SillyTavern;
-    if (st && typeof st.getContext === 'function') {
-      const context = st.getContext();
+    if (genFn) {
+      result = await genFn(cfg);
+    } else {
+      const st = globalThis.SillyTavern || getHostWin()?.SillyTavern;
+      const context = st && typeof st.getContext === 'function' ? st.getContext() : null;
       if (context && typeof context.generateRaw === 'function') {
-        return await context.generateRaw(cfg);
+        result = await context.generateRaw(cfg);
+      } else {
+        throw new Error('generateRaw is not available');
       }
     }
-    throw new Error('generateRaw is not available');
+    if (isGenerationCancelled(genId)) throw createCancelledError();
+    return result;
   } finally {
     sharedQueue.inFlightGenIds.delete(genId);
   }
@@ -306,10 +318,10 @@ export async function safeGenerate(
   let aiResponse = '';
   let retryCount = 0;
   const maxRetries = 3;
-  while (retryCount < maxRetries && sharedQueue.activeTaskId === taskId) {
+  while (retryCount < maxRetries && !isTaskCancelled(taskId)) {
     try {
       const proEntryText = await getFeixunProEntry(charKey);
-      if (sharedQueue.activeTaskId !== taskId) return '';
+      if (isTaskCancelled(taskId)) return '';
       const generateConfig = {
         generation_id: taskId,
         should_silence: true,
@@ -340,7 +352,7 @@ export async function safeGenerate(
       };
 
       aiResponse = await callFeixunGenerateRaw(generateConfig);
-      if (sharedQueue.activeTaskId !== taskId) return '';
+      if (isTaskCancelled(taskId)) return '';
       const rawText = typeof aiResponse === 'string' ? aiResponse : '';
       const visibleText = stripThinkTags(rawText).trim();
       if (
@@ -354,7 +366,7 @@ export async function safeGenerate(
       aiResponse = rawText;
       break;
     } catch (innerE) {
-      if (sharedQueue.activeTaskId !== taskId) break;
+      if (isTaskCancelled(taskId) || isCancelledError(innerE)) return '';
       retryCount++;
       if (retryCount < maxRetries) {
         console.warn(`[终端] 生成失败，准备重试 (${retryCount}/${maxRetries})`, innerE);

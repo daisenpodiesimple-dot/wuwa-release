@@ -4,11 +4,15 @@
   overflow-y: auto;
   background: transparent;
 }
-#fx-view-me {
+#fx-view-me,
+#fx-view-set-features {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 0 18px;
   background: transparent;
+}
+#fx-view-set-features {
+  padding-top: 8px;
 }
 @keyframes fxMeTabSlide {
   from { transform: translateY(8px); }
