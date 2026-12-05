@@ -95,7 +95,7 @@ export async function openRedPacketModal(groupId, msgId) {
   if (!rp) return;
 
   const userClaimed = (rp.claims || []).some((c) => c.isUser);
-  if (rp.fromUser || userClaimed || rp.screenFailed) {
+  if (userClaimed || rp.screenPending || rp.screenFailed) {
     openRedPacketDetailView(groupId, msgId);
     return;
   }

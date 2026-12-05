@@ -325,11 +325,12 @@ export function openRedPacketPage(groupId) {
     const curBal = getPlayerBalance();
     let errTxt = '';
     if (rawCnt && cnt < 1) errTxt = '红包个数不能少于 1 个';
+    else if (rawCnt && cnt > memberCount) errTxt = `红包个数不能超过本群人数 (${memberCount} 人)`;
     else if (rawTot && cnt >= 1 && tot < cnt) errTxt = '单个红包金额不能低于 1 贝币';
     else if (rawTot && tot > curBal) errTxt = '超出当前可用贝币余额';
     $v.find('#fx-rp-err').text(errTxt);
     $v.find('#fx-rp-big-num').text(formatShellCredits(tot));
-    const isValid = cnt >= 1 && tot >= cnt && tot <= curBal;
+    const isValid = cnt >= 1 && cnt <= memberCount && tot >= cnt && tot <= curBal;
     $v.find('#fx-rp-send-btn').prop('disabled', !isValid);
   };
 
@@ -337,7 +338,7 @@ export function openRedPacketPage(groupId) {
     const cnt = Math.round(Number(parseDigits($v.find('#fx-rp-count').val())) || 0);
     const tot = calcTotal();
     const note = String($v.find('#fx-rp-note').val() || '').trim() || '恭喜发财，大吉大利';
-    if (cnt < 1 || tot < cnt) { notify('warning', '请填写合理的红包个数与金额'); return; }
+    if (cnt < 1 || cnt > memberCount || tot < cnt) { notify('warning', '请填写合理的红包个数与金额'); return; }
     if (tot > getPlayerBalance()) { notify('warning', '贝币余额不足'); return; }
     openFingerprintVerifyModal({
       title: `群聊红包 · ${group.name}`,

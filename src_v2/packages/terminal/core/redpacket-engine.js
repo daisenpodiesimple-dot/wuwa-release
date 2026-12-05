@@ -7,23 +7,14 @@ import { formatFeixunRedPacketTag } from '../../../shared/contracts/feixun-log-f
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { generateUUID, getNextMsgId, getPlayerName, notify } from './host-env.js';
 import { uiHooks, uiState, withStoreLock } from './state.js';
-import {
-  getFeixunGroups,
-  getFeixunLogs,
-  saveFeixunLogs,
-} from './storage-config.js';
+import { getFeixunGroups, getFeixunLogs, saveFeixunLogs } from './storage-config.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { cancelGroupQueueTasks } from './task-queue.js';
-import {
-  enqueueGroupAvailabilityScreen,
-  getUnscreenedGroupMembers,
-} from './availability-store.js';
+import { enqueueGroupAvailabilityScreen, getUnscreenedGroupMembers } from './availability-store.js';
 import { applyWalletTransaction, rollbackAndEraseLedgerEntries, splitRedPacketAmounts } from './economy-wallet.js';
 import { appendPaymentSystemNotice } from './transfer-engine.js';
-import {
-  buildPendingScheduleForRedPacket,
-  triggerRedPacketGroupReaction,
-} from './redpacket-reaction.js';
+import { dispatchFeixunSync } from './worldbook-sync.js';
+import { buildPendingScheduleForRedPacket, isRedPacketReadyForReaction, triggerRedPacketGroupReaction } from './redpacket-reaction.js';
 
 const activeRpTimers = new Map();
 
@@ -123,6 +114,8 @@ export async function sendPlayerRedPacket(groupId, { total, count, note = '' }) 
   }
   const group = getFeixunGroups()?.[groupId];
   if (!group) return { ok: false, reason: '未找到该群聊' };
+  const maxCnt = Math.max(1, (group.members || []).length);
+  if (cnt > maxCnt) return { ok: false, reason: `红包个数不能超过本群人数 (${maxCnt})` };
 
   const cleanNote = String(note || '恭喜发财，大吉大利').trim();
   const rpId = `rp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -220,7 +213,9 @@ export async function createIncomingGroupRedPacket(
 ) {
   const rpMode = 'lucky';
   const tot = Math.round(Number(total) || 0);
-  const cnt = Math.max(1, Math.round(Number(count) || 1));
+  const group = getFeixunGroups()?.[groupId];
+  const maxCnt = Math.max(1, (group?.members || []).length || 99);
+  const cnt = Math.min(maxCnt, Math.max(1, Math.round(Number(count) || 1)));
   if (!groupId || !groupId.startsWith('group_') || tot <= 0) return null;
 
   const cleanNote = String(note || '恭喜发财，大吉大利').trim();
@@ -327,6 +322,7 @@ export async function refundRedPacketRemainder(groupId, rpId) {
     });
   }
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, false);
+  dispatchFeixunSync().catch(() => {});
   notify('success', `已退回未领余款 ${formatShellCredits(remAmt)} 贝币`);
   return true;
 }
@@ -368,7 +364,10 @@ export async function claimIncomingRedPacket(groupId, msgId) {
     });
     rp.status = rp.slots.length === 0 ? 'empty' : 'claimed';
     item.content = formatFeixunRedPacketTag(rp);
-    appendPaymentSystemNotice(arr, `你领取了 ${rp.senderName} 的红包（${formatShellCredits(claimedAmount)} 贝币）`, getCurrentGameTime());
+    const claimNotice = rp.fromUser
+      ? `你领取了自己发的红包（${formatShellCredits(claimedAmount)} 贝币）`
+      : `你领取了 ${rp.senderName} 的红包（${formatShellCredits(claimedAmount)} 贝币）`;
+    appendPaymentSystemNotice(arr, claimNotice, getCurrentGameTime(), { subtype: 'rp_claim' });
     await saveFeixunLogs(allLogs);
     rpSnap = { ...rp };
   });
@@ -379,7 +378,7 @@ export async function claimIncomingRedPacket(groupId, msgId) {
   const groupName = getFeixunGroups()?.[groupId]?.name || '群聊';
   const claimRes = await applyWalletTransaction({
     delta: claimedAmount,
-    summary: `抢到「${groupName}」${rpSnap.senderName}的红包`,
+    summary: rpSnap.fromUser ? `抢到「${groupName}」自己发的红包` : `抢到「${groupName}」${rpSnap.senderName}的红包`,
     category: 'redpacket_in',
     counterpart: rpSnap.senderName,
     refId: rpSnap.rpId,
@@ -398,7 +397,8 @@ export async function claimIncomingRedPacket(groupId, msgId) {
   }
 
   if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
-  if (rpSnap.slots.length === 0 && !rpSnap.reacted) {
+  dispatchFeixunSync().catch(() => {});
+  if (isRedPacketReadyForReaction(rpSnap)) {
     await markRedPacketReacted(groupId, rpSnap.rpId);
     triggerRedPacketGroupReaction(groupId, rpSnap);
   }
@@ -439,11 +439,8 @@ export async function advancePendingRedPackets(groupId) {
           time: getCurrentGameTime(),
           ts: now,
         });
-        appendPaymentSystemNotice(
-          arr,
-          rp.fromUser ? `${nextClaimer.name} 领取了你的红包` : `${nextClaimer.name} 领取了 ${rp.senderName} 的红包`,
-          getCurrentGameTime()
-        );
+        const aiNotice = rp.fromUser ? `${nextClaimer.name} 领取了你的红包` : `${nextClaimer.name} 领取了 ${rp.senderName} 的红包`;
+        appendPaymentSystemNotice(arr, aiNotice, getCurrentGameTime(), { subtype: 'rp_claim' });
         itemChanged = true;
       }
       if (itemChanged) {
@@ -451,10 +448,7 @@ export async function advancePendingRedPackets(groupId) {
           rp.status = 'empty';
           rp.pendingSchedule = [];
         }
-        const doneClaiming =
-          rp.slots.length === 0 ||
-          (rp.pendingSchedule.length === 0 && rp.claims.length > 0 && (rp.fromUser || rp.claims.some((c) => c.isUser)));
-        if (doneClaiming && !rp.reacted) {
+        if (isRedPacketReadyForReaction(rp)) {
           rp.reacted = true;
           toReact.push({ ...rp, claims: rp.claims.slice() });
         }
@@ -469,6 +463,7 @@ export async function advancePendingRedPackets(groupId) {
   });
 
   if (changed && uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
+  if (changed && toReact.length > 0) dispatchFeixunSync().catch(() => {});
   toReact.forEach((rp) => triggerRedPacketGroupReaction(groupId, rp));
   needRescheduleIds.forEach((rpId) => {
     if (!activeRpTimers.has(`${groupId}|${rpId}`)) scheduleNextRedPacketTick(groupId, rpId);

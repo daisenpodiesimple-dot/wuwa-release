@@ -29,6 +29,7 @@ import {
   registerTerminalFeixunAssets,
 } from './group-assets-bridge.js';
 import { formatRelDeltaText } from './relation-sync.js';
+import { formatRedPacketDetailSuffix, isRedPacketClaimNotice } from './redpacket-reaction.js';
 
 export { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets };
 
@@ -117,15 +118,26 @@ export function formatConsolidatedRecordsText(recordsMap) {
       header = `[私聊|${getDisplayName(charKey)}]`;
     }
 
+    const liveByGlobalId = new Map();
+    (getFeixunLogs()?.[charKey] || []).forEach((m) => {
+      if (m && m.globalMsgId) liveByGlobalId.set(m.globalMsgId, m);
+    });
+
     const lines = [header];
     records.forEach((r) => {
-      const t = r.gameTime || '未知';
-      const body = fxWashEmojiTags(r.content);
+      if (isRedPacketClaimNotice(r)) return;
+      const live = (r.globalMsgId && liveByGlobalId.get(r.globalMsgId)) || r;
+      const t = live.gameTime || r.gameTime || '未知';
+      const body = fxWashEmojiTags(live.content);
       if (r.type === 'poke') {
         lines.push(`[${t}] 系统: ${body}`);
       } else {
         const sender = r.isUser ? userName : getDisplayName(r.senderName);
         lines.push(`[${t}] ${sender}${fxFormatQuoteForPrompt(r.replyTo)}: ${body}`);
+        if (live.type === 'redpacket' && live.redpacket) {
+          const rpDetail = formatRedPacketDetailSuffix(live, charKey);
+          if (rpDetail) lines.push(`[${t}] 系统: ${rpDetail}`);
+        }
         if (!r.isUser && r.relDelta) {
           const deltaTxt = formatRelDeltaText(r.relDelta);
           if (deltaTxt) {

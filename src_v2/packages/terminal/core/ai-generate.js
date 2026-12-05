@@ -20,6 +20,7 @@ import {
   fxWashEmojiTags,
   buildFeixunUserIdentityBlock,
 } from './time-quote.js';
+import { formatRedPacketContextLine, isRedPacketClaimNotice } from './redpacket-reaction.js';
 
 export { buildFeixunUserIdentityBlock };
 
@@ -372,13 +373,14 @@ export function buildFeixunContext(charKey, logs, batchIds) {
 
   const retainCount = cfg.retain_raw_count;
   const batchSet = new Set(batchIds || []);
+  const visibleLogs = (logs || []).filter((m) => !isRedPacketClaimNotice(m));
   const recentLogs =
     batchSet.size > 0
-      ? logs
+      ? visibleLogs
           .filter((m) => !batchSet.has(m.globalMsgId))
           .slice(-retainCount)
-          .concat(logs.filter((m) => batchSet.has(m.globalMsgId)))
-      : logs.slice(-retainCount);
+          .concat(visibleLogs.filter((m) => batchSet.has(m.globalMsgId)))
+      : visibleLogs.slice(-retainCount);
 
   if (recentLogs.length > 0) {
     contextStr += '【近期通讯记录】\n';
@@ -386,7 +388,11 @@ export function buildFeixunContext(charKey, logs, batchIds) {
       if (m.type === 'poke') {
         contextStr += `[${m.gameTime}] 系统: ${fxWashEmojiTags(m.content)}\n`;
       } else {
-        contextStr += `[${m.gameTime}] ${m.msgId} ${getDisplayName(m.senderName)}${fxFormatQuoteForPrompt(m.replyTo)}: ${fxWashEmojiTags(m.content)}\n`;
+        const body =
+          m.type === 'redpacket' && m.redpacket
+            ? formatRedPacketContextLine(m, charKey)
+            : fxWashEmojiTags(m.content);
+        contextStr += `[${m.gameTime}] ${m.msgId} ${getDisplayName(m.senderName)}${fxFormatQuoteForPrompt(m.replyTo)}: ${body}\n`;
       }
     });
   } else {

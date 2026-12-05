@@ -28,6 +28,7 @@ import { buildMomentsMainlineDigest } from './moments-planner.js';
 import { getForumConfig } from './forum-store.js';
 import { buildForumMainlineDigest } from './forum-planner.js';
 import { getBountyConfig, buildBountyMainlineDigest } from './bounty-store.js';
+import { formatRedPacketContextLine, isRedPacketClaimNotice } from './redpacket-reaction.js';
 
 const WB_PREFIX_FEIXUN = '[chat_history]_';
 const WB_PREFIX_MOMENTS = '[moments_history]_';
@@ -204,14 +205,18 @@ export async function syncFeixunToWorldbook(chatUid = null) {
       });
     }
     const retainCount = cfg.retain_raw_count;
-    const recentLogs = logs.slice(-retainCount);
+    const recentLogs = logs.filter((m) => !isRedPacketClaimNotice(m)).slice(-retainCount);
     contentStr += '[近期通讯记录]\n';
     if (recentLogs.length > 0) {
       recentLogs.forEach((m) => {
         if (m.type === 'poke') {
           contentStr += `[${m.gameTime}] 系统: ${fxWashEmojiTags(m.content)}\n`;
         } else {
-          contentStr += `[${m.gameTime}] ${getDisplayName(m.senderName)}${fxFormatQuoteForPrompt(m.replyTo)}: ${fxWashEmojiTags(m.content)}\n`;
+          const body =
+            m.type === 'redpacket' && m.redpacket
+              ? formatRedPacketContextLine(m, charKey)
+              : fxWashEmojiTags(m.content);
+          contentStr += `[${m.gameTime}] ${getDisplayName(m.senderName)}${fxFormatQuoteForPrompt(m.replyTo)}: ${body}\n`;
         }
       });
     } else {

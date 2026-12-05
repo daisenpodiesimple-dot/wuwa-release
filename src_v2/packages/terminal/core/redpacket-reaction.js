@@ -1,6 +1,6 @@
 /**
  * @file redpacket-reaction.js
- * @description 群聊红包缓慢抢领时间线生成、手气最佳统计与随机顺序群友反应联动
+ * @description 群聊红包缓慢抢领时间线生成、上下文实时详情序列化、手气最佳统计与随机顺序群友反应联动
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
@@ -10,10 +10,18 @@ import { calcMsgCount, getFeixunGroups, getFxGlobalConfig } from './storage-conf
 import { fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
-import { getEligibleGroupMembers } from './availability-store.js';
+import { getEligibleGroupMembers, isCharUnavailableToday } from './availability-store.js';
+
+const RP_CLAIM_NOTICE_RE = /领取了(?:你的|自己发的|.+?的)红包(?:（.+?）)?$/;
 
 function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis).map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`).join('、');
+}
+
+export function isRedPacketClaimNotice(msg) {
+  if (!msg || msg.type !== 'poke') return false;
+  if (msg.subtype === 'rp_claim') return true;
+  return RP_CLAIM_NOTICE_RE.test(String(msg.content || '').trim());
 }
 
 export function computeBestLuckyClaim(claims) {
@@ -21,9 +29,19 @@ export function computeBestLuckyClaim(claims) {
   return claims.reduce((best, cur) => (cur.amount > best.amount ? cur : best), claims[0]);
 }
 
+export function isRedPacketReadyForReaction(rp) {
+  if (!rp || rp.screenPending || rp.screenFailed || rp.reacted) return false;
+  const slotsLeft = Array.isArray(rp.slots) ? rp.slots.length : 0;
+  if (slotsLeft === 0) return true;
+  const schedLen = Array.isArray(rp.pendingSchedule) ? rp.pendingSchedule.length : 0;
+  const claims = Array.isArray(rp.claims) ? rp.claims : [];
+  if (schedLen > 0 || claims.length === 0) return false;
+  return Boolean(rp.fromUser || claims.some((c) => c.isUser));
+}
+
 export function buildPendingScheduleForRedPacket(groupId, rpObj) {
   const eligible = getEligibleGroupMembers(groupId).filter(
-    (k) => k !== rpObj.senderKey && !(rpObj.claims || []).some((c) => c.key === k)
+    (k) => !(rpObj.claims || []).some((c) => c.key === k)
   );
   const slotCount = Math.min(eligible.length, (rpObj.slots || []).length);
   if (slotCount <= 0) return [];
@@ -35,6 +53,89 @@ export function buildPendingScheduleForRedPacket(groupId, rpObj) {
     cursorTs += stepMin + Math.floor(Math.random() * stepSpan);
     return { key: memberKey, name: getDisplayName(memberKey), at: cursorTs };
   });
+}
+
+export function formatRedPacketDetailParts(rp, groupId) {
+  if (!rp) return '';
+  const claims = Array.isArray(rp.claims) ? rp.claims : [];
+  const totalCount = Math.max(1, Number(rp.count) || 1);
+  const slotsLeft = Array.isArray(rp.slots) ? rp.slots.length : Math.max(0, totalCount - claims.length);
+  const schedLeft = Array.isArray(rp.pendingSchedule) ? rp.pendingSchedule.length : 0;
+  const best =
+    claims.length > 0 && (slotsLeft === 0 || (claims.length >= 2 && schedLeft === 0))
+      ? computeBestLuckyClaim(claims)
+      : null;
+
+  const parts = [];
+  if (claims.length > 0) {
+    const claimTxt = claims
+      .map((c) => {
+        const tag = best && c.key === best.key ? (slotsLeft === 0 ? '(手气最佳)' : '(当前手气最佳)') : '';
+        return `${c.name} ${formatShellCredits(c.amount)}贝币${tag}`;
+      })
+      .join('、');
+    parts.push(`领取记录：${claimTxt}`);
+  } else {
+    parts.push('暂无人领取');
+  }
+
+  if (Number(rp.refundedAmount) > 0) {
+    parts.push(`未领余款 ${formatShellCredits(rp.refundedAmount)}贝币已退回`);
+  } else if (slotsLeft > 0 && !rp.screenPending && !rp.screenFailed) {
+    const group = getFeixunGroups()?.[groupId];
+    const members = Array.isArray(group?.members) ? group.members.filter(Boolean) : [];
+    const playerName = getPlayerName();
+    const totalMembers = members.length
+      ? (members.includes(playerName) ? members.length : members.length + 1)
+      : 0;
+    const claimedKeys = new Set(claims.map((c) => c.key));
+    const userClaimed = claims.some((c) => c.isUser);
+    const unavailNames = members
+      .filter((m) => m !== playerName && !claimedKeys.has(m) && isCharUnavailableToday(m))
+      .map((m) => getDisplayName(m));
+    const overflow = totalMembers > 0 ? Math.max(0, totalCount - totalMembers) : 0;
+
+    if (schedLeft === 0) {
+      const reasons = [];
+      if (unavailNames.length > 0) {
+        reasons.push(`群成员「${unavailNames.join('、')}」当前无法使用飞讯/暂不可联络，未能领取`);
+      }
+      if (!userClaimed && slotsLeft > unavailNames.length + overflow) {
+        reasons.push(`${playerName}尚未领取`);
+      }
+      if (overflow > 0) {
+        reasons.push(`另有 ${overflow} 份因超出本群 ${totalMembers} 人总人数而无人可领`);
+      }
+      parts.push(
+        reasons.length > 0
+          ? `未领情况：还剩 ${slotsLeft} 份未领取（${reasons.join('；')}）`
+          : `未领情况：还剩 ${slotsLeft} 份未领取`
+      );
+    } else {
+      parts.push(`尚有 ${slotsLeft} 份待领取`);
+    }
+  }
+  return parts.join('；');
+}
+
+export function formatRedPacketContextLine(msg, groupId) {
+  const rp = msg?.redpacket;
+  if (!rp) return String(msg?.content || '');
+  const modeLabel = rp.mode === 'normal' ? '普通' : '拼手气';
+  const claims = Array.isArray(rp.claims) ? rp.claims : [];
+  const totalCount = Math.max(1, Number(rp.count) || 1);
+  const note = String(rp.note || '恭喜发财，大吉大利').trim();
+  const detail = formatRedPacketDetailParts(rp, groupId);
+  return `[红包: ${note} | ${modeLabel} 共${formatShellCredits(rp.total)}贝币 | 已领 ${claims.length}/${totalCount} 份]${detail ? `（${detail}）` : ''}`;
+}
+
+export function formatRedPacketDetailSuffix(msg, groupId) {
+  const rp = msg?.redpacket;
+  if (!rp) return '';
+  const claims = Array.isArray(rp.claims) ? rp.claims : [];
+  const totalCount = Math.max(1, Number(rp.count) || 1);
+  const detail = formatRedPacketDetailParts(rp, groupId);
+  return detail ? `红包情况（${claims.length}/${totalCount} 份）：${detail}` : '';
 }
 
 export function triggerRedPacketGroupReaction(groupId, rpObj) {
@@ -57,10 +158,6 @@ export function triggerRedPacketGroupReaction(groupId, rpObj) {
   }
   if (speakers.length === 0) return;
 
-  const summaryLines = claims
-    .map((c) => `${c.name} 抢到 ${formatShellCredits(c.amount)} 贝币${best && c.key === best.key ? '（手气最佳）' : ''}`)
-    .join('；');
-  const directiveIntent = `群聊刚刚结束了「${rpObj.senderName}」发出的 ${formatShellCredits(rpObj.total)} 贝币红包（祝福语：${rpObj.note}）。领取结果：${summaryLines || '无人领取'}。请结合你是否抢到及手气情况在群里自然聊两句。`;
   const emojiListText = getEmojiListText();
   const hasSpoken = [getPlayerName()];
   const gameTime = getCurrentGameTime();
@@ -77,7 +174,6 @@ export function triggerRedPacketGroupReaction(groupId, rpObj) {
         emojiListText,
         msgCount: calcMsgCount(config, true),
         hasSpoken,
-        directiveIntent,
       },
     });
   });

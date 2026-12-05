@@ -32,7 +32,7 @@ function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis).map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`).join('、');
 }
 
-export function appendPaymentSystemNotice(logsArr, text, gameTime) {
+export function appendPaymentSystemNotice(logsArr, text, gameTime, extra = null) {
   logsArr.push({
     msgId: getNextMsgId(logsArr),
     globalMsgId: generateUUID(),
@@ -44,6 +44,7 @@ export function appendPaymentSystemNotice(logsArr, text, gameTime) {
     type: 'poke',
     isInjected: false,
     injectedFloorId: null,
+    ...(extra && typeof extra === 'object' ? extra : {}),
   });
 }
 

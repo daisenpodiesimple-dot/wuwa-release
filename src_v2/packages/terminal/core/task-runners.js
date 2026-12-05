@@ -353,7 +353,7 @@ ${FX_MEDIA_RULE_TEXT}
 ${buildMsgCountLimit(msgCount, 8)}
 9. 【状态判定】：如果你当前状态无法回复（比如死亡、身处异世界，或者单纯很忙），只输出 <fx_skip></fx_skip>，不输出任何 <sms> 或其它内容。
 10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:#编号]（例如 <sms>[引用:#8] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
-11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数" note="祝福语"/>，平常禁止每轮乱发。
+11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数(不超过本群总人数)" note="祝福语"/>，平常禁止每轮乱发。若上下文中最近有群红包，请结合领取金额、手气以及是否有群友因无法使用飞讯而留出未领空额自然互动。
 
 【时间流逝】
 回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 <fx_skip> 时省略。
@@ -374,7 +374,8 @@ ${buildMsgCountLimit(msgCount, 8)}
       const cM = attrs.match(/count\s*=\s*["']?(\d+)["']?/i);
       const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
       const tot = tM ? parseInt(tM[1], 10) : 0;
-      const cnt = cM ? parseInt(cM[1], 10) : 3;
+      const maxRpCnt = Math.max(1, (groupInfo?.members || []).length || 1);
+      const cnt = Math.min(maxRpCnt, Math.max(1, cM ? parseInt(cM[1], 10) : Math.min(3, maxRpCnt)));
       if (tot > 0 && (await createIncomingGroupRedPacket(charKey, currentSpeaker, { total: tot, count: cnt, mode: 'lucky', note: nM ? nM[1] : '', sourceTaskId: task.taskId }).catch(() => null))) sentRpCount++;
     }
     aiResponse = aiResponse.replace(rpSendRe, '').trim();
