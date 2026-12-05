@@ -25,6 +25,7 @@ function getPersistentRuntimeBucket() {
       isQueueRunning: false,
       currentTaskDesc: '',
       activeTaskId: null,
+      inFlightGenIds: new Set(),
       maskedCharKey: null,
       summaryQueue: [],
       isSummaryRunning: false,

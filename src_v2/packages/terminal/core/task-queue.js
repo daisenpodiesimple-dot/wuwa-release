@@ -42,7 +42,9 @@ import { getFeixunGroups } from './storage-config.js';
 const GROUP_INTERRUPT_TYPES = new Set(['group', 'poke', 'proactive']);
 
 function invokeStopAll(hw, thList) {
+  const directStopAll = typeof stopAllGeneration === 'function' ? stopAllGeneration : null;
   const stopAllCandidates = [
+    directStopAll,
     globalThis.stopAllGeneration,
     hw?.stopAllGeneration,
     ...thList.map((th) => (typeof th.stopAllGeneration === 'function' ? th.stopAllGeneration.bind(th) : null)),
@@ -51,48 +53,90 @@ function invokeStopAll(hw, thList) {
   for (const fn of stopAllCandidates) {
     try {
       const res = fn();
-      if (res && typeof res.then === 'function') { res.catch(() => {}); return true; }
-      if (res) return true;
+      if (res && typeof res.then === 'function') {
+        res.then((ok) => console.log('[终端] stopAllGeneration 异步结果:', ok)).catch(() => {});
+        return true;
+      }
+      if (res) {
+        console.log('[终端] 已通过 stopAllGeneration 停止所有生成');
+        return true;
+      }
     } catch { /* ignore */ }
   }
   return false;
 }
 
-function abortFeixunGeneration(genId, { allowStopAllFallback = false } = {}) {
+function collectByIdStopCandidates(hw, thList) {
+  const directStopById = typeof stopGenerationById === 'function' ? stopGenerationById : null;
+  return [
+    directStopById,
+    globalThis.stopGenerationById,
+    ...thList.map((th) => (typeof th.stopGenerationById === 'function' ? th.stopGenerationById.bind(th) : null)),
+    hw?.stopGenerationById,
+    resolveApiFn('stopGenerationById'),
+  ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
+}
+
+function abortFeixunGeneration(genIds, { allowStopAllFallback = false } = {}) {
   const hw = getHostWin();
   const thList = [globalThis.TavernHelper, hw?.TavernHelper].filter(Boolean);
-  let stopped = false;
+  const idList = Array.from(
+    new Set((Array.isArray(genIds) ? genIds : [genIds]).map((x) => String(x || '').trim()).filter(Boolean))
+  );
+  const byIdCandidates = collectByIdStopCandidates(hw, thList);
 
-  if (genId) {
-    const byIdCandidates = [
-      globalThis.stopGenerationById,
-      hw?.stopGenerationById,
-      ...thList.map((th) => (typeof th.stopGenerationById === 'function' ? th.stopGenerationById.bind(th) : null)),
-      resolveApiFn('stopGenerationById'),
-    ].filter((fn, idx, arr) => typeof fn === 'function' && arr.indexOf(fn) === idx);
-    for (const fn of byIdCandidates) {
+  const tryStopOneId = (genId) => {
+    for (let i = 0; i < byIdCandidates.length; i++) {
       try {
-        const res = fn(genId);
+        const res = byIdCandidates[i](genId);
         if (res && typeof res.then === 'function') {
-          stopped = true;
+          const rest = byIdCandidates.slice(i + 1);
           res
-            .then((ok) => {
-              if (!ok && allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
+            .then(async (ok) => {
+              if (ok) {
+                console.log('[终端] 已通过 stopGenerationById 停止生成:', genId);
+                return;
+              }
+              for (const nextFn of rest) {
+                try {
+                  const r2 = await nextFn(genId);
+                  if (r2) {
+                    console.log('[终端] 已通过备用 stopGenerationById 停止生成:', genId);
+                    return;
+                  }
+                } catch { /* ignore */ }
+              }
+              console.warn('[终端] stopGenerationById 未命中活跃生成:', genId);
+              if (allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
             })
             .catch(() => {
               if (allowStopAllFallback && !sharedQueue.isMainGenerating) invokeStopAll(hw, thList);
             });
-          break;
+          return true;
         }
-        if (res) { stopped = true; break; }
+        if (res) {
+          console.log('[终端] 已通过 stopGenerationById 停止生成:', genId);
+          return true;
+        }
       } catch { /* ignore */ }
     }
+    return false;
+  };
+
+  let anyStopped = false;
+  for (const genId of idList) {
+    if (tryStopOneId(genId)) anyStopped = true;
   }
 
-  if (!stopped && allowStopAllFallback && !sharedQueue.isMainGenerating) {
-    stopped = invokeStopAll(hw, thList);
+  if (!anyStopped) {
+    if (idList.length > 0) {
+      console.warn('[终端] stopGenerationById 未命中活跃生成:', idList, '候选数:', byIdCandidates.length);
+    }
+    if (allowStopAllFallback && !sharedQueue.isMainGenerating) {
+      anyStopped = invokeStopAll(hw, thList);
+    }
   }
-  return stopped;
+  return anyStopped;
 }
 
 export function cancelGroupQueueTasks(groupId, { exceptTaskId = null } = {}) {
@@ -156,7 +200,12 @@ export async function enqueueTask(task) {
 }
 
 export async function stopAllFeixunQueueTasks() {
-  const stopId = sharedQueue.activeTaskId || sharedQueue.generationQueue[0]?.taskId || null;
+  const inFlight = sharedQueue.inFlightGenIds instanceof Set ? Array.from(sharedQueue.inFlightGenIds) : [];
+  const stopIds = [
+    ...inFlight,
+    sharedQueue.activeTaskId,
+    sharedQueue.generationQueue[0]?.taskId,
+  ].filter(Boolean);
   sharedQueue.generationQueue.forEach((t) => {
     if (t) t._cancelled = true;
   });
@@ -165,7 +214,7 @@ export async function stopAllFeixunQueueTasks() {
   sharedQueue.activeTaskId = null;
   sharedQueue.maskedCharKey = null;
   sharedQueue.currentTaskDesc = '';
-  abortFeixunGeneration(stopId, { allowStopAllFallback: true });
+  abortFeixunGeneration(stopIds, { allowStopAllFallback: true });
   syncSharedQueueLength();
   uiHooks.updateGlobalBannerUI();
   notify('warning', '已停止所有飞讯后台任务。');
@@ -180,6 +229,16 @@ export async function stopAllFeixunQueueTasks() {
   }
   await dispatchFeixunSync();
   checkAndEnqueueSummaries();
+}
+
+export function stopSummaryQueueTasks() {
+  const inFlight = sharedQueue.inFlightGenIds instanceof Set ? Array.from(sharedQueue.inFlightGenIds) : [];
+  const sumIds = inFlight.filter((id) => String(id).startsWith('fx_sum_'));
+  sharedQueue.summaryQueue = [];
+  sharedQueue.isSummaryRunning = false;
+  if (sumIds.length > 0) abortFeixunGeneration(sumIds, { allowStopAllFallback: false });
+  uiHooks.updateGlobalBannerUI();
+  notify('info', '已停止后台记忆归档任务。');
 }
 
 export async function startQueueProcessor() {

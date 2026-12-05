@@ -13,7 +13,7 @@ import {
 } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
 import { getCurrentGameTime, fxValidateTime } from '../core/time-quote.js';
-import { stopAllFeixunQueueTasks } from '../core/task-queue.js';
+import { stopAllFeixunQueueTasks, stopSummaryQueueTasks } from '../core/task-queue.js';
 import { checkAndFireDueCheckpoints } from '../core/mainline-coordinator.js';
 import { closeFxModal, createDynamicModal } from './kit/overlay.js';
 import { syncPanelHeaderHeight } from './kit/media.js';
@@ -42,7 +42,11 @@ export function updateGlobalBannerUI() {
     $bar.find('#fx-stop-queue-btn').on('click', (e) => { e.stopPropagation(); stopAllFeixunQueueTasks(); });
     $panel.addClass('fx-has-global-status');
   } else if (sharedQueue.isSummaryRunning && sLen > 0) {
-    $bar.html(`<span><i class="fa-solid fa-book-bookmark fa-fade" style="margin-right:6px;"></i>后台记忆归档中 (剩余 ${sLen} 批)...</span>`).css('display', 'flex');
+    $bar.html(
+      `<span><i class="fa-solid fa-book-bookmark fa-fade" style="margin-right:6px;"></i>后台记忆归档中 (剩余 ${sLen} 批)...</span>` +
+      `<button type="button" id="fx-stop-summary-btn" style="background:#e53e3e;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;cursor:pointer;">停止</button>`
+    ).css('display', 'flex');
+    $bar.find('#fx-stop-summary-btn').on('click', (e) => { e.stopPropagation(); stopSummaryQueueTasks(); });
     $panel.addClass('fx-has-global-status');
   } else {
     $bar.empty().hide();

@@ -10,7 +10,7 @@ import {
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
 } from '../data/ai-prompts-data.js';
 import {
-  getHostWin, notify, resolveApiFn, apiGetChatMessages, apiGetLastMessageId,
+  getHostWin, notify, generateUUID, resolveApiFn, apiGetChatMessages, apiGetLastMessageId,
 } from './host-env.js';
 import { sharedQueue } from './state.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
@@ -253,16 +253,26 @@ export async function getFeixunProEntry(charKey) {
 }
 
 export async function callFeixunGenerateRaw(generateConfig) {
-  const genFn = resolveApiFn('generateRaw');
-  if (genFn) return await genFn(generateConfig);
-  const st = globalThis.SillyTavern || getHostWin()?.SillyTavern;
-  if (st && typeof st.getContext === 'function') {
-    const context = st.getContext();
-    if (context && typeof context.generateRaw === 'function') {
-      return await context.generateRaw(generateConfig);
+  const cfg = generateConfig && typeof generateConfig === 'object' ? { ...generateConfig } : {};
+  if (!cfg.generation_id) cfg.generation_id = generateUUID();
+  const genId = String(cfg.generation_id);
+  if (!(sharedQueue.inFlightGenIds instanceof Set)) sharedQueue.inFlightGenIds = new Set();
+  sharedQueue.inFlightGenIds.add(genId);
+  try {
+    const directGenRaw = typeof generateRaw === 'function' ? generateRaw : null;
+    const genFn = directGenRaw || resolveApiFn('generateRaw');
+    if (genFn) return await genFn(cfg);
+    const st = globalThis.SillyTavern || getHostWin()?.SillyTavern;
+    if (st && typeof st.getContext === 'function') {
+      const context = st.getContext();
+      if (context && typeof context.generateRaw === 'function') {
+        return await context.generateRaw(cfg);
+      }
     }
+    throw new Error('generateRaw is not available');
+  } finally {
+    sharedQueue.inFlightGenIds.delete(genId);
   }
-  throw new Error('generateRaw is not available');
 }
 
 export function buildCustomApiOption() {

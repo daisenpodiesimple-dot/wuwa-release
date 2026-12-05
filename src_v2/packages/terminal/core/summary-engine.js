@@ -133,6 +133,8 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
       let aiResponse = '';
       try {
         aiResponse = await callFeixunGenerateRaw({
+          generation_id: `fx_sum_${generateUUID()}`,
+          should_silence: true,
           should_stream: shouldStreamCustomApi(),
           ordered_prompts: messages,
           custom_api: buildCustomApiOption(),
