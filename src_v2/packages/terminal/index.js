@@ -13,6 +13,7 @@ import { DisposableStore } from '../../shared/utils/dom.js';
 import { publishCgGalleryGlobals } from '../../shared/contracts/cg-gallery-api.js';
 import { FEIXUN_DB } from './data/feixun-db.js';
 import shellChatCss from './ui/styles/shell-chat.css';
+import chatAppearanceCss from './ui/styles/chat-appearance.css';
 import contactListCss from './ui/styles/contact-list.css';
 import contactProfileCss from './ui/styles/contact-profile.css';
 import wechatNavCss from './ui/styles/wechat-nav.css';
@@ -285,7 +286,7 @@ async function bootTerminalRuntime() {
   // 注入整合样式表与正文图卡公共样式表
   const styleEl = doc.createElement('style');
   styleEl.id = 'fx-style';
-  styleEl.textContent = `${shellChatCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${paymentDetailCss}\n${bountyCss}\n${oracleCss}\n${motionCss}`;
+  styleEl.textContent = `${shellChatCss}\n${chatAppearanceCss}\n${contactListCss}\n${contactProfileCss}\n${wechatNavCss}\n${meTabCss}\n${modalsSettingsCss}\n${settingsTabsExtraCss}\n${cgGalleryCss}\n${mainlineSmsCss}\n${momentsCss}\n${forumCss}\n${forumDetailCss}\n${chatComposerCss}\n${chatMediaCardsCss}\n${paymentCss}\n${paymentDetailCss}\n${bountyCss}\n${oracleCss}\n${motionCss}`;
   (doc.head || doc.body).appendChild(styleEl);
 
   if (!doc.getElementById('cg-card-style')) {

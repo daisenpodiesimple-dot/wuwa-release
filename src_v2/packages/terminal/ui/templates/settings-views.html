@@ -107,8 +107,14 @@
       <div class="fx-set-group-hdr"><span>会话外观</span></div>
       <div class="fx-set-card">
         <div id="fx-skin-preview" aria-label="会话外观预览">
-          <span class="fx-msg-wrapper other"><span class="fx-msg-bubble">你到了吗？</span></span>
-          <span class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span></span>
+          <div class="fx-msg-wrapper other">
+            <div class="fx-msg-sender"><span>守岸人</span></div>
+            <span class="fx-msg-bubble">你到了吗？</span>
+          </div>
+          <div class="fx-msg-wrapper mine">
+            <span class="fx-msg-bubble">我在信标旁边。</span>
+            <div class="fx-msg-quote">守岸人: 你到了吗？</div>
+          </div>
         </div>
         <div class="fx-set-row">
           <div class="lbl"><b>聊天背景</b></div>
@@ -133,14 +139,17 @@
           <div class="lbl"><b>对话框气泡</b></div>
           <div class="ctl">
             <select id="fx-bubbles" class="fx-skin-select">
-              <option value="none">原版简约</option>
-              <option value="80810001">默认气泡</option>
+              <option value="none">默认（原版简约）</option>
               <option value="80810002">盘古终端</option>
               <option value="80810003">波仔啵啵</option>
               <option value="80810004">大卫·马丁内斯</option>
               <option value="80810005">烤粘糕</option>
             </select>
           </div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>消息文字加粗</b><small>提升花纹气泡与背景图上的阅读清晰度</small></div>
+          <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-appearance-bold"><span class="fx-slider"></span></label></div>
         </div>
         <output id="fx-appearance-note" role="status"></output>
       </div>
