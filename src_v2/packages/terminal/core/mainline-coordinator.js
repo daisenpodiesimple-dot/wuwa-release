@@ -226,7 +226,7 @@ async function executePostTurnSettle() {
       return;
     }
 
-    await reconcileMainlineWindow();
+    await reconcileMainlineWindow(14, { excludeEnsureFloorId: latestId });
     const statData = extractFloorStatData(latestMsg);
     await syncMvuOnSceneNpcContacts(statData);
     const floorTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || curTime;

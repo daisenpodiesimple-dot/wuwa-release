@@ -28,6 +28,8 @@ import {
 import { deletePhysicalFeixunMessages } from './physical-sync.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
 
+const settlingTransferKeys = new Set();
+
 function getEmojiListText() {
   return Object.keys(FEIXUN_DB.emojis).map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`).join('、');
 }
@@ -194,7 +196,7 @@ export async function createIncomingTransfer(charKey, amount, note = '', meta = 
       uiHooks.showBallNotify?.({
         kind: 'message',
         title: getDisplayName(charKey),
-        body: `向你转账 ${formatShellCredits(cleanAmount)} 贝币`,
+        body: `向你转账 ${formatShellCredits(amt)} 贝币`,
         targetType: 'chat',
         targetKey: charKey,
       });
@@ -204,52 +206,85 @@ export async function createIncomingTransfer(charKey, amount, note = '', meta = 
 }
 
 export async function settleIncomingTransfer(charKey, msgId, action = 'accept') {
-  const logs = getFeixunLogs()?.[charKey] || [];
-  const found = logs.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
-  if (!found || found.transfer.fromUser || found.transfer.status !== 'pending') {
-    return { ok: false, reason: '该转账已处理' };
+  if (!charKey || !msgId) return { ok: false, reason: '转账参数无效' };
+  const lockKey = `${charKey}::${msgId}`;
+  if (settlingTransferKeys.has(lockKey)) {
+    return { ok: false, reason: '转账处理中，请勿重复操作' };
   }
-  const targetTransfer = { ...found.transfer };
-  const displayName = getDisplayName(charKey);
-  const nextStatus = action === 'refund' ? 'refunded' : 'accepted';
-
-  if (nextStatus === 'accepted') {
-    const res = await applyWalletTransaction({
-      delta: targetTransfer.amount,
-      summary: `收取${displayName}的转账${targetTransfer.note ? `(${targetTransfer.note})` : ''}`,
-      category: 'transfer_in',
-      counterpart: displayName,
-      refId: targetTransfer.txId,
-      mvuLine: `[飞讯收款] 收取${displayName}转账 | +${formatShellCredits(targetTransfer.amount)}贝币 | 终端已入账`,
+  settlingTransferKeys.add(lockKey);
+  try {
+    let targetTransfer = null;
+    await withStoreLock(async () => {
+      const logs = getFeixunLogs()?.[charKey] || [];
+      const found = logs.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
+      if (!found || found.transfer.fromUser || found.transfer.status !== 'pending') return;
+      targetTransfer = { ...found.transfer };
     });
-    if (!res.ok) return res;
+    if (!targetTransfer) {
+      return { ok: false, reason: '该转账已处理' };
+    }
+
+    const displayName = getDisplayName(charKey);
+    const nextStatus = action === 'refund' ? 'refunded' : 'accepted';
+    let walletRes = null;
+    if (nextStatus === 'accepted') {
+      walletRes = await applyWalletTransaction({
+        delta: targetTransfer.amount,
+        summary: `收取${displayName}的转账${targetTransfer.note ? `(${targetTransfer.note})` : ''}`,
+        category: 'transfer_in',
+        counterpart: displayName,
+        refId: targetTransfer.txId,
+        mvuLine: `[飞讯收款] 收取${displayName}转账 | +${formatShellCredits(targetTransfer.amount)}贝币 | 终端已入账`,
+      });
+      if (!walletRes?.ok) return walletRes || { ok: false, reason: '入账失败' };
+    }
+
+    let committed = false;
+    try {
+      await withStoreLock(async () => {
+        const allLogs = getFeixunLogs();
+        const arr = allLogs[charKey] || [];
+        const item = arr.find((m) => m && m.msgId === msgId && m.transfer);
+        if (!item || item.transfer.fromUser || item.transfer.status !== 'pending') return;
+        item.transfer.status = nextStatus;
+        item.transfer.settledAt = Date.now();
+        if (walletRes?.mvuLine) {
+          if (!Array.isArray(item.transfer.mvuLedgerLines)) item.transfer.mvuLedgerLines = [];
+          item.transfer.mvuLedgerLines.push(walletRes.mvuLine);
+        }
+        item.content = formatFeixunTransferTag({
+          amount: item.transfer.amount,
+          note: item.transfer.note,
+          status: nextStatus,
+        });
+        appendPaymentSystemNotice(
+          arr,
+          nextStatus === 'accepted'
+            ? `你已收取 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`
+            : `你已退还 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`,
+          getCurrentGameTime()
+        );
+        await saveFeixunLogs(allLogs);
+        committed = true;
+      });
+    } finally {
+      if (!committed && nextStatus === 'accepted' && walletRes?.ok) {
+        await rollbackAndEraseLedgerEntries({
+          delta: -targetTransfer.amount,
+          allowClamp: true,
+          refIds: targetTransfer.txId ? [targetTransfer.txId] : [],
+          ledgerLines: walletRes.mvuLine ? [walletRes.mvuLine] : [],
+        }).catch(() => {});
+      }
+    }
+    if (!committed) return { ok: false, reason: '该转账已处理' };
+
+    if (uiState.currentChatChar === charKey) uiHooks.renderChatMessages(charKey, true);
+    notify('success', nextStatus === 'accepted' ? `已收款 ${formatShellCredits(targetTransfer.amount)} 贝币` : '已退还转账');
+    return { ok: true, status: nextStatus };
+  } finally {
+    settlingTransferKeys.delete(lockKey);
   }
-
-  await withStoreLock(async () => {
-    const allLogs = getFeixunLogs();
-    const arr = allLogs[charKey] || [];
-    const item = arr.find((m) => m && m.msgId === msgId && m.transfer);
-    if (!item || item.transfer.status !== 'pending') return;
-    item.transfer.status = nextStatus;
-    item.transfer.settledAt = Date.now();
-    item.content = formatFeixunTransferTag({
-      amount: item.transfer.amount,
-      note: item.transfer.note,
-      status: nextStatus,
-    });
-    appendPaymentSystemNotice(
-      arr,
-      nextStatus === 'accepted'
-        ? `你已收取 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`
-        : `你已退还 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`,
-      getCurrentGameTime()
-    );
-    await saveFeixunLogs(allLogs);
-  });
-
-  if (uiState.currentChatChar === charKey) uiHooks.renderChatMessages(charKey, true);
-  notify('success', nextStatus === 'accepted' ? `已收款 ${formatShellCredits(targetTransfer.amount)} 贝币` : '已退还转账');
-  return { ok: true, status: nextStatus };
 }
 
 export async function cancelOutgoingTransfer(charKey, msgId) {

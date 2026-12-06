@@ -11,7 +11,7 @@ import {
   BOUNTY_RULE_PROMPT,
 } from '../data/bounty-prompts.js';
 import { getHostWin, notify } from './host-env.js';
-import { sharedQueue, uiHooks, uiState } from './state.js';
+import { sharedQueue, uiHooks, uiState, withStoreLock } from './state.js';
 import { isTaskCancelled, isCancelledError } from './generation-stop.js';
 import { enqueueTask } from './task-queue.js';
 import { getCurrentGameTime, getDisplayName, isPostludeModeActive } from './time-quote.js';
@@ -399,52 +399,58 @@ export async function handleMainlineBountyDones(doneList, floorId) {
   }
 }
 
+const claimingBountyIds = new Set();
+
 /**
  * 核销并领取委托赏金（状态锁死 completed，写入 `_贝币账本` 杜绝重复索酬）
  */
 export async function claimBountyReward(bountyId, { manual = false } = {}) {
-  const snap = getBountyStore().items.find((b) => b && b.id === bountyId);
-  if (!snap) return false;
-  if (snap.status === 'completed') { notify('info', '该委托已结清报酬'); return false; }
-  if (snap.status !== 'ready_to_claim' && !(manual && snap.status === 'active')) return false;
-
-  if (!snap.alreadyPaidInMainline) {
-    const res = await applyWalletTransaction({
-      delta: snap.reward,
-      summary: `委托结清 #${snap.id} ${snap.title}`,
-      category: 'bounty_reward',
-      counterpart: snap.issuerName,
-      refId: snap.id,
-      mvuLine: `[委托已结清] #${snap.id} ${snap.title}(${snap.issuerName}) | +${formatShellCredits(snap.reward)}贝币 | 终端托管已入账，禁重复索酬`,
+  if (!bountyId || claimingBountyIds.has(bountyId)) return false;
+  claimingBountyIds.add(bountyId);
+  try {
+    const snap = await withStoreLock(async () => {
+      const hit = getBountyStore().items.find((b) => b && b.id === bountyId);
+      return hit ? { ...hit, bonusItems: Array.isArray(hit.bonusItems) ? hit.bonusItems.slice() : [] } : null;
     });
-    if (!res.ok) { notify('error', res.reason || '领赏失败'); return false; }
-  }
+    if (!snap) return false;
+    if (snap.status === 'completed') { notify('info', '该委托已结清报酬'); return false; }
+    if (snap.status !== 'ready_to_claim' && !(manual && snap.status === 'active')) return false;
 
-  const grantedNames =
-    Array.isArray(snap.bonusItems) && snap.bonusItems.length > 0 && !snap.bonusGranted
-      ? await grantBountyBonusItems(snap.bonusItems)
-      : [];
+    if (!snap.alreadyPaidInMainline) {
+      const res = await applyWalletTransaction({
+        delta: snap.reward, summary: `委托结清 #${snap.id} ${snap.title}`,
+        category: 'bounty_reward', counterpart: snap.issuerName, refId: snap.id,
+        mvuLine: `[委托已结清] #${snap.id} ${snap.title}(${snap.issuerName}) | +${formatShellCredits(snap.reward)}贝币 | 终端托管已入账，禁重复索酬`,
+      });
+      if (!res.ok) { notify('error', res.reason || '领赏失败'); return false; }
+    }
+    const grantedNames = snap.bonusItems.length > 0 && !snap.bonusGranted
+      ? await grantBountyBonusItems(snap.bonusItems) : [];
 
-  await mutateBountyStore((store) => {
-    const item = store.items.find((b) => b && b.id === bountyId);
-    if (!item) return;
-    item.status = 'completed';
-    item.completedAt = getCurrentGameTime();
-    if (grantedNames.length > 0) item.bonusGranted = true;
-    if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
-  });
+    let saved = false;
+    await mutateBountyStore((store) => {
+      const item = store.items.find((b) => b && b.id === bountyId);
+      if (!item || item.status === 'completed') return;
+      item.status = 'completed';
+      item.completedAt = getCurrentGameTime();
+      if (grantedNames.length > 0) item.bonusGranted = true;
+      if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
+      saved = true;
+    });
+    if (!saved) return false;
 
-  await syncMomentsToWorldbookIfNeeded();
-  uiHooks.renderBountyView?.();
-  uiHooks.updateDiscoverBadge?.();
-  const giftHint = grantedNames.length > 0 ? `，附赠已入库：${grantedNames.join('、')}` : '';
-  notify(
-    'success',
-    snap.alreadyPaidInMainline
+    await syncMomentsToWorldbookIfNeeded();
+    uiHooks.renderBountyView?.();
+    uiHooks.updateDiscoverBadge?.();
+    const giftHint = grantedNames.length > 0 ? `，附赠已入库：${grantedNames.join('、')}` : '';
+    const okMsg = snap.alreadyPaidInMainline
       ? `委托 #${snap.id} 已核销（正文已结算，未重复入账${giftHint}）`
-      : `已领取委托报酬 ${formatShellCredits(snap.reward)} 贝币${giftHint}`
-  );
-  return true;
+      : `已领取委托报酬 ${formatShellCredits(snap.reward)} 贝币${giftHint}`;
+    notify('success', okMsg);
+    return true;
+  } finally {
+    claimingBountyIds.delete(bountyId);
+  }
 }
 
 /** 删楼 / 重 roll 对账：若某条待领赏委托对应的完成楼层已被删或标签消失，自动回退为进行中 */

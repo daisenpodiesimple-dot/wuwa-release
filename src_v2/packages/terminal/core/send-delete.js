@@ -50,6 +50,8 @@ export {
   handleSendMessageBatch,
 };
 
+const editingCharKeys = new Set();
+
 export function updateBatchBarUI() {
   const p$ = getJQ();
   if (!p$) return;
@@ -256,71 +258,73 @@ export async function fxBatchDelete() {
 }
 
 export async function fxEditMessage(charKey, msgId) {
-  const logs = getFeixunLogs()[charKey] || [];
-  const targetIndex = logs.findIndex((m) => m.msgId === msgId);
-  if (targetIndex === -1) return;
+  if (!charKey || editingCharKeys.has(charKey)) return;
+  editingCharKeys.add(charKey);
+  try {
+    const logs = getFeixunLogs()[charKey] || [];
+    const targetIndex = logs.findIndex((m) => m.msgId === msgId);
+    if (targetIndex === -1) return;
 
-  let runStart = targetIndex;
-  while (runStart > 0) {
-    const prev = logs[runStart - 1];
-    if (prev && prev.isUser && prev.type !== 'poke') runStart--;
-    else break;
-  }
-  const removedMessages = logs.slice(runStart);
-  const survivingMsgIdSet = new Set(logs.slice(0, runStart).map((m) => m?.msgId).filter(Boolean));
-  const userMessages = [];
-  for (let i = runStart; i < logs.length; i++) {
-    const item = logs[i];
-    if (item && item.isUser && item.type !== 'poke') {
-      userMessages.push(item);
-    } else break;
-  }
-  const affectedSums = findAffectedSummaries(
-    charKey,
-    removedMessages.map((m) => m.msgId)
-  );
-  const relSummary = summarizeMessagesRelDeltas(removedMessages);
-  const econSummary = summarizeMessagesEconomy(removedMessages, charKey);
-  let confirmMsg =
-    '确定要撤回此消息及其之后的所有回复吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
-  if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
-  if (relSummary.hasChange) {
-    confirmMsg += `\n\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`;
-  }
-  confirmMsg += formatEconomyConfirmHint(econSummary);
-  if (!hostConfirm(confirmMsg)) return;
-
-  if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
-  const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
-  const removedGlobalIdSet = new Set(removedMessages.map((m) => m?.globalMsgId).filter(Boolean));
-  fxPurgePendingLogs(charKey, removedIdSet);
-  fxPurgeQuietPending(charKey, removedGlobalIdSet);
-  const draftUserMessages = userMessages.filter((m) => m && m.type !== 'transfer' && m.type !== 'redpacket');
-  const p$ = getJQ();
-  if (p$) {
-    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
-      const $row = p$(this);
-      const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
-      if (rid && removedIdSet.has(rid)) $row.remove();
-    });
-    while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
-      p$('#fx-chat-area').children().last().remove();
+    let runStart = targetIndex;
+    while (runStart > 0) {
+      const prev = logs[runStart - 1];
+      if (prev && prev.isUser && prev.type !== 'poke') runStart--;
+      else break;
     }
-    if (draftUserMessages.length > 0) {
-      uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
+    const removedMessages = logs.slice(runStart);
+    const survivingMsgIdSet = new Set(logs.slice(0, runStart).map((m) => m?.msgId).filter(Boolean));
+    const userMessages = [];
+    for (let i = runStart; i < logs.length; i++) {
+      const item = logs[i];
+      if (item && item.isUser && item.type !== 'poke') {
+        userMessages.push(item);
+      } else break;
     }
-  }
-  uiHooks.updateSendButtonIcon();
-  notify(
-    'success',
-    `已撤回 ${removedMessages.length} 条记录${
-      affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
-    }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
-      econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
-    }`
-  );
+    const affectedSums = findAffectedSummaries(
+      charKey,
+      removedMessages.map((m) => m.msgId)
+    );
+    const relSummary = summarizeMessagesRelDeltas(removedMessages);
+    const econSummary = summarizeMessagesEconomy(removedMessages, charKey);
+    let confirmMsg =
+      '确定要撤回此消息及其之后的所有回复吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
+    if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
+    if (relSummary.hasChange) {
+      confirmMsg += `\n\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`;
+    }
+    confirmMsg += formatEconomyConfirmHint(econSummary);
+    if (!hostConfirm(confirmMsg)) return;
 
-  (async () => {
+    if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
+    const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
+    const removedGlobalIdSet = new Set(removedMessages.map((m) => m?.globalMsgId).filter(Boolean));
+    fxPurgePendingLogs(charKey, removedIdSet);
+    fxPurgeQuietPending(charKey, removedGlobalIdSet);
+    const draftUserMessages = userMessages.filter((m) => m && m.type !== 'transfer' && m.type !== 'redpacket');
+    const p$ = getJQ();
+    if (p$) {
+      p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
+        const $row = p$(this);
+        const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
+        if (rid && removedIdSet.has(rid)) $row.remove();
+      });
+      while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
+        p$('#fx-chat-area').children().last().remove();
+      }
+      if (draftUserMessages.length > 0) {
+        uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
+      }
+    }
+    uiHooks.updateSendButtonIcon();
+    notify(
+      'success',
+      `已撤回 ${removedMessages.length} 条记录${
+        affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
+      }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
+        econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
+      }`
+    );
+
     try {
       await withStoreLock(async () => {
         const freshLogs = getFeixunLogs();
@@ -347,5 +351,7 @@ export async function fxEditMessage(charKey, msgId) {
     } catch (e) {
       console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);
     }
-  })();
+  } finally {
+    editingCharKeys.delete(charKey);
+  }
 }

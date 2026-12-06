@@ -215,7 +215,8 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
     }
   }
   if (importedCount > 0) {
-    if (getFxGlobalConfig().sync_mode === 'worldbook') {
+    const injectMode = getFxGlobalConfig().inject_mode;
+    if (injectMode === 'worldbook' || injectMode === 'both') {
       dispatchFeixunSync().catch(() => {});
     }
     if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, true);
@@ -224,8 +225,9 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
   return { importedCount, incomingCount };
 }
 
-export async function reconcileMainlineWindow(windowSize = 14) {
+export async function reconcileMainlineWindow(windowSize = 14, options = {}) {
   if (sharedQueue.isMainGenerating) return;
+  const excludeEnsureFloorId = options?.excludeEnsureFloorId ?? null;
   const lastId = apiGetLastMessageId();
   if (lastId < 0) return;
 
@@ -269,12 +271,14 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     validGroupHashes.set(m.message_id, new Set(parsed.groups.map((x) => x.hash)));
     validSeedHashes.set(m.message_id, new Set((parsed.forumSeeds || []).map((x) => x.hash)));
     validBountyDoneIds.set(m.message_id, new Set((parsed.bountyDones || []).map((x) => x.bountyId)));
-    parsed.messages.forEach((x) => validMessagesToEnsure.push(x));
-    (parsed.transfers || []).forEach((x) => validTransfersToEnsure.push(x));
-    if (parsed.bountyDones && parsed.bountyDones.length > 0) {
-      validBountyDonesByFloor.set(m.message_id, parsed.bountyDones);
+    if (m.message_id !== excludeEnsureFloorId) {
+      parsed.messages.forEach((x) => validMessagesToEnsure.push(x));
+      (parsed.transfers || []).forEach((x) => validTransfersToEnsure.push(x));
+      if (parsed.bountyDones && parsed.bountyDones.length > 0) {
+        validBountyDonesByFloor.set(m.message_id, parsed.bountyDones);
+      }
+      (parsed.forumSeeds || []).forEach((x) => validSeedsToEnsure.push(x));
     }
-    (parsed.forumSeeds || []).forEach((x) => validSeedsToEnsure.push(x));
   }
 
   let logsChanged = false;
@@ -349,7 +353,8 @@ export async function reconcileMainlineWindow(windowSize = 14) {
     await handleMainlineBountyDones(doneList, fId);
   }
   if (logsChanged || unreadChanged) {
-    if (getFxGlobalConfig().sync_mode === 'worldbook') dispatchFeixunSync().catch(() => {});
+    const injectMode = getFxGlobalConfig().inject_mode;
+    if (injectMode === 'worldbook' || injectMode === 'both') dispatchFeixunSync().catch(() => {});
     uiHooks.updateFloatingBallBadge();
     if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
     else uiHooks.buildContactList();
@@ -402,7 +407,7 @@ export function readMainlineContextForPrompt() {
       pendingAppts.forEach((a) => lines.push(`- ${a.targetRaw} | 时间：${a.dueTimeStr || '待定'} | ${a.detail}`));
     }
 
-    if (cfg.sync_mode !== 'worldbook') {
+    if (cfg.inject_mode !== 'worldbook') {
       const allLogs = getFeixunLogs();
       const pendingBg = [];
       Object.keys(allLogs).forEach((k) => {
