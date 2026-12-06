@@ -98,7 +98,6 @@ export function bindSettingsModalsEvents() {
     const isDark = p$('#fx-main-panel').attr('data-theme') === 'dark';
     p$('#fx-theme-switch').prop('checked', isDark);
     p$('#fx-cfg-hidebackdrop').prop('checked', Boolean(cfg.hide_backdrop));
-    p$('#fx-cfg-jbenhance').prop('checked', cfg.jb_enhance !== false);
     p$('#fx-cfg-heightvh').val(cfg.panel_height_vh); p$('#val-heightvh').val(cfg.panel_height_vh);
     p$('#fx-cfg-opacity').val(cfg.panel_opacity); p$('#val-opacity').val(cfg.panel_opacity);
     p$('#fx-cfg-fontsize').val(cfg.ui_font_size); p$('#val-fontsize').val(cfg.ui_font_size);
@@ -138,7 +137,6 @@ export function bindSettingsModalsEvents() {
       ...cur,
       panel_height_vh: Math.max(55, Math.min(100, parseInt(p$('#fx-cfg-heightvh').val(), 10) || 90)),
       hide_backdrop: p$('#fx-cfg-hidebackdrop').is(':checked'),
-      jb_enhance: p$('#fx-cfg-jbenhance').is(':checked'),
       panel_opacity: Math.max(50, Math.min(100, parseInt(p$('#fx-cfg-opacity').val(), 10) || 100)),
       ui_font_size: Math.max(11, Math.min(20, parseInt(p$('#fx-cfg-fontsize').val(), 10) || 13)),
       terminal_icon_angle: Number.isNaN(rawAngle) ? 0 : Math.max(-180, Math.min(180, rawAngle)),
@@ -189,7 +187,6 @@ export function bindSettingsModalsEvents() {
   bindTerminalIconSettingsEvents(p$, { fxPaintSlider, saveSettings });
 
   p$('#fx-cfg-hidebackdrop').on('change', () => saveSettings({ hide_backdrop: p$('#fx-cfg-hidebackdrop').is(':checked') }));
-  p$('#fx-cfg-jbenhance').on('change', () => saveSettings({ jb_enhance: p$('#fx-cfg-jbenhance').is(':checked') }));
 
   p$('#fx-view-set-general input[type="range"], #fx-view-set-feixun input[type="range"]').on('input change', function (ev) {
     const mn = parseInt(this.min, 10);
@@ -310,7 +307,6 @@ export function bindSettingsModalsEvents() {
       ...cur,
       panel_height_vh: def.panel_height_vh,
       hide_backdrop: def.hide_backdrop,
-      jb_enhance: def.jb_enhance,
       panel_opacity: def.panel_opacity,
       ui_font_size: def.ui_font_size,
       terminal_icon: def.terminal_icon,

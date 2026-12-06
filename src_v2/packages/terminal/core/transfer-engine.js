@@ -253,20 +253,25 @@ export async function settleIncomingTransfer(charKey, msgId, action = 'accept') 
 }
 
 export async function cancelOutgoingTransfer(charKey, msgId) {
-  const logs = getFeixunLogs()?.[charKey] || [];
-  const found = logs.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
-  if (!found || !found.transfer.fromUser || found.transfer.status !== 'pending') {
-    return { ok: false, reason: '该转账已处理' };
-  }
-  const tx = { ...found.transfer };
-  const displayName = getDisplayName(charKey);
-
+  let found = null;
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();
     const arr = allLogs[charKey] || [];
+    const hit = arr.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
+    if (!hit || !hit.transfer.fromUser || hit.transfer.status !== 'pending') return;
+    found = { ...hit, transfer: { ...hit.transfer } };
     allLogs[charKey] = arr.filter((m) => m && m.msgId !== msgId);
     await saveFeixunLogs(allLogs);
   });
+  if (!found) {
+    return { ok: false, reason: '该转账已处理' };
+  }
+  const tx = found.transfer;
+  const displayName = getDisplayName(charKey);
+
+  try {
+    await deletePhysicalFeixunMessages(charKey, [found]);
+  } catch { /* ignore */ }
 
   await rollbackAndEraseLedgerEntries({
     delta: tx.amount,
@@ -277,7 +282,6 @@ export async function cancelOutgoingTransfer(charKey, msgId) {
   });
 
   try {
-    await deletePhysicalFeixunMessages(charKey, [found]);
     await dispatchFeixunSync();
   } catch { /* ignore */ }
 

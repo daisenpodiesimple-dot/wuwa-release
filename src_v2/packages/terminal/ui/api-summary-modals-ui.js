@@ -88,6 +88,7 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     p$('#fx-api-fields').toggleClass('is-open', Boolean(api.enabled));
     fxPaintSliders();
     p$('#fx-api-stream').prop('checked', Boolean(api.should_stream));
+    p$('#fx-cfg-jbenhance').prop('checked', cfg.jb_enhance !== false);
     p$('#fx-api-think-auto').prop('checked', api.thinking_mode_auto !== false);
     p$('#fx-api-think-select').val(
       ['gemini', 'gflash', 'glm', 'deepseek'].includes(api.thinking_mode) ? api.thinking_mode : 'gemini'
@@ -201,6 +202,11 @@ export function bindApiAndSummaryModalsEvents(disposables) {
   p$('#fx-api-model').on('input change', () => { saveApiSettings(); updateThinkUI(); });
   p$('#fx-api-think-auto').on('change', () => { updateThinkUI(); saveApiSettings(); });
   p$('#fx-api-stream, #fx-api-think-select').on('change', saveApiSettings);
+  p$('#fx-cfg-jbenhance').on('change', async function () {
+    const cfg = getFxGlobalConfig();
+    cfg.jb_enhance = p$(this).is(':checked');
+    await saveFxGlobalConfig(cfg);
+  });
   p$('#fx-api-modelselect').on('change', function () {
     const m = p$(this).val();
     if (m) p$('#fx-api-model').val(m);

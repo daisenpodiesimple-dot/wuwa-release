@@ -71,18 +71,20 @@ export function openTransferActionModal(charKey, msgId) {
   `);
 
   const $m = p$('#' + modalId);
-  $m.find('#fx-tx-accept-btn').on('click', async () => {
-    await settleIncomingTransfer(charKey, msgId, 'accept');
-    closeFxModal($m, { remove: true });
-  });
-  $m.find('#fx-tx-refund-btn').on('click', async () => {
-    await settleIncomingTransfer(charKey, msgId, 'refund');
-    closeFxModal($m, { remove: true });
-  });
-  $m.find('#fx-tx-cancel-out-btn').on('click', async () => {
-    await cancelOutgoingTransfer(charKey, msgId);
-    closeFxModal($m, { remove: true });
-  });
+  let acting = false;
+  const runAction = async (fn) => {
+    if (acting) return;
+    acting = true;
+    $m.find('#fx-tx-accept-btn, #fx-tx-refund-btn, #fx-tx-cancel-out-btn').prop('disabled', true);
+    try {
+      await fn();
+    } finally {
+      closeFxModal($m, { remove: true });
+    }
+  };
+  $m.find('#fx-tx-accept-btn').on('click', () => runAction(() => settleIncomingTransfer(charKey, msgId, 'accept')));
+  $m.find('#fx-tx-refund-btn').on('click', () => runAction(() => settleIncomingTransfer(charKey, msgId, 'refund')));
+  $m.find('#fx-tx-cancel-out-btn').on('click', () => runAction(() => cancelOutgoingTransfer(charKey, msgId)));
   openFxModal($m);
 }
 

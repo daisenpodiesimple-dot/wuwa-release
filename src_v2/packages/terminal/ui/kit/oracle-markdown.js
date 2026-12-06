@@ -76,14 +76,17 @@ export function renderOracleMarkdown(rawText) {
       out.push(`<li>${renderInline(escHtml(ulMatch[1]))}</li>`);
       continue;
     }
-    const olMatch = rawLine.match(/^\s*\d+[.)]\s+(.+)$/);
+    const olMatch = rawLine.match(/^\s*(\d+)[.)]\s+(.+)$/);
     if (olMatch) {
+      const itemNum = parseInt(olMatch[1], 10);
       if (listType !== 'ol') {
         closeList();
         listType = 'ol';
-        out.push('<ol class="fx-ora-md-list is-ol">');
+        const startAttr = Number.isFinite(itemNum) && itemNum !== 1 ? ` start="${itemNum}"` : '';
+        out.push(`<ol class="fx-ora-md-list is-ol"${startAttr}>`);
       }
-      out.push(`<li>${renderInline(escHtml(olMatch[1]))}</li>`);
+      const valAttr = Number.isFinite(itemNum) ? ` value="${itemNum}"` : '';
+      out.push(`<li${valAttr}>${renderInline(escHtml(olMatch[2]))}</li>`);
       continue;
     }
     closeList();

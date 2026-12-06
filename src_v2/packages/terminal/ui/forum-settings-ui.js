@@ -1,10 +1,8 @@
 /**
  * @file forum-settings-ui.js
- * @description 索拉论坛二级设置页（四区解锁进度、刷新帖数 1~5、随机地区角色数、自动回应与后台刷新、独立世界书注入深度与清空数据）
+ * @description 索拉论坛二级设置页（刷新帖数 1~5、随机地区角色数、自动回应与后台刷新、独立世界书注入深度与清空数据）
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
-import { FORUM_CHANNELS } from '../data/forum-config.js';
 import { getJQ, notify, hostConfirm } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
 import { syncForumToWorldbook } from '../core/worldbook-sync.js';
@@ -14,40 +12,9 @@ import {
   saveForumConfig,
   clearAllForum,
 } from '../core/forum-store.js';
-import { getForumUnlockStatus } from '../core/forum-planner.js';
 import { openOverlayView } from './shell-layout.js';
 import { fxPaintSliders, bindNumEdit } from './settings-modals-ui.js';
 import { openForumDigestModal } from './forum-tab-ui.js';
-
-function renderForumUnlockProgressCard() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $box = p$('#fx-frm-set-unlock-list');
-  if (!$box.length) return;
-  const stMap = getForumUnlockStatus();
-  const rows = FORUM_CHANNELS.map((ch) => {
-    const info = stMap[ch.id];
-    const cnt = info?.count || 0;
-    const min = info?.minRequired || 3;
-    const ok = Boolean(info?.unlocked);
-    const pct = Math.min(100, Math.round((cnt / min) * 100));
-    const names = (info?.friends || []).slice(0, 6).join('、');
-    const subTxt = ok
-      ? `已开放 · 已结识 ${cnt} 位${ch.region}好友${names ? `（${names}${cnt > 6 ? ' 等' : ''}）` : ''}`
-      : `还差 ${Math.max(0, min - cnt)} 位${ch.region}好友开放${names ? `（已结识：${names}）` : ''}`;
-    return (
-      `<div class="fx-frm-unlock-row${ok ? ' is-open' : ''}">` +
-        `<div class="fx-frm-unlock-top">` +
-          `<span class="fx-frm-unlock-name">${escHtml(ch.name)}</span>` +
-          `<span class="fx-frm-unlock-cnt">${ok ? '已开放' : `${cnt}/${min}`}</span>` +
-        `</div>` +
-        `<div class="fx-frm-unlock-bar"><span style="width:${pct}%"></span></div>` +
-        `<div class="fx-frm-unlock-sub">${escHtml(subTxt)}</div>` +
-      `</div>`
-    );
-  }).join('');
-  $box.html(rows);
-}
 
 export function fillForumSettingsUI() {
   const p$ = getJQ();
@@ -69,7 +36,6 @@ export function fillForumSettingsUI() {
   p$('#fx-frm-cfg-synclimit').val(cfg.sync_limit);
   p$('#val-frmsynclim').val(cfg.sync_limit);
   p$('#fx-frm-cfg-syncdepth').val(cfg.sync_depth);
-  renderForumUnlockProgressCard();
 }
 
 export function openForumSettingsView() {

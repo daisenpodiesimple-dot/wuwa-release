@@ -18,6 +18,12 @@ export const FX_EVENT_PHONE_PREFS_CHANGED = 'fx-phone-prefs-changed';
 /** 飞讯主脚本资源表初始化完成事件名 */
 export const FX_EVENT_ASSETS_READY = 'fx-assets-ready';
 
+/** 飞讯小手机向主脚本请求当前会话外观（壁纸/气泡）事件名 */
+export const FX_EVENT_APPEARANCE_REQUEST = 'fx-phone-appearance-request';
+
+/** 飞讯主脚本会话外观变更或就绪广播事件名 */
+export const FX_EVENT_APPEARANCE_CHANGED = 'fx-phone-appearance-changed';
+
 /** 小手机本地偏好存储键名（严禁更改以兼容老存档） */
 export const FX_PHONE_PREFS_LS_KEY = 'fx_phone_card_prefs';
 

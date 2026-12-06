@@ -5,6 +5,8 @@
 
 import { getHostWindow } from '../../shared/bridge/host.js';
 import {
+  FX_EVENT_APPEARANCE_CHANGED,
+  FX_EVENT_APPEARANCE_REQUEST,
   FX_EVENT_ASSETS_READY,
   FX_EVENT_PHONE_PREFS_CHANGED,
   getFeixunAssets,
@@ -178,6 +180,11 @@ function mountFeixunPhoneCard() {
   // 监听父窗口跨楼层同步事件与飞讯资源就绪通知（页面卸载自动解绑）
   try {
     const hostWin = getHostWindow();
+    const syncSkin = () => {
+      hostWin.dispatchEvent(new hostWin.CustomEvent(FX_EVENT_APPEARANCE_REQUEST, { detail: { target: shell } }));
+    };
+    disposables.listen(hostWin, FX_EVENT_APPEARANCE_CHANGED, syncSkin);
+    syncSkin();
     disposables.listen(hostWin, FX_EVENT_PHONE_PREFS_CHANGED, (ev) => {
       const detail = /** @type {CustomEvent} */ (ev)?.detail;
       if (!detail) return;

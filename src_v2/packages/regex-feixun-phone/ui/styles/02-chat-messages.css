@@ -318,3 +318,36 @@
 .fxp-shell[data-theme="light"] .fxp-lm-road-sub { stroke: #ffffff; }
 .fxp-shell[data-theme="light"] .fxp-lm-road-main { stroke: #fde08d; }
 .fxp-shell[data-theme="light"] .fxp-lm-road-accent { stroke: #ffffff; }
+
+/* 飞讯会话外观同步（壁纸 + 鸣潮游戏气泡皮肤） */
+.fxp-shell[data-fx-has-wallpaper] #fxp-chat {
+  background-image: linear-gradient(rgba(22, 40, 50, 0.22), rgba(22, 40, 50, 0.3)), var(--fx-game-scene);
+  background-size: cover;
+  background-position: center;
+}
+.fxp-shell[data-fx-game-skin] .fxp-wrap .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  background: none;
+  position: relative;
+  isolation: isolate;
+  box-shadow: none;
+  border: 0;
+  padding: 11px 20px;
+  color: var(--fx-game-ink);
+}
+.fxp-shell[data-fx-game-skin] .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before {
+  content: "";
+  position: absolute;
+  inset: -2px -3px;
+  border: solid transparent;
+  border-width: 11px 20px;
+  border-image: var(--fx-game-bubble) 25 55 25 58 fill / 11px 20px stretch;
+  z-index: -1;
+  pointer-events: none;
+}
+.fxp-shell[data-fx-game-skin] .fxp-wrap.other .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  color: #ffffff;
+}
+.fxp-shell[data-fx-game-skin] .fxp-wrap.other .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before {
+  border-image-source: var(--fx-game-plain);
+  transform: scaleX(-1);
+}

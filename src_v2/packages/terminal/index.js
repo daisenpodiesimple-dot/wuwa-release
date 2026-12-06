@@ -89,6 +89,7 @@ import { bindGlobalEmojiPreview } from './ui/kit/emoji-preview.js';
 import { bindGlobalInlineEmojiRetry } from './ui/kit/media.js';
 import { bindGroupModalsEvents } from './ui/group-modals-ui.js';
 import { bindSettingsModalsEvents } from './ui/settings-modals-ui.js';
+import { bindChatAppearance } from './ui/chat-appearance.js';
 import { renderCheckpointsMonitor } from './ui/mainline-settings-ui.js';
 import { bindApiAndSummaryModalsEvents } from './ui/api-summary-modals-ui.js';
 import {
@@ -318,6 +319,7 @@ async function bootTerminalRuntime() {
   mountAndBindBountyUI();
   mountAndBindOracleUI();
   bindSettingsModalsEvents();
+  bindChatAppearance(disposables);
   bindMomentsSettingsEvents();
   bindForumSettingsEvents();
   bindBountySettingsEvents();

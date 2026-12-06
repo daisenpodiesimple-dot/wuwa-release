@@ -80,16 +80,6 @@
     </div>
 
     <div class="fx-set-sec">
-      <div class="fx-set-group-hdr"><span>生成与兼容</span></div>
-      <div class="fx-set-card">
-        <div class="fx-set-row">
-          <div class="lbl"><b>加强破限</b><small>降低严格审查渠道下的空回与拦截概率，直连无审查渠道可按需关闭</small></div>
-          <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jbenhance" checked><span class="fx-slider"></span></label></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="fx-set-sec">
       <div class="fx-set-group-hdr"><span>存储空间</span></div>
       <div class="fx-set-card">
         <div class="fx-set-row">
@@ -113,6 +103,49 @@
 
 <div class="fx-view fx-set-scope" id="fx-view-set-feixun" data-theme="light" data-swipe-back="1">
   <div class="fx-set-sub-scroll fx-set-body">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>会话外观</span></div>
+      <div class="fx-set-card">
+        <div id="fx-skin-preview" aria-label="会话外观预览">
+          <span class="fx-msg-wrapper other"><span class="fx-msg-bubble">你到了吗？</span></span>
+          <span class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span></span>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>聊天背景</b></div>
+          <div class="ctl">
+            <select id="fx-wallpaper" class="fx-skin-select">
+              <option value="default">默认背景</option>
+              <option value="80820002">甜咖时光</option>
+              <option value="80820004">I miss you all the time</option>
+              <option value="80820005">华灯初上</option>
+              <option value="upload">我的图片</option>
+            </select>
+          </div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>自选背景图</b><small>压缩后仅存本机浏览器</small></div>
+          <div class="ctl">
+            <button type="button" class="fx-set-btn" id="fx-wallpaper-upload-btn">选择图片</button>
+            <input type="file" id="fx-wallpaper-file" accept="image/png,image/jpeg,image/webp,image/avif" hidden>
+          </div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>对话框气泡</b></div>
+          <div class="ctl">
+            <select id="fx-bubbles" class="fx-skin-select">
+              <option value="none">原版简约</option>
+              <option value="80810001">默认气泡</option>
+              <option value="80810002">盘古终端</option>
+              <option value="80810003">波仔啵啵</option>
+              <option value="80810004">大卫·马丁内斯</option>
+              <option value="80810005">烤粘糕</option>
+            </select>
+          </div>
+        </div>
+        <output id="fx-appearance-note" role="status"></output>
+      </div>
+    </div>
+
     <div class="fx-set-sec">
       <div class="fx-set-group-hdr"><span>消息与记忆</span></div>
       <div class="fx-set-card">
@@ -362,6 +395,10 @@
         </div>
       </div>
       <div class="fx-set-row" style="border-top:1px solid var(--s-line-soft);">
+        <div class="lbl"><b>加强破限</b><small>降低严格审查渠道下的空回与拦截概率，直连无审查渠道可按需关闭</small></div>
+        <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jbenhance" checked><span class="fx-slider"></span></label></div>
+      </div>
+      <div class="fx-set-row">
         <div class="lbl"><b>自动识别思维链模式</b></div>
         <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-think-auto" checked><span class="fx-slider"></span></label></div>
       </div>
