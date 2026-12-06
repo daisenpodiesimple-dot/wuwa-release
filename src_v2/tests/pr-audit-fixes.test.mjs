@@ -230,7 +230,7 @@ test('grantBountyBonusItems 在 MVU 写库返回 false 时返回空数组', asyn
   });
 });
 
-test('physical-floor-merge 同批合并两段不连续楼层时扣减前置删楼偏移并更新 injectedFloorId', async () => {
+test('physical-floor-merge 老并入新、仅删老楼，删楼后全量重扫修正所有保留楼层位移与 injectedFloorId', async () => {
   const keys = [
     'getVariables',
     'insertOrAssignVariables',
@@ -246,6 +246,7 @@ test('physical-floor-merge 同批合并两段不连续楼层时扣减前置删�
           { globalMsgId: 'g2', injectedFloorId: 3 },
           { globalMsgId: 'g3', injectedFloorId: 5 },
           { globalMsgId: 'g4', injectedFloorId: 6 },
+          { globalMsgId: 'g5', injectedFloorId: 8 },
         ],
       },
     };
@@ -258,6 +259,8 @@ test('physical-floor-merge 同批合并两段不连续楼层时扣减前置删�
       { message_id: 4, role: 'assistant', message: 'story2', data: {} },
       { message_id: 5, role: 'user', message: 'fx', data: { is_feixun_record: true, fx_char: '秧秧', fx_records: [{ globalMsgId: 'g3' }] } },
       { message_id: 6, role: 'user', message: 'fx', data: { is_feixun_record: true, fx_char: '秧秧', fx_records: [{ globalMsgId: 'g4' }] } },
+      { message_id: 7, role: 'assistant', message: 'story3', data: {} },
+      { message_id: 8, role: 'user', message: 'fx', data: { is_feixun_record: true, fx_char: '秧秧', fx_records: [{ globalMsgId: 'g5' }] } },
     ];
 
     globalThis.getVariables = (opts) => (opts?.type === 'global' ? globalVars : chatVars);
@@ -271,7 +274,10 @@ test('physical-floor-merge 同批合并两段不连续楼层时扣减前置删�
     globalThis.setChatMessages = async (updates) => {
       for (const u of updates) {
         const hit = messages.find((m) => m.message_id === u.message_id);
-        if (hit) Object.assign(hit, { data: u.data, message: u.message });
+        if (hit) {
+          if (u.data !== undefined) hit.data = u.data;
+          if (u.message !== undefined) hit.message = u.message;
+        }
       }
     };
     globalThis.deleteChatMessages = async (ids) => {
@@ -283,12 +289,27 @@ test('physical-floor-merge 同批合并两段不连续楼层时扣减前置删�
 
     await mergeAdjacentFeixunFloors();
 
-    // 删除楼层 3 与 6 后，原楼层 5 前移为 4
-    const secondAnchor = messages.find((m) => m.message_id === 4);
-    assert.equal(secondAnchor?.data?.fx_owner_floor_id, 4);
+    // 删掉老楼 2 和 5 后：原 [2,3] 保留最新楼层并迁移至 2，[5,6] 保留最新楼层并迁移至 4，独立楼层 8 前移至 6
+    const keptFloors = messages.filter((m) => m.data?.is_feixun_record);
+    assert.deepEqual(
+      keptFloors.map((m) => m.message_id),
+      [2, 4, 6]
+    );
+    assert.deepEqual(
+      keptFloors.map((m) => m.data?.fx_owner_floor_id),
+      [2, 4, 6]
+    );
+    assert.deepEqual(
+      keptFloors[0]?.data?.fx_records_map?.秧秧?.map((r) => r.globalMsgId),
+      ['g1', 'g2']
+    );
+    assert.deepEqual(
+      keptFloors[1]?.data?.fx_records_map?.秧秧?.map((r) => r.globalMsgId),
+      ['g3', 'g4']
+    );
     assert.deepEqual(
       chatVars.feixun_logs.秧秧.map((r) => r.injectedFloorId),
-      [2, 2, 4, 4]
+      [2, 2, 4, 4, 6]
     );
   });
 });

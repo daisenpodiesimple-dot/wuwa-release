@@ -5,10 +5,7 @@
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import {
-  BOUNTY_COT_PROMPT,
-  BOUNTY_FORMAT_LOCK,
-  BOUNTY_REGION_OPTIONS,
-  BOUNTY_RULE_PROMPT,
+  BOUNTY_COT_PROMPT, BOUNTY_FORMAT_LOCK, BOUNTY_REGION_OPTIONS, BOUNTY_RULE_PROMPT,
 } from '../data/bounty-prompts.js';
 import { getHostWin, notify } from './host-env.js';
 import { sharedQueue, uiHooks, uiState, withStoreLock } from './state.js';
@@ -17,30 +14,20 @@ import { enqueueTask } from './task-queue.js';
 import { getCurrentGameTime, getDisplayName, isPostludeModeActive } from './time-quote.js';
 import { loadBatchProEntries } from './moments-engine.js';
 import {
-  buildCustomApiOption,
-  buildFeixunScanInject,
-  callFeixunGenerateRaw,
-  getFeixunFrontPrompts,
-  shouldStreamCustomApi,
-  stripThinkTags,
+  buildCustomApiOption, buildFeixunScanInject, callFeixunGenerateRaw,
+  getFeixunFrontPrompts, shouldStreamCustomApi, stripThinkTags,
 } from './ai-generate.js';
-import { applyWalletTransaction, getPlayerBalance, grantBountyBonusItems } from './economy-wallet.js';
 import {
-  getActiveBounties,
-  getBountyAutoState,
-  getBountyConfig,
-  getBountyStore,
-  mutateBountyStore,
-  saveBountyAutoState,
+  applyWalletTransaction, getPlayerBalance, grantBountyBonusItems, rollbackAndEraseLedgerEntries,
+} from './economy-wallet.js';
+import {
+  getActiveBounties, getBountyAutoState, getBountyConfig,
+  getBountyStore, mutateBountyStore, saveBountyAutoState,
 } from './bounty-store.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import {
-  buildBountyPoolPromptLines,
-  buildBountyThinkingMessages,
-  resolveBountyIssuerMeta,
-  resolveBountyRegionContext,
-  sampleBountyCandidatePool,
-  sampleBountyReferenceKeywords,
+  buildBountyPoolPromptLines, buildBountyThinkingMessages, resolveBountyIssuerMeta,
+  resolveBountyRegionContext, sampleBountyCandidatePool, sampleBountyReferenceKeywords,
 } from './bounty-planner.js';
 
 export { BOUNTY_REGION_OPTIONS, resolveBountyRegionContext };
@@ -274,12 +261,7 @@ export async function processBountyTask(task) {
 
     uiHooks.updateDiscoverBadge?.();
     if (newItems.length > 0) {
-      uiHooks.showBallNotify?.({
-        kind: 'bounty',
-        title: '地区委托',
-        body: `收到 ${newItems.length} 条新的当地委托`,
-        targetType: 'bounty',
-      });
+      uiHooks.showBallNotify?.({ kind: 'bounty', title: '地区委托', body: `收到 ${newItems.length} 条新的当地委托`, targetType: 'bounty' });
     }
     if (!silent || cfg.auto_notify) {
       notify('success', silent ? `后日谈地区委托已更新 (${newItems.length} 条)` : `已刷新 ${newItems.length} 条当地委托`);
@@ -389,12 +371,7 @@ export async function handleMainlineBountyDones(doneList, floorId) {
     await syncMomentsToWorldbookIfNeeded();
     uiHooks.renderBountyView?.();
     uiHooks.updateDiscoverBadge?.();
-    uiHooks.showBallNotify?.({
-      kind: 'bounty',
-      title: '地区委托',
-      body: '委托已完成，可前往领取报酬',
-      targetType: 'bounty',
-    });
+    uiHooks.showBallNotify?.({ kind: 'bounty', title: '地区委托', body: '委托已完成，可前往领取报酬', targetType: 'bounty' });
     notify('success', '委托已完成，可前往「发现 → 地区委托」领取报酬');
   }
 }
@@ -416,28 +393,50 @@ export async function claimBountyReward(bountyId, { manual = false } = {}) {
     if (snap.status === 'completed') { notify('info', '该委托已结清报酬'); return false; }
     if (snap.status !== 'ready_to_claim' && !(manual && snap.status === 'active')) return false;
 
+    let walletRes = null;
+    const rollbackWallet = async () => {
+      if (!walletRes?.ok) return;
+      await rollbackAndEraseLedgerEntries({
+        delta: -snap.reward, allowClamp: true, refIds: [snap.id],
+        ledgerLines: walletRes.mvuLine ? [walletRes.mvuLine] : [],
+      }).catch(() => {});
+    };
+
     if (!snap.alreadyPaidInMainline) {
-      const res = await applyWalletTransaction({
+      walletRes = await applyWalletTransaction({
         delta: snap.reward, summary: `委托结清 #${snap.id} ${snap.title}`,
         category: 'bounty_reward', counterpart: snap.issuerName, refId: snap.id,
         mvuLine: `[委托已结清] #${snap.id} ${snap.title}(${snap.issuerName}) | +${formatShellCredits(snap.reward)}贝币 | 终端托管已入账，禁重复索酬`,
       });
-      if (!res.ok) { notify('error', res.reason || '领赏失败'); return false; }
+      if (!walletRes?.ok) { notify('error', walletRes?.reason || '领赏失败'); return false; }
     }
-    const grantedNames = snap.bonusItems.length > 0 && !snap.bonusGranted
-      ? await grantBountyBonusItems(snap.bonusItems) : [];
 
-    let saved = false;
-    await mutateBountyStore((store) => {
-      const item = store.items.find((b) => b && b.id === bountyId);
-      if (!item || item.status === 'completed') return;
-      item.status = 'completed';
-      item.completedAt = getCurrentGameTime();
-      if (grantedNames.length > 0) item.bonusGranted = true;
-      if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
-      saved = true;
-    });
-    if (!saved) return false;
+    const hasBonus = !snap.bonusGranted && snap.bonusItems.some((it) => it && String(it.name || '').trim());
+    const bonusRes = hasBonus ? await grantBountyBonusItems(snap.bonusItems, { detailed: true }) : { ok: true, granted: [] };
+    if (hasBonus && !bonusRes.ok) {
+      await rollbackWallet();
+      notify('error', '附赠道具入库失败，请稍后重试');
+      return false;
+    }
+    const grantedNames = bonusRes.granted || [];
+
+    let saved = false, saveErr = false;
+    try {
+      await mutateBountyStore((store) => {
+        const item = store.items.find((b) => b && b.id === bountyId);
+        if (!item || item.status === 'completed') return;
+        item.status = 'completed';
+        item.completedAt = getCurrentGameTime();
+        if (hasBonus) item.bonusGranted = true;
+        if (!item.completedNote) item.completedNote = manual ? '已手动确认完成' : '已完成交付';
+        saved = true;
+      });
+    } catch { saved = false; saveErr = true; }
+    if (!saved) {
+      await rollbackWallet();
+      if (saveErr) notify('error', '委托核销落盘失败，请稍后重试');
+      return false;
+    }
 
     await syncMomentsToWorldbookIfNeeded();
     uiHooks.renderBountyView?.();

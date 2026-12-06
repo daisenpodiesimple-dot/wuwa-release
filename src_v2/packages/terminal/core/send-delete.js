@@ -316,14 +316,6 @@ export async function fxEditMessage(charKey, msgId) {
       }
     }
     uiHooks.updateSendButtonIcon();
-    notify(
-      'success',
-      `已撤回 ${removedMessages.length} 条记录${
-        affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
-      }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
-        econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
-      }`
-    );
 
     try {
       await withStoreLock(async () => {
@@ -348,8 +340,17 @@ export async function fxEditMessage(charKey, msgId) {
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
       await applyEconomyRollback(econSummary);
       await dispatchFeixunSync();
+      notify(
+        'success',
+        `已撤回 ${removedMessages.length} 条记录${
+          affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
+        }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
+          econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
+        }`
+      );
     } catch (e) {
       console.warn('[终端] 撤回后台落盘或清理物理楼层异常:', e);
+      notify('error', '撤回落盘失败，请稍后重试');
     }
   } finally {
     editingCharKeys.delete(charKey);

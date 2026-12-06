@@ -27,6 +27,17 @@ function scheduleRedPacketScreen(groupId, rpId, reason) {
     onFail: () => markRedPacketScreenFailed(groupId, rpId),
   }).catch(() => {});
 }
+
+async function safeApplyWalletTransaction(params) {
+  let res;
+  try {
+    res = await applyWalletTransaction(params);
+  } catch (err) {
+    res = { ok: false, reason: err?.message || '入账失败' };
+  }
+  return res || { ok: false, reason: '入账失败' };
+}
+
 async function appendRedPacketMvuLine(groupId, matcherFn, mvuLine) {
   if (!mvuLine) return;
   await withStoreLock(async () => {
@@ -293,7 +304,7 @@ export async function refundRedPacketRemainder(groupId, rpId) {
       await saveFeixunLogs(allLogs);
     });
     if (remAmt <= 0 || !origSnap) return false;
-    const refundRes = await applyWalletTransaction({
+    const refundRes = await safeApplyWalletTransaction({
       delta: remAmt, summary: `群聊「${groupName}」红包余款退回`, category: 'redpacket_refund',
       counterpart: groupName, refId: rpId,
       mvuLine: `[红包退款] 「${groupName}」未领余款 | +${formatShellCredits(remAmt)}贝币 | 终端已退回`,
@@ -329,7 +340,7 @@ export async function claimIncomingRedPacket(groupId, msgId) {
   try {
     await advancePendingRedPackets(groupId);
     let claimedAmount = 0, rpSnap = null, alreadyClaimed = false, isEmpty = false;
-    let origStatus = 'open', origContent = '', claimTs = 0, noticeGlobalId = '';
+    let claimTs = 0, noticeGlobalId = '';
 
     await withStoreLock(async () => {
       const allLogs = getFeixunLogs();
@@ -344,8 +355,6 @@ export async function claimIncomingRedPacket(groupId, msgId) {
         await saveFeixunLogs(allLogs);
         isEmpty = true; rpSnap = { ...rp }; return;
       }
-      origStatus = rp.status;
-      origContent = item.content;
       claimedAmount = rp.slots.shift();
       claimTs = Date.now();
       rp.claims.push({
@@ -367,7 +376,7 @@ export async function claimIncomingRedPacket(groupId, msgId) {
     if (isEmpty || !claimedAmount) return { ok: false, empty: true, redpacket: rpSnap };
 
     const groupName = getFeixunGroups()?.[groupId]?.name || '群聊';
-    const claimRes = await applyWalletTransaction({
+    const claimRes = await safeApplyWalletTransaction({
       delta: claimedAmount,
       summary: rpSnap.fromUser ? `抢到「${groupName}」自己发的红包` : `抢到「${groupName}」${rpSnap.senderName}的红包`,
       category: 'redpacket_in', counterpart: rpSnap.senderName, refId: rpSnap.rpId,
@@ -378,8 +387,8 @@ export async function claimIncomingRedPacket(groupId, msgId) {
         if (!Array.isArray(rp.slots)) rp.slots = [];
         rp.slots.unshift(claimedAmount);
         rp.claims = (rp.claims || []).filter((c) => !(c && c.isUser && c.ts === claimTs));
-        rp.status = origStatus;
-        item.content = origContent;
+        rp.status = rp.slots.length === 0 ? 'empty' : (rp.claims.length > 0 ? 'claimed' : 'open');
+        item.content = formatFeixunRedPacketTag(rp);
         rpSnap = { ...rp };
       });
       notify('error', claimRes?.reason || '入账失败');

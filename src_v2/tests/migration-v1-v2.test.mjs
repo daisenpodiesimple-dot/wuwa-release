@@ -23,37 +23,25 @@ import { bootSyncHub } from '../packages/sync-hub/index.js';
 function createPureV1Save() {
   return {
     _storyState: { majorVerIdx: 0, partIdx: 0, isPostScript: false },
-    当前时间: '第1年 3月4日 周一 09:00',
-    所在地点: '今州城',
-    剧情显示: 'v1.0 Part 1: 初醒今州',
-    剧情权重: 1101,
+    当前时间: '第1年 3月4日 周一 09:00', 所在地点: '今州城',
+    剧情显示: 'v1.0 Part 1: 初醒今州', 剧情权重: 1101,
     主角信息: {
-      是否是漂泊者: true,
-      性别: '男',
-      身份与额外设定: '苏醒的共鸣者',
-      当前穿着: '黑色长风衣',
+      是否是漂泊者: true, 性别: '男', 身份与额外设定: '苏醒的共鸣者', 当前穿着: '黑色长风衣',
       物品栏: { 贝币袋: { 数量: 1, 描述: '沉甸甸的袋子', 类型: '杂物' } },
       性爱状态: { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0 },
     },
     NPC漂泊者: { 是否存在: false, 性别: '女' },
     女性角色: {
       秧秧: {
-        是否在场: true,
-        好感度: 65,
-        声痕位置: '额头',
+        是否在场: true, 好感度: 65, 声痕位置: '额头',
         基础信息: { 外貌: '黑发飘逸', 是否为处女: false },
         当前穿着: { 上装: '夜归制式外衣', 下装: '短裙', 饰品: '发饰', 其它: '' },
         额外信息: { 内心想法: '很高兴再次见到你' },
-        私密资料: {
-          性爱经验: '有过一次',
-          持久痕迹: '无',
-          性爱日志: [{ 时间: '第1年 3月1日', 内容: '共鸣共振', 结果: '加深羁绊' }],
-        },
+        私密资料: { 性爱经验: '有过一次', 持久痕迹: '无', 性爱日志: [{ 时间: '第1年 3月1日', 内容: '共鸣共振', 结果: '加深羁绊' }] },
         性爱状态: { 是否正在性爱: false, 高潮进度: 0, 高潮计数: 1 },
       },
     },
-    已完成的上一个事件: '苏醒于今州郊外',
-    当前演绎事件: '前往今州城',
+    已完成的上一个事件: '苏醒于今州郊外', 当前演绎事件: '前往今州城',
     剧情触发器: [{ 事件类别: '明线', 事件简述: '会见今汐', 事件计时: '1天内', 状态: '待触发' }],
     伏笔: [{ 伏笔内容: '古旧信标', 指向的预期结果: '黑海岸线索' }],
   };
@@ -89,6 +77,43 @@ function withGlobalBackup(keys, fn) {
     restore();
     throw err;
   }
+}
+
+const SYNC_HUB_TEST_KEYS = [
+  'localStorage',
+  'fetch',
+  'toastr',
+  'callGenericPopup',
+  'getCurrentCharacterId',
+  'getCurrentCharacterName',
+  'getCharWorldbookNames',
+  'getWorldbookNames',
+  'getWorldbook',
+  ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME,
+  ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB,
+  ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS,
+];
+
+function setupSyncHubHostMocks({ infoToasts = [], charIdGetter = () => 'char-1', charNameGetter = () => '鸣潮' } = {}) {
+  const ls = createMemoryStorage();
+  ls.setItem('wuwa_v2_auto_update_disabled', '1');
+  globalThis.localStorage = ls;
+  globalThis.toastr = {
+    info: (m) => infoToasts.push(String(m)),
+    success() {},
+    warning() {},
+    error() {},
+  };
+  globalThis.getCurrentCharacterId = charIdGetter;
+  globalThis.getCurrentCharacterName = charNameGetter;
+  globalThis.getCharWorldbookNames = () => ({ primary: 'WuWa World Info MVU', additional: [] });
+  globalThis.getWorldbookNames = () => ['WuWa World Info MVU'];
+  globalThis.getWorldbook = async () =>
+    Array.from({ length: 100 }, (_, idx) =>
+      idx === 0
+        ? { name: '🔧[系统]世界书版本印章', extra: { wuwa_wb_meta: { build: 2026120601, versionLabel: 'v2' } } }
+        : { name: `e${idx}` }
+    );
 }
 
 test('calculateStoryLogic 对纯 V1 与未迁移 V1(_schemaVer=2) 数据保持只读原样返回', () => {
@@ -249,32 +274,18 @@ test('host-bridge 身份识别、严格相等判定与严格世界书列表读�
 
 test('worldbook-sync 瞬态读取异常严禁自动覆写且多点复核防切卡串台', async () => {
   const keys = [
-    'getCurrentCharacterId',
-    'getCurrentCharacterName',
-    'getCharWorldbookNames',
-    'getWorldbookNames',
-    'getWorldbook',
-    'createOrReplaceWorldbook',
-    'rebindCharWorldbooks',
-    'callGenericPopup',
-    'fetch',
-    'toastr',
-    'localStorage',
-    ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME,
+    'getCurrentCharacterId', 'getCurrentCharacterName', 'getCharWorldbookNames',
+    'getWorldbookNames', 'getWorldbook', 'createOrReplaceWorldbook', 'rebindCharWorldbooks',
+    'callGenericPopup', 'fetch', 'toastr', 'localStorage', ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME,
   ];
   await withGlobalBackup(keys, async () => {
-    const ls = createMemoryStorage();
-    globalThis.localStorage = ls;
+    globalThis.localStorage = createMemoryStorage();
     globalThis.toastr = { info() {}, success() {}, warning() {}, error() {} };
     let replaceCalls = 0;
     let rebindCalls = 0;
     let fetchCalls = 0;
-    globalThis.createOrReplaceWorldbook = async () => {
-      replaceCalls++;
-    };
-    globalThis.rebindCharWorldbooks = async () => {
-      rebindCalls++;
-    };
+    globalThis.createOrReplaceWorldbook = async () => { replaceCalls++; };
+    globalThis.rebindCharWorldbooks = async () => { rebindCalls++; };
     globalThis.fetch = async () => {
       fetchCalls++;
       return { ok: true, text: async () => JSON.stringify([{ name: 'e1' }]) };
@@ -289,18 +300,14 @@ test('worldbook-sync 瞬态读取异常严禁自动覆写且多点复核防切�
     globalThis.getWorldbookNames = () => null;
     assert.deepEqual(await checkAndSyncWorldbook(wbMeta), { status: 'read-error', popupShown: false });
 
-    globalThis.getWorldbookNames = () => {
-      throw new Error('boom');
-    };
+    globalThis.getWorldbookNames = () => { throw new Error('boom'); };
     assert.deepEqual(await checkAndSyncWorldbook(wbMeta), { status: 'read-error', popupShown: false });
 
     // 2. 条目读取返回 null / 抛错 → read-error，禁止 auto-install
     globalThis.getWorldbookNames = () => ['WuWa World Info MVU'];
     globalThis.getWorldbook = async () => null;
     assert.deepEqual(await checkAndSyncWorldbook(wbMeta), { status: 'read-error', popupShown: false });
-    globalThis.getWorldbook = async () => {
-      throw new Error('read entries failed');
-    };
+    globalThis.getWorldbook = async () => { throw new Error('read entries failed'); };
     assert.deepEqual(await checkAndSyncWorldbook(wbMeta), { status: 'read-error', popupShown: false });
     assert.equal(replaceCalls, 0);
     assert.equal(fetchCalls, 0);
@@ -310,12 +317,8 @@ test('worldbook-sync 瞬态读取异常严禁自动覆写且多点复核防切�
     globalThis.getCurrentCharacterId = () => currentChar;
     globalThis.getCharWorldbookNames = () => ({ primary: 'WuWa World Info MVU', additional: [] });
     globalThis.getWorldbook = async () => [{ name: 'old', content: '{}' }];
-    globalThis.callGenericPopup = async () => {
-      currentChar = 'char-2';
-      return true;
-    };
-    const popupAbort = await checkAndSyncWorldbook(wbMeta, { manual: true });
-    assert.equal(popupAbort.status, 'aborted-char-switch');
+    globalThis.callGenericPopup = async () => { currentChar = 'char-2'; return true; };
+    assert.equal((await checkAndSyncWorldbook(wbMeta, { manual: true })).status, 'aborted-char-switch');
     assert.equal(replaceCalls, 0);
 
     // 4. 切卡拦截：下载期间与写入后重绑前切卡
@@ -325,63 +328,30 @@ test('worldbook-sync 瞬态读取异常严禁自动覆写且多点复核防切�
       currentChar = 'char-2';
       return { ok: true, text: async () => JSON.stringify([{ name: 'e1' }]) };
     };
-    const dlAbort = await checkAndSyncWorldbook(wbMeta, { manual: true });
-    assert.equal(dlAbort.status, 'aborted-char-switch');
+    assert.equal((await checkAndSyncWorldbook(wbMeta, { manual: true })).status, 'aborted-char-switch');
     assert.equal(replaceCalls, 0);
 
     currentChar = 'char-1';
     globalThis.getCharWorldbookNames = () => ({ primary: null, additional: [] });
     globalThis.getWorldbook = async () => [];
     globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify([{ name: 'e1' }]) });
-    globalThis.createOrReplaceWorldbook = async () => {
-      replaceCalls++;
-      currentChar = 'char-2';
-    };
-    const rebindAbort = await checkAndSyncWorldbook(wbMeta);
-    assert.equal(rebindAbort.status, 'aborted-char-switch');
+    globalThis.createOrReplaceWorldbook = async () => { replaceCalls++; currentChar = 'char-2'; };
+    assert.equal((await checkAndSyncWorldbook(wbMeta)).status, 'aborted-char-switch');
     assert.equal(replaceCalls, 1);
     assert.equal(rebindCalls, 0);
 
     // 5. 切卡拦截：自动重绑已有未绑定世界书（Branch 2 非空）前切换角色卡
     currentChar = 'char-1';
     globalThis.getCharWorldbookNames = () => ({ primary: null, additional: [] });
-    globalThis.getWorldbook = async () => {
-      currentChar = 'char-2';
-      return [{ name: 'existing' }];
-    };
-    const autoRebindAbort = await checkAndSyncWorldbook(wbMeta);
-    assert.equal(autoRebindAbort.status, 'aborted-char-switch');
+    globalThis.getWorldbook = async () => { currentChar = 'char-2'; return [{ name: 'existing' }]; };
+    assert.equal((await checkAndSyncWorldbook(wbMeta)).status, 'aborted-char-switch');
     assert.equal(rebindCalls, 0);
   });
 });
 
 test('sync-hub 过期 handoffState (>30s) 被清理且未自更新时释放 handoffState', async () => {
-  const keys = [
-    'localStorage',
-    'fetch',
-    'toastr',
-    'getCurrentCharacterId',
-    'getCurrentCharacterName',
-    'getCharWorldbookNames',
-    'getWorldbookNames',
-    'getWorldbook',
-    ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME,
-    ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB,
-    ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS,
-  ];
-  await withGlobalBackup(keys, async () => {
-    const ls = createMemoryStorage();
-    ls.setItem('wuwa_v2_auto_update_disabled', '1');
-    globalThis.localStorage = ls;
-    globalThis.toastr = { info() {}, success() {}, warning() {}, error() {} };
-    globalThis.getCurrentCharacterId = () => 'char-1';
-    globalThis.getCurrentCharacterName = () => '鸣潮';
-    globalThis.getCharWorldbookNames = () => ({ primary: 'WuWa World Info MVU', additional: [] });
-    globalThis.getWorldbookNames = () => ['WuWa World Info MVU'];
-    globalThis.getWorldbook = async () =>
-      Array.from({ length: 100 }, (_, idx) =>
-        idx === 0 ? { name: '🔧[系统]世界书版本印章', extra: { wuwa_wb_meta: { build: 2026120601, versionLabel: 'v2' } } } : { name: `e${idx}` }
-      );
+  await withGlobalBackup(SYNC_HUB_TEST_KEYS, async () => {
+    setupSyncHubHostMocks();
     let fetchCount = 0;
     globalThis.fetch = async () => {
       fetchCount++;
@@ -403,34 +373,16 @@ test('sync-hub 过期 handoffState (>30s) 被清理且未自更新时释放 hand
   });
 });
 
-test('sync-hub 自热更交接在关闭自动更新时保留锁并由新实例立即续跑 manual 检查', async () => {
-  const keys = [
-    'localStorage',
-    'fetch',
-    'toastr',
-    'callGenericPopup',
-    'getCurrentCharacterId',
-    'getCurrentCharacterName',
-    'getCharWorldbookNames',
-    'getWorldbookNames',
-    'getWorldbook',
-    ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME,
-    ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB,
-    ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS,
-  ];
-  await withGlobalBackup(keys, async () => {
-    const ls = createMemoryStorage();
-    ls.setItem('wuwa_v2_auto_update_disabled', '1');
-    globalThis.localStorage = ls;
-    globalThis.toastr = { info() {}, success() {}, warning() {}, error() {} };
-    globalThis.getCurrentCharacterId = () => 'char-1';
-    globalThis.getCurrentCharacterName = () => '鸣潮';
-    globalThis.getCharWorldbookNames = () => ({ primary: 'WuWa World Info MVU', additional: [] });
-    globalThis.getWorldbookNames = () => ['WuWa World Info MVU'];
-    globalThis.getWorldbook = async () =>
-      Array.from({ length: 100 }, (_, idx) =>
-        idx === 0 ? { name: '🔧[系统]世界书版本印章', extra: { wuwa_wb_meta: { build: 2026120601, versionLabel: 'v2' } } } : { name: `e${idx}` }
-      );
+test('sync-hub 自热更交接：同卡免二次弹窗续跑且不重复提示，切卡时清空并拒绝续跑', async () => {
+  await withGlobalBackup(SYNC_HUB_TEST_KEYS, async () => {
+    const infoToasts = [];
+    let currentCharId = 'char-1';
+    let currentCharName = '鸣潮';
+    setupSyncHubHostMocks({
+      infoToasts,
+      charIdGetter: () => currentCharId,
+      charNameGetter: () => currentCharName,
+    });
 
     let popupCount = 0;
     globalThis.callGenericPopup = async () => {
@@ -473,21 +425,39 @@ test('sync-hub 自热更交接在关闭自动更新时保留锁并由新实例�
     assert.equal(popupCount, 1);
     assert.equal(observedHandoffDuringReload?.manual, true);
     assert.deepEqual(observedHandoffDuringReload?.updatedNames, ['终端']);
+    assert.deepEqual(observedHandoffDuringReload?.charIdentity, { charId: 'char-1', charName: '鸣潮', groupId: '' });
 
     // 旧实例交接退出时不得释放 sharedLock.syncing
     const lockBeforeTakeover = getSharedSyncLock();
     assert.equal(lockBeforeTakeover.syncing, true);
     assert.ok(lockBeforeTakeover.handoffState);
 
-    // 模拟新实例加载：无进一步自更新，在关闭自动更新前提下跳过确认弹窗直接续跑
+    // 模拟同卡新实例加载：跳过确认弹窗直接续跑，且不连续弹出两次「正在检查更新…」
     globalThis[ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS].sync_hub = async () => ({ updated: false });
     fetchedUrls.length = 0;
     await bootSyncHub();
 
     assert.equal(popupCount, 2); // 仅第2次弹窗为更新日志通知，绝无二次「关闭自动更新」确认窗
+    assert.equal(infoToasts.filter((m) => m === '正在检查更新…').length, 1);
     assert.ok(fetchedUrls.some((u) => u.includes('release-manifest.json')));
     assert.equal(getSharedSyncLock().syncing, false);
     assert.equal(getSharedSyncLock().handoffState, null);
+
+    // 场景 B：自热更交接期间若切换了角色卡（charId 变化），新实例必须清空 handoffState、释放锁且不执行续跑
+    globalThis[ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS].sync_hub = async () => ({ updated: true, displayName: '云端同步' });
+    await globalThis[ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB].runSyncCheck({ manual: true });
+    assert.ok(getSharedSyncLock().handoffState);
+    assert.equal(getSharedSyncLock().syncing, true);
+
+    currentCharId = 'char-2';
+    currentCharName = '今汐';
+    fetchedUrls.length = 0;
+    await bootSyncHub();
+
+    assert.equal(fetchedUrls.length, 0);
+    assert.equal(getSharedSyncLock().handoffState, null);
+    assert.equal(getSharedSyncLock().syncing, false);
+    assert.equal(getSharedSyncLock().syncingAt, 0);
 
     await globalThis[ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME]?.['sync-hub']?.teardown?.();
   });

@@ -300,12 +300,13 @@ function sanitizeMvuDictKey(rawKey) {
 /**
  * 委托领赏附带实物/房产资产入库（物品进 `玩家.物品栏`，房产载具进 `玩家.资产`）
  */
-export async function grantBountyBonusItems(bonusItems = []) {
+export async function grantBountyBonusItems(bonusItems = [], { detailed = false } = {}) {
+  const wrap = (ok, granted = []) => (detailed ? { ok, granted } : granted);
   const list = Array.isArray(bonusItems) ? bonusItems.filter((x) => x && x.name) : [];
-  if (list.length === 0) return [];
+  if (list.length === 0) return wrap(true, []);
   return withStoreLock(async () => {
     const { mvu, data } = readLatestMvu();
-    if (!data?.stat_data) return [];
+    if (!data?.stat_data) return wrap(false, []);
     if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
       data.stat_data['玩家'] = {};
     }
@@ -342,9 +343,9 @@ export async function grantBountyBonusItems(bonusItems = []) {
     }
     if (granted.length > 0) {
       const saved = await writeLatestMvu(mvu, data);
-      if (!saved) return [];
+      if (!saved) return wrap(false, []);
     }
-    return granted;
+    return wrap(true, granted);
   });
 }
 

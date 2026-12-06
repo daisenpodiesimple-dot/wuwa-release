@@ -16,9 +16,11 @@ import {
 import { fetchJsonWithTimeout, resolveRemoteUrl } from './core/codec-verify.js';
 import {
   dispatchSyncPrefsChangedEvent,
+  getCurrentCharIdentity,
   getHostWin,
   getJQ,
   getSharedSyncLock,
+  isSameCharIdentity,
   readSyncStorage,
   showChangelogPopup,
   showSyncConfirmPopup,
@@ -191,7 +193,7 @@ export async function bootSyncHub() {
     sharedLock.syncingAt = Date.now();
     let handedOffToReloadedSelf = false;
     try {
-      if (manual) {
+      if (manual && !fromHandoff) {
         toast('info', '正在检查更新…');
       }
 
@@ -221,6 +223,7 @@ export async function bootSyncHub() {
           manual: Boolean(manual),
           updatedNames: Array.from(new Set(preUpdated)),
           at: handoffAt,
+          charIdentity: getCurrentCharIdentity(),
         };
         selfUpdated = await scriptRes.reloadSelfIfNeeded();
         if (!selfUpdated && sharedLock.handoffState?.at === handoffAt) {
@@ -361,15 +364,21 @@ export async function bootSyncHub() {
   const handoffAge = handoff && typeof handoff === 'object' ? Date.now() - Number(handoff.at) : Infinity;
 
   if (handoff && typeof handoff === 'object' && Number.isFinite(handoffAge) && handoffAge < HANDOFF_TTL_MS) {
-    sharedLock.handoffState = null;
-    sharedLock.syncing = false;
-    sharedLock.syncingAt = 0;
-    await runSyncCheck({
-      manual: Boolean(handoff.manual),
-      fromHandoff: true,
-      inheritedUpdatedNames: Array.isArray(handoff.updatedNames) ? handoff.updatedNames : [],
-    });
-    return;
+    if (!isSameCharIdentity(handoff.charIdentity, getCurrentCharIdentity())) {
+      sharedLock.handoffState = null;
+      sharedLock.syncing = false;
+      sharedLock.syncingAt = 0;
+    } else {
+      sharedLock.handoffState = null;
+      sharedLock.syncing = false;
+      sharedLock.syncingAt = 0;
+      await runSyncCheck({
+        manual: Boolean(handoff.manual),
+        fromHandoff: true,
+        inheritedUpdatedNames: Array.isArray(handoff.updatedNames) ? handoff.updatedNames : [],
+      });
+      return;
+    }
   }
 
   if (handoff) {
