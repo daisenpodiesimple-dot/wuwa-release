@@ -54,30 +54,28 @@ function buildDegradedFloorUpdate(floor) {
   return { message_id: floor.message_id, data: cleanData, message: '' };
 }
 
-function mergeRunRecords(run, floorReassign) {
-  const anchorId = run[0].message_id;
-  const mergedMap = {};
-  const seenByChar = {};
+function mergeRunRecords(run) {
+  const mergedMap = {}, seenByChar = {}, gidsByChar = {};
   for (const floor of run) {
     for (const [charKey, list] of Object.entries(extractFloorRecordsMap(floor))) {
       if (!Array.isArray(list) || list.length === 0) continue;
-      if (!mergedMap[charKey]) mergedMap[charKey] = [];
-      if (!seenByChar[charKey]) seenByChar[charKey] = new Set();
+      mergedMap[charKey] ||= [];
+      seenByChar[charKey] ||= new Set();
+      gidsByChar[charKey] ||= [];
       for (const rec of list) {
         if (!rec) continue;
         const gid = rec.globalMsgId;
         if (gid) {
           if (seenByChar[charKey].has(gid)) continue;
           seenByChar[charKey].add(gid);
-          if (!floorReassign[charKey]) floorReassign[charKey] = new Map();
-          floorReassign[charKey].set(gid, anchorId);
+          gidsByChar[charKey].push(gid);
         }
         mergedMap[charKey].push(rec);
       }
       if (mergedMap[charKey].length === 0) delete mergedMap[charKey];
     }
   }
-  return mergedMap;
+  return { mergedMap, gidsByChar };
 }
 
 export async function mergeAdjacentFeixunFloors(
@@ -91,36 +89,43 @@ export async function mergeAdjacentFeixunFloors(
     if (runs.length === 0) return;
 
     const isHide = Boolean(getFxGlobalConfig().hide_injected_text);
-    const anchorUpdates = [], redundantFloors = [], floorReassign = {};
+    const anchorUpdates = [], redundantFloors = [], runPlans = [];
     for (const run of runs) {
-      const anchor = run[0];
-      const mergedMap = mergeRunRecords(run, floorReassign);
+      const anchor = run[0], priorDeletedCount = redundantFloors.length;
+      const { mergedMap, gidsByChar } = mergeRunRecords(run);
       const nextData = {
         ...(anchor.data || {}),
         is_feixun_record: true, is_consolidated: true,
         fx_owner_floor_id: anchor.message_id, fx_records_map: mergedMap,
       };
-      delete nextData.fx_char;
-      delete nextData.fx_records;
+      delete nextData.fx_char; delete nextData.fx_records;
       const newText = isHide || Object.keys(mergedMap).length === 0
-        ? ''
-        : typeof formatConsolidatedRecordsText === 'function' ? formatConsolidatedRecordsText(mergedMap) : '';
+        ? '' : typeof formatConsolidatedRecordsText === 'function' ? formatConsolidatedRecordsText(mergedMap) : '';
       anchorUpdates.push({ message_id: anchor.message_id, data: nextData, message: newText });
       redundantFloors.push(...run.slice(1));
+      runPlans.push({ anchorId: anchor.message_id, priorDeletedCount, nextData, newText, gidsByChar });
     }
 
     await apiSetChatMessages(anchorUpdates, { refresh: 'affected' });
+    let deleted = false;
     if (redundantFloors.length > 0) {
-      let deleted = false;
       try {
         const delRes = await apiDeleteChatMessages(redundantFloors.map((f) => f.message_id), { refresh: 'affected' });
         deleted = delRes !== false && delRes !== null && (!delRes || delRes.ok !== false);
       } catch { deleted = false; }
-      if (!deleted) {
-        await apiSetChatMessages(redundantFloors.map(buildDegradedFloorUpdate), { refresh: 'affected' });
-      }
+      if (!deleted) await apiSetChatMessages(redundantFloors.map(buildDegradedFloorUpdate), { refresh: 'affected' });
     }
 
+    const shiftedUpdates = [], floorReassign = {};
+    for (const plan of runPlans) {
+      const finalId = deleted ? plan.anchorId - plan.priorDeletedCount : plan.anchorId;
+      if (deleted && plan.priorDeletedCount > 0) shiftedUpdates.push({ message_id: finalId, data: { ...plan.nextData, fx_owner_floor_id: finalId }, message: plan.newText });
+      for (const [charKey, gids] of Object.entries(plan.gidsByChar)) {
+        floorReassign[charKey] ||= new Map();
+        gids.forEach((gid) => floorReassign[charKey].set(gid, finalId));
+      }
+    }
+    if (shiftedUpdates.length > 0) await apiSetChatMessages(shiftedUpdates, { refresh: 'affected' });
     if (Object.keys(floorReassign).length > 0) {
       await withStoreLock(async () => {
         const freshLogs = getFeixunLogs();
@@ -128,15 +133,11 @@ export async function mergeAdjacentFeixunFloors(
         for (const [charKey, idToFloor] of Object.entries(floorReassign)) {
           for (const msg of freshLogs[charKey] || []) {
             const targetId = msg?.globalMsgId ? idToFloor.get(msg.globalMsgId) : undefined;
-            if (typeof targetId === 'number' && msg.injectedFloorId !== targetId) {
-              msg.injectedFloorId = targetId; dirty = true;
-            }
+            if (typeof targetId === 'number' && msg.injectedFloorId !== targetId) { msg.injectedFloorId = targetId; dirty = true; }
           }
         }
         if (dirty) await saveFeixunLogs(freshLogs);
       });
     }
-  } catch (e) {
-    console.warn('[终端] 相邻飞讯楼层合并失败', e);
-  }
+  } catch (e) { console.warn('[终端] 相邻飞讯楼层合并失败', e); }
 }

@@ -7,22 +7,13 @@
  *   2. `var-schema`：根 Zod Schema `z.preprocess` 防剥离兜底
  */
 
-import { hasSubstantiveV2Domains } from './v2-domain-guard.js';
+import {
+  V1_SIGNATURE_KEYS,
+  hasSubstantiveV2Domains,
+  hasV1SignatureKeys,
+} from './v2-domain-guard.js';
 
 export { hasSubstantiveV2Domains };
-
-const V1_SIGNATURE_KEYS = [
-  '主角信息',
-  '女性角色',
-  'NPC漂泊者',
-  '当前时间',
-  '所在地点',
-  '剧情显示',
-  '剧情触发器',
-  '伏笔',
-  '已完成的上一个事件',
-  '当前演绎事件',
-];
 
 const V1_LEGACY_TOP_KEYS = [
   ...V1_SIGNATURE_KEYS,
@@ -115,11 +106,6 @@ function normalizeInventory(raw) {
     };
   }
   return out;
-}
-
-function hasV1SignatureKeys(statData) {
-  if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
-  return V1_SIGNATURE_KEYS.some((key) => Object.prototype.hasOwnProperty.call(statData, key));
 }
 
 /**

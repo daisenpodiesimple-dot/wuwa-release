@@ -204,8 +204,11 @@ export async function bootSyncHub() {
       if (disposed) return null;
 
       const regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      if (disposed) return null;
       const scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
+      if (disposed) return null;
       const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
+      if (disposed) return null;
 
       let selfUpdated = false;
       if (manual) {
@@ -213,21 +216,23 @@ export async function bootSyncHub() {
         if (regexRes.updated) preUpdated.push('正则');
         if (scriptTreeRes.updated) preUpdated.push('角色脚本');
         if (varChanged) preUpdated.push('变量结构');
+        const handoffAt = Date.now();
         sharedLock.handoffState = {
           manual: Boolean(manual),
           updatedNames: Array.from(new Set(preUpdated)),
-          at: Date.now(),
+          at: handoffAt,
         };
         selfUpdated = await scriptRes.reloadSelfIfNeeded();
-        if (!selfUpdated && !disposed) {
+        if (!selfUpdated && sharedLock.handoffState?.at === handoffAt) {
           sharedLock.handoffState = null;
         }
       }
-      if (disposed || selfUpdated) {
-        // 若云端同步脚本自身完成热重载，新实例会接管后续世界书检查与弹窗，旧实例立即交接退出，避免弹出双窗口
+      if (selfUpdated) {
+        // 仅当云端同步脚本自身完成热重载时，才将全局锁交接给新实例，避免切卡卸载时误留残留锁
         handedOffToReloadedSelf = true;
         return null;
       }
+      if (disposed) return null;
 
       const updatedItems = [...inheritedUpdatedNames, ...bootUpdatedScripts, ...scriptRes.updatedNames];
       if (regexRes.updated) updatedItems.push('正则');
