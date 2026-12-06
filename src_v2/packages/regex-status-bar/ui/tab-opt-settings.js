@@ -167,7 +167,7 @@ export function toggleCharPortrait(e) {
   if (!state.showCharPortrait) $('.tide-card').removeClass('portrait-focus');
   if (state.currentActiveChar && state.tabRendered['page-chars']) {
     const freshSd = getData();
-    renderCharDetail(state.currentActiveChar, freshSd.女性角色?.[state.currentActiveChar]);
+    renderCharDetail(state.currentActiveChar, freshSd.角色?.[state.currentActiveChar] ?? freshSd.女性角色?.[state.currentActiveChar]);
   }
   saveSettings();
 }

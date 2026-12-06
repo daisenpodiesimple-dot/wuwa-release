@@ -22,6 +22,7 @@ import {
 } from './mainline-settings-ui.js';
 import { syncMainlineWorldbookToggle } from '../core/mainline-coordinator.js';
 import { renderAllMainlineSmsCards } from '../core/mainline-sms-cards.js';
+import { refreshChatAppearance, resetChatAppearance } from './chat-appearance.js';
 
 export function fxSyncSeg(segId, val) {
   const p$ = getJQ();
@@ -348,6 +349,7 @@ export function bindSettingsModalsEvents() {
     };
     await saveFxGlobalConfig(nextCfg);
     await saveProactiveConfig({ ...getProactiveConfig(), ...defProactive });
+    await resetChatAppearance();
     await syncMainlineWorldbookToggle(true);
     renderAllMainlineSmsCards(true);
     if (wasHidingInject) await toggleHideInjectedText(false);
@@ -359,6 +361,7 @@ export function bindSettingsModalsEvents() {
 
   clearFxCacheFn = async () => {
     await fxClearImageCache();
+    await refreshChatAppearance();
     if (!uiState.currentChatChar) buildContactList();
     notify('info', '已清除飞讯图片缓存，正在重新加载...');
     await fxPreloadImages(true);

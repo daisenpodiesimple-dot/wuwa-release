@@ -266,6 +266,7 @@ export async function toggleCharPrivateModule(charName) {
         ? `玩家已将角色【${charName}】划回「同伴」分组。`
         : `玩家已将角色【${charName}】划入「牵绊」分组。`
     );
+    state.charSubTabUserPicked = true;
     state.charSubTab = isBond ? 'companion' : 'bond';
     state.currentActiveChar = charName;
     toast.success(isBond ? `已将 ${charName} 移回同伴` : `已将 ${charName} 移入牵绊`);
@@ -399,6 +400,7 @@ export async function editLog(charName, index) {
   logs[index] = { 时间: newTime, 内容: newContent, 结果: newResult };
   mvuData.stat_data = tryApplyStoryLogic(mvuData.stat_data);
   await Mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
+  injectChangePrompt(`玩家修改了角色【${charName}】的第 ${index + 1} 条性爱日志（时间：${newTime}，内容：${newContent}，结果：${newResult}）。`);
   toast.success('日志已修改');
   triggerRerender(mvuData.stat_data);
 }
@@ -408,9 +410,10 @@ export async function deleteLog(charName, index) {
   const mvuData = await Mvu.getMvuData({ type: 'message', message_id: -1 });
   const logs = mvuData?.stat_data?.角色?.[charName]?.私密资料?.性爱日志;
   if (logs && logs[index]) {
-    logs.splice(index, 1);
+    const removed = logs.splice(index, 1)[0];
     mvuData.stat_data = tryApplyStoryLogic(mvuData.stat_data);
     await Mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
+    injectChangePrompt(`玩家删除了角色【${charName}】的一条性爱日志（原时间：${removed.时间 || '未知'}，内容：${removed.内容 || ''}）。`);
     toast.success('日志已删除');
     triggerRerender(mvuData.stat_data);
   }

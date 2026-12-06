@@ -140,10 +140,12 @@ export async function manageAbility(name) {
   if (act === '1') {
     const next = prompt(`修改【${name}】：`, cur); if (next === null) return;
     const mvuData = await saveMvuAndRender((md) => { md.stat_data.玩家.共鸣能力[name] = next.trim(); });
+    injectChangePrompt(`玩家修改了主角共鸣能力【${name}】为：“${next.trim()}”。`);
     triggerRerender(mvuData.stat_data);
   } else if (act === '2') {
     if (!confirm(`确定删除能力【${name}】？`)) return;
     const mvuData = await saveMvuAndRender((md) => { delete md.stat_data.玩家.共鸣能力[name]; });
+    injectChangePrompt(`玩家删除了主角的共鸣能力【${name}】。`);
     toast.success(`已删除能力：${name}`);
     triggerRerender(mvuData.stat_data);
   }
@@ -322,6 +324,7 @@ export async function toggleAppointmentStatus(key) {
   const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
   const updated = curMatch ? raw.replace(/约定状态\[[^\]]+\]/, `约定状态[${next}]`) : `约定状态[${next}] | ${raw}`;
   const mvuData = await saveMvuAndRender((md) => { md.stat_data.剧情.约定[key] = updated; });
+  injectChangePrompt(`玩家将约定【${key}】的状态修改为了“${next}”。`);
   toast.info(`约定「${key}」已标为：${next}`);
   triggerRerender(mvuData.stat_data);
 }
@@ -340,6 +343,7 @@ export async function editAppointment(key) {
 export async function deleteAppointment(key) {
   if (!confirm(`确定删除约定【${key}】吗？${getInjSuffix()}`)) return;
   const mvuData = await saveMvuAndRender((md) => { delete md.stat_data.剧情.约定[key]; });
+  injectChangePrompt(`玩家删除了约定【${key}】。`);
   toast.success(`已删除约定：${key}`);
   triggerRerender(mvuData.stat_data);
 }
@@ -347,6 +351,7 @@ export async function deleteAppointment(key) {
 export async function deleteAllAppointments() {
   if (!confirm(`确定清空所有约定吗？${getInjSuffix()}`)) return;
   const mvuData = await saveMvuAndRender((md) => { md.stat_data.剧情.约定 = {}; });
+  injectChangePrompt('玩家清空了所有约定。');
   toast.success('已清空所有约定');
   triggerRerender(mvuData.stat_data);
 }
@@ -374,20 +379,26 @@ export async function editTrigger(index) {
   const mvuData = await saveMvuAndRender((md) => {
     md.stat_data.剧情.剧情触发器[index] = { 事件类别: newType, 事件简述: newDesc, 状态: newState, 事件计时: newTimer };
   });
+  injectChangePrompt(`玩家修改了第 ${index + 1} 条剧情触发器：[${newType}] ${newDesc}（状态：${newState}${newTimer ? '，计时：' + newTimer : ''}）。`);
   triggerRerender(mvuData.stat_data);
 }
 
 export async function deleteTrigger(index) {
   if (!confirm(`确定删除吗？${getInjSuffix()}`)) return;
+  let removed = null;
   const mvuData = await saveMvuAndRender((md) => {
-    if (md.stat_data.剧情.剧情触发器?.[index]) md.stat_data.剧情.剧情触发器.splice(index, 1);
+    if (!md.stat_data.剧情.剧情触发器?.[index]) return false;
+    removed = md.stat_data.剧情.剧情触发器.splice(index, 1)[0];
   });
+  if (!removed) return;
+  injectChangePrompt(`玩家删除了剧情触发器：[${removed.事件类别 || ''}] ${removed.事件简述 || ''}。`);
   triggerRerender(mvuData.stat_data);
 }
 
 export async function deleteAllTriggers() {
   if (!confirm(`确定清空吗？${getInjSuffix()}`)) return;
   const mvuData = await saveMvuAndRender((md) => { md.stat_data.剧情.剧情触发器 = []; });
+  injectChangePrompt('玩家清空了所有剧情触发器。');
   triggerRerender(mvuData.stat_data);
 }
 
@@ -398,6 +409,7 @@ export async function addForeshadow() {
     if (!Array.isArray(md.stat_data.剧情.伏笔)) md.stat_data.剧情.伏笔 = [];
     md.stat_data.剧情.伏笔.push({ 伏笔内容: newContent, 指向的预期结果: newResult });
   });
+  injectChangePrompt(`玩家新增了暗线伏笔：${newContent}（预期导向：${newResult}）。`);
   triggerRerender(mvuData.stat_data);
 }
 
@@ -410,19 +422,25 @@ export async function editForeshadow(index) {
   const mvuData = await saveMvuAndRender((md) => {
     md.stat_data.剧情.伏笔[index] = { 伏笔内容: newContent, 指向的预期结果: newResult };
   });
+  injectChangePrompt(`玩家修改了第 ${index + 1} 条暗线伏笔：${newContent}（预期导向：${newResult}）。`);
   triggerRerender(mvuData.stat_data);
 }
 
 export async function deleteForeshadow(index) {
   if (!confirm(`确定删除吗？${getInjSuffix()}`)) return;
+  let removed = null;
   const mvuData = await saveMvuAndRender((md) => {
-    if (md.stat_data.剧情.伏笔?.[index]) md.stat_data.剧情.伏笔.splice(index, 1);
+    if (!md.stat_data.剧情.伏笔?.[index]) return false;
+    removed = md.stat_data.剧情.伏笔.splice(index, 1)[0];
   });
+  if (!removed) return;
+  injectChangePrompt(`玩家删除了暗线伏笔：${removed.伏笔内容 || ''}。`);
   triggerRerender(mvuData.stat_data);
 }
 
 export async function deleteAllForeshadows() {
   if (!confirm(`确定清空吗？${getInjSuffix()}`)) return;
   const mvuData = await saveMvuAndRender((md) => { md.stat_data.剧情.伏笔 = []; });
+  injectChangePrompt('玩家清空了所有暗线伏笔。');
   triggerRerender(mvuData.stat_data);
 }

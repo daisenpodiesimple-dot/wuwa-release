@@ -10,7 +10,8 @@
   background-image: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.18)), var(--fx-game-scene);
 }
 .fxp-shell[data-fx-has-wallpaper] .fxp-sender,
-.fxp-shell[data-fx-has-wallpaper] .fxp-time-sep span {
+.fxp-shell[data-fx-has-wallpaper] .fxp-time-divider .fxp-time-pill,
+.fxp-shell[data-fx-has-wallpaper] .fxp-poke span {
   background: rgba(15, 20, 30, 0.66);
   color: #f1f5f9;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -20,11 +21,52 @@
   padding: 1px 8px;
   width: fit-content;
 }
+.fxp-shell[data-fx-has-wallpaper] .fxp-quote {
+  background: rgba(15, 20, 30, 0.66);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.45);
+  border-radius: 8px;
+  padding: 3px 9px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.fxp-shell[data-fx-has-wallpaper] .fxp-rel-pill.is-up span {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.42);
+}
+.fxp-shell[data-fx-has-wallpaper] .fxp-rel-pill.is-down span {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.42);
+}
+.fxp-shell[data-fx-has-wallpaper] .fxp-rel-pill.is-mixed span {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.42);
+}
 .fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-sender,
-.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-time-sep span {
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-time-divider .fxp-time-pill,
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-poke span {
   background: rgba(255, 255, 255, 0.76);
   color: #1e293b;
   border-color: rgba(255, 255, 255, 0.68);
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-quote {
+  background: rgba(255, 255, 255, 0.76);
+  color: #334155;
+  border-color: rgba(100, 116, 139, 0.35);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-rel-pill.is-up span {
+  color: #047857;
+  border-color: rgba(4, 120, 87, 0.35);
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-rel-pill.is-down span {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-rel-pill.is-mixed span {
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.35);
 }
 
 .fxp-shell[data-fx-bubble] .fxp-wrap.mine {
@@ -32,9 +74,8 @@
 }
 .fxp-shell[data-fx-bubble] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: block;
+  align-content: center;
   box-sizing: border-box;
   overflow: visible;
 }

@@ -17,7 +17,10 @@
 }
 #fx-skin-preview .fx-msg-wrapper.other { align-items: flex-start; }
 #fx-skin-preview .fx-msg-wrapper.mine { align-items: flex-end; }
-#fx-skin-preview .fx-msg-bubble { font-size: var(--fx-font-size, 13px); }
+#fx-skin-preview .fx-msg-bubble {
+  display: inline-block;
+  font-size: var(--fx-font-size, 13px);
+}
 #fx-skin-preview .fx-msg-sender { font-size: calc(11px * var(--fx-font-scale, 1)); }
 .fx-skin-select {
   max-width: 170px;
@@ -36,8 +39,9 @@
   color: var(--fx-time);
 }
 
-/* 消息文字加粗开关 */
-#fx-main-panel[data-fx-bold="true"] .fx-msg-bubble {
+/* 消息文字加粗开关（仅作用于飞讯聊天与外观预览，避免污染故事神谕） */
+#fx-main-panel[data-fx-bold="true"] #fx-view-chat .fx-msg-bubble,
+#fx-main-panel[data-fx-bold="true"] #fx-skin-preview .fx-msg-bubble {
   font-weight: 600;
 }
 
@@ -89,7 +93,7 @@
   -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
 }
-#fx-main-panel .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -115,27 +119,30 @@
   color: #e2e8f0;
   border-color: rgba(148, 163, 184, 0.45);
 }
-#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: rgba(28, 34, 48, 0.86);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
 }
 
-/* 鸣潮分层气泡皮肤（仅作用于我方气泡；wrapper 独立层叠上下文，支持背后层 z-index:-1 物理遮挡 + 前景层 z-index:2 贴边） */
-#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine {
+/* 鸣潮分层气泡皮肤（仅作用于飞讯聊天与外观预览的我方常规气泡；wrapper 独立层叠上下文，支持背后层 z-index:-1 物理遮挡 + 前景层 z-index:2 贴边） */
+#fx-main-panel[data-fx-bubble] #fx-view-chat .fx-msg-wrapper.mine,
+#fx-main-panel[data-fx-bubble] #fx-skin-preview .fx-msg-wrapper.mine {
   isolation: isolate;
 }
-#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-fx-bubble] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error),
+#fx-main-panel[data-fx-bubble] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: block;
+  align-content: center;
   box-sizing: border-box;
   overflow: visible;
 }
-#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before,
-#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+#fx-main-panel[data-fx-bubble] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before,
+#fx-main-panel[data-fx-bubble] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after,
+#fx-main-panel[data-fx-bubble] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before,
+#fx-main-panel[data-fx-bubble] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after {
   pointer-events: none;
   background-repeat: no-repeat;
   background-size: contain;
@@ -143,7 +150,8 @@
 }
 
 /* 1. 盘古终端 (80810002)：原图九宫格（完整保留右上弧形尖尾 + 右下白色凹口与发光徽章） */
-#fx-main-panel[data-fx-bubble="80810002"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-fx-bubble="80810002"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error),
+#fx-main-panel[data-fx-bubble="80810002"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -162,7 +170,8 @@
 }
 
 /* 2. 波仔啵啵 (80810003)：原图同款4px暖棕手绘描边九宫格（含右上呆毛+左下前脚+右下后腿）+ 左上无缝卡皮巴拉头 */
-#fx-main-panel[data-fx-bubble="80810003"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-fx-bubble="80810003"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error),
+#fx-main-panel[data-fx-bubble="80810003"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -181,7 +190,8 @@
   margin-left: 18px;
   margin-top: 6px;
 }
-#fx-main-panel[data-fx-bubble="80810003"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+#fx-main-panel[data-fx-bubble="80810003"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before,
+#fx-main-panel[data-fx-bubble="80810003"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before {
   content: "";
   position: absolute;
   left: -50px;
@@ -194,7 +204,8 @@
 }
 
 /* 3. 大卫·马丁内斯 (80810004)：双切角星空九宫格 + 左下角酒杯与流光丝带 + 右上角满月与金色流光 */
-#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-fx-bubble="80810004"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error),
+#fx-main-panel[data-fx-bubble="80810004"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -213,7 +224,8 @@
   margin-left: 14px;
   margin-top: 8px;
 }
-#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+#fx-main-panel[data-fx-bubble="80810004"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before,
+#fx-main-panel[data-fx-bubble="80810004"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before {
   content: "";
   position: absolute;
   left: -40px;
@@ -224,7 +236,8 @@
   background-size: 100% 100%;
   z-index: 2;
 }
-#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+#fx-main-panel[data-fx-bubble="80810004"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after,
+#fx-main-panel[data-fx-bubble="80810004"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after {
   content: "";
   position: absolute;
   right: -24px;
@@ -241,7 +254,8 @@
 }
 
 /* 4. 烤粘糕 (80810005)：烘焙年糕与右下烤年糕九宫格 + 背后层大尾巴(z-index:-1自然遮挡) + 前景层完整啃年糕狐狸头(z-index:2) */
-#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+#fx-main-panel[data-fx-bubble="80810005"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error),
+#fx-main-panel[data-fx-bubble="80810005"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -260,7 +274,8 @@
   margin-left: 28px;
   margin-top: 10px;
 }
-#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+#fx-main-panel[data-fx-bubble="80810005"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before,
+#fx-main-panel[data-fx-bubble="80810005"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::before {
   content: "";
   position: absolute;
   left: -45px;
@@ -271,7 +286,8 @@
   background-size: 100% 100%;
   z-index: -1;
 }
-#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+#fx-main-panel[data-fx-bubble="80810005"] #fx-view-chat .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after,
+#fx-main-panel[data-fx-bubble="80810005"] #fx-skin-preview .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error)::after {
   content: "";
   position: absolute;
   left: -42px;
