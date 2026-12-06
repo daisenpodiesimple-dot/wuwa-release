@@ -12,6 +12,7 @@
     "deploy:cg": "node scripts_src/build.mjs cg_gallery --deploy",
     "deploy:all": "node scripts_src/build.mjs --all --deploy",
     "check:html": "node .zcode/check-html.mjs \"tavern_sync/Character/WuWa Solaris-3 MVU Edition/正则\"",
+    "test": "node --test src_v2/tests/*.test.mjs",
     "v2:verify": "node src_v2/tools/verify.mjs",
     "v2:build": "node src_v2/tools/build.mjs",
     "v2:export-th": "node src_v2/tools/export-tavern.mjs",
