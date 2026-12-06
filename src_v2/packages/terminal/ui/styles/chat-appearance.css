@@ -1,0 +1,284 @@
+/* 飞讯会话外观（预览框、昼夜紧凑毛玻璃壁纸适配、双层无缝鸣潮气泡与加粗开关） */
+
+#fx-skin-preview {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px 14px;
+  background: var(--fx-bg);
+  isolation: isolate;
+  border-bottom: 1px solid var(--fx-border);
+}
+#fx-skin-preview .fx-msg-wrapper {
+  max-width: 100%;
+  width: 100%;
+  margin: 0;
+}
+#fx-skin-preview .fx-msg-wrapper.other { align-items: flex-start; }
+#fx-skin-preview .fx-msg-wrapper.mine { align-items: flex-end; }
+#fx-skin-preview .fx-msg-bubble { font-size: var(--fx-font-size, 13px); }
+#fx-skin-preview .fx-msg-sender { font-size: calc(11px * var(--fx-font-scale, 1)); }
+.fx-skin-select {
+  max-width: 170px;
+  color: var(--fx-text);
+  background: var(--fx-input-field);
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--fx-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+#fx-appearance-note:not(:empty) {
+  display: block;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--fx-time);
+}
+
+/* 消息文字加粗开关 */
+#fx-main-panel[data-fx-bold="true"] .fx-msg-bubble {
+  font-weight: 600;
+}
+
+/* 壁纸背景（白天微亮通透、黑夜柔和压暗） */
+#fx-main-panel .fx-has-wallpaper {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.18)), var(--fx-scene);
+  background-position: center;
+  background-size: cover;
+}
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper {
+  background-image: linear-gradient(rgba(12, 18, 28, 0.35), rgba(12, 18, 28, 0.48)), var(--fx-scene);
+}
+
+/* 壁纸模式 · 浅色紧凑毛玻璃（各子项按自身内容贴合包裹，未 hover 隐藏项不占视觉底条） */
+#fx-main-panel .fx-has-wallpaper .fx-msg-sender {
+  gap: 5px;
+}
+#fx-main-panel .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
+#fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
+#fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
+#fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
+#fx-main-panel .fx-has-wallpaper .fx-load-more {
+  background: rgba(255, 255, 255, 0.76);
+  color: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 1px 8px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  width: fit-content;
+}
+#fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions {
+  align-items: center;
+  padding: 1px 7px;
+}
+#fx-main-panel .fx-has-wallpaper .fx-load-more {
+  margin: 4px auto;
+}
+#fx-main-panel .fx-has-wallpaper .fx-msg-reply {
+  color: #334155;
+}
+#fx-main-panel .fx-has-wallpaper .fx-msg-quote {
+  background: rgba(255, 255, 255, 0.76);
+  color: #334155;
+  border-radius: 8px;
+  padding: 3px 9px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+#fx-main-panel .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1);
+}
+
+/* 壁纸模式 · 暗色紧凑毛玻璃 */
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more {
+  background: rgba(15, 20, 30, 0.66);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-reply {
+  color: #cbd5e1;
+}
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-quote {
+  background: rgba(15, 20, 30, 0.66);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.45);
+}
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: rgba(28, 34, 48, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* 鸣潮分层气泡皮肤（仅作用于我方气泡；wrapper 独立层叠上下文，支持背后层 z-index:-1 物理遮挡 + 前景层 z-index:2 贴边） */
+#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine {
+  isolation: isolate;
+}
+#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: visible;
+}
+#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before,
+#fx-main-panel[data-fx-bubble] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: center;
+}
+
+/* 1. 盘古终端 (80810002)：原图九宫格（完整保留右上弧形尖尾 + 右下白色凹口与发光徽章） */
+#fx-main-panel[data-fx-bubble="80810002"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 38px 13px 16px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 37 76 41 38 fill;
+  border-image-width: 21px 43px 23px 21px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.22));
+  color: #ffffff;
+  padding: 0;
+  min-width: 74px;
+  min-height: 44px;
+}
+
+/* 2. 波仔啵啵 (80810003)：原图同款4px暖棕手绘描边九宫格（含右上呆毛+左下前脚+右下后腿）+ 左上无缝卡皮巴拉头 */
+#fx-main-panel[data-fx-bubble="80810003"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 12px 14px 13px 34px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 34 60 32 58 fill;
+  border-image-width: 21px 37px 20px 36px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 6px rgba(107, 66, 57, 0.22));
+  color: #4a2c1e;
+  padding: 0;
+  min-width: 78px;
+  min-height: 52px;
+  margin-left: 18px;
+  margin-top: 6px;
+}
+#fx-main-panel[data-fx-bubble="80810003"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+  content: "";
+  position: absolute;
+  left: -50px;
+  top: -12px;
+  width: 61px;
+  height: 45px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: 2;
+}
+
+/* 3. 大卫·马丁内斯 (80810004)：双切角星空九宫格 + 左下角酒杯与流光丝带 + 右上角满月与金色流光 */
+#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 11px 16px 13px 30px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 16 28 28 16 fill;
+  border-image-width: 10px 18px 18px 10px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 8px rgba(8, 22, 60, 0.32));
+  color: #ffffff;
+  padding: 0;
+  min-width: 74px;
+  min-height: 46px;
+  margin-left: 14px;
+  margin-top: 8px;
+}
+#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+  content: "";
+  position: absolute;
+  left: -40px;
+  bottom: -18px;
+  width: 58px;
+  height: 43px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: 2;
+}
+#fx-main-panel[data-fx-bubble="80810004"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  top: -18px;
+  width: 112px;
+  max-width: calc(100% + 48px);
+  height: 21px;
+  background-image: var(--fx-bubble-right);
+  background-size: auto 100%;
+  background-position: right center;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+  z-index: 2;
+}
+
+/* 4. 烤粘糕 (80810005)：烘焙年糕与右下烤年糕九宫格 + 背后层大尾巴(z-index:-1自然遮挡) + 前景层完整啃年糕狐狸头(z-index:2) */
+#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 24px 15px 18px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 24 84 56 24 fill;
+  border-image-width: 10px 33px 22px 10px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: none;
+  color: #4a2e1d;
+  padding: 0;
+  min-width: 72px;
+  min-height: 46px;
+  margin-left: 28px;
+  margin-top: 10px;
+}
+#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::before {
+  content: "";
+  position: absolute;
+  left: -45px;
+  top: 8px;
+  width: 37px;
+  height: 30px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: -1;
+}
+#fx-main-panel[data-fx-bubble="80810005"] .fx-msg-wrapper.mine .fx-msg-bubble:not(.fx-msg-bubble-transparent)::after {
+  content: "";
+  position: absolute;
+  left: -42px;
+  top: -20px;
+  width: 42px;
+  height: 37px;
+  background-image: var(--fx-bubble-right);
+  background-size: 100% 100%;
+  z-index: 2;
+}

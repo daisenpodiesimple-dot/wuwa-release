@@ -1,0 +1,188 @@
+/* 飞讯楼层小手机会话外观同步（昼夜紧凑毛玻璃 + 双层无缝鸣潮气泡 + 加粗开关） */
+.fxp-shell[data-fx-bold="true"] .fxp-bubble { font-weight: 600; }
+
+.fxp-shell[data-fx-has-wallpaper] #fxp-chat {
+  background-image: linear-gradient(rgba(12, 18, 28, 0.35), rgba(12, 18, 28, 0.48)), var(--fx-game-scene);
+  background-size: cover;
+  background-position: center;
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] #fxp-chat {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.18)), var(--fx-game-scene);
+}
+.fxp-shell[data-fx-has-wallpaper] .fxp-sender,
+.fxp-shell[data-fx-has-wallpaper] .fxp-time-sep span {
+  background: rgba(15, 20, 30, 0.66);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 1px 8px;
+  width: fit-content;
+}
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-sender,
+.fxp-shell[data-theme="light"][data-fx-has-wallpaper] .fxp-time-sep span {
+  background: rgba(255, 255, 255, 0.76);
+  color: #1e293b;
+  border-color: rgba(255, 255, 255, 0.68);
+}
+
+.fxp-shell[data-fx-bubble] .fxp-wrap.mine {
+  isolation: isolate;
+}
+.fxp-shell[data-fx-bubble] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: visible;
+}
+.fxp-shell[data-fx-bubble] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before,
+.fxp-shell[data-fx-bubble] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::after {
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: center;
+}
+
+/* 1. 盘古终端 (80810002) */
+.fxp-shell[data-fx-bubble="80810002"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px 36px 12px 15px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 37 76 41 38 fill;
+  border-image-width: 20px 40px 22px 20px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.22));
+  color: #ffffff;
+  padding: 0;
+  min-width: 70px;
+  min-height: 41px;
+}
+
+/* 2. 波仔啵啵 (80810003) */
+.fxp-shell[data-fx-bubble="80810003"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 11px 13px 12px 32px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 34 60 32 58 fill;
+  border-image-width: 20px 35px 19px 34px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 5px rgba(107, 66, 57, 0.22));
+  color: #4a2c1e;
+  padding: 0;
+  min-width: 74px;
+  min-height: 49px;
+  margin-left: 17px;
+  margin-top: 6px;
+}
+.fxp-shell[data-fx-bubble="80810003"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before {
+  content: "";
+  position: absolute;
+  left: -47px;
+  top: -11px;
+  width: 57px;
+  height: 43px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: 2;
+}
+
+/* 3. 大卫·马丁内斯 (80810004) */
+.fxp-shell[data-fx-bubble="80810004"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 10px 15px 12px 28px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 16 28 28 16 fill;
+  border-image-width: 9px 16px 16px 9px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 7px rgba(8, 22, 60, 0.32));
+  color: #ffffff;
+  padding: 0;
+  min-width: 70px;
+  min-height: 44px;
+  margin-left: 13px;
+  margin-top: 8px;
+}
+.fxp-shell[data-fx-bubble="80810004"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before {
+  content: "";
+  position: absolute;
+  left: -38px;
+  bottom: -17px;
+  width: 54px;
+  height: 40px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: 2;
+}
+.fxp-shell[data-fx-bubble="80810004"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::after {
+  content: "";
+  position: absolute;
+  right: -22px;
+  top: -16px;
+  width: 104px;
+  max-width: calc(100% + 44px);
+  height: 19px;
+  background-image: var(--fx-bubble-right);
+  background-size: auto 100%;
+  background-position: right center;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 26px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 26px, #000 100%);
+  z-index: 2;
+}
+
+/* 4. 烤粘糕 (80810005) */
+.fxp-shell[data-fx-bubble="80810005"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card) {
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px 22px 14px 17px;
+  border-image-source: var(--fx-bubble-base);
+  border-image-slice: 24 84 56 24 fill;
+  border-image-width: 9px 31px 21px 9px;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  box-shadow: none;
+  filter: none;
+  color: #4a2e1d;
+  padding: 0;
+  min-width: 68px;
+  min-height: 43px;
+  margin-left: 26px;
+  margin-top: 9px;
+}
+.fxp-shell[data-fx-bubble="80810005"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::before {
+  content: "";
+  position: absolute;
+  left: -42px;
+  top: 7px;
+  width: 35px;
+  height: 28px;
+  background-image: var(--fx-bubble-left);
+  background-size: 100% 100%;
+  z-index: -1;
+}
+.fxp-shell[data-fx-bubble="80810005"] .fxp-wrap.mine .fxp-bubble:not(.is-emoji-only):not(.is-media-card)::after {
+  content: "";
+  position: absolute;
+  left: -39px;
+  top: -19px;
+  width: 39px;
+  height: 35px;
+  background-image: var(--fx-bubble-right);
+  background-size: 100% 100%;
+  z-index: 2;
+}
