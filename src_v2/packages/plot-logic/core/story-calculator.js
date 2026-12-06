@@ -4,6 +4,7 @@
  */
 
 import { publishCalculateStoryLogic } from '../../../shared/contracts/story-shared.js';
+import { isV1StatData, needsFullV1Migration } from '../../../shared/migration/v1-to-v2.js';
 import { computeNextStoryStep, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
 import {
   buildAdvancedEventFields,
@@ -31,6 +32,9 @@ function ensureDomains(data) {
  */
 export function calculateStoryLogic(stat_data) {
   if (!stat_data) return stat_data;
+  if (isV1StatData(stat_data) || needsFullV1Migration(stat_data)) {
+    return stat_data;
+  }
   const data = cloneDeep(stat_data);
   ensureDomains(data);
   const storyMap = getStoryMap();

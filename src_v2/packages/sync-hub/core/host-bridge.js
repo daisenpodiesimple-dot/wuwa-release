@@ -37,6 +37,7 @@ export function getSharedSyncLock() {
       worldbookUpdating: false,
       worldbookUpdatingAt: 0,
       worldbookStatus: 'idle',
+      handoffState: null,
     };
   }
   const lock = bag.__syncHubLock;
@@ -113,37 +114,70 @@ export function toast(type, message, title = 'WuWa 云端同步') {
 }
 
 /**
- * 获取当前打开角色卡的唯一标识（用于异步下载前后的防切卡串台双锁）
- * @returns {{ charId: string, charName: string }}
+ * 获取当前打开角色卡或群聊的唯一标识（用于异步下载前后的防切卡串台双锁）
+ * @returns {{ charId: string, charName: string, groupId: string }}
  */
 export function getCurrentCharIdentity() {
   const hostWin = getHostWin();
   let charId = '';
   let charName = '';
+  let groupId = '';
 
   try {
     const getIdFn = typeof getCurrentCharacterId === 'function' ? getCurrentCharacterId : hostWin?.getCurrentCharacterId;
     const getNameFn =
       typeof getCurrentCharacterName === 'function' ? getCurrentCharacterName : hostWin?.getCurrentCharacterName;
-    if (typeof getIdFn === 'function') charId = String(getIdFn() ?? '');
-    if (typeof getNameFn === 'function') charName = String(getNameFn() ?? '');
+    if (typeof getIdFn === 'function') charId = String(getIdFn() ?? '').trim();
+    if (typeof getNameFn === 'function') charName = String(getNameFn() ?? '').trim();
   } catch {
     // ignore
   }
 
-  if (!charId) {
-    try {
-      const ctx = hostWin?.SillyTavern?.getContext?.();
-      if (ctx) {
-        charId = String(ctx.characterId ?? '');
-        charName = charName || String(ctx.name2 ?? '');
-      }
-    } catch {
-      // ignore
+  try {
+    const st =
+      (typeof SillyTavern !== 'undefined' && SillyTavern) ||
+      hostWin?.SillyTavern ||
+      globalThis?.SillyTavern ||
+      null;
+    const ctx = typeof st?.getContext === 'function' ? st.getContext() : null;
+    if (ctx) {
+      if (!charId && ctx.characterId !== undefined && ctx.characterId !== null) charId = String(ctx.characterId).trim();
+      if (!charName && ctx.name2 !== undefined && ctx.name2 !== null) charName = String(ctx.name2).trim();
+      if (ctx.groupId !== undefined && ctx.groupId !== null) groupId = String(ctx.groupId).trim();
     }
+    if (!groupId && st?.groupId !== undefined && st?.groupId !== null) groupId = String(st.groupId).trim();
+    if (!charId && st?.characterId !== undefined && st?.characterId !== null) charId = String(st.characterId).trim();
+    if (!charName && st?.name2 !== undefined && st?.name2 !== null) charName = String(st.name2).trim();
+  } catch {
+    // ignore
   }
 
-  return { charId, charName };
+  return { charId, charName, groupId };
+}
+
+/**
+ * 严格比对两个角色卡/群聊标识是否为同一上下文（两侧全空时返回 false 防盲放）
+ * @param {{ charId?: string, charName?: string, groupId?: string } | null | undefined} a
+ * @param {{ charId?: string, charName?: string, groupId?: string } | null | undefined} b
+ * @returns {boolean}
+ */
+export function isSameCharIdentity(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const aId = String(a.charId ?? '').trim();
+  const bId = String(b.charId ?? '').trim();
+  const aName = String(a.charName ?? '').trim();
+  const bName = String(b.charName ?? '').trim();
+  const aGroup = String(a.groupId ?? '').trim();
+  const bGroup = String(b.groupId ?? '').trim();
+
+  if (aId || bId) {
+    return Boolean(aId && bId && aId === bId && aGroup === bGroup);
+  }
+  if (!aName && !bName && !aGroup && !bGroup) return false;
+  if (aGroup || bGroup) {
+    return Boolean(aGroup && bGroup && aGroup === bGroup && aName === bName);
+  }
+  return Boolean(aName && bName && aName === bName);
 }
 
 export function isCharRegexEnabled() {
@@ -184,35 +218,49 @@ export async function updateCharScriptTrees(updater) {
   return await fn(updater, { type: 'character' });
 }
 
-export function getBoundWorldbooks() {
+export function getBoundWorldbooksStrict() {
   try {
     const fn = typeof getCharWorldbookNames === 'function' ? getCharWorldbookNames : getHostWin()?.getCharWorldbookNames;
-    if (typeof fn === 'function') {
-      const res = fn('current');
-      if (res && typeof res === 'object') {
-        return {
-          primary: typeof res.primary === 'string' && res.primary.trim() ? res.primary.trim() : null,
-          additional: Array.isArray(res.additional) ? res.additional : [],
-        };
-      }
+    if (typeof fn !== 'function') {
+      return { ok: false, primary: null, additional: [], error: 'getCharWorldbookNames unavailable' };
     }
-  } catch {
-    // ignore
+    const res = fn('current');
+    if (!res || typeof res !== 'object') {
+      return { ok: false, primary: null, additional: [], error: 'invalid bound worldbooks result' };
+    }
+    return {
+      ok: true,
+      primary: typeof res.primary === 'string' && res.primary.trim() ? res.primary.trim() : null,
+      additional: Array.isArray(res.additional) ? res.additional : [],
+    };
+  } catch (err) {
+    return { ok: false, primary: null, additional: [], error: err?.message || String(err) };
   }
-  return { primary: null, additional: [] };
+}
+
+export function getBoundWorldbooks() {
+  const res = getBoundWorldbooksStrict();
+  return { primary: res.primary, additional: res.additional };
+}
+
+export function getAllWorldbookNamesStrict() {
+  try {
+    const fn = typeof getWorldbookNames === 'function' ? getWorldbookNames : getHostWin()?.getWorldbookNames;
+    if (typeof fn !== 'function') {
+      return { ok: false, names: [], error: 'getWorldbookNames unavailable' };
+    }
+    const names = fn();
+    if (!Array.isArray(names)) {
+      return { ok: false, names: [], error: 'invalid worldbook names list' };
+    }
+    return { ok: true, names };
+  } catch (err) {
+    return { ok: false, names: [], error: err?.message || String(err) };
+  }
 }
 
 export function getAllWorldbookNames() {
-  try {
-    const fn = typeof getWorldbookNames === 'function' ? getWorldbookNames : getHostWin()?.getWorldbookNames;
-    if (typeof fn === 'function') {
-      const names = fn();
-      return Array.isArray(names) ? names : [];
-    }
-  } catch {
-    // ignore
-  }
-  return [];
+  return getAllWorldbookNamesStrict().names;
 }
 
 export async function readWorldbookEntries(bookName) {

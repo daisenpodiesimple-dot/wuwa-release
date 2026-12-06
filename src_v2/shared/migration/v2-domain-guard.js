@@ -28,6 +28,10 @@ export function hasSubstantiveV2Domains(statData) {
 
   if (isNonEmptyObj(statData.角色)) return true;
 
+  // 若 V2 角色域尚为空且顶层仍保留非空 V1 女性角色，不可仅凭自动派生的剧情显示就误判为实质 V2 存档
+  const hasEmptyRolesWithLegacyRoles =
+    !isNonEmptyObj(statData.角色) && isNonEmptyObj(statData.女性角色);
+
   const player = statData.玩家;
   if (player && typeof player === 'object' && !Array.isArray(player)) {
     if (player.是否是漂泊者 !== null && player.是否是漂泊者 !== undefined) return true;
@@ -47,7 +51,12 @@ export function hasSubstantiveV2Domains(statData) {
 
   const plot = statData.剧情;
   if (plot && typeof plot === 'object' && !Array.isArray(plot)) {
-    if (isNonEmptyStr(plot.剧情显示, ['初始化中...', 'Database Missing', 'Data Error'])) return true;
+    if (
+      !hasEmptyRolesWithLegacyRoles &&
+      isNonEmptyStr(plot.剧情显示, ['初始化中...', 'Database Missing', 'Data Error'])
+    ) {
+      return true;
+    }
     if (isNonEmptyObj(plot.主线进度)) return true;
     if (isNonEmptyObj(plot.事件) || isNonEmptyObj(plot.分歧) || isNonEmptyObj(plot.约定)) return true;
     if (isNonEmptyArr(plot.剧情触发器) || isNonEmptyArr(plot.伏笔)) return true;

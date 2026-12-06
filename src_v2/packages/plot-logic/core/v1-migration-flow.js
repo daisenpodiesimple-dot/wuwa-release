@@ -4,8 +4,8 @@
  */
 
 import {
-  isV1StatData,
   migrateV1ToV2,
+  needsFullV1Migration,
   needsV1MigrationOrCleanup,
 } from '../../../shared/migration/v1-to-v2.js';
 import {
@@ -72,7 +72,7 @@ export async function runV1AutoMigration(hooks = {}, options = {}) {
       return { migrated: false, reason: 'already-updated' };
     }
 
-    const isFullV1 = isV1StatData(freshMvuData.stat_data);
+    const isFullV1 = needsFullV1Migration(freshMvuData.stat_data);
     const roleCount =
       freshMvuData.stat_data.女性角色 && typeof freshMvuData.stat_data.女性角色 === 'object'
         ? Object.keys(freshMvuData.stat_data.女性角色).length

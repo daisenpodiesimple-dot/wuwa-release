@@ -117,6 +117,23 @@ function normalizeInventory(raw) {
   return out;
 }
 
+function hasV1SignatureKeys(statData) {
+  if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
+  return V1_SIGNATURE_KEYS.some((key) => Object.prototype.hasOwnProperty.call(statData, key));
+}
+
+/**
+ * 判断 `stat_data` 是否需要执行完整 V1 → V2 迁移
+ * （顶层存在 V1 特征键且尚无实质 V2 领域数据时，即使已被误打 `_schemaVer: 2` 仍需完整迁移）
+ * @param {any} statData
+ * @returns {boolean}
+ */
+export function needsFullV1Migration(statData) {
+  if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
+  if (hasSubstantiveV2Domains(statData)) return false;
+  return hasV1SignatureKeys(statData);
+}
+
 /**
  * 判断 `stat_data` 是否为 V1 旧版扁平变量结构
  * @param {any} statData
@@ -125,8 +142,7 @@ function normalizeInventory(raw) {
 export function isV1StatData(statData) {
   if (!statData || typeof statData !== 'object' || Array.isArray(statData)) return false;
   if (Number(statData._storyState?._schemaVer) === 2) return false;
-  if (hasSubstantiveV2Domains(statData)) return false;
-  return V1_SIGNATURE_KEYS.some((key) => Object.prototype.hasOwnProperty.call(statData, key));
+  return needsFullV1Migration(statData);
 }
 
 /**
@@ -145,7 +161,7 @@ export function hasLegacyV1TopKeys(statData) {
  * @returns {boolean}
  */
 export function needsV1MigrationOrCleanup(statData) {
-  return isV1StatData(statData) || hasLegacyV1TopKeys(statData);
+  return needsFullV1Migration(statData) || hasLegacyV1TopKeys(statData);
 }
 
 /**
@@ -263,9 +279,15 @@ function migrateCharacter(charData, worldLocation) {
  * @returns {Record<string, any>}
  */
 export function migrateV1ToV2(rawStatData) {
-  if (!isV1StatData(rawStatData)) {
+  if (!needsFullV1Migration(rawStatData)) {
     const cloned = cloneJsonSafe(rawStatData);
-    if (hasLegacyV1TopKeys(cloned)) {
+    if (
+      cloned &&
+      typeof cloned === 'object' &&
+      !Array.isArray(cloned) &&
+      hasLegacyV1TopKeys(cloned) &&
+      hasSubstantiveV2Domains(cloned) === true
+    ) {
       for (const legacyKey of V1_LEGACY_TOP_KEYS) {
         delete cloned[legacyKey];
       }
