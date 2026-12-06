@@ -11,6 +11,20 @@ import { getEditData, saveMvuAndRender } from './mvu-editors.js';
 
 let profileCache = { val: null, at: 0 };
 let pfSchemeState = '官方';
+let pendingEditMode = '';
+const WEAPON_PREFIX_RE = /^(迅刀|长刃|音感仪|臂铠|佩枪|其他)\s*[·・]\s*/;
+
+function stripRepeatedWeaponPrefix(text, weaponType) {
+  let cur = String(text || '').trim();
+  if (!weaponType) return cur;
+  while (cur.startsWith(weaponType)) {
+    const rest = cur.slice(weaponType.length);
+    const sep = rest.match(/^\s*[·・]\s*/);
+    if (!sep) break;
+    cur = rest.slice(sep[0].length).trim();
+  }
+  return cur;
+}
 
 export async function readChatProfile(force = false) {
   if (!force && Date.now() - profileCache.at < 3000) return profileCache.val;
@@ -83,8 +97,8 @@ function pfCollectAttrs() {
 }
 
 export function pfUpdateCombatVis() {
-  const P = profileCache.val;
-  const visible = !P || P.模式 === '共鸣者' || P.模式 === '原创角色' || (P.模式 === '自定义漂泊者' && pfSchemeState === '自填');
+  const mode = pendingEditMode || profileCache.val?.模式;
+  const visible = !mode || mode === '共鸣者' || mode === '原创角色' || (mode === '自定义漂泊者' && pfSchemeState === '自填');
   $('#pf-combat').toggle(visible);
 }
 
@@ -101,6 +115,7 @@ export async function openProfileEdit() {
   const u = sd.玩家 || {};
   const B = P.基础信息 || {};
   const C = P.战斗信息 || {};
+  pendingEditMode = '';
   let mode = P.模式 || (u.是否是漂泊者 === false ? '完全自定义' : '原著漂泊者');
   if (mode === '原著漂泊者') {
     const ok = confirm(
@@ -108,7 +123,7 @@ export async function openProfileEdit() {
     );
     if (!ok) return;
     mode = '自定义漂泊者';
-    profileCache = { val: { ...P, 模式: '自定义漂泊者' }, at: Date.now() };
+    pendingEditMode = '自定义漂泊者';
   }
 
   $('#pf-mode').text(profileModeTag(mode));
@@ -136,8 +151,13 @@ export async function openProfileEdit() {
     $('#pf-power').val('');
     $('#pf-power-custom').hide().val('');
   }
-  $('#pf-weapon-type').val(C.武器类别 || '');
-  $('#pf-weapon').val(u.常用武器 || C.常用武器 || '');
+  const rawWeapon = String(u.常用武器 || C.常用武器 || '').trim();
+  const weaponMatch = rawWeapon.match(WEAPON_PREFIX_RE);
+  const inferredType = weaponMatch ? weaponMatch[1] : '';
+  const weaponTypeVal = inferredType || C.武器类别 || '';
+  const pureWeaponName = inferredType ? stripRepeatedWeaponPrefix(rawWeapon, inferredType) : rawWeapon;
+  $('#pf-weapon-type').val(weaponTypeVal);
+  $('#pf-weapon').val(pureWeaponName);
   $('#pf-tacet').val(u.声痕位置 || C.声痕位置 || '');
 
   const abilityEntries = Object.entries(u.共鸣能力 || {}).map(([k, v]) => {
@@ -153,6 +173,7 @@ export async function openProfileEdit() {
 }
 
 export function profileEditClose() {
+  pendingEditMode = '';
   $('#profile-edit-overlay').removeClass('show');
 }
 
@@ -173,6 +194,7 @@ export function pfAddAttr() {
 export async function profileEditSave() {
   try {
     const oldP = JSON.parse(JSON.stringify(profileCache.val || {}));
+    const nameVal = ($('#pf-name').val() || '').toString().trim();
     const powerSel = $('#pf-power').val() || '';
     const powerVal = powerSel === '其他' ? ($('#pf-power-custom').val() || '').toString().trim() || '其他' : powerSel;
     const genderVal = $('#pf-gender').val() || '男';
@@ -182,8 +204,8 @@ export async function profileEditSave() {
     const lookVal = ($('#pf-look').val() || '').toString().trim();
     const personaVal = ($('#pf-persona').val() || '').toString().trim();
     const staticNote = ($('#pf-extra').val() || '').toString().trim();
-    const weaponType = $('#pf-weapon-type').val() || '';
-    const weaponText = ($('#pf-weapon').val() || '').toString().trim();
+    const weaponType = ($('#pf-weapon-type').val() || '').toString().trim();
+    const weaponText = stripRepeatedWeaponPrefix($('#pf-weapon').val(), weaponType);
     const weaponCombined = [weaponType, weaponText].filter(Boolean).join(' · ');
     const tacetVal = ($('#pf-tacet').val() || '').toString().trim();
     const attrs = pfCollectAttrs();
@@ -211,11 +233,40 @@ export async function profileEditSave() {
       p.共鸣能力 = abMap;
     });
 
-    // 2. 静态锚点（模式 / 战力方案 / 静态补充设定）写入聊天变量 主角档案（供世界书 EJS 读取）
+    // 2. 静态锚点（模式 / 战力方案 / 静态补充设定 / 基础信息 / 战斗信息）写入聊天变量 主角档案（供世界书 EJS 读取）
+    const oldBase = oldP.基础信息 && typeof oldP.基础信息 === 'object' ? oldP.基础信息 : {};
+    const oldCombat = oldP.战斗信息 && typeof oldP.战斗信息 === 'object' ? oldP.战斗信息 : {};
+    const resolvedMode =
+      pendingEditMode ||
+      oldP.模式 ||
+      (mvuData.stat_data.玩家.是否是漂泊者 === false ? '原创角色' : '自定义漂泊者');
+    const resolvedScheme = resolvedMode === '自定义漂泊者' ? pfSchemeState : '自填';
     const nextChatProfile = {
-      模式: oldP.模式 || (mvuData.stat_data.玩家.是否是漂泊者 === false ? '原创角色' : '自定义漂泊者'),
-      战力方案: (oldP.模式 === '自定义漂泊者') ? pfSchemeState : '自填',
+      ...oldP,
+      模式: resolvedMode,
+      战力方案: resolvedScheme,
       静态补充设定: staticNote,
+      基础信息: {
+        ...oldBase,
+        姓名: nameVal || oldBase.姓名 || '',
+        性别: genderVal,
+        年龄: ageVal,
+        身份: idVal || oldBase.身份 || '',
+        势力归属: factionVal,
+        外貌: lookVal,
+        性格: personaVal,
+        补充: staticNote,
+      },
+      战斗信息: {
+        ...oldCombat,
+        战力方案: resolvedScheme,
+        保留官方战力: resolvedMode === '自定义漂泊者' && resolvedScheme === '官方',
+        共鸣属性: attrs,
+        战力级别: powerVal,
+        武器类别: weaponType,
+        常用武器: weaponText,
+        声痕位置: tacetVal,
+      },
     };
     let gv = typeof getVariables === 'function' ? getVariables : window.parent?.TavernHelper?.getVariables;
     let rv = typeof replaceVariables === 'function' ? replaceVariables : window.parent?.TavernHelper?.replaceVariables;
@@ -225,6 +276,7 @@ export async function profileEditSave() {
       await rv(vars, { type: 'chat' });
     }
     profileCache = { val: nextChatProfile, at: Date.now() };
+    pendingEditMode = '';
     $('#profile-edit-overlay').removeClass('show');
     toast.success('个人档案已更新');
     triggerRerender(mvuData.stat_data);

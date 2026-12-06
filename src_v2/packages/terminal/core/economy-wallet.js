@@ -340,7 +340,10 @@ export async function grantBountyBonusItems(bonusItems = []) {
         granted.push(qty > 1 ? `${safeName}×${qty}` : safeName);
       }
     }
-    if (granted.length > 0) await writeLatestMvu(mvu, data);
+    if (granted.length > 0) {
+      const saved = await writeLatestMvu(mvu, data);
+      if (!saved) return [];
+    }
     return granted;
   });
 }

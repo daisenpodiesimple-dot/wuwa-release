@@ -9,6 +9,7 @@ import { fetchJsonWithTimeout, resolveRemoteUrl } from './codec-verify.js';
 import {
   getCurrentCharIdentity,
   getHostWin,
+  isSameCharIdentity,
   readCharScriptTrees,
   readSyncStorage,
   toast,
@@ -175,7 +176,7 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
   }
 
   const afterChar = getCurrentCharIdentity();
-  if (beforeChar.charId && afterChar.charId && beforeChar.charId !== afterChar.charId) {
+  if (!isSameCharIdentity(beforeChar, afterChar)) {
     return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'char-changed' };
   }
 
@@ -257,6 +258,10 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
     }
     return out;
   };
+
+  if (!isSameCharIdentity(beforeChar, getCurrentCharIdentity())) {
+    return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'char-changed' };
+  }
 
   await updateCharScriptTrees((trees) => {
     const nextTrees = transformNodes(Array.isArray(trees) ? trees : []);

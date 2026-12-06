@@ -71,7 +71,9 @@ function collectBootUpdatedScripts(hostWin) {
   return updated;
 }
 
-async function bootSyncHub() {
+const HANDOFF_TTL_MS = 30000;
+
+export async function bootSyncHub() {
   let disposed = false;
   let startupTimer = null;
   const eventCleanups = [];
@@ -148,7 +150,7 @@ async function bootSyncHub() {
     await showChangelogPopup(html, plainText, { okText: '关闭' });
   }
 
-  async function runSyncCheck({ manual = false } = {}) {
+  async function runSyncCheck({ manual = false, fromHandoff = false, inheritedUpdatedNames = [] } = {}) {
     if (disposed) return null;
     const sharedLock = getSharedSyncLock();
     if (sharedLock.worldbookUpdating) {
@@ -164,22 +166,24 @@ async function bootSyncHub() {
       return null;
     }
 
-    if (!manual && !isAutoUpdateEnabled()) {
-      return null;
-    }
-    if (manual && !isAutoUpdateEnabled()) {
-      const confirmHtml =
-        '<div style="text-align:left;line-height:1.65;font-size:14px;">' +
-        '<div style="font-weight:600;margin-bottom:8px;">当前已关闭自动更新</div>' +
-        '<div>手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？</div>' +
-        '</div>';
-      const confirmPlain =
-        '当前已关闭自动更新。手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？';
-      const confirmed = await showSyncConfirmPopup(confirmHtml, confirmPlain, {
-        okText: '继续更新',
-        cancelText: '取消',
-      });
-      if (!confirmed || disposed) return null;
+    if (!fromHandoff) {
+      if (!manual && !isAutoUpdateEnabled()) {
+        return null;
+      }
+      if (manual && !isAutoUpdateEnabled()) {
+        const confirmHtml =
+          '<div style="text-align:left;line-height:1.65;font-size:14px;">' +
+          '<div style="font-weight:600;margin-bottom:8px;">当前已关闭自动更新</div>' +
+          '<div>手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？</div>' +
+          '</div>';
+        const confirmPlain =
+          '当前已关闭自动更新。手动检查更新可能会覆盖你自行修改过的官方脚本与正则，确定要继续更新吗？';
+        const confirmed = await showSyncConfirmPopup(confirmHtml, confirmPlain, {
+          okText: '继续更新',
+          cancelText: '取消',
+        });
+        if (!confirmed || disposed) return null;
+      }
     }
 
     hubState.isSyncing = true;
@@ -200,17 +204,37 @@ async function bootSyncHub() {
       if (disposed) return null;
 
       const regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      if (disposed) return null;
       const scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
+      if (disposed) return null;
       const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
+      if (disposed) return null;
 
-      const selfUpdated = manual ? await scriptRes.reloadSelfIfNeeded() : false;
-      if (disposed || selfUpdated) {
-        // 若云端同步脚本自身完成热重载，新实例会接管后续世界书检查与弹窗，旧实例立即交接退出，避免弹出双窗口
+      let selfUpdated = false;
+      if (manual) {
+        const preUpdated = [...inheritedUpdatedNames, ...bootUpdatedScripts, ...scriptRes.updatedNames];
+        if (regexRes.updated) preUpdated.push('正则');
+        if (scriptTreeRes.updated) preUpdated.push('角色脚本');
+        if (varChanged) preUpdated.push('变量结构');
+        const handoffAt = Date.now();
+        sharedLock.handoffState = {
+          manual: Boolean(manual),
+          updatedNames: Array.from(new Set(preUpdated)),
+          at: handoffAt,
+        };
+        selfUpdated = await scriptRes.reloadSelfIfNeeded();
+        if (!selfUpdated && sharedLock.handoffState?.at === handoffAt) {
+          sharedLock.handoffState = null;
+        }
+      }
+      if (selfUpdated) {
+        // 仅当云端同步脚本自身完成热重载时，才将全局锁交接给新实例，避免切卡卸载时误留残留锁
         handedOffToReloadedSelf = true;
         return null;
       }
+      if (disposed) return null;
 
-      const updatedItems = [...bootUpdatedScripts, ...scriptRes.updatedNames];
+      const updatedItems = [...inheritedUpdatedNames, ...bootUpdatedScripts, ...scriptRes.updatedNames];
       if (regexRes.updated) updatedItems.push('正则');
       if (scriptTreeRes.updated) updatedItems.push('角色脚本');
       if (varChanged) updatedItems.push('变量结构');
@@ -256,9 +280,10 @@ async function bootSyncHub() {
       return null;
     } finally {
       hubState.isSyncing = false;
-      if (!handedOffToReloadedSelf || sharedLock.syncing) {
+      if (!handedOffToReloadedSelf) {
         sharedLock.syncing = false;
         sharedLock.syncingAt = 0;
+        sharedLock.handoffState = null;
       }
     }
   }
@@ -328,6 +353,31 @@ async function bootSyncHub() {
     $(window).on('unload.wuwaSyncHubV2 pagehide.wuwaSyncHubV2', () => {
       runtimeInstance.teardown();
     });
+  }
+
+  if (disposed) return;
+  const sharedLock = getSharedSyncLock();
+  const handoff = sharedLock.handoffState;
+  const handoffAge = handoff && typeof handoff === 'object' ? Date.now() - Number(handoff.at) : Infinity;
+
+  if (handoff && typeof handoff === 'object' && Number.isFinite(handoffAge) && handoffAge < HANDOFF_TTL_MS) {
+    sharedLock.handoffState = null;
+    sharedLock.syncing = false;
+    sharedLock.syncingAt = 0;
+    await runSyncCheck({
+      manual: Boolean(handoff.manual),
+      fromHandoff: true,
+      inheritedUpdatedNames: Array.isArray(handoff.updatedNames) ? handoff.updatedNames : [],
+    });
+    return;
+  }
+
+  if (handoff) {
+    sharedLock.handoffState = null;
+    if (sharedLock.syncing && sharedLock.syncingAt && Number.isFinite(Number(handoff.at)) && sharedLock.syncingAt <= Number(handoff.at) + 1000) {
+      sharedLock.syncing = false;
+      sharedLock.syncingAt = 0;
+    }
   }
 
   // 仅在开启自动更新时，进入角色卡瞬间执行一次自动检查；关闭时完全静默使用本地缓存

@@ -36,6 +36,50 @@ const UPLOAD_MEDIA_KEY = 'wuwa.feixun.wallpaper.v1';
 /** @type {Map<string, Promise<string>>} */
 const skinFetchInflight = new Map();
 
+/** @type {{ paint: (opts?: { preserveNote?: boolean }) => Promise<void>, reset: () => Promise<void> } | null} */
+let activeAppearanceCtrl = null;
+
+function revokePreviewUrl(url, hostWin) {
+  if (!url) return;
+  const curUrl = typeof URL !== 'undefined' ? URL : null;
+  if (curUrl && typeof curUrl.revokeObjectURL === 'function') {
+    try {
+      curUrl.revokeObjectURL(url);
+    } catch {
+      // ignore current-realm revoke error
+    }
+  }
+  const hostUrl = hostWin?.URL;
+  if (hostUrl && hostUrl !== curUrl && typeof hostUrl.revokeObjectURL === 'function') {
+    try {
+      hostUrl.revokeObjectURL(url);
+    } catch {
+      // ignore host-realm revoke error
+    }
+  }
+}
+
+/**
+ * 重绘并广播当前飞讯会话外观（用于图片缓存清理后重新解析并下发有效 URL）
+ * @returns {Promise<void>}
+ */
+export async function refreshChatAppearance() {
+  if (!activeAppearanceCtrl) return;
+  await activeAppearanceCtrl.paint();
+}
+
+/**
+ * 将飞讯会话外观恢复为默认配置、写回本地存储并重绘广播
+ * @returns {Promise<void>}
+ */
+export async function resetChatAppearance() {
+  if (activeAppearanceCtrl) {
+    await activeAppearanceCtrl.reset();
+    return;
+  }
+  writeStorageJson(PREF_STORAGE_KEY, { ...DEFAULT_APPEARANCE_PREFS });
+}
+
 function toCssUrl(url) {
   return url ? `url("${url}")` : 'none';
 }
@@ -125,6 +169,9 @@ export function bindChatAppearance(disposables) {
   if (bubbleSelect) bubbleSelect.value = initBubble;
   if (boldToggle) boldToggle.checked = initBold;
 
+  let fallbackBg = initBg;
+  let fallbackBubble = initBubble;
+  let fallbackBold = initBold;
   let revision = 0;
   let active = true;
   let uploading = false;
@@ -200,11 +247,12 @@ export function bindChatAppearance(disposables) {
     }
   }
 
-  async function paint() {
+  async function paint(opts = {}) {
+    const preserveNote = Boolean(opts && opts.preserveNote);
     const seq = ++revision;
-    const selectedBgId = bgSelect ? bgSelect.value : initBg;
-    const selectedBubbleId = bubbleSelect ? bubbleSelect.value : initBubble;
-    const boldText = boldToggle ? Boolean(boldToggle.checked) : initBold;
+    const selectedBgId = bgSelect ? bgSelect.value : fallbackBg;
+    const selectedBubbleId = bubbleSelect ? bubbleSelect.value : fallbackBubble;
+    const boldText = boldToggle ? Boolean(boldToggle.checked) : fallbackBold;
     const bgItem = resolveWallpaperItem(selectedBgId);
     const bubbleItem = resolveBubbleItem(selectedBubbleId);
 
@@ -216,12 +264,10 @@ export function bindChatAppearance(disposables) {
         rawBgUrl = '';
       }
       if (!active || seq !== revision) return;
-      if (!rawBgUrl) {
-        setNote('本机尚无自选背景，请点击“选择图片”上传。');
-      } else {
-        setNote('');
+      if (!preserveNote) {
+        setNote(rawBgUrl ? '' : '本机尚无自选背景，请点击“选择图片”上传。');
       }
-    } else {
+    } else if (!preserveNote) {
       setNote('');
     }
 
@@ -266,14 +312,32 @@ export function bindChatAppearance(disposables) {
 
   function saveAndPaint() {
     const nextPrefs = {
-      background: bgSelect ? bgSelect.value : initBg,
-      bubble: bubbleSelect ? bubbleSelect.value : initBubble,
-      boldText: boldToggle ? Boolean(boldToggle.checked) : initBold,
+      background: bgSelect ? bgSelect.value : fallbackBg,
+      bubble: bubbleSelect ? bubbleSelect.value : fallbackBubble,
+      boldText: boldToggle ? Boolean(boldToggle.checked) : fallbackBold,
     };
+    fallbackBg = nextPrefs.background;
+    fallbackBubble = nextPrefs.bubble;
+    fallbackBold = nextPrefs.boldText;
     const ok = writeStorageJson(PREF_STORAGE_KEY, nextPrefs);
     if (!ok) setNote('当前浏览器未能保存外观设置。');
-    void paint();
+    void paint({ preserveNote: !ok });
   }
+
+  async function reset() {
+    if (bgSelect) bgSelect.value = DEFAULT_APPEARANCE_PREFS.background;
+    if (bubbleSelect) bubbleSelect.value = DEFAULT_APPEARANCE_PREFS.bubble;
+    if (boldToggle) boldToggle.checked = Boolean(DEFAULT_APPEARANCE_PREFS.boldText);
+    fallbackBg = DEFAULT_APPEARANCE_PREFS.background;
+    fallbackBubble = DEFAULT_APPEARANCE_PREFS.bubble;
+    fallbackBold = Boolean(DEFAULT_APPEARANCE_PREFS.boldText);
+    const ok = writeStorageJson(PREF_STORAGE_KEY, { ...DEFAULT_APPEARANCE_PREFS });
+    if (!ok) setNote('当前浏览器未能保存外观设置。');
+    await paint({ preserveNote: !ok });
+  }
+
+  const ctrl = { paint, reset };
+  activeAppearanceCtrl = ctrl;
 
   disposables.listen(host, FX_EVENT_APPEARANCE_REQUEST, (ev) => {
     const target = /** @type {CustomEvent} */ (ev)?.detail?.target;
@@ -303,7 +367,7 @@ export function bindChatAppearance(disposables) {
           maxSide: 1280,
           quality: 0.82,
         });
-        if (previewUrl) host.URL.revokeObjectURL(previewUrl);
+        revokePreviewUrl(previewUrl, host);
         if (!active) return;
         await saveMomentMediaBlob(UPLOAD_MEDIA_KEY, blob);
         if (!active) return;
@@ -322,6 +386,7 @@ export function bindChatAppearance(disposables) {
   disposables.add(() => {
     active = false;
     revision++;
+    if (activeAppearanceCtrl === ctrl) activeAppearanceCtrl = null;
   });
 
   void paint();
