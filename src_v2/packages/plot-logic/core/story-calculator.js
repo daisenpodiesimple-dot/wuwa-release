@@ -139,7 +139,11 @@ export function calculateStoryLogic(stat_data) {
     prog.已完成事件 = prog.当前事件 || '无';
     prog.已完成节点 = prog.当前节点 || '无';
     const newDisplayString = getStoryDisplayString(majorVerIdx, partIdx, isPostScript, storyMap);
-    Object.assign(prog, buildAdvancedEventFields(newDisplayString));
+    Object.assign(prog, step.returned?.progress || buildAdvancedEventFields(newDisplayString));
+    if (step.returned) {
+      data.剧情.当前长期目标 = step.returned.goal;
+      data.剧情.章节终止条件 = step.returned.end;
+    }
   }
 
   // 4. 计算章节显示与权重
