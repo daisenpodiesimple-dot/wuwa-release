@@ -19,6 +19,7 @@ import { screenGroupAvailability } from './availability-store.js';
 import { parsePlotAppointments } from './mainline-time.js';
 import { resolveFeixunGroupKey } from './mainline-parser.js';
 import { isCharContactUnlocked } from './contact-unlock.js';
+import { getMvuRoleEntry, isCustomCharStoryUnlock } from './mvu-role-resolver.js';
 
 export async function syncMainlineWorldbookToggle(enabled) {
   try {
@@ -44,16 +45,21 @@ export async function ensureMainlineCharsUnlocked(charKeys) {
   const plotW = getCurrentPlotWeight();
   const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
+  const cCustom = chatVars.fx_custom_chars || {};
+  const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
   const forced = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
   let changed = false;
 
   for (const key of validKeys) {
     const data = FEIXUN_DB.characters[key];
-    const contact = roles[key]?.['联系方式'];
+    const contact = getMvuRoleEntry(roles, key, mvuStat)?.['联系方式'];
+    const isCustom = Boolean(cCustom[key] || gCustom[key]);
+    const customNeedsStory = isCustom && isCustomCharStoryUnlock(key, data);
     const already =
       contact === true ||
       forced.includes(key) ||
-      (contact !== false && isRoverPlayer && data && plotW > (data.plotWeight || 0));
+      (isCustom && !customNeedsStory) ||
+      (!isCustom && contact !== false && isRoverPlayer && data && plotW > (data.plotWeight || 0));
     if (!already) {
       forced.push(key);
       changed = true;
@@ -174,9 +180,9 @@ export function readMainlineContextForPrompt() {
       }
       if (isCharContactUnlocked(key, {
         data, mvuRoles: roles, isRoverPlayer, plotWeight: plotW,
-        forcedUnlocks: forced, customKeys, allLogs: allLogsSnap,
+        forcedUnlocks: forced, customKeys, allLogs: allLogsSnap, statData: mvuStat,
       })) {
-        unlockedSet.add(key);
+        unlockedSet.add(getDisplayName(key) !== key && !key.startsWith('漂泊者') ? `${key}（${getDisplayName(key)}）` : key);
       }
     });
 

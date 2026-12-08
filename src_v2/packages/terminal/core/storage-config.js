@@ -353,13 +353,24 @@ export async function saveFxUserProfile(patch) {
   return next;
 }
 
+const BUILTIN_CHAR_KEYS = new Set(Object.keys(FEIXUN_DB.characters || {}));
+
 export function loadCustomCharsIntoDB() {
   try {
-    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars;
-    const cCustom = apiGetVariables({ type: 'chat' })?.fx_custom_chars;
-    const merged = { ...(gCustom || {}), ...(cCustom || {}) };
+    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+    const cCustom = apiGetVariables({ type: 'chat' })?.fx_custom_chars || {};
+    const merged = { ...gCustom, ...cCustom };
+    for (const k of Object.keys(FEIXUN_DB.characters || {})) {
+      if (!BUILTIN_CHAR_KEYS.has(k) && !merged[k]) {
+        delete FEIXUN_DB.characters[k];
+      }
+    }
     Object.entries(merged).forEach(([k, v]) => {
-      if (v && v.name && !FEIXUN_DB.characters[k]) {
+      if (k === '漂泊者' && v?.autoFromMvu === true && !gCustom['漂泊者']) {
+        if (!BUILTIN_CHAR_KEYS.has('漂泊者')) delete FEIXUN_DB.characters['漂泊者'];
+        return;
+      }
+      if (v && v.name && !BUILTIN_CHAR_KEYS.has(k)) {
         FEIXUN_DB.characters[k] = v;
       }
     });

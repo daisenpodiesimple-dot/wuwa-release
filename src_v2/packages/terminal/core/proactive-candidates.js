@@ -17,6 +17,11 @@ import { isCharUnavailableToday } from './availability-store.js';
 import { parseSolarisTime } from './services/time-kit.js';
 import { mutateMvu, readMvuSnapshot } from './services/mvu-bridge.js';
 import { clampInt, shuffleArray } from './services/text-id-kit.js';
+import {
+  getMvuRoleEntry,
+  isRoverRoleToken,
+  resolveBuiltinRoverKeyFromMvu,
+} from './mvu-role-resolver.js';
 
 export function getProactiveConfig() {
   let g = null;
@@ -109,8 +114,9 @@ export function isFeixunCharValid(name) {
 export function getCharGender(name, rolesOverride = null) {
   const dbGender = FEIXUN_DB.characters?.[name]?.gender;
   if (dbGender === '女' || dbGender === '男') return dbGender;
-  const roles = rolesOverride || getFemaleCharMap();
-  const mvuGender = roles?.[name]?.['性别'];
+  const statData = rolesOverride ? null : readMvuSnapshot().statData;
+  const roles = rolesOverride || statData?.['角色'] || {};
+  const mvuGender = getMvuRoleEntry(roles, name, statData)?.['性别'];
   if (mvuGender === '女' || mvuGender === '男') return mvuGender;
   return '未知';
 }
@@ -124,8 +130,9 @@ export function matchesGenderFilter(name, genderFilter, rolesOverride = null) {
 }
 
 export function getCharAffinity(name) {
-  const roles = getFemaleCharMap();
-  const cd = roles[name];
+  const statData = readMvuSnapshot().statData;
+  const roles = statData?.['角色'] || {};
+  const cd = getMvuRoleEntry(roles, name, statData);
   if (!cd) return { value: 20, isReal: false };
   const raw = cd.对主角关系?.好感度;
   if (raw === undefined || raw === null || raw === '') return { value: 20, isReal: false };
@@ -148,19 +155,21 @@ export function buildProactiveCandidates(config) {
       if (blacklist.includes(name) || !isFeixunCharValid(name)) return false;
       if (isCharUnavailableToday(name, mvuStat)) return false;
       if (!matchesGenderFilter(name, genderFilter, roles)) return false;
-      const cd = roles[name];
+      const cd = getMvuRoleEntry(roles, name, mvuStat);
       return !(cd && cd.是否在场 === true);
     });
   }
 
-  let knownNames = Object.keys(roles);
-  knownNames = Array.from(new Set(knownNames.concat(whitelist)));
+  const mappedRoleKeys = Object.keys(roles)
+    .map((rk) => (isRoverRoleToken(rk) ? resolveBuiltinRoverKeyFromMvu(rk, roles[rk], mvuStat) : rk))
+    .filter(Boolean);
+  const knownNames = Array.from(new Set(mappedRoleKeys.concat(whitelist)));
 
   const filtered = knownNames.filter((name) => {
     if (!isFeixunCharValid(name) || blacklist.includes(name)) return false;
     if (isCharUnavailableToday(name, mvuStat)) return false;
     if (!matchesGenderFilter(name, genderFilter, roles)) return false;
-    const cd = roles[name];
+    const cd = getMvuRoleEntry(roles, name, mvuStat);
     if (cd && cd.是否在场 === true) return false;
     if (!whitelist.includes(name) && cd?.联系方式 !== true) return false;
     return true;
@@ -185,8 +194,9 @@ export async function ensureMvuContactTrue(charKeys) {
     if (!roles || typeof roles !== 'object') return false;
     let changed = false;
     for (const key of list) {
-      if (roles[key] && typeof roles[key] === 'object' && roles[key]['联系方式'] !== true) {
-        roles[key]['联系方式'] = true;
+      const entry = getMvuRoleEntry(roles, key, statData);
+      if (entry && typeof entry === 'object' && entry['联系方式'] !== true) {
+        entry['联系方式'] = true;
         changed = true;
       }
     }
@@ -205,7 +215,8 @@ export async function syncChattedContactsForRover() {
     for (const key of Object.keys(roles)) {
       const role = roles[key];
       if (!role || typeof role !== 'object' || role['联系方式'] === true) continue;
-      const arr = logs[key];
+      const mappedKey = isRoverRoleToken(key) ? resolveBuiltinRoverKeyFromMvu(key, role, statData) : key;
+      const arr = logs[key] || (mappedKey ? logs[mappedKey] : null);
       if (Array.isArray(arr) && arr.length > 0) {
         role['联系方式'] = true;
         changed = true;

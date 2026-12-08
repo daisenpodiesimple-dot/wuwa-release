@@ -23,6 +23,7 @@ import { isCharContactUnlocked } from './contact-unlock.js';
 import { matchesGenderFilter } from './proactive-candidates.js';
 import { getOrderedMomentsPosts } from './feed-time-pager.js';
 import { readMvuSnapshot } from './services/mvu-bridge.js';
+import { getMvuRoleEntry } from './mvu-role-resolver.js';
 import { parseSolarisTime, formatSolarisShortTime } from './services/time-kit.js';
 import { fnv1aHex } from './services/text-id-kit.js';
 import {
@@ -46,12 +47,13 @@ export function selectMomentsParticipants(
   if (uniquePool.length === 0) return [];
 
   const pw = getCurrentPlotWeight();
-  const mvuRoles = readMvuSnapshot().statData?.['角色'] || {};
+  const statData = readMvuSnapshot().statData;
+  const mvuRoles = statData?.['角色'] || {};
   const recentPosters = new Set(
     (recentPosts || []).slice(0, 5).map((p) => p?.author).filter((a) => a && a !== MOMENTS_PLAYER_TOKEN)
   );
   const weightOf = (k) => {
-    const fav = Number(mvuRoles[k]?.['对主角关系']?.['好感度']) || 0;
+    const fav = Number(getMvuRoleEntry(mvuRoles, k, statData)?.['对主角关系']?.['好感度']) || 0;
     const base = 20 + Math.max(0, fav);
     return recentPosters.has(k) ? base * 0.25 : base;
   };
@@ -149,7 +151,7 @@ export function getUnlockedMomentFriends(opts = {}) {
       if (!ok) return;
     }
     const isUnlocked = isCharContactUnlocked(key, {
-      data, mvuRoles, isRoverPlayer, plotWeight, forcedUnlocks, customKeys, allLogs,
+      data, mvuRoles, isRoverPlayer, plotWeight, forcedUnlocks, customKeys, allLogs, statData: mvuStat,
     });
     if (!isUnlocked) return;
     if (genderFilter !== 'all' && !matchesGenderFilter(key, genderFilter, mvuRoles)) return;
@@ -157,8 +159,8 @@ export function getUnlockedMomentFriends(opts = {}) {
   });
 
   unlocked.sort((a, b) => {
-    const aRole = mvuRoles[a];
-    const bRole = mvuRoles[b];
+    const aRole = getMvuRoleEntry(mvuRoles, a, mvuStat);
+    const bRole = getMvuRoleEntry(mvuRoles, b, mvuStat);
     const aReal = aRole ? 1 : 0;
     const bReal = bRole ? 1 : 0;
     if (aReal !== bReal) return bReal - aReal;
@@ -179,7 +181,8 @@ export function filterMomentPostAuthors(pool = [], genderFilter = null) {
 }
 
 export function buildParticipantRelationSummary(participants = []) {
-  const mvuRoles = readMvuSnapshot().statData?.['角色'] || {};
+  const statData = readMvuSnapshot().statData;
+  const mvuRoles = statData?.['角色'] || {};
   const pw = getCurrentPlotWeight();
   const list = [];
   for (const key of participants) {
@@ -189,7 +192,7 @@ export function buildParticipantRelationSummary(participants = []) {
       entry['主归属'] = tags[0];
       if (tags.length > 1) entry['其他关联'] = tags.slice(1);
     }
-    const r = mvuRoles[key];
+    const r = getMvuRoleEntry(mvuRoles, key, statData);
     if (r && typeof r === 'object') {
       const rel = r['对主角关系'] || {};
       if (rel['好感度'] !== undefined) entry['好感'] = rel['好感度'];
@@ -212,7 +215,7 @@ export function getMomentsWorldContext(friends = []) {
   const weather = String(world['天气'] || world['当前天气'] || '').trim();
   const time = getCurrentGameTime();
   const floorId = Math.max(0, apiGetLastMessageId());
-  const together = friends.filter((k) => roles[k]?.['是否在场'] === true);
+  const together = friends.filter((k) => getMvuRoleEntry(roles, k, mvuStat)?.['是否在场'] === true);
   const eventsRaw = plot['事件'];
   const events = Array.isArray(eventsRaw)
     ? eventsRaw.filter((x) => typeof x === 'string' && x.trim()).slice(-6)

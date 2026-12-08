@@ -92,7 +92,7 @@ export function isPlayerIdentity(rawName, statData = null, playerName = '') {
   if (token === '漂泊者') {
     const npcRover = statData?.['世界']?.['NPC漂泊者'];
     const isPlayerRover = statData?.['玩家']?.['是否是漂泊者'];
-    if (isPlayerRover === true || !npcRover?.['是否存在']) return true;
+    if (isPlayerRover !== false && !npcRover?.['是否存在']) return true;
   }
   return false;
 }
@@ -114,11 +114,20 @@ export function resolveFeixunCharKey(rawName, statData = null) {
     return null;
   }
   if (FEIXUN_DB.characters && FEIXUN_DB.characters[token]) return token;
+  for (const [k, v] of Object.entries(FEIXUN_DB.characters || {})) {
+    if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
+  }
   try {
     const cCustom = apiGetVariables({ type: 'chat' })?.fx_custom_chars;
     if (cCustom && cCustom[token]) return token;
+    for (const [k, v] of Object.entries(cCustom || {})) {
+      if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
+    }
     const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars;
     if (gCustom && gCustom[token]) return token;
+    for (const [k, v] of Object.entries(gCustom || {})) {
+      if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
+    }
   } catch {
     // ignore
   }

@@ -46,7 +46,7 @@ export function getSortedUnlockedChars(opts = {}) {
     }
     const data = FEIXUN_DB.characters[key];
     const unlocked = isCharContactUnlocked(key, {
-      data, mvuRoles, isRoverPlayer, plotWeight: plotW, forcedUnlocks: forced, customKeys, allLogs,
+      data, mvuRoles, isRoverPlayer, plotWeight: plotW, forcedUnlocks: forced, customKeys, allLogs, statData: mvuStat,
     });
     if (unlocked || includeKeys.includes(key)) {
       available.push({
