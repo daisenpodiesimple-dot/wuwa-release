@@ -56,7 +56,7 @@ function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinim
   return banner;
 }
 
-function buildQuestCard(doc, item, { isPostScript, roverVariant, isMinimal }) {
+function buildQuestCard(doc, item, { isPostScript, canSwitchToSide, roverVariant, isMinimal }) {
   const isCompleted = Boolean(item.completed);
   const isActive = Boolean(item.isCurrent);
   const isNew = Boolean(item.isNewlyUnlocked && !isCompleted);
@@ -102,8 +102,8 @@ function buildQuestCard(doc, item, { isPostScript, roverVariant, isMinimal }) {
   if (isActive) badgeText = '进行中';
   else if (isCompleted) badgeText = '✓ 已完成 · 记忆已解锁';
   else if (isNew) badgeText = '本版本新解锁';
-  else if (item.unlocked) badgeText = '可接取';
-  else badgeText = isPostScript ? '后日谈可自由开启' : `于 v${item.unlockAtVer} 解锁`;
+  else if (item.unlocked) badgeText = canSwitchToSide ? '可接取' : '已解锁 · 需后日谈开启';
+  else badgeText = `需完成 v${item.unlockAtVer} 主线`;
   badges.append(el(doc, 'span', `comp-badge ${toBadgeTone(item.state)}`, badgeText));
   if (item.actCount > 1) badges.append(el(doc, 'span', 'comp-badge', `共 ${item.actCount} 幕`));
   card.append(badges);
@@ -113,12 +113,23 @@ function buildQuestCard(doc, item, { isPostScript, roverVariant, isMinimal }) {
   }
 
   const actions = el(doc, 'div', 'comp-card-actions');
-  const startLabel = isActive ? '继续此支线' : isCompleted ? '再次体验' : '开启支线';
+  const canStart = isActive || (Boolean(item.unlocked || isCompleted) && Boolean(canSwitchToSide));
+  const startLabel = isActive
+    ? '继续此支线'
+    : !item.unlocked && !isCompleted
+      ? '尚未解锁'
+      : !canSwitchToSide
+        ? '需进入后日谈'
+        : isCompleted
+          ? '再次体验'
+          : '开启支线';
+  const startBtn = btn(doc, startLabel, isActive ? 'primary-btn' : 'quiet-btn', isActive ? 'open-companion-folio' : 'start-companion', {
+    character: item.key,
+    questKey: item.key,
+  });
+  if (!canStart) startBtn.disabled = true;
   actions.append(
-    btn(doc, startLabel, isActive ? 'primary-btn' : 'quiet-btn', isActive ? 'open-companion-folio' : 'start-companion', {
-      character: item.key,
-      questKey: item.key,
-    }),
+    startBtn,
     btn(doc, '详情', 'quiet-btn', 'open-companion-folio', {
       character: item.key,
       questKey: item.key,
@@ -178,9 +189,9 @@ function syncFilterPills(pillsBox, sideList, filter) {
   pillsBox.replaceChildren(...btns);
 }
 
-function renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal }) {
+function renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal }) {
   const filtered = applySearchAndFilter(sideList, filter, query);
-  const cardOpts = { isPostScript, roverVariant, isMinimal };
+  const cardOpts = { isPostScript, canSwitchToSide, roverVariant, isMinimal };
   const sections = [];
 
   if (filter === 'all') {
@@ -247,12 +258,15 @@ export function renderCompanionsView(opts) {
     existingInner.classList.contains('is-minimal') === isMinimal &&
     (resultsOnly || shadowRoot.activeElement === existingInput);
 
+  const canSwitchToSide = Boolean(
+    activeCompanion ? activeCompanion.returnMain?.isPostScript : isPostScript
+  );
   if (canPatchInPlace) {
     if (existingInput.value !== query && shadowRoot.activeElement !== existingInput) {
       existingInput.value = query;
     }
     syncFilterPills(existingPills, sideList, filter);
-    renderResultsInto(existingResults, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal });
+    renderResultsInto(existingResults, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal });
     return;
   }
 
@@ -276,9 +290,9 @@ export function renderCompanionsView(opts) {
   searchWrap.append(searchInput);
 
   if (!isMinimal) {
-    const tipText = isPostScript
-      ? '当前处于后日谈，可自由开启任意支线；完成后自动回到当前位置。'
-      : '当前处于主线阶段；开启支线将暂存主线断点，完成后自动返回原章节。';
+    const tipText = canSwitchToSide
+      ? '当前处于后日谈，可开启已解锁的支线；完成后自动回到当前位置。'
+      : '当前正在主线中，需完成本版主线进入后日谈后，才可切换至支线。';
     filterBar.append(pills, searchWrap, el(doc, 'span', 'comp-tip-note', tipText));
   } else {
     filterBar.append(pills, searchWrap);
@@ -286,7 +300,7 @@ export function renderCompanionsView(opts) {
   inner.append(filterBar);
 
   const resultsBox = el(doc, 'div', 'comp-results');
-  renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal });
+  renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal });
   inner.append(resultsBox);
 
   container.replaceChildren(inner);

@@ -121,6 +121,25 @@ export function buildManualAdvanceTransPrompt(oldTitle, newTitle) {
 }
 
 /**
+ * 强制推进剧情（当前章节尚未演绎完毕）系统过渡提示词
+ * @param {string} oldTitle
+ * @param {string} newTitle
+ */
+export function buildForceAdvanceTransPrompt(oldTitle, newTitle) {
+  return `【剧情强制推进指示】\n上一章节（尚未完全结束）：${oldTitle}\n当前章节（即将开始）：${newTitle}\n\n用户选择了在当前剧情尚未完全演绎完毕时强制推进至下一章节。过渡期间系统已同时开启上一章节与下一章节的剧情资料：请先简短自然地收束上一章节未完的情节与收尾，再平稳过渡并承接下一章节的开端，避免生硬割裂。`;
+}
+
+/**
+ * 强制推进时自动填入酒馆输入框的过渡提示词（等待用户微调或直接发送）
+ * @param {{ fromTitle?: string, toTitle?: string }} [params]
+ */
+export function buildForceAdvanceInputPrompt(params = {}) {
+  const fromTitle = String(params?.fromTitle || '').trim() || '上一章节';
+  const toTitle = String(params?.toTitle || '').trim() || '下一章节';
+  return `[剧情推进过渡]\n当前「${fromTitle}」尚未完全演绎完毕，请先简短自然地收束上一章节未完的情节，再顺畅过渡并承接「${toTitle}」的开端展开后续剧情。`;
+}
+
+/**
  * AI 自动推进确认后过渡提示词
  * @param {string} oldTitle
  * @param {string} newTitle

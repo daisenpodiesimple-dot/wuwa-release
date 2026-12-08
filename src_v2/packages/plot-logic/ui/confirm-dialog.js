@@ -111,6 +111,7 @@ export function openConfirmDialog(shadowRoot, options) {
     confirmText = '确认',
     cancelText = '取消',
     wbSyncPreview = null,
+    forceAdvanceOption = null,
     onConfirm,
     onReject,
   } = options || {};
@@ -190,6 +191,24 @@ export function openConfirmDialog(shadowRoot, options) {
     : null;
   if (syncBox) dialog.append(syncBox.box);
 
+  let forceCheck = null;
+  if (forceAdvanceOption && typeof forceAdvanceOption === 'object') {
+    const fBox = el(doc, 'div', 'jump-wb-sync-box force-advance-box');
+    const fRow = el(doc, 'label', 'jump-wb-sync-row');
+    forceCheck = doc.createElement('input');
+    forceCheck.type = 'checkbox';
+    forceCheck.checked = Boolean(forceAdvanceOption.defaultChecked === true);
+    forceCheck.dataset.role = 'force-advance-check';
+    const fWrap = el(doc, 'span');
+    fWrap.append(
+      el(doc, 'strong', 'jump-wb-sync-title', forceAdvanceOption.label || '当前剧情尚未演绎完毕，强制推进'),
+      el(doc, 'small', 'jump-wb-sync-note', forceAdvanceOption.note || '')
+    );
+    fRow.append(forceCheck, fWrap);
+    fBox.append(fRow);
+    dialog.append(fBox);
+  }
+
   const cancelBtn = btn(doc, cancelText, 'quiet-btn');
   const foot = el(doc, 'div', 'confirm-buttons');
   foot.append(cancelBtn, goBtn);
@@ -221,12 +240,14 @@ export function openConfirmDialog(shadowRoot, options) {
           skippedLeadingParts: plan.skippedLeadingParts,
           skippedRangeLabels: plan.skippedRangeLabels,
           jumpPlan: plan,
+          forceAdvance: Boolean(forceCheck?.checked),
         }
       : {
           syncSkippedSummaries: false,
           skippedVersions: [],
           skippedLeadingParts: [],
           skippedRangeLabels: [],
+          forceAdvance: Boolean(forceCheck?.checked),
         };
     finishClose();
     onConfirm?.(picked, wbMeta);

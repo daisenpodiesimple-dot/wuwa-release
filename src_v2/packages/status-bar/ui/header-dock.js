@@ -129,7 +129,7 @@ export function syncHeaderLayoutMode() {
       header.classList.contains('is-env-expanded') ||
       row1?.classList.contains('is-expanded')
   );
-  header.classList.remove('is-two-row', 'is-env-expanded');
+  header.classList.remove('is-two-row', 'is-env-expanded', 'is-compact-actions');
   header.dataset.collapseEnv = '0';
   row1?.classList.remove('is-expanded');
   metaRow?.classList.remove('is-expanded');
@@ -151,6 +151,19 @@ export function syncHeaderLayoutMode() {
       rightW + compassW + 170 > availW);
 
   if (needTwoRow) header.classList.add('is-two-row');
+
+  // 空间紧张时优先省略右侧快捷按钮文字（保留图标），尽量保证贝币完整显示
+  const creditsEl = byId('head-credits');
+  const creditsValEl = creditsEl?.querySelector?.('.credits-badge-val');
+  const creditsSqueezed = Boolean(
+    (creditsEl && creditsEl.scrollWidth > creditsEl.clientWidth + 1) ||
+      (creditsValEl && creditsValEl.scrollWidth > creditsValEl.clientWidth + 1) ||
+      (rightEl.scrollWidth > rightEl.clientWidth + 1) ||
+      (needTwoRow && availW > 0 && rightEl.scrollWidth > availW + 1)
+  );
+  if (creditsSqueezed) {
+    header.classList.add('is-compact-actions');
+  }
 
   const hasOverflow = (el) => Boolean(el && el.scrollWidth > el.clientWidth + 2);
   const locOverflow =

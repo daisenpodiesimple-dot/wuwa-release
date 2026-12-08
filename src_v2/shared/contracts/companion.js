@@ -149,18 +149,40 @@ export function getSideQuestDisplayName(item) {
 }
 
 /**
+ * 判断某条支线在当前主线进度下是否已解锁：
+ * 前置主线版本（unlockAtVer）必须已完结——即当前主线版本严格大于 unlockAtVer，
+ * 或当前处于 unlockAtVer 的后日谈阶段（isPostScript === true）。
+ * @param {string} unlockAtVer
+ * @param {string} currentMainVer
+ * @param {boolean} [isPostScript=false]
+ * @returns {boolean}
+ */
+export function isSideQuestUnlocked(unlockAtVer, currentMainVer, isPostScript = false) {
+  const req = String(unlockAtVer || '').trim();
+  const cur = String(currentMainVer || '').trim();
+  if (!req || !cur) return false;
+  const cmp = compareVersionStr(req, cur);
+  if (cmp < 0) return true;
+  if (cmp === 0) return Boolean(isPostScript);
+  return false;
+}
+
+/**
  * 汇总全部支线的解锁与完成状态列表
  * @param {string} currentVersionStr
  * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
  * @param {Record<string, any>} [completedMap={}]
+ * @param {{ isPostScript?: boolean }} [opts={}]
  * @returns {Array<Record<string, any>>}
  */
 export function getCompanionStatusList(
   currentVersionStr,
   companionList = BUILTIN_COMPANIONS,
-  completedMap = {}
+  completedMap = {},
+  opts = {}
 ) {
   const ver = String(currentVersionStr || '').trim();
+  const isPostScript = Boolean(opts?.isPostScript);
   const list = Array.isArray(companionList) && companionList.length > 0
     ? companionList
     : BUILTIN_COMPANIONS;
@@ -173,8 +195,8 @@ export function getCompanionStatusList(
     const displayKind = String(item?.displayKind || '支线');
     const displayName = getSideQuestDisplayName({ ...item, character: ch, questType });
     const completed = Boolean(ch && toSmartBool(done[ch]));
-    const unlocked = completed || (ver ? compareVersionStr(unlockAtVer, ver) <= 0 : false);
-    const isNewThisVersion = Boolean(ver && !completed && compareVersionStr(unlockAtVer, ver) === 0);
+    const unlocked = completed || isSideQuestUnlocked(unlockAtVer, ver, isPostScript);
+    const isNewThisVersion = Boolean(ver && isPostScript && !completed && compareVersionStr(unlockAtVer, ver) === 0);
     return {
       ...item,
       character: ch,

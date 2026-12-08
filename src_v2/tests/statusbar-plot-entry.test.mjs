@@ -698,7 +698,7 @@ test('剧情页主入口卡片渲染、伴星计数、原有区块保留与全�
       const delegates = createActionDelegates({ switchTab: () => {}, openSettings: () => {}, toggleFloatHud: () => {}, syncHostVisualFlags: () => {} });
       store.delegateActions(sr.getElementById('sb-root'), 'click', delegates.click);
 
-      // 1. v1.3 主线状态（已完成 2 篇，尚有折枝/安可/椿 3 篇已解锁未体验）
+      // 1. v1.3 主线状态（1.3 主线未完结，安可与椿需进入 1.3 后日谈后解锁，当前仅折枝 1 篇已解锁待体验）
       renderStoryTab({
         剧情: {
           剧情显示: 'v1.3 Part 2: 岸边',
@@ -725,9 +725,9 @@ test('剧情页主入口卡片渲染、伴星计数、原有区块保留与全�
       assert.equal(pageStory.querySelector('.story-trail-phase')?.textContent, 'v1.3 · 主线');
       assert.equal(
         pageStory.querySelector('.story-trail-stat')?.textContent,
-        `已完成支线 2/${BUILTIN_COMPANIONS.length} · 待体验 3`
+        `已完成支线 2/${BUILTIN_COMPANIONS.length} · 待体验 1`
       );
-      assert.equal(pageStory.querySelector('#btn-open-plot-companions .story-trail-badge')?.textContent, '3');
+      assert.equal(pageStory.querySelector('#btn-open-plot-companions .story-trail-badge')?.textContent, '1');
       assert.equal(pageStory.querySelector('#btn-open-plot-companions span')?.textContent, '支线');
       // 保留原有剧情字段与区块
       assert.ok(pageStory.textContent.includes('探索黑海岸'));

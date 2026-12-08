@@ -402,7 +402,7 @@
   .scene[data-view="region"] .stack-count-badge { right: 4px; bottom: 4px; padding: 1px 5px; font-size: 10px; }
   .scene[data-view="region"] .version-group-expanded { flex-direction: column; width: 100%; height: auto; margin-right: 0; padding: 10px; gap: 8px; }
   .scene[data-view="region"] .expanded-acts-drawer { position: relative; display: flex; flex-direction: column; gap: 7px; padding-left: 14px; }
-  .scene[data-view="region"] .expanded-acts-drawer::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(180deg, var(--gold-border), var(--gold-accent)); pointer-events: none; }
+  .scene[data-view="region"] .expanded-acts-drawer::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; background: var(--gold-accent); pointer-events: none; }
   .scene[data-view="region"] .expanded-anchor-card { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: transparent; }
   .scene[data-view="region"] .expanded-anchor-visual { display: none; }
   .scene[data-view="region"] .expanded-anchor-plate .spine-pulse-svg { display: none; }

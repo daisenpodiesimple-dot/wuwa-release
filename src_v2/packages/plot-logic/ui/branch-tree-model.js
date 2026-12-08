@@ -3,7 +3,7 @@
  * @description 统一 14 项支线（9 伴星 + 5 官方支线）归一化模型、锚点分组排序与四大地区进度统计
  */
 
-import { compareVersionStr } from '../../../shared/contracts/companion.js';
+import { compareVersionStr, isSideQuestUnlocked } from '../../../shared/contracts/companion.js';
 import { COMPANION_CATALOG, REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { getChapterArtPath } from '../data/journey-assets.js';
 
@@ -115,11 +115,16 @@ export function buildUnifiedSideQuestList(opts = {}) {
 
     const isCurrent = Boolean(activeChar && activeChar === key);
     const completed = Boolean(toSmartBool(doneMap?.[key]) || rt?.completed);
+    const effectiveMainPS = Boolean(
+      rawActive && typeof rawActive === 'object' && rawActive.returnMain
+        ? rawActive.returnMain.isPostScript
+        : isPostScript
+    );
     const unlocked = Boolean(
-      completed || isCurrent || (mainVer ? compareVersionStr(unlockAtVer, mainVer) <= 0 : rt?.unlocked)
+      completed || isCurrent || (mainVer ? isSideQuestUnlocked(unlockAtVer, mainVer, effectiveMainPS) : rt?.unlocked)
     );
     const isNewlyUnlocked = Boolean(
-      !completed && !isCurrent && (mainVer ? compareVersionStr(unlockAtVer, mainVer) === 0 : rt?.isNewThisVersion)
+      !completed && !isCurrent && (mainVer ? effectiveMainPS && compareVersionStr(unlockAtVer, mainVer) === 0 : rt?.isNewThisVersion)
     );
 
     const sqState = isCurrent ? 'current' : completed ? 'done' : unlocked ? 'available' : 'future';

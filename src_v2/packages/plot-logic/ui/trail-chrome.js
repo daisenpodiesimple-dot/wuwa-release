@@ -87,7 +87,10 @@ export function rebuildSnapshot(uiState, statInput) {
   const activeInfo = buildActiveInfo(stat, storyMap, companionMap, rows);
   const curVer = activeInfo.activeMainRow?.version || '1.0';
   const completedMap = stat?.剧情?.已完成伴星 || {};
-  const companionList = getCompanionStatusList(curVer, companionMap, completedMap);
+  const effectiveMainPS = Boolean(
+    activeInfo.activeCompanion ? activeInfo.activeCompanion.returnMain?.isPostScript : activeInfo.isPostScript
+  );
+  const companionList = getCompanionStatusList(curVer, companionMap, completedMap, { isPostScript: effectiveMainPS });
 
   uiState.rows = rows;
   uiState.activeInfo = activeInfo;
@@ -208,7 +211,11 @@ export function renderNoticeStrip(uiState) {
     txt.append(doc.createTextNode(`当前有 ${totalBroken} 处资源图片加载受限，可尝试切换线路重试。`));
     actions.append(btn(doc, '重试加载', 'notice-strip-btn', 'retry-all-images'));
   } else {
-    txt.append(el(doc, 'strong', '', `已临时加载过往梗概 (${wbRange})`), doc.createTextNode('（1 轮对话后自动关闭）'));
+    const isForceTrans = String(wbState?.sourceLabel || '').startsWith('强制推进:');
+    const labelText = isForceTrans
+      ? `过渡期间已同时保留上一章节 (${wbRange})`
+      : `已临时加载过往梗概 (${wbRange})`;
+    txt.append(el(doc, 'strong', '', labelText), doc.createTextNode('（1 轮对话后自动关闭）'));
     const reopenBtn = btn(doc, '过渡指令', 'notice-wb-inline', 'reopen-jump-handoff');
     reopenBtn.title = '查看或重新填入跳转过渡指令';
     actions.append(reopenBtn, btn(doc, '立即恢复', 'notice-strip-btn', 'clear-temp-wb-summaries'));

@@ -322,6 +322,11 @@
 .tide-header.is-two-row .header-right {
   flex: 1 0 100%; width: 100%; justify-content: space-between; gap: 6px; padding-top: 7px; border-top: 1px solid var(--border-hairline);
 }
+/* 窄屏/贝币较长时优先隐藏右侧三按钮文字，保留贝币完整显示 */
+.tide-header.is-compact-actions .ww-quick-btn { padding: 0; width: 34px; min-width: 34px; gap: 0; }
+.tide-header.is-compact-actions .ww-quick-btn > span:not(.ww-quick-dot) { display: none; }
+.tide-header.is-compact-actions .credits-badge,
+.tide-header.is-compact-actions .credits-pill { flex-shrink: 1; }
 
 @container sb (max-width: 540px) {
   .tide-card { --cut: 9px; }
@@ -343,6 +348,7 @@
   .header-right { gap: 4px; }
   .ww-quick-actions { gap: 3px; }
   .ww-quick-btn { min-height: 30px; min-width: 30px; padding: 0 6px; font-size: 11px; gap: 3px; }
+  .tide-header.is-compact-actions .ww-quick-btn { width: 30px; min-width: 30px; padding: 0; gap: 0; }
   .ww-quick-dot { top: 3px; right: 3px; width: 5px; height: 5px; }
   .ww-quick-btn svg { width: 12px; height: 12px; }
   .gear-btn { width: 30px; height: 30px; }
@@ -390,6 +396,7 @@
   .header-right { gap: 4px; }
   .ww-quick-actions { gap: 3px; }
   .ww-quick-btn { min-height: 30px; min-width: 30px; padding: 0 6px; font-size: 11px; gap: 3px; }
+  .tide-header.is-compact-actions .ww-quick-btn { width: 30px; min-width: 30px; padding: 0; gap: 0; }
   .ww-quick-dot { top: 3px; right: 3px; width: 5px; height: 5px; }
   .gear-btn { width: 30px; height: 30px; }
   .ww-expand-caret { width: 20px; height: 30px; }

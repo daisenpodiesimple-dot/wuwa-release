@@ -17,6 +17,7 @@ import {
 } from './state.js';
 import {
   extractSummaryVersion,
+  isAutoBlueKeywordHit,
   matchSimpTradMode,
   scanAndPairEntries,
 } from './entry-scanner.js';
@@ -79,7 +80,7 @@ function notifyTempSummariesChanged() {
 }
 
 async function runActivateTempJumpSummaries(payload, opts = {}) {
-  const { versions: targetVersions, parts: targetParts } = normalizeJumpPayload(payload);
+  const { versions: targetVersions, parts: targetParts, exactStories: targetExactStories } = normalizeJumpPayload(payload);
   const roundsRaw = Number(opts?.ttlRounds);
   const ttlRounds = Number.isFinite(roundsRaw) && roundsRaw >= 1 ? Math.floor(roundsRaw) : 1;
   const sourceLabel = typeof opts?.sourceLabel === 'string' ? opts.sourceLabel.trim() : '';
@@ -111,9 +112,11 @@ async function runActivateTempJumpSummaries(payload, opts = {}) {
     allStories,
     targetVersions,
     targetParts,
+    exactStories: targetExactStories,
     mode,
     manualBlueUids: runtimeState.manualBlueUids,
     matchSimpTradMode,
+    isKeywordHit: isAutoBlueKeywordHit,
   });
 
   const nextUidSet = new Set(matchedItems.map((i) => i.uid));
@@ -146,7 +149,7 @@ async function runActivateTempJumpSummaries(payload, opts = {}) {
   const matchedVerSet = new Set(
     matchedItems
       .map((i) => i.metaVer || extractSummaryVersion(i.name))
-      .filter((v) => v && !EXCLUDED_MAINLINE_VERSIONS.has(v))
+      .filter((v) => v && (targetExactStories.length > 0 || !EXCLUDED_MAINLINE_VERSIONS.has(v)))
   );
   const matchedVersions = [
     ...targetVersions.filter((v) => matchedVerSet.has(v)),
@@ -200,7 +203,7 @@ async function runActivateTempJumpSummaries(payload, opts = {}) {
       expireAtDepth: 0,
       sourceLabel: '',
       skippedReason:
-        targetVersions.length === 0 && targetParts.length === 0
+        targetVersions.length === 0 && targetParts.length === 0 && targetExactStories.length === 0
           ? 'empty-versions'
           : 'no-matching-summaries',
     };

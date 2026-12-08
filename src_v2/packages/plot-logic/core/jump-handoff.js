@@ -4,7 +4,8 @@
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
-import { getHostWin, getSendTextareaEl, setSendTextareaValue } from './host-env.js';
+import { buildForceAdvanceInputPrompt } from '../data/attitude-prompts.js';
+import { getHostWin, getSendTextareaEl, setSendTextareaValue, toast } from './host-env.js';
 import {
   computeJumpContextPlan,
   computeSkippedVersions,
@@ -177,7 +178,8 @@ export async function activateSkippedSummaries(payload, opts = {}) {
         : Array.isArray(payload.skippedLeadingParts)
           ? payload.skippedLeadingParts
           : [];
-      forwardPayload = { versions, parts };
+      const exactStories = Array.isArray(payload.exactStories) ? payload.exactStories : [];
+      forwardPayload = { versions, parts, exactStories };
     } else {
       forwardPayload = [];
     }
@@ -261,4 +263,60 @@ export function subscribeTempSummariesChanged(listener) {
       // ignore
     }
   };
+}
+
+/**
+ * 提取强制推进前正在演绎章节的精确世界书条目定位信息（支持主线幕次与支线幕次）
+ */
+export function buildForceAdvancePrevSpec(activeInfo, companionList = []) {
+  if (!activeInfo) return null;
+  if (activeInfo.activeCompanion) {
+    const ch = activeInfo.activeCompanion.character;
+    const comp = (companionList || []).find((c) => c.character === ch) || null;
+    const curStep = Math.max(0, Number(activeInfo.activeCompanion.stepIdx) || 0);
+    const stepObj = comp?.steps?.[curStep] || comp?.parts?.[curStep] || comp?.acts?.[curStep] || null;
+    const partNum = Number(stepObj?.origPartNum) || curStep + 1;
+    return {
+      version: comp?.sourceVer || activeInfo.activeCompanion.sourceVer || '',
+      partNum,
+      weightPartNum: partNum,
+      kind: 'side',
+      displayText: activeInfo.displayStr || '',
+    };
+  }
+  if (!activeInfo.isPostScript && activeInfo.activeMainRow) {
+    const row = activeInfo.activeMainRow;
+    const partNum = Number(row.p) || Number(row.pi) + 1 || 1;
+    return {
+      version: row.version || '',
+      partNum,
+      weightPartNum: Number(row.weightPartNum) || partNum,
+      kind: 'main',
+      displayText: activeInfo.displayStr || '',
+    };
+  }
+  return null;
+}
+
+/**
+ * 强制推进桥接：过渡期间临时开启上一章节蓝灯（1 轮后自动关闭），并将过渡提示词填入酒馆输入框等待用户发送
+ */
+export async function applyForceAdvanceTransition({ prevSpec, fromTitle = '', toTitle = '', ctx }) {
+  let wbResult = null;
+  if (prevSpec) {
+    wbResult = await activateSkippedSummaries(
+      { exactStories: [prevSpec] },
+      { ttlRounds: 1, sourceLabel: `强制推进:${fromTitle || prevSpec.version}` }
+    );
+    ctx?.onTempSummariesUpdated?.(getSkippedSummariesState());
+  }
+  const promptText = buildForceAdvanceInputPrompt({ fromTitle, toTitle });
+  const inputResult = injectPromptToChatInput(promptText, { mode: 'append' });
+  if (inputResult?.ok) {
+    toast('success', '已开启双章节过渡并填入提示词，请直接发送');
+    ctx?.closePlotTrail?.({ restoreFocus: false });
+  } else {
+    ctx?.announce?.('已开启过渡双章节，但未找到酒馆输入框，请手动输入过渡指令。');
+  }
+  return { wbResult, inputResult, promptText };
 }

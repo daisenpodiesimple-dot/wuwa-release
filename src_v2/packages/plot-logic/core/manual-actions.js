@@ -3,6 +3,7 @@
  * @description 剧情控制台运行态状态树、并发校验、备份快照回滚与全量手动指令执行器
  */
 
+import { isCompanionCompleted, isSideQuestUnlocked } from '../../../shared/contracts/companion.js';
 import {
   computeNextStoryStep,
   getCompanionMap,
@@ -14,6 +15,7 @@ import {
   TERM_COND_JUMP,
   buildCompanionEnterTransPrompt,
   buildCompanionReturnTransPrompt,
+  buildForceAdvanceTransPrompt,
   buildManualAdvanceTransPrompt,
   buildManualJumpTransPrompt,
   buildModeToggleTransPrompt,
@@ -268,6 +270,18 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         const rawCh = String(cmd.开启伴星.character).trim();
         const comp = findCompanionEntry(companionMap, rawCh);
         if (!comp) throw new Error(`未找到「${rawCh}」支线条目。`);
+        const effectiveMainPS = Boolean(
+          baseState.activeCompanion ? baseState.activeCompanion.returnMain?.isPostScript : baseState.isPostScript
+        );
+        if (!effectiveMainPS) {
+          throw new Error('主线剧情进行中无法切换至支线，请先完成当前主线进入后日谈。');
+        }
+        const curMainVer = storyMap[baseState.majorVerIdx]?.version || baseState._anchorVer || '1.0';
+        const unlockVer = comp.unlockAtVer || comp.sourceVer || '1.0';
+        const alreadyDone = isCompanionCompleted(stat, comp.character);
+        if (!alreadyDone && !isSideQuestUnlocked(unlockVer, curMainVer, effectiveMainPS)) {
+          throw new Error(`需先完成 v${unlockVer} 主线进入后日谈后，才能开启「${comp.character}」支线。`);
+        }
         const ch = comp.character;
         const stepIdx = Math.max(0, Math.min(parseInt(cmd.开启伴星.stepIdx, 10) || 0, Math.max(0, comp.steps.length - 1)));
         const compTitle = getStoryDisplayString({ activeCompanion: { character: ch, sourceVer: comp.sourceVer, stepIdx } }, storyMap, companionMap);
@@ -291,6 +305,7 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         clearsOffer = true;
       } else if (cmd.推进剧情 === true) {
         const skipPS = Boolean(cmd.skipPostScript ?? cmd.跳过后日谈 ?? hooks.skipPostScript ?? request.skip);
+        const forceAdvance = Boolean(cmd.forceAdvance ?? cmd.强制推进 ?? hooks.forceAdvance ?? request.forceAdvance);
         const step = computeNextStoryStep(baseState, storyMap, companionMap, {
           skipPostScript: skipPS,
           completedCompanions: stat.剧情?.已完成伴星,
@@ -304,15 +319,19 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         const nextTitle = getStoryDisplayString(step, storyMap, companionMap);
         stat._trans_depth = floorBefore;
         if (step.returnedToMain) {
-          stat._trans_prompt = buildCompanionReturnTransPrompt(
-            step.companionCompleted,
-            nextTitle,
-            step.returnMain?.progress,
-            true
-          );
+          stat._trans_prompt = forceAdvance
+            ? buildForceAdvanceTransPrompt(oldTitle, nextTitle)
+            : buildCompanionReturnTransPrompt(
+                step.companionCompleted,
+                nextTitle,
+                step.returnMain?.progress,
+                true
+              );
           actionLabel = `已完成「${step.companionCompleted}」支线并返回主线`;
         } else {
-          stat._trans_prompt = buildManualAdvanceTransPrompt(oldTitle, nextTitle);
+          stat._trans_prompt = forceAdvance
+            ? buildForceAdvanceTransPrompt(oldTitle, nextTitle)
+            : buildManualAdvanceTransPrompt(oldTitle, nextTitle);
           if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
           stat.剧情.章节终止条件 = TERM_COND_ADVANCE;
           actionLabel = `已推进至 ${nextTitle}`;

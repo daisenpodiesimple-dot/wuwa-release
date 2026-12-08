@@ -25,10 +25,24 @@ function resolveDockPresentation(model, activeInfo, statData, depth) {
     ctaLabel = '过渡中';
   } else if (!model.isLive) {
     if (model.kind === 'companion') {
-      destLabel = activeCompanion ? '切换支线' : isPostScript ? '从后日谈开启' : '暂存主线断点并开启';
-      destTitle = model.questType === 'side' ? model.title : `${model.character} · ${model.title}`;
-      ctaLabel = model.parts.length > 1 ? `开启第 ${model.actIdx + 1} 幕` : '开启此支线';
-      ctaAction = 'dock-start-companion';
+      const canSwitchToSide = Boolean(
+        activeCompanion ? activeCompanion.returnMain?.isPostScript : isPostScript
+      );
+      const isUnlocked = Boolean(model.unlocked || model.completed);
+      if (!isUnlocked) {
+        destLabel = '尚未解锁';
+        destTitle = `需先完成 v${model.unlockAtVer || '1.0'} 主线进入后日谈`;
+        ctaLabel = '尚未解锁';
+      } else if (!canSwitchToSide) {
+        destLabel = '主线进行中';
+        destTitle = '需进入后日谈阶段后才能切换至支线';
+        ctaLabel = '需进入后日谈';
+      } else {
+        destLabel = activeCompanion ? '切换支线' : '从后日谈开启';
+        destTitle = model.questType === 'side' ? model.title : `${model.character} · ${model.title}`;
+        ctaLabel = model.parts.length > 1 ? `开启第 ${model.actIdx + 1} 幕` : '开启此支线';
+        ctaAction = 'dock-start-companion';
+      }
     } else {
       destLabel = activeCompanion ? '退出支线并跳转' : '切换至所选章节';
       destTitle = model.title;
@@ -108,7 +122,12 @@ export function buildChapterDock(doc, model, activeInfo, statData, depth, broken
   }
 
   const cleanScenes = (model.scenes || []).map(stripSceneColon).filter(Boolean);
-  if (cleanScenes.length > 0 && !isZeroDepth && !isLocked) {
+  const canJumpCompanionScene =
+    model.kind !== 'companion' ||
+    model.isLive ||
+    (Boolean(model.unlocked || model.completed) &&
+      Boolean(activeCompanion ? activeCompanion.returnMain?.isPostScript : isPostScript));
+  if (cleanScenes.length > 0 && !isZeroDepth && !isLocked && canJumpCompanionScene) {
     const sceneSel = el(doc, 'select');
     sceneSel.setAttribute('aria-label', '选择指定场景');
     sceneSel.add(new Option('从篇首开始', ''));

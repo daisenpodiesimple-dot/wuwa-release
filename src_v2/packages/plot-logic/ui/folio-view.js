@@ -79,14 +79,18 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
     );
     const regionId = cat.regionId || 'jin';
     const verStr = cInfo.sourceVer || cat.sourceVer || '1.0';
+    const unlockAtVer = cInfo.unlockAtVer || cat.unlockAtVer || verStr;
     const questType = cat.questType || cInfo.questType || 'character';
     const kindLabel = questType === 'character' ? '伴星' : '支线';
     const displayTitle = getSideQuestDisplayName({ ...cInfo, questType }) || cInfo.character;
+    const unlocked = Boolean(cInfo.unlocked || cInfo.completed || isLive);
     const progress = isLive
       ? { state: 'current', label: activeInfo?.pendingOffer ? '待确认推进' : '进行中', cls: 'is-state-current' }
       : cInfo.completed
         ? { state: 'done', label: '✓ 已完成', cls: 'is-state-done' }
-        : { state: 'future', label: '待体验', cls: 'is-state-future' };
+        : unlocked
+          ? { state: 'available', label: '已解锁', cls: 'is-state-available' }
+          : { state: 'future', label: `需完成 v${unlockAtVer} 主线`, cls: 'is-state-future' };
     return {
       kind: 'companion',
       character: cInfo.character,
@@ -94,6 +98,8 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
       kindLabel,
       displayTitle,
       completed: Boolean(cInfo.completed),
+      unlocked,
+      unlockAtVer,
       title: partObj.title || displayTitle,
       eyebrow: `v${verStr} · ${questType === 'side' ? displayTitle : cInfo.character} · ${kindLabel}${parts.length > 1 ? `（第 ${actIdx + 1}/${parts.length} 幕）` : ''}`,
       regionName: `${getRegionMeta(regionId).name} · v${verStr}`,
@@ -101,8 +107,10 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
       date: partObj.date || cat.date || '',
       summary: partObj.summary || cat.summary || '',
       originNote: cInfo.completed
-        ? '已完成此支线，相关回忆已解锁，可随时重新体验。'
-        : '独立支线篇章，可在后日谈中随时开启，不占主线进度。',
+        ? '已完成此支线，相关回忆已解锁，可在后日谈中重新体验。'
+        : unlocked
+          ? '独立支线篇章，仅在后日谈阶段可切换开启，不占主线进度。'
+          : `需先完成 v${unlockAtVer} 主线进入后日谈后解锁。`,
       cast: Array.isArray(partObj.cast) && partObj.cast.length > 0 ? partObj.cast : Array.isArray(cat.cast) ? cat.cast : [cInfo.character],
       scenes: Array.isArray(partObj.scenes) ? partObj.scenes : [],
       openings: [],

@@ -172,9 +172,9 @@ export function normalizeJumpPayload(payload) {
       seen.add(clean);
       out.push(clean);
     }
-    return { versions: out, parts: [] };
+    return { versions: out, parts: [], exactStories: [] };
   }
-  if (!payload || typeof payload !== 'object') return { versions: [], parts: [] };
+  if (!payload || typeof payload !== 'object') return { versions: [], parts: [], exactStories: [] };
 
   const rawVersions = Array.isArray(payload.versions)
     ? payload.versions
@@ -215,7 +215,29 @@ export function normalizeJumpPayload(payload) {
       title: typeof p.title === 'string' ? p.title.trim() : '',
     });
   }
-  return { versions, parts };
+  const rawExact = Array.isArray(payload.exactStories) ? payload.exactStories : [];
+  const exactStories = [];
+  const seenExact = new Set();
+  for (const s of rawExact) {
+    if (!s || typeof s !== 'object') continue;
+    const version = normVer(s.version);
+    const partNum = parseInt(s.partNum ?? s.act ?? s.weightPartNum, 10);
+    const weightPartNum = parseInt(s.weightPartNum ?? s.partNum ?? s.act, 10);
+    const kind = s.kind === 'side' ? 'side' : s.kind === 'main' ? 'main' : '';
+    const displayText = typeof s.displayText === 'string' ? s.displayText.trim() : '';
+    if (!version && !displayText) continue;
+    const key = `${kind}:${version}#${Number.isFinite(partNum) ? partNum : ''}#${Number.isFinite(weightPartNum) ? weightPartNum : ''}:${displayText}`;
+    if (seenExact.has(key)) continue;
+    seenExact.add(key);
+    exactStories.push({
+      version,
+      partNum: Number.isFinite(partNum) && partNum >= 1 ? partNum : null,
+      weightPartNum: Number.isFinite(weightPartNum) && weightPartNum >= 1 ? weightPartNum : null,
+      kind,
+      displayText,
+    });
+  }
+  return { versions, parts, exactStories };
 }
 
 export function getNormalizedSummaryMeta(item) {
@@ -261,9 +283,11 @@ export function selectTempJumpEntries({
   allStories,
   targetVersions,
   targetParts,
+  exactStories = [],
   mode,
   manualBlueUids,
   matchSimpTradMode,
+  isKeywordHit = null,
 }) {
   const manualSet = new Set(manualBlueUids || []);
   const targetVerSet = new Set(targetVersions);
@@ -343,5 +367,48 @@ export function selectTempJumpEntries({
     }
   }
 
-  return { matchedItems: [...matchedByUid.values()], partVersions: [...partsByVer.keys()] };
+  const exactVersions = [];
+  const exactVerSeen = new Set();
+  for (const req of exactStories || []) {
+    const candidates = (allStories || [])
+      .map((item) => ({ item, meta: getNormalizedStoryMeta(item) }))
+      .filter(({ item, meta }) => {
+        if (!item || !item.enabled || manualSet.has(item.uid)) return false;
+        if (!matchSimpTradMode(meta.simpTrad, mode)) return false;
+        if (req.kind && meta.kind !== req.kind) return false;
+        if (req.version && (req.partNum !== null || req.weightPartNum !== null)) {
+          if (meta.ver !== req.version) return false;
+          if (req.kind === 'side') {
+            return (req.partNum !== null && meta.act === req.partNum) || (req.weightPartNum !== null && meta.weightPart === req.weightPartNum);
+          }
+          const partVal = meta.weightPart ?? meta.act;
+          return (req.weightPartNum !== null && partVal === req.weightPartNum) || (req.partNum !== null && meta.act === req.partNum);
+        }
+        return Boolean(req.displayText && typeof isKeywordHit === 'function' && isKeywordHit(item, req.displayText));
+      });
+    const fallbackHits =
+      candidates.length === 0 && req.displayText && typeof isKeywordHit === 'function'
+        ? (allStories || [])
+            .map((item) => ({ item, meta: getNormalizedStoryMeta(item) }))
+            .filter(({ item, meta }) => {
+              if (!item || !item.enabled || manualSet.has(item.uid)) return false;
+              if (!matchSimpTradMode(meta.simpTrad, mode)) return false;
+              if (req.kind && meta.kind !== req.kind) return false;
+              return isKeywordHit(item, req.displayText);
+            })
+        : [];
+    for (const { item, meta } of candidates.length > 0 ? candidates : fallbackHits) {
+      if (!matchedByUid.has(item.uid)) matchedByUid.set(item.uid, item);
+      const v = meta.ver || req.version;
+      if (v && !exactVerSeen.has(v)) {
+        exactVerSeen.add(v);
+        exactVersions.push(v);
+      }
+    }
+  }
+
+  return {
+    matchedItems: [...matchedByUid.values()],
+    partVersions: [...new Set([...partsByVer.keys(), ...exactVersions])],
+  };
 }

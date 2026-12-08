@@ -92,7 +92,7 @@ export function getPlotTrailEntrySummary(sd) {
 
   const completedMap = plot.已完成伴星 && typeof plot.已完成伴星 === 'object' ? plot.已完成伴星 : {};
   const companionCatalog = resolveCompanionCatalog();
-  const statusList = getCompanionStatusList(version, companionCatalog, completedMap);
+  const statusList = getCompanionStatusList(version, companionCatalog, completedMap, { isPostScript });
   const totalCount = statusList.length;
   const completedCount = statusList.filter((item) => item.completed).length;
   const unlockedPendingCount = statusList.filter(

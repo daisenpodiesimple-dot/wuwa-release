@@ -53,7 +53,7 @@
     bottom: 0;
     left: 12px;
     width: 2px;
-    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    background: var(--gold-accent);
     pointer-events: none;
   }
   .scene[data-view="region"] .region-divider-col:first-child::before { top: calc(50% + 9px); }
@@ -107,7 +107,7 @@
     right: auto;
     width: 2px;
     height: auto;
-    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    background: var(--gold-accent);
     pointer-events: none;
   }
   .scene[data-view="region"] .column::after,
@@ -120,7 +120,7 @@
     right: auto;
     width: 2px;
     height: auto;
-    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    background: var(--gold-accent);
     pointer-events: none;
   }
   .scene[data-view="region"] .branch-anchor-col::before {
@@ -132,7 +132,7 @@
     right: auto;
     width: 2px;
     height: auto;
-    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    background: var(--gold-accent);
     pointer-events: none;
   }
   .scene[data-view="region"] .rail > .column:first-child::before { display: none; }
