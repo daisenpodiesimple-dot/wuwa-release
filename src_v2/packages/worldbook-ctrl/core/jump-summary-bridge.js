@@ -20,6 +20,11 @@ import {
   matchSimpTradMode,
   scanAndPairEntries,
 } from './entry-scanner.js';
+import {
+  EXCLUDED_MAINLINE_VERSIONS,
+  normalizeJumpPayload,
+  selectTempJumpEntries,
+} from './wuwa-meta.js';
 import { applyStrategyChanges } from './worldbook-ops.js';
 
 export const TEMP_SUMMARIES_CHANGED_EVENT = 'wuwa:wb-temp-summaries-changed';
@@ -63,11 +68,7 @@ export function getTempJumpSummaryState() {
 }
 
 function getContractTargets() {
-  const raw = [
-    typeof globalThis !== 'undefined' ? globalThis : null,
-    typeof window !== 'undefined' ? window : null,
-    getHostWin(),
-  ];
+  const raw = [typeof globalThis !== 'undefined' ? globalThis : null, typeof window !== 'undefined' ? window : null, getHostWin()];
   return [...new Set(raw.filter(Boolean))];
 }
 
@@ -77,8 +78,8 @@ function notifyTempSummariesChanged() {
   return snapshot;
 }
 
-async function runActivateTempJumpSummaries(versions, opts = {}) {
-  const targetVersions = normalizeVersionList(versions);
+async function runActivateTempJumpSummaries(payload, opts = {}) {
+  const { versions: targetVersions, parts: targetParts } = normalizeJumpPayload(payload);
   const roundsRaw = Number(opts?.ttlRounds);
   const ttlRounds = Number.isFinite(roundsRaw) && roundsRaw >= 1 ? Math.floor(roundsRaw) : 1;
   const sourceLabel = typeof opts?.sourceLabel === 'string' ? opts.sourceLabel.trim() : '';
@@ -86,7 +87,11 @@ async function runActivateTempJumpSummaries(versions, opts = {}) {
   const expireAtDepth = armedAtDepth + ttlRounds * 2;
 
   const scanRes = await scanAndPairEntries();
-  if (!scanRes.success && (!currentData.summaries || currentData.summaries.length === 0)) {
+  if (
+    !scanRes.success &&
+    (!currentData.summaries || currentData.summaries.length === 0) &&
+    (!currentData.stories || currentData.stories.length === 0)
+  ) {
     return {
       ok: false,
       activatedCount: 0,
@@ -96,35 +101,28 @@ async function runActivateTempJumpSummaries(versions, opts = {}) {
     };
   }
   if (scanRes.success) setCurrentData(scanRes);
-  const allSummaries = scanRes.success ? scanRes.summaries : currentData.summaries;
+  const allSummaries = scanRes.success ? scanRes.summaries : currentData.summaries || [];
+  const allStories = scanRes.success ? scanRes.stories : currentData.stories || [];
 
   const prevUids = [...(runtimeState.tempJumpBlue?.uids || [])];
   const mode = SWITCHER_STATE.simpTradMode;
-  const targetVerSet = new Set(targetVersions);
-  const verOrderMap = new Map(targetVersions.map((v, idx) => [v, idx]));
-
-  const matchedItems = allSummaries
-    .filter((item) => {
-      if (!item || !item.enabled) return false;
-      if (!matchSimpTradMode(item.simpTrad, mode)) return false;
-      if (runtimeState.manualBlueUids.includes(item.uid)) return false;
-      const ver = extractSummaryVersion(item.name);
-      return Boolean(ver && targetVerSet.has(ver));
-    })
-    .sort((a, b) => {
-      const va = verOrderMap.get(extractSummaryVersion(a.name)) ?? 9999;
-      const vb = verOrderMap.get(extractSummaryVersion(b.name)) ?? 9999;
-      if (va !== vb) return va - vb;
-      return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
-    });
+  const { matchedItems, partVersions } = selectTempJumpEntries({
+    allSummaries,
+    allStories,
+    targetVersions,
+    targetParts,
+    mode,
+    manualBlueUids: runtimeState.manualBlueUids,
+    matchSimpTradMode,
+  });
 
   const nextUidSet = new Set(matchedItems.map((i) => i.uid));
-  const summaryByUid = new Map(allSummaries.map((s) => [s.uid, s]));
+  const entryByUid = new Map([...allSummaries, ...allStories].map((entry) => [entry.uid, entry]));
   const downgradeByBook = {};
 
   for (const oldUid of prevUids) {
     if (nextUidSet.has(oldUid) || runtimeState.manualBlueUids.includes(oldUid)) continue;
-    const item = summaryByUid.get(oldUid);
+    const item = entryByUid.get(oldUid);
     if (item && (item.strategy?.type || 'selective') === 'constant') {
       if (!downgradeByBook[item.bookName]) downgradeByBook[item.bookName] = [];
       downgradeByBook[item.bookName].push({
@@ -144,10 +142,16 @@ async function runActivateTempJumpSummaries(versions, opts = {}) {
     });
   }
 
+  const targetVerSet = new Set(targetVersions);
   const matchedVerSet = new Set(
-    matchedItems.map((i) => extractSummaryVersion(i.name)).filter(Boolean)
+    matchedItems
+      .map((i) => i.metaVer || extractSummaryVersion(i.name))
+      .filter((v) => v && !EXCLUDED_MAINLINE_VERSIONS.has(v))
   );
-  const matchedVersions = targetVersions.filter((v) => matchedVerSet.has(v));
+  const matchedVersions = [
+    ...targetVersions.filter((v) => matchedVerSet.has(v)),
+    ...partVersions.filter((v) => !targetVerSet.has(v) && matchedVerSet.has(v)),
+  ];
 
   runtimeState.tempJumpBlue =
     matchedItems.length > 0
@@ -195,7 +199,10 @@ async function runActivateTempJumpSummaries(versions, opts = {}) {
       armedAtDepth: 0,
       expireAtDepth: 0,
       sourceLabel: '',
-      skippedReason: targetVersions.length === 0 ? 'empty-versions' : 'no-matching-summaries',
+      skippedReason:
+        targetVersions.length === 0 && targetParts.length === 0
+          ? 'empty-versions'
+          : 'no-matching-summaries',
     };
   }
 
@@ -210,8 +217,8 @@ async function runActivateTempJumpSummaries(versions, opts = {}) {
   };
 }
 
-export async function activateTempJumpSummaries(versions, opts = {}) {
-  return await enqueueTempJumpOp(() => runActivateTempJumpSummaries(versions, opts));
+export async function activateTempJumpSummaries(payload, opts = {}) {
+  return await enqueueTempJumpOp(() => runActivateTempJumpSummaries(payload, opts));
 }
 
 async function runClearTempJumpSummaries() {
@@ -224,14 +231,15 @@ async function runClearTempJumpSummaries() {
   const scanRes = await scanAndPairEntries();
   if (scanRes.success) setCurrentData(scanRes);
   const allSummaries = scanRes.success ? scanRes.summaries : currentData.summaries || [];
-  const summaryByUid = new Map(allSummaries.map((s) => [s.uid, s]));
+  const allStories = scanRes.success ? scanRes.stories : currentData.stories || [];
+  const entryByUid = new Map([...allSummaries, ...allStories].map((entry) => [entry.uid, entry]));
 
   const opsByBook = {};
   let restoredCount = 0;
 
   for (const uid of prevUids) {
     if (runtimeState.manualBlueUids.includes(uid)) continue;
-    const item = summaryByUid.get(uid);
+    const item = entryByUid.get(uid);
     if (item && (item.strategy?.type || 'selective') === 'constant') {
       if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
       opsByBook[item.bookName].push({
@@ -278,11 +286,7 @@ export async function checkTempJumpBlueExpiry() {
 }
 
 export function publishWuwaWbCtrl() {
-  const api = Object.freeze({
-    activateTempJumpSummaries,
-    clearTempJumpSummaries,
-    getTempJumpSummaryState,
-  });
+  const api = Object.freeze({ activateTempJumpSummaries, clearTempJumpSummaries, getTempJumpSummaryState });
   publishedApiRef = api;
   const key = ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL;
   for (const target of getContractTargets()) {

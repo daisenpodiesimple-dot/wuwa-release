@@ -1,5 +1,5 @@
 /* ==========================================================================
-   01-region-mobile.css — 移动端（<=760px）与矮屏横屏（<=500px高）纵向路线时间轴
+   01-region-mobile.css — 移动端（<=760px）与矮屏横屏（<=500px高）左金轴+圆角╰──分支树
    ========================================================================== */
 
 @media (max-width: 760px), (max-height: 500px) {
@@ -8,75 +8,167 @@
     height: 100%;
     padding-inline: 10vw 12vw;
   }
-  .territory {
-    width: min(56vw, 240px);
-    margin-right: 12vw;
-    transform: translateY(calc(var(--dy, 0px) * 0.35));
-  }
-  .territory .stem { height: 14px; }
-  .region-name { font-size: 18px; }
-  .region-count { font-size: 26px; }
-  .liquid-band { top: 26%; height: 18%; }
 
-  .scene[data-view="region"] .rail-slot { align-items: stretch; }
+  .scene[data-view="region"] .rail-slot {
+    align-items: stretch;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
   .scene[data-view="region"] .rail {
+    --m-gap: 10px;
     flex-direction: column;
     align-items: stretch;
     height: 100%;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 8px 14px 20px;
-    gap: 10px;
+    padding: 10px 14px 20px;
+    gap: var(--m-gap);
     cursor: default;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
   }
+  .scene[data-view="region"] .spine-pulse-svg,
+  .scene[data-view="region"] .chapter .node-plate .node-ver-tag,
+  .scene[data-view="region"] .chapter .node-plate .node-icon-svg { display: none; }
+
   .scene[data-view="region"] .column,
-  .scene[data-view="region"] .fan {
+  .scene[data-view="region"] .act-subcol {
     flex: none;
     width: 100%;
     height: auto;
-    padding-left: 18px;
+    padding-left: 26px;
+    position: relative;
   }
-  .scene[data-view="region"] .column:before {
-    inset: 0 auto 0 6px;
+  .scene[data-view="region"] .region-divider-col {
+    position: relative;
+    flex: none;
+    width: 100%;
+    padding: 4px 0 2px 26px;
+  }
+  .scene[data-view="region"] .region-divider-col::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--m-gap, 10px) * -1);
+    bottom: 0;
+    left: 12px;
+    width: 2px;
+    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    pointer-events: none;
+  }
+  .scene[data-view="region"] .region-divider-col:first-child::before { top: calc(50% + 9px); }
+  .scene[data-view="region"] .region-divider-col.is-state-done::before { background: var(--done-line); }
+  .scene[data-view="region"] .region-divider-col.is-state-future::before {
+    background: none;
+    border-left: 2px dashed var(--future-line);
+  }
+  .scene[data-view="region"] .region-divider-col::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    top: calc(50% - 10px);
+    width: 15px;
+    height: 11px;
+    box-sizing: border-box;
+    border: 0;
+    border-left: 2px solid var(--gold-accent);
+    border-bottom: 2px solid var(--gold-accent);
+    border-bottom-left-radius: 10px;
+    background: none;
+    pointer-events: none;
+  }
+  .scene[data-view="region"] .region-divider-col:first-child::after {
+    top: calc(50% - 1px);
+    height: 11px;
+    border: 0;
+    border-left: 2px solid var(--gold-accent);
+    border-top: 2px solid var(--gold-accent);
+    border-bottom-left-radius: 0;
+    border-top-left-radius: 10px;
+  }
+  .scene[data-view="region"] .region-divider-col.is-state-done::after { border-color: var(--done-line); }
+  .scene[data-view="region"] .region-divider-col.is-state-future::after {
+    border-color: var(--future-line);
+    border-left-style: dashed;
+    border-bottom-style: dashed;
+  }
+  .scene[data-view="region"] .region-divider-col:first-child.is-state-future::after {
+    border-bottom-style: none;
+    border-top-style: dashed;
+  }
+  /* 主线竖轴：按圆点中心(50%)拆分为上半段(::before)与下半段(::after)，完成绿线精准接至下一节点圆心 */
+  .scene[data-view="region"] .column::before,
+  .scene[data-view="region"] .act-subcol::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--m-gap, 10px) * -1);
+    bottom: 50%;
+    left: 12px;
+    right: auto;
     width: 2px;
     height: auto;
     background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    pointer-events: none;
   }
-  .scene[data-view="region"] .column.is-state-future:before,
-  .scene[data-view="region"] .act-subcol.is-state-future:before {
+  .scene[data-view="region"] .column::after,
+  .scene[data-view="region"] .act-subcol::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    bottom: 0;
+    left: 12px;
+    right: auto;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    pointer-events: none;
+  }
+  .scene[data-view="region"] .branch-anchor-col::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--m-gap, 10px) * -1);
+    bottom: 0;
+    left: 12px;
+    right: auto;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(180deg, var(--gold-border), var(--gold-accent));
+    pointer-events: none;
+  }
+  .scene[data-view="region"] .rail > .column:first-child::before { display: none; }
+  .scene[data-view="region"] .rail > .column:last-child::after { display: none; }
+  .scene[data-view="region"] .column.is-state-future::before,
+  .scene[data-view="region"] .act-subcol.is-state-future::before,
+  .scene[data-view="region"] .column.is-state-future::after,
+  .scene[data-view="region"] .act-subcol.is-state-future::after,
+  .scene[data-view="region"] .branch-anchor-col.is-state-future::before {
     background: none;
     border-top: 0;
     border-left: 2px dashed var(--future-line);
   }
-  .scene[data-view="region"] .column:after,
-  .scene[data-view="region"] .fan:before,
-  .scene[data-view="region"] .fork-lines { display: none; }
-  .scene[data-view="region"] .fan { padding-left: 34px; }
-  .scene[data-view="region"] .fan:after {
-    content: "";
-    position: absolute;
-    left: 6px;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: var(--border-soft);
+  .scene[data-view="region"] .column.is-state-done::before,
+  .scene[data-view="region"] .act-subcol.is-state-done::before,
+  .scene[data-view="region"] .column[data-prev-done="true"]::before,
+  .scene[data-view="region"] .act-subcol[data-prev-done="true"]::before,
+  .scene[data-view="region"] .is-state-done + .column::before,
+  .scene[data-view="region"] .is-state-done + .act-subcol::before,
+  .scene[data-view="region"] .branch-anchor-col.is-state-done + .column::before,
+  .scene[data-view="region"] .branch-anchor-col.is-state-done + .act-subcol::before,
+  .scene[data-view="region"] .column.is-state-done::after,
+  .scene[data-view="region"] .act-subcol.is-state-done::after,
+  .scene[data-view="region"] .branch-anchor-col.is-state-done::before {
+    background: var(--done-line);
+    border-left: 0;
   }
-  .scene[data-view="region"] .fan.is-state-future:after {
-    background: none;
-    border-left: 2px dashed var(--future-line);
-  }
-  .scene[data-view="region"] .chapter,
-  .scene[data-view="region"] .fork {
+
+  .scene[data-view="region"] .chapter {
     position: relative;
     left: auto;
     top: auto;
     transform: none;
     width: 100%;
     display: grid;
-    grid-template-columns: 112px 1fr;
+    grid-template-columns: 104px minmax(0, 1fr);
     grid-template-rows: auto auto;
     align-items: center;
     text-align: left;
@@ -84,19 +176,16 @@
     background: var(--bg-card);
     border: 1px solid var(--border-soft);
     border-radius: 8px;
+    box-shadow: var(--card-shadow);
   }
-  .scene[data-view="region"] .chapter.picked,
-  .scene[data-view="region"] .fork.picked {
-    border-color: var(--gold-accent);
-    box-shadow: 0 0 0 1px var(--gold-border);
-  }
-  .scene[data-view="region"] .chapter > .print,
-  .scene[data-view="region"] .fork > .print {
+  .scene[data-view="region"] .chapter > .print {
     grid-column: 1;
     grid-row: 1 / span 2;
     align-self: stretch;
-    aspect-ratio: 16/10;
+    width: 100%;
     height: 100%;
+    aspect-ratio: auto;
+    min-width: 0;
     border: 0;
     box-shadow: none;
     border-radius: 7px 0 0 7px;
@@ -106,72 +195,174 @@
     position: static;
     grid-column: 2;
     grid-row: 1;
+    min-width: 0;
     justify-content: flex-start;
     flex-wrap: wrap;
-    padding: 7px 10px 0;
-    pointer-events: auto;
+    padding: 6px 10px 0;
+    pointer-events: none;
   }
-  .scene[data-view="region"] .fork:has(.kind) > .print { border-radius: 7px 0 0 0; }
-  .scene[data-view="region"] .tracked,
-  .scene[data-view="region"] .bookmarked { border-radius: 7px 0 4px 0; }
-  .scene[data-view="region"] .chapter .caption,
-  .scene[data-view="region"] .fork .caption,
-  .scene[data-view="region"] .version-stack .caption {
+  .scene[data-view="region"] .chapter .node-plate-row {
     grid-column: 2;
     grid-row: 2;
+    min-width: 0;
+  }
+  .scene[data-view="region"] .chapter .node-plate {
+    min-width: 0;
     min-height: 0;
     height: auto;
-    display: block;
+    border: 0;
     background: transparent;
     padding: 3px 10px 7px;
     font-size: 13.5px;
-    text-align: left;
-    justify-items: start;
+    flex-wrap: wrap;
+    gap: 4px 6px;
   }
-  .scene[data-view="region"] .pin {
-    left: -17px;
+  .scene[data-view="region"] .chapter .node-title { white-space: normal; line-height: 1.35; overflow-wrap: break-word; }
+  .scene[data-view="region"] .tile > .pin {
+    display: grid;
+    left: -14px;
     top: 50%;
     bottom: auto;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
     z-index: 3;
   }
-  .scene[data-view="region"] .chapter .pin { left: -22px; }
-  .scene[data-view="region"] .kind {
-    position: static;
-    grid-column: 1 / -1;
+  .scene[data-view="region"] .column:is(.is-state-current, .is-state-postscript) .tile > .pin,
+  .scene[data-view="region"] .tile.is-tracked > .pin { left: -15px; }
+
+  /* 右侧缩进支线分支树：统一由 .route-branch-svg 实时绘制单条连续圆角贝塞尔路径（0 错位、0 接缝） */
+  .scene[data-view="region"] .branch-anchor-col {
+    position: relative;
+    flex: none;
+    width: 100%;
+    height: auto;
+    padding: 2px 0 2px 48px;
+  }
+  .scene[data-view="region"] .branch-anchor-col > .route-branch-svg {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .scene[data-view="region"] .branch-nodes {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  .scene[data-view="region"] .branch-node {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    text-align: left;
+    min-height: 60px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+  }
+  .scene[data-view="region"] .branch-node > .print {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    min-width: 0;
     border: 0;
-    border-top: 1px solid var(--border-soft);
-    border-radius: 0 0 7px 7px;
-    padding: 2px 10px;
-    font-size: 11px;
+    box-shadow: none;
+    border-radius: 7px 0 0 7px;
+    overflow: hidden;
   }
-  .scene[data-view="region"] .chapter-comp-pills {
-    position: static;
-    margin-top: 6px;
-    max-width: none;
+  .scene[data-view="region"] .branch-node > .node-plate {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    border: 0;
+    background: transparent;
+    padding: 3px 10px 7px;
+    font-size: 13px;
+    flex-wrap: wrap;
+    gap: 4px 6px;
   }
-  .scene[data-view="region"] .comp-anchor-pill {
+  .scene[data-view="region"] .branch-node .node-title {
+    flex: 1 1 110px;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+  .scene[data-view="region"] .branch-more-btn {
+    position: relative;
+    width: 100%;
     min-height: 44px;
-    padding: 6px 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px dashed var(--gold-border);
+    background: var(--bg-card);
+    color: var(--text-gold);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
   }
+
+  /* 移动端四态外框 */
+  .scene[data-view="region"] :is(.column, .act-subcol):is(.is-state-current, .is-state-postscript) > .tile,
+  .scene[data-view="region"] .branch-node.is-state-current,
+  .scene[data-view="region"] .tile.is-tracked {
+    border: 2px solid var(--current-border);
+    box-shadow: 0 0 0 3px var(--current-halo-soft), var(--card-shadow);
+    opacity: 1;
+  }
+  .scene[data-view="region"] :is(.column, .act-subcol).is-state-postscript > .tile {
+    box-shadow: 0 0 0 2px var(--current-halo-soft), 0 0 0 4px rgba(114, 194, 212, 0.16), var(--card-shadow);
+  }
+  .scene[data-view="region"] :is(.column, .act-subcol).is-state-bookmarked > .tile { border: 1.5px solid var(--postscript-border); }
+  .scene[data-view="region"] :is(.column, .act-subcol).is-state-done > .tile,
+  .scene[data-view="region"] .branch-node.is-state-done { opacity: 0.88; }
+  .scene[data-view="region"] :is(.column, .act-subcol).is-state-future > .tile,
+  .scene[data-view="region"] .branch-node.is-state-future {
+    opacity: 0.56;
+    border-style: dashed;
+    border-color: var(--future-border);
+    box-shadow: none;
+  }
+  .scene[data-theme="light"][data-view="region"] :is(.column, .act-subcol).is-state-future > .tile,
+  .scene[data-theme="light"][data-view="region"] .branch-node.is-state-future { opacity: 0.62; }
+  .scene[data-view="region"] .tile.picked {
+    border-color: var(--gold-accent);
+    box-shadow: 0 0 0 1px var(--gold-border);
+  }
+  .scene[data-view="region"] .tile.is-locate-pulse {
+    border-color: var(--gold-strong);
+    animation: min-locate-pulse 1.2s ease-out 1;
+  }
+  .scene[data-view="region"] .version-group-expanded .act-subcol::before,
+  .scene[data-view="region"] .version-group-expanded .act-subcol::after,
+  .scene[data-view="region"] .version-group-expanded .branch-anchor-col::before { left: 4px; }
+  .scene[data-view="region"] .version-group-expanded .branch-anchor-col { padding-left: 40px; }
   .scene[data-view="region"] .foot-tools { display: none; }
 }
 
 @media (max-height: 500px) {
-  .scene[data-view="atlas"] .rail { padding-top: 14px; }
-  .territory {
-    width: 148px;
-    margin-right: 34px;
-    transform: none;
-  }
-  .territory .orb { width: 24px; height: 24px; outline-offset: 2px; font-size: 13px; }
-  .orb small { bottom: calc(100% + 4px); font-size: 11px; }
-  .track-arrow { width: 11px; height: 14px; }
-  .territory .stem { height: 6px; margin-top: 3px; }
-  .territory .plate { padding-top: 4px; }
-  .region-line { margin-top: 4px; padding-top: 4px; gap: 6px; }
-  .region-name { font-size: 14.5px; }
-  .region-count { font-size: 19px; }
-  .region-sub { display: none; }
-  .territory-comp-tag { margin-top: 4px; padding: 1px 7px; font-size: 11px; }
+  .scene[data-view="atlas"] .rail { padding: 6px 10vw 4px; }
+  .territory { width: 154px; margin-right: 34px; transform: translateY(calc(var(--dy, 0px) * 0.4)); }
+  .scene[data-view="region"] .rail { --m-gap: 8px; padding: 6px 12px 14px; gap: var(--m-gap); }
+  .scene[data-view="region"] .chapter { grid-template-columns: 96px minmax(0, 1fr); min-height: 56px; }
+  .scene[data-view="region"] .branch-node { grid-template-columns: 78px minmax(0, 1fr); min-height: 52px; }
+}
+
+@media (hover: none) {
+  .tile:hover { translate: none; }
+  .tile:hover .print::before { transform: none; }
 }

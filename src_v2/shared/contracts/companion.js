@@ -1,20 +1,33 @@
 /**
  * @file companion.js
- * @description 伴星任务元数据契约与纯函数计算工具（共享于 plot-logic / regex-opening / terminal）
+ * @description 支线任务（原伴星 + 官方支线）元数据契约与纯函数计算工具（共享于 plot-logic / regex-opening / terminal）
  */
 
 export const COMPANION_TITLE_RE = /^(.+?)伴星[-—–：:\s]+(.+)$/;
 
+export const OFFICIAL_SIDE_QUEST_KEYS = new Set([
+  '叶落无声',
+  '老人鱼海',
+  '唯你的长夏永不凋落',
+  '边缘行者联动',
+  '璇心如月寄尘情',
+]);
+
 export const BUILTIN_COMPANIONS = [
-  { character: '吟霖', title: '此际我独行', sourceVer: '1.0', unlockAtVer: '1.0' },
-  { character: '长离', title: '离火弈长生', sourceVer: '1.1', unlockAtVer: '1.1' },
-  { character: '折枝', title: '自问丹青', sourceVer: '1.2', unlockAtVer: '1.2' },
-  { character: '安可', title: '小小羊咩大冒险', sourceVer: '1.3', unlockAtVer: '1.3' },
-  { character: '椿', title: '小径分叉的星海', sourceVer: '1.4', unlockAtVer: '1.3' },
-  { character: '珂莱塔', title: '如果在雨夜，一个家族', sourceVer: '2.0', unlockAtVer: '2.0' },
-  { character: '洛可可', title: '今夜星光灿烂', sourceVer: '2.0', unlockAtVer: '2.0' },
-  { character: '坎特蕾拉', title: '幽夜幻梦', sourceVer: '2.2', unlockAtVer: '2.2' },
-  { character: '赞妮', title: '夜行的焰光', sourceVer: '2.3', unlockAtVer: '2.3' },
+  { character: '吟霖', title: '此际我独行', displayName: '吟霖 · 此际我独行', displayKind: '支线', sourceVer: '1.0', unlockAtVer: '1.0', questType: 'character' },
+  { character: '长离', title: '离火弈长生', displayName: '长离 · 离火弈长生', displayKind: '支线', sourceVer: '1.1', unlockAtVer: '1.1', questType: 'character' },
+  { character: '折枝', title: '自问丹青', displayName: '折枝 · 自问丹青', displayKind: '支线', sourceVer: '1.2', unlockAtVer: '1.2', questType: 'character' },
+  { character: '安可', title: '小小羊咩大冒险', displayName: '安可 · 小小羊咩大冒险', displayKind: '支线', sourceVer: '1.3', unlockAtVer: '1.3', questType: 'character' },
+  { character: '椿', title: '小径分叉的星海', displayName: '椿 · 小径分叉的星海', displayKind: '支线', sourceVer: '1.4', unlockAtVer: '1.3', questType: 'character' },
+  { character: '珂莱塔', title: '如果在雨夜，一个家族', displayName: '珂莱塔 · 如果在雨夜，一个家族', displayKind: '支线', sourceVer: '2.0', unlockAtVer: '2.0', questType: 'character' },
+  { character: '洛可可', title: '今夜星光灿烂', displayName: '洛可可 · 今夜星光灿烂', displayKind: '支线', sourceVer: '2.0', unlockAtVer: '2.0', questType: 'character' },
+  { character: '叶落无声', title: '叶落无声', displayName: '叶落无声', displayKind: '支线', sourceVer: '2.1', unlockAtVer: '2.0', questType: 'side' },
+  { character: '老人鱼海', title: '老人鱼海', displayName: '老人鱼海', displayKind: '支线', sourceVer: '2.1', unlockAtVer: '2.0', questType: 'side' },
+  { character: '坎特蕾拉', title: '幽夜幻梦', displayName: '坎特蕾拉 · 幽夜幻梦', displayKind: '支线', sourceVer: '2.2', unlockAtVer: '2.2', questType: 'character' },
+  { character: '唯你的长夏永不凋落', title: '唯你的长夏永不凋落', displayName: '唯你的长夏永不凋落', displayKind: '支线', sourceVer: '2.3', unlockAtVer: '2.2', questType: 'side' },
+  { character: '赞妮', title: '夜行的焰光', displayName: '赞妮 · 夜行的焰光', displayKind: '支线', sourceVer: '2.3', unlockAtVer: '2.2', questType: 'character' },
+  { character: '边缘行者联动', title: '边缘幻梦', displayName: '边缘行者联动 · 边缘幻梦', displayKind: '支线', sourceVer: '3.4', unlockAtVer: '3.3', questType: 'side' },
+  { character: '璇心如月寄尘情', title: '璇心如月寄尘情', displayName: '璇心如月寄尘情', displayKind: '支线', sourceVer: '3.7', unlockAtVer: '3.7', questType: 'side' },
 ];
 
 function parseVersionTuple(ver) {
@@ -71,7 +84,7 @@ export function isCompanionCompleted(statData, character) {
 }
 
 /**
- * 计算目标版本之前（严格小于 targetVersion）应自动解锁完成的伴星映射
+ * 计算目标版本之前（按 unlockAtVer 严格小于 targetVersion）应自动解锁完成的支线映射
  * @param {string} targetVersion
  * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
  * @returns {Record<string, boolean>}
@@ -85,9 +98,9 @@ export function computeAutoCompletedCompanions(targetVersion, companionList = BU
   const out = {};
   for (const item of list) {
     const ch = String(item?.character || '').trim();
-    const srcVer = String(item?.sourceVer || item?.version || '').trim();
-    if (!ch || !srcVer) continue;
-    if (compareVersionStr(srcVer, target) < 0) {
+    const unlockVer = String(item?.unlockAtVer || item?.sourceVer || item?.version || '').trim();
+    if (!ch || !unlockVer) continue;
+    if (compareVersionStr(unlockVer, target) < 0) {
       out[ch] = true;
     }
   }
@@ -121,7 +134,22 @@ export function getCompanionsUnlockedAtVersion(
 }
 
 /**
- * 汇总全部伴星的解锁与完成状态列表
+ * 生成支线对外展示名（角色支线保留角色名与篇名，官方支线直接展示任务名）
+ * @param {Record<string, any> | null | undefined} item
+ * @returns {string}
+ */
+export function getSideQuestDisplayName(item) {
+  if (!item || typeof item !== 'object') return '';
+  if (item.displayName) return String(item.displayName).trim();
+  const ch = String(item.character || '').trim();
+  const title = String(item.title || '').trim();
+  const isSide = item.questType === 'side' || OFFICIAL_SIDE_QUEST_KEYS.has(ch);
+  if (isSide) return title && title !== ch && !title.includes(ch) ? `${ch} · ${title}` : (title || ch);
+  return title ? `${ch} · ${title}` : ch;
+}
+
+/**
+ * 汇总全部支线的解锁与完成状态列表
  * @param {string} currentVersionStr
  * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
  * @param {Record<string, any>} [completedMap={}]
@@ -141,6 +169,9 @@ export function getCompanionStatusList(
     const ch = String(item?.character || '').trim();
     const sourceVer = String(item?.sourceVer || item?.unlockAtVer || '1.0').trim();
     const unlockAtVer = String(item?.unlockAtVer || sourceVer).trim();
+    const questType = item?.questType === 'side' || OFFICIAL_SIDE_QUEST_KEYS.has(ch) ? 'side' : 'character';
+    const displayKind = String(item?.displayKind || '支线');
+    const displayName = getSideQuestDisplayName({ ...item, character: ch, questType });
     const completed = Boolean(ch && toSmartBool(done[ch]));
     const unlocked = completed || (ver ? compareVersionStr(unlockAtVer, ver) <= 0 : false);
     const isNewThisVersion = Boolean(ver && !completed && compareVersionStr(unlockAtVer, ver) === 0);
@@ -149,6 +180,9 @@ export function getCompanionStatusList(
       character: ch,
       sourceVer,
       unlockAtVer,
+      questType,
+      displayKind,
+      displayName,
       completed,
       unlocked,
       isNewThisVersion,

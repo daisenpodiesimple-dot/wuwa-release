@@ -41,9 +41,11 @@ async function copyTextToClipboard(doc, text) {
   }
 }
 
-function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVersions }) {
+function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVersions, skippedRangeLabels = [] }) {
   const wrap = el(doc, 'div', 'handoff-wb-status');
-  const verSpan = formatVerSpan(skippedVersions);
+  const rangeText = Array.isArray(skippedRangeLabels) && skippedRangeLabels.length > 0
+    ? skippedRangeLabels.join('、')
+    : formatVerSpan(skippedVersions);
 
   if (syncSummariesRequested) {
     if (wbResult?.ok && wbResult.activatedCount > 0) {
@@ -53,7 +55,7 @@ function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVer
           doc,
           'div',
           'handoff-wb-summary',
-          `已临时开启 ${wbResult.activatedCount} 份过往版本梗概（1 轮对话后自动恢复）`
+          `已临时开启 ${wbResult.activatedCount} 份过往剧情梗概（1 轮对话后自动恢复）`
         )
       );
       const names = Array.isArray(wbResult.activatedNames) ? wbResult.activatedNames : [];
@@ -73,18 +75,18 @@ function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVer
     if (wbResult?.unavailable) {
       wrap.classList.add('is-warn');
       wrap.append(
-        el(doc, 'div', 'handoff-wb-summary', '未检测到世界书控制插件，请按需手动确认过往版本梗概条目。')
+        el(doc, 'div', 'handoff-wb-summary', '未检测到世界书控制插件，请按需手动确认过往章节梗概。')
       );
       return wrap;
     }
 
     if (wbResult?.ok && wbResult.activatedCount === 0) {
-      wrap.append(el(doc, 'div', 'handoff-wb-summary', '跳过版本暂无需要额外开启的剧情梗概条目。'));
+      wrap.append(el(doc, 'div', 'handoff-wb-summary', '跳过章节暂无需要额外开启的剧情梗概条目。'));
       return wrap;
     }
 
     wrap.classList.add('is-warn');
-    wrap.append(el(doc, 'div', 'handoff-wb-summary', '未能自动开启过往版本梗概，请按需手动确认。'));
+    wrap.append(el(doc, 'div', 'handoff-wb-summary', '未能自动开启过往剧情梗概，请按需手动确认。'));
     return wrap;
   }
 
@@ -93,9 +95,9 @@ function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVer
       doc,
       'div',
       'handoff-wb-summary',
-      verSpan
-        ? `本次未临时载入 ${verSpan} 过往梗概，如需补充前情可直接编辑下方指令。`
-        : '同版本或回溯跳转，无需额外载入过往版本梗概。'
+      rangeText
+        ? `本次未临时载入 ${rangeText} 过往梗概，如需补充前情可直接编辑下方指令。`
+        : '回溯或开篇跳转，无需额外载入过往章节梗概。'
     )
   );
   return wrap;
@@ -112,6 +114,8 @@ export function openJumpHandoffDialog(shadowRoot, options = {}) {
     targetTitle = '目标章节',
     commandText = '',
     skippedVersions = [],
+    skippedLeadingParts = [],
+    skippedRangeLabels = [],
     syncSummariesRequested = false,
     wbResult = null,
     announce,
@@ -138,7 +142,13 @@ export function openJumpHandoffDialog(shadowRoot, options = {}) {
   const targetBox = el(doc, 'div', 'handoff-target');
   targetBox.append(el(doc, 'small', '', '已切换进度至'), el(doc, 'strong', '', targetTitle));
 
-  const wbBanner = buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVersions });
+  const wbBanner = buildWbStatusBanner(doc, {
+    syncSummariesRequested,
+    wbResult,
+    skippedVersions,
+    skippedLeadingParts,
+    skippedRangeLabels,
+  });
 
   const field = el(doc, 'label', 'handoff-field');
   field.append(el(doc, 'span', '', '过渡衔接指令（可按需微调后填入对话输入框）'));

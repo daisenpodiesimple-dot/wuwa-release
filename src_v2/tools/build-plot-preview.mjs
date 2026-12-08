@@ -17,6 +17,7 @@ import {
   buildPreviewHostHtml,
   buildPreviewOuterHtml,
   buildPreviewScenarios,
+  buildPreviewStoryPartEntries,
   buildPreviewSummaryEntries,
 } from './plot-preview-mocks.mjs';
 
@@ -33,7 +34,7 @@ function safeJsonEmbed(val) {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function buildIframeBootstrapScript(scenariosJson, wbEntriesJson, bundleCodeJson) {
+export function buildIframeBootstrapScript(scenariosJson, wbEntriesJson, bundleCodeJson) {
   return `
 window.__WUWA_ASSET_BASE_OVERRIDE__ = '../../';
 window.__WUWA_SIMULATE_BROKEN_CDN__ = false;
@@ -64,8 +65,18 @@ window.addEventListener('unhandledrejection', function(e) {
     list.slice().forEach((fn) => { try { fn.apply(null, args); } catch (err) { window.__PREVIEW_RUNTIME_ERRORS__.push(err.stack || String(err)); } });
   }
 
+  const EXCLUDED_MAINLINE_VERSIONS = new Set(['1.4', '2.1', '2.3']);
+  function toPosInt(val) {
+    if (val === undefined || val === null || val === '') return null;
+    const n = parseInt(String(val).trim(), 10);
+    return Number.isFinite(n) && n >= 1 ? n : null;
+  }
+  function normVer(val) {
+    return String(val ?? '').trim().replace(/^v/i, '');
+  }
   function extractWbVer(name) {
-    const m = String(name || '').match(/🎬\\uFE0F?\\s*v?(\\d+\\.\\d+)/i);
+    const s = String(name || '');
+    const m = s.match(/🎬\\uFE0F?\\s*v?(\\d+\\.\\d+)/i) || s.match(/✍️\\s*v?(\\d+\\.\\d+)/i);
     return m ? m[1] : '';
   }
 
@@ -104,19 +115,98 @@ window.addEventListener('unhandledrejection', function(e) {
     window.dispatchEvent(new CustomEvent('wuwa:wb-temp-summaries-changed', { detail: clone(wbTempState) }));
   }
 
+  function parseMeta(entry) {
+    const name = String(entry?.name || '').trim();
+    const ver = extractWbVer(name);
+    const hasSideTag = /\\[\\s*(?:支线|伴星)\\s*\\]/.test(name);
+    if (name.includes('🎬')) {
+      const isSide = hasSideTag || EXCLUDED_MAINLINE_VERSIONS.has(ver) || /3\\.4上|边缘幻梦|邊緣幻夢|叶落无声|老人[“"']?鱼[”"']?海|唯你的长夏/.test(name);
+      const kind = isSide ? 'side-summary' : 'main-summary';
+      let partStart = null, partEnd = null;
+      const rm = name.match(/[（(]\\s*[Pp]\\s*(\\d+)\\s*[-–—~]\\s*[Pp]\\s*(\\d+)\\s*[）)]/);
+      if (rm) { partStart = toPosInt(rm[1]); partEnd = toPosInt(rm[2]); }
+      else if (kind === 'main-summary') {
+        if (ver === '3.3' && (/3\\.3上/.test(name) || name.includes('昨夜群星'))) { partStart = 1; partEnd = 4; }
+        else if (ver === '3.3' && (/3\\.3下/.test(name) || name.includes('在熔解的夜空下'))) { partStart = 5; partEnd = 7; }
+        else if (ver === '3.4' && (/3\\.4下/.test(name) || name.includes('我们选择天空'))) { partStart = 4; partEnd = 5; }
+        else if (ver === '3.7') { partStart = 1; partEnd = 3; }
+      }
+      return { kind, ver, act: null, partStart, partEnd, weightPart: null };
+    }
+    const pm = name.match(/✍️\\s*v\\d+\\.\\d+[\\s_]*[Pp](?:art\\s*)?(\\d+)/);
+    const act = pm ? toPosInt(pm[1]) : null;
+    const isSide = hasSideTag || name.includes('伴星') || EXCLUDED_MAINLINE_VERSIONS.has(ver);
+    const weightPart = ver === '3.4' && name.includes('我们选择天空') && Number.isFinite(act) && act < 4 ? act + 3 : act;
+    return { kind: isSide ? 'side' : 'main', ver, act, partStart: null, partEnd: null, weightPart };
+  }
+
+  function isSegmentCovered(partStart, partEnd, targetPartNum, needPartNums) {
+    if (partStart == null || partEnd == null || partEnd < partStart) return false;
+    if (partEnd >= targetPartNum) return false;
+    for (let p = partStart; p <= partEnd; p++) {
+      if (!needPartNums.has(p)) return false;
+    }
+    return true;
+  }
+
   window.WUWA_WB_CTRL = Object.freeze({
-    async activateTempJumpSummaries(versions, opts = {}) {
-      const targetVers = Array.isArray(versions) ? versions.map((v) => String(v || '').replace(/^v/i, '').trim()).filter(Boolean) : [];
+    async activateTempJumpSummaries(payload, opts = {}) {
+      const versRaw = Array.isArray(payload) ? payload : (payload?.versions || payload?.skippedFullVersions || []);
+      const partsRaw = Array.isArray(payload) ? [] : (payload?.parts || payload?.skippedLeadingParts || []);
+      const targetVers = [...new Set(versRaw.map(normVer).filter(Boolean))];
       const rounds = Math.max(1, Number(opts?.ttlRounds) || 1);
       const verSet = new Set(targetVers);
-      const matched = wbEntries.filter((e) => e.enabled && !/[\\(（]繁[\\)）]/.test(e.name) && verSet.has(extractWbVer(e.name)));
+      const partsByVer = new Map();
+      partsRaw.forEach((p) => {
+        if (!p || typeof p !== 'object') return;
+        const v = normVer(p.version);
+        const wp = parseInt(p.weightPartNum ?? p.partNum, 10);
+        const tp = parseInt(p.targetPartNum, 10);
+        if (!v || EXCLUDED_MAINLINE_VERSIONS.has(v) || !Number.isFinite(wp) || wp < 1) return;
+        let bucket = partsByVer.get(v);
+        if (!bucket) { bucket = { needPartNums: new Set(), targetPartNum: null }; partsByVer.set(v, bucket); }
+        bucket.needPartNums.add(wp);
+        if (Number.isFinite(tp) && tp >= 1) {
+          bucket.targetPartNum = bucket.targetPartNum === null ? tp : Math.min(bucket.targetPartNum, tp);
+        }
+      });
+      const activePool = wbEntries.filter((e) => e && e.enabled && !/[(（]繁[)）]/.test(e.name));
+      const matchedByUid = new Map();
+      activePool.forEach((e) => {
+        const meta = parseMeta(e);
+        if (meta.kind === 'main-summary' && meta.ver && !EXCLUDED_MAINLINE_VERSIONS.has(meta.ver) && verSet.has(meta.ver)) {
+          matchedByUid.set(e.uid, e);
+        }
+      });
+      for (const [ver, bucket] of partsByVer.entries()) {
+        const needPartNums = bucket.needPartNums;
+        const effectiveTarget = bucket.targetPartNum ?? Math.max(...needPartNums) + 1;
+        const segCandidates = activePool
+          .map((e) => ({ e, meta: parseMeta(e) }))
+          .filter(({ meta }) => meta.kind === 'main-summary' && meta.ver === ver && isSegmentCovered(meta.partStart, meta.partEnd, effectiveTarget, needPartNums))
+          .sort((a, b) => (b.meta.partEnd - b.meta.partStart) - (a.meta.partEnd - a.meta.partStart) || a.meta.partStart - b.meta.partStart);
+        for (const { e, meta } of segCandidates) {
+          if (!isSegmentCovered(meta.partStart, meta.partEnd, effectiveTarget, needPartNums)) continue;
+          if (!matchedByUid.has(e.uid)) matchedByUid.set(e.uid, e);
+          for (let p = meta.partStart; p <= meta.partEnd; p++) needPartNums.delete(p);
+        }
+        if (needPartNums.size > 0) {
+          activePool
+            .map((e) => ({ e, meta: parseMeta(e) }))
+            .filter(({ meta }) => meta.kind === 'main' && meta.ver === ver && Number.isFinite(meta.weightPart) && needPartNums.has(meta.weightPart))
+            .sort((a, b) => a.meta.weightPart - b.meta.weightPart)
+            .forEach(({ e }) => { if (!matchedByUid.has(e.uid)) matchedByUid.set(e.uid, e); });
+        }
+      }
+      const matched = [...matchedByUid.values()];
       const matchedSet = new Set(matched.map((e) => e.uid));
       wbEntries.forEach((e) => { e.strategy.type = matchedSet.has(e.uid) ? 'constant' : 'selective'; });
-      const matchedVerSet = new Set(matched.map((e) => extractWbVer(e.name)).filter(Boolean));
+      const matchedVerSet = new Set(matched.map((e) => parseMeta(e).ver).filter((v) => v && !EXCLUDED_MAINLINE_VERSIONS.has(v)));
+      const unionVers = [...new Set([...targetVers, ...partsByVer.keys()])];
       wbTempState = matched.length > 0
         ? {
             active: true, uids: matched.map((e) => e.uid), names: matched.map((e) => e.name),
-            versions: targetVers.filter((v) => matchedVerSet.has(v)), armedAtDepth: mockDepth,
+            versions: unionVers.filter((v) => matchedVerSet.has(v)), armedAtDepth: mockDepth,
             expireAtDepth: mockDepth + rounds * 2, sourceLabel: String(opts?.sourceLabel || ''),
           }
         : { active: false, uids: [], names: [], versions: [], armedAtDepth: 0, expireAtDepth: 0, sourceLabel: '' };
@@ -328,7 +418,7 @@ async function main() {
 
   const frameScript = buildIframeBootstrapScript(
     safeJsonEmbed(buildPreviewScenarios()),
-    safeJsonEmbed(buildPreviewSummaryEntries()),
+    safeJsonEmbed([...buildPreviewSummaryEntries(), ...buildPreviewStoryPartEntries()]),
     safeJsonEmbed(bundleCode)
   );
   const html = buildPreviewOuterHtml({
@@ -340,7 +430,18 @@ async function main() {
   console.log(`[plot-preview] 已构建交互预览页: ${path.relative(WORKSPACE_ROOT, OUTPUT_PATH)} (${(Buffer.byteLength(html, 'utf8') / 1024).toFixed(1)} KB)`);
 }
 
-main().catch((err) => {
-  console.error('[plot-preview] 构建失败:', err);
-  process.exit(1);
-});
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync.native(path.resolve(process.argv[1])).toLowerCase() === fs.realpathSync.native(fileURLToPath(import.meta.url)).toLowerCase();
+  } catch {
+    return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+  }
+})();
+
+if (isMain) {
+  main().catch((err) => {
+    console.error('[plot-preview] 构建失败:', err);
+    process.exit(1);
+  });
+}

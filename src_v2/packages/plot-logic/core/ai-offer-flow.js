@@ -194,11 +194,12 @@ function formatUnlockedCompanionsHint(unlockedCompanions) {
     .map((c) => {
       const ch = String(c?.character || '').trim();
       const title = String(c?.title || '').trim();
-      return ch && title ? `${ch}《${title}》` : ch;
+      if (!ch) return '';
+      return title && title !== ch ? `${ch}《${title}》` : `《${ch}》`;
     })
     .filter(Boolean);
   if (names.length === 0) return '';
-  return `本版本已解锁伴星：${names.join('、')}，进入后日谈后可在漂泊行迹开启。`;
+  return `本版本已解锁支线：${names.join('、')}，进入后日谈后可在漂泊行迹开启。`;
 }
 
 export function scheduleAiAdvanceFlow(dataOrHooks, maybeHooks = {}) {

@@ -55,7 +55,7 @@
 <UpdateVariable>
 <initvar>
 _storyState:
-  majorVerIdx: 22
+  majorVerIdx: 19
   partIdx: 1
   isPostScript: true
   _anchorVer: '3.8'

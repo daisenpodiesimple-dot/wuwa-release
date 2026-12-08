@@ -114,7 +114,11 @@ function startWatchdog(imgEl, guard) {
   }, guard.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 }
 
+function isLazyImg(imgEl) {
+  return imgEl?.loading === 'lazy' || imgEl?.getAttribute?.('loading') === 'lazy';
+}
 function applyMirrorUrl(imgEl, relPath, idx, guard) {
+  if (isLazyImg(imgEl)) imgEl.loading = 'eager';
   startWatchdog(imgEl, guard);
   const nextUrl = resolveAssetUrl(relPath, idx, String(Date.now()));
   ensureTracker(imgEl, guard).internalSrc = nextUrl;
@@ -175,6 +179,18 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
     onStateChange: typeof options.onStateChange === 'function' ? options.onStateChange : null,
   };
   const activeImgs = new Set();
+  const LazyIoCtor = getHostWindow()?.IntersectionObserver || (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : null);
+  const lazyIo = LazyIoCtor ? new LazyIoCtor((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const img = entry.target;
+      lazyIo.unobserve(img);
+      if (guard.disposed || !img.isConnected) continue;
+      if (img.complete && img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); setImgState(img, 'loaded', guard); }
+      else if (img.dataset?.imgState === 'loading') startWatchdog(img, guard);
+    }
+  }, { root: null, rootMargin: '160px 160px' }) : null;
+  if (lazyIo) disposables.add(() => lazyIo.disconnect());
   const inspectImg = (img) => {
     if (!isImgElement(img)) return;
     activeImgs.add(img);
@@ -183,18 +199,21 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
     if (!srcAttr && !img.getAttribute('data-asset-path')) return;
     if (!img.dataset.origSrc && srcAttr && !isBrokenSimUrl(srcAttr)) img.dataset.origSrc = srcAttr;
     if (img.complete) {
-      if (img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); setImgState(img, 'loaded', guard); }
-      else if (img.dataset?.imgState !== 'broken' && !rec.retryTimer) advanceImageMirror(img, guard);
+      if (img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); lazyIo?.unobserve(img); setImgState(img, 'loaded', guard); }
+      else if (!isLazyImg(img) && img.dataset?.imgState !== 'broken' && !rec.retryTimer) advanceImageMirror(img, guard);
+    } else if (isLazyImg(img)) {
+      if (img.dataset?.imgState !== 'loading') setImgState(img, 'loading', guard);
+      lazyIo?.observe(img);
     } else if (img.dataset?.imgState !== 'loading' || (!rec.timeoutTimer && !rec.retryTimer)) {
       setImgState(img, 'loading', guard); startWatchdog(img, guard);
     }
   };
   disposables.listen(rootEl, 'load', (e) => {
     if (!isImgElement(e.target)) return;
-    activeImgs.add(e.target); clearImgTimers(e.target);
+    activeImgs.add(e.target); clearImgTimers(e.target); lazyIo?.unobserve(e.target);
     isBrokenSimUrl(e.target.src) ? advanceImageMirror(e.target, guard) : setImgState(e.target, 'loaded', guard);
   }, true);
-  disposables.listen(rootEl, 'error', (e) => { if (isImgElement(e.target)) { activeImgs.add(e.target); advanceImageMirror(e.target, guard); } }, true);
+  disposables.listen(rootEl, 'error', (e) => { if (isImgElement(e.target)) { activeImgs.add(e.target); lazyIo?.unobserve(e.target); advanceImageMirror(e.target, guard); } }, true);
   disposables.listen(rootEl, 'click', (e) => {
     const trigger = asElement(e.target)?.closest?.('[data-action="retry-img"]');
     if (!trigger) return;

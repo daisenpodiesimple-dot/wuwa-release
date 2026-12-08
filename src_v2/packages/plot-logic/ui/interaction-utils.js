@@ -58,21 +58,22 @@ export function wireHorizontalDrag(rail, shadowRoot, isReducedMotion, disposable
     }
   };
 
+  const bar = shadowRoot.querySelector('.bar');
+  let trackRaf = 0;
   const updateScrollTrack = () => {
+    trackRaf = 0;
+    if (!bar) return;
     const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
-    const scene = shadowRoot.querySelector('.scene');
-    const bar = shadowRoot.querySelector('.bar');
-    if (scene) {
-      const shift = max ? -14 + (28 * rail.scrollLeft) / max : 0;
-      scene.style.setProperty('--parallax', `${shift.toFixed(2)}px`);
-    }
-    if (bar) {
-      const pct = max ? (100 * rail.scrollLeft) / max : 0;
-      bar.style.setProperty('--at', `${pct.toFixed(2)}%`);
-    }
+    const pct = max ? (100 * rail.scrollLeft) / max : 0;
+    bar.style.setProperty('--at', `${pct.toFixed(2)}%`);
+  };
+  const scheduleTrack = () => {
+    if (typeof requestAnimationFrame !== 'function') { updateScrollTrack(); return; }
+    if (!trackRaf) trackRaf = requestAnimationFrame(updateScrollTrack);
   };
 
-  disposables.listen(rail, 'scroll', updateScrollTrack, { passive: true });
+  disposables.listen(rail, 'scroll', scheduleTrack, { passive: true });
+  disposables.add(() => { if (trackRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(trackRaf); });
   updateScrollTrack();
 
   disposables.listen(rail, 'pointerdown', (e) => {
@@ -181,6 +182,10 @@ export function wireHorizontalDrag(rail, shadowRoot, isReducedMotion, disposable
     'wheel',
     (e) => {
       if (rail.scrollWidth <= rail.clientWidth + 2) return;
+      const innerScroll = e.target?.closest?.('.branch-nodes');
+      if (innerScroll && innerScroll.scrollHeight > innerScroll.clientHeight + 2 && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        return;
+      }
       const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (!delta) return;
       const before = rail.scrollLeft;
@@ -201,6 +206,7 @@ export function wireHorizontalDrag(rail, shadowRoot, isReducedMotion, disposable
 export function drawAtlasRibbonLayers(shadowRoot, doc, disposables) {
   const layers = shadowRoot?.querySelector('.layers');
   if (!layers || !doc) return () => {};
+  if (layers.querySelector('.liquid-band')) return () => {};
   const band = doc.createElement('div');
   band.className = 'liquid-band';
   for (const key of ['T_TaskTreeMainModel02', 'T_TaskTreeMainModel01']) {
@@ -216,7 +222,7 @@ export function drawAtlasRibbonLayers(shadowRoot, doc, disposables) {
   }
   layers.append(band);
   const cleanup = () => band.remove();
-  disposables.add(cleanup);
+  disposables?.add?.(cleanup);
   return cleanup;
 }
 
@@ -237,7 +243,7 @@ export function mountAtlasParallaxSeals(rail, hostWin, isStaleFn, disposables) {
     const sealRel = resolveRegionSealPath(card.dataset.key);
     applyReliableBgVar(mark, 'background-image', sealRel, isStaleFn);
     layer.append(mark);
-    return { plate: card.querySelector('.plate'), mark, center: 0, limit: 0 };
+    return { plate: card.querySelector('.territory-head') || card.querySelector('.plate'), mark, center: 0, limit: 0 };
   });
 
   const motion = hostWin.matchMedia ? hostWin.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };

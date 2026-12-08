@@ -725,9 +725,10 @@ test('剧情页主入口卡片渲染、伴星计数、原有区块保留与全�
       assert.equal(pageStory.querySelector('.story-trail-phase')?.textContent, 'v1.3 · 主线');
       assert.equal(
         pageStory.querySelector('.story-trail-stat')?.textContent,
-        `已完成伴星 2/${BUILTIN_COMPANIONS.length} · 待体验 3`
+        `已完成支线 2/${BUILTIN_COMPANIONS.length} · 待体验 3`
       );
       assert.equal(pageStory.querySelector('#btn-open-plot-companions .story-trail-badge')?.textContent, '3');
+      assert.equal(pageStory.querySelector('#btn-open-plot-companions span')?.textContent, '支线');
       // 保留原有剧情字段与区块
       assert.ok(pageStory.textContent.includes('探索黑海岸'));
       assert.ok(pageStory.textContent.includes('抵达群岛'));
@@ -745,7 +746,7 @@ test('剧情页主入口卡片渲染、伴星计数、原有区块保留与全�
         },
         _storyState: { _anchorVer: '1.0', activeCompanion: { character: '吟霖', returnMain: { _anchorVer: '1.0' } } },
       });
-      assert.equal(pageStory.querySelector('.story-trail-phase')?.textContent, '伴星 · 吟霖');
+      assert.equal(pageStory.querySelector('.story-trail-phase')?.textContent, '支线 · 吟霖');
 
       // 3. 绑定 hostWin 消费 wuwa:plot-open：验证三个按钮分别派发 current / atlas / companions
       const received = [];

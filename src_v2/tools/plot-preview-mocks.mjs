@@ -63,9 +63,9 @@ export function buildPreviewSummaryEntries() {
     '🎬️1.2🐉：天上月华人如愿',
     '🎬️1.3🌊：行至海岸尽头',
     '🎬️2.0🏛️：致缄默以欢歌',
-    '🎬️2.1🏛️：叶落无声_老人“鱼”海',
+    '🎬️2.1🏛️：[支线]叶落无声_老人“鱼”海',
     '🎬️2.2🏛️：圣者，忤逆者，告死者',
-    '🎬️2.3🏛️：唯你的长夏永不凋落',
+    '🎬️2.3🏛️：[支线]唯你的长夏永不凋落',
     '🎬️2.4⚔️：荣耀暗面',
     '🎬️2.5🧛‍♂️：捕梦于神秘园中',
     '🎬️2.6⚔️：灼我以烈阳_今夜，注定属于月亮',
@@ -74,11 +74,11 @@ export function buildPreviewSummaryEntries() {
     '🎬️3.0🏫：冰原下的星炬_致第二次日出',
     '🎬️3.1🏫：远航星_日落之处',
     '🎬️3.2🏫：影下不落的黄金_影面颠倒的兔影',
-    '🎬️3.3上🏫：昨夜群星_春风祝颂你的旅途',
-    '🎬️3.3下🏫：在熔解的夜空下',
-    '🎬️3.4上🌙：(简)_边缘幻梦',
-    '🎬️3.4上🌙：(繁)_邊緣幻夢',
-    '🎬️3.4下🏫：我们选择天空',
+    '🎬️3.3上🏫：昨夜群星_春风祝颂你的旅途 (P1-P4)',
+    '🎬️3.3下🏫：在熔解的夜空下 (P5-P7)',
+    '🎬️3.4上🌙：[支线](简)_边缘幻梦',
+    '🎬️3.4上🌙：[支线](繁)_邊緣幻夢',
+    '🎬️3.4下🏫：我们选择天空 (P4-P5)',
     '🎬️3.5🦊：遗音扶剑，荡梦而歌',
     '🎬️3.6🦊：烟云幽远心剑鸣',
     '🎬️3.7🦊：梦枢心相由心生_璇心如月寄尘情',
@@ -87,6 +87,32 @@ export function buildPreviewSummaryEntries() {
   return names.map((name, idx) => ({
     uid: 1001 + idx,
     name,
+    content: '',
+    enabled: true,
+    strategy: { type: 'selective', keys: [] },
+  }));
+}
+
+export function buildPreviewStoryPartEntries() {
+  const names = [
+    '✍️v2.0 P1：神明不在的黎明',
+    '✍️v2.0 P2：于此长夜尽头',
+    '✍️v2.1 P1：[支线]叶落无声',
+    '✍️v3.1 P1：冰原的来信',
+    '✍️v3.1 P2：远航的群星',
+    '✍️v3.1 P3：落雪处的守望',
+    '✍️v3.3 P1：昨夜群星（上）',
+    '✍️v3.3 P2：昨夜群星 (中)',
+    '✍️v3.3 P3：昨夜群星 (下)',
+    '✍️v3.3 P4：春风祝颂你的旅途',
+    '✍️v3.3 P5：雪线下的余烬',
+    '✍️v3.4 P1：[支线](简) 边缘行者联动 - 边缘幻梦 (上)',
+    '✍️v3.4 P4：我们选择天空 (上)',
+  ];
+  return names.map((name, idx) => ({
+    uid: 2001 + idx,
+    name,
+    content: '',
     enabled: true,
     strategy: { type: 'selective', keys: [] },
   }));
@@ -106,7 +132,7 @@ export function buildPreviewHostHtml(frameScriptText, baseHref) {
     '      <button type="button" id="host-open-console">🎬 剧情控制台</button>',
     '      <button type="button" data-host-plot-view="current">顶栏·行迹</button>',
     '      <button type="button" data-host-plot-view="atlas">悬浮·行迹</button>',
-    '      <button type="button" data-host-plot-view="companions">命途航标·伴星</button>',
+    '      <button type="button" data-host-plot-view="companions">命途航标·支线</button>',
     '    </div>',
     '  </section>',
     '  <section class="host-panel host-wb-monitor">',
@@ -148,8 +174,9 @@ export function buildPreviewOuterHtml({ frameScriptJson, hostTemplateJson }) {
         <button type="button" class="pv-btn" data-sc="v10_end">v1.0 P3 主线末尾</button>
         <button type="button" class="pv-btn is-active" data-sc="v13_ps">v1.3 后日谈（安可+椿）</button>
         <button type="button" class="pv-btn" data-sc="v20_ps">v2.0 后日谈</button>
+        <button type="button" class="pv-btn" data-sc="v33_mid">v3.3 P1 主线中途</button>
         <button type="button" class="pv-btn" data-sc="v38_latest">v3.8 最新后日谈</button>
-        <button type="button" class="pv-btn" data-sc="comp_yinlin">正在进行吟霖伴星(上)</button>
+        <button type="button" class="pv-btn" data-sc="comp_yinlin">正在进行吟霖支线(上)</button>
         <button type="button" class="pv-btn" data-sc="ai_advance">模拟 AI 请求推进</button>
         <button type="button" class="pv-btn" data-sc="depth_zero">0 楼开局</button>
       </div>
@@ -157,7 +184,7 @@ export function buildPreviewOuterHtml({ frameScriptJson, hostTemplateJson }) {
         <button type="button" class="pv-btn" id="pv-broken-btn">模拟 CDN 裂图：关</button>
         <button type="button" class="pv-btn" id="pv-next-floor-btn">模拟下一轮对话 (+2楼)</button>
         <button type="button" class="pv-btn" id="pv-open-atlas-btn">打开总览</button>
-        <button type="button" class="pv-btn" id="pv-open-comp-btn">伴星视图</button>
+        <button type="button" class="pv-btn" id="pv-open-comp-btn">支线视图</button>
         <button type="button" class="pv-btn" id="pv-reset-prefs-btn">重置引导与视图偏好</button>
       </div>
       <div class="pv-group" aria-label="视口与检查">
@@ -280,8 +307,8 @@ export function buildPreviewOuterHtml({ frameScriptJson, hostTemplateJson }) {
 
 export function buildPreviewScenarios() {
   const baseDone = {
-    吟霖: false, 长离: false, 折枝: false, 安可: false, 椿: false,
-    珂莱塔: false, 洛可可: false, 坎特蕾拉: false, 赞妮: false,
+    吟霖: false, 长离: false, 折枝: false, 安可: false, 椿: false, 珂莱塔: false, 洛可可: false, 坎特蕾拉: false,
+    赞妮: false, 叶落无声: false, 老人鱼海: false, 唯你的长夏永不凋落: false, 边缘行者联动: false, 璇心如月寄尘情: false,
   };
   const makeStat = (over = {}) => ({
     玩家: { 性别: '女' },
@@ -317,8 +344,9 @@ export function buildPreviewScenarios() {
     },
     指令: { 推进剧情: Boolean(over.aiAdvance) },
     _storyState: {
-      _schemaVer: 3,
+      _schemaVer: 4,
       _companionMigrated: true,
+      _sideQuestMigrated: true,
       majorVerIdx: over.vi ?? 0,
       partIdx: over.pi ?? 0,
       isPostScript: Boolean(over.ps),
@@ -329,7 +357,7 @@ export function buildPreviewScenarios() {
 
   return {
     v10_end: {
-      label: 'v1.0 P3 主线末尾（触发伴星提醒）',
+      label: 'v1.0 P3 主线末尾（触发支线提醒）',
       depth: 12,
       stat: makeStat({ vi: 0, pi: 2, ps: false, anchorVer: '1.0', place: '今州 · 怨鸟泽深处', curEvent: '渊武与秧秧协助稳定潮汐核心', curNode: '战局临近尾声，准备返回今州城汇报' }),
     },
@@ -348,7 +376,7 @@ export function buildPreviewScenarios() {
       }),
     },
     v20_ps: {
-      label: 'v2.0 后日谈（可任意开伴星）',
+      label: 'v2.0 后日谈（可任意开支线）',
       depth: 22,
       stat: makeStat({
         vi: 4, pi: 2, ps: true, anchorVer: '2.0', place: '黎那汐塔 · 拉古那城广场',
@@ -360,17 +388,26 @@ export function buildPreviewScenarios() {
         done: { 吟霖: true, 长离: true, 折枝: true, 安可: true, 椿: true },
       }),
     },
+    v33_mid: {
+      label: 'v3.3 P1 主线中途（跳同版后幕演示）',
+      depth: 26,
+      stat: makeStat({
+        vi: 14, pi: 0, ps: false, anchorVer: '3.3', place: '罗伊冰原 · 星炬遗址前哨',
+        curEvent: '星图回响刚刚唤醒', curNode: '准备前往雪线之下的深处遗迹',
+        done: { 吟霖: true, 长离: true, 折枝: true, 安可: true, 椿: true, 珂莱塔: true, 洛可可: true, 坎特蕾拉: true, 赞妮: true, 叶落无声: true, 老人鱼海: true, 唯你的长夏永不凋落: true },
+      }),
+    },
     v38_latest: {
       label: 'v3.8 最新后日谈',
       depth: 36,
       stat: makeStat({
-        vi: 21, pi: 1, ps: true, anchorVer: '3.8', place: '瑝珑 · 梦州烟雨长街',
+        vi: 19, pi: 1, ps: true, anchorVer: '3.8', place: '瑝珑 · 梦州烟雨长街',
         curEvent: '梦州古巷灯火通明', curNode: '抵达当前收录最新篇章的安宁后日谈',
-        done: { 吟霖: true, 长离: true, 折枝: true, 安可: true, 椿: true, 珂莱塔: true },
+        done: { 吟霖: true, 长离: true, 折枝: true, 安可: true, 椿: true, 珂莱塔: true, 洛可可: true, 坎特蕾拉: true, 赞妮: true, 叶落无声: true, 老人鱼海: true, 唯你的长夏永不凋落: true, 边缘行者联动: true },
       }),
     },
     comp_yinlin: {
-      label: '正在进行吟霖伴星(上)',
+      label: '正在进行吟霖支线(上)',
       depth: 18,
       stat: makeStat({
         vi: 3, pi: 2, ps: true, anchorVer: '1.3', place: '今州 · 城外密林据点',

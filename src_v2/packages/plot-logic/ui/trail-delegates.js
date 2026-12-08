@@ -1,6 +1,6 @@
 /**
  * @file trail-delegates.js
- * @description 漂泊行迹骨架 DOM 构建与全交互事件委托
+ * @description 漂泊行迹骨架 DOM 构建（双缓冲背景、分段顶栏、底侧指令舱与聚光灯容器）与全交互事件委托
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
@@ -8,19 +8,11 @@ import { clearBgUrlCache } from '../../../shared/utils/cdn-image.js';
 import { getStoryMap } from '../data/story-db.js';
 import { GLOBAL_DARK_MODE_KEY, getHostWin, saveGlobalSetting } from '../core/host-env.js';
 import { resolveAdjacentFolioTarget } from './folio-view.js';
-import { renderSearchDrawer, renderTourOrHelpOverlay } from './tour-search-ui.js';
+import { TOUR_STEPS, bindTourRuntime, prepareTourStep } from './spotlight-tour.js';
+import { getActiveSearchHit, moveSearchSelection, renderSearchDrawer, renderTourOrHelpOverlay } from './tour-search-ui.js';
 import {
-  executeClearTempSummaries,
-  promptAdvanceLive,
-  promptExitCompanion,
-  promptJumpToChapter,
-  promptOpenJumpModal,
-  promptReviewAiOffer,
-  promptStartCompanion,
-  promptToggleCompanionDone,
-  promptTogglePostscript,
-  promptUndoAction,
-  reopenJumpHandoff,
+  executeClearTempSummaries, promptAdvanceLive, promptExitCompanion, promptJumpToChapter, promptOpenJumpModal,
+  promptReviewAiOffer, promptStartCompanion, promptToggleCompanionDone, promptTogglePostscript, promptUndoAction, reopenJumpHandoff,
 } from './trail-actions.js';
 import { bindShadowImageGuard, btn, el, retryAllShadowImages, saveDisplayMode, saveTourSeen } from './ui-helpers.js';
 
@@ -34,11 +26,11 @@ function setSvgHidden(svg, hidden) {
 function makeToolbarSvg(doc, cls, shapes) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = doc.createElementNS(ns, 'svg');
-  const baseAttrs = {
+  const base = {
     class: `icon-svg ${cls}`, viewBox: '0 0 16 16', width: 16, height: 16,
     fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
   };
-  for (const [k, v] of Object.entries(baseAttrs)) svg.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries(base)) svg.setAttribute(k, String(v));
   for (const [tag, attrs] of shapes) {
     const node = doc.createElementNS(ns, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
@@ -47,14 +39,21 @@ function makeToolbarSvg(doc, cls, shapes) {
   return svg;
 }
 
-function createDualLabelPill(doc, fullText, shortText, action) {
-  const node = btn(doc, '', 'pill-btn', action);
-  node.append(el(doc, 'span', 'btn-label-full', fullText), el(doc, 'span', 'btn-label-short', shortText));
-  return node;
+function makeIconBtn(doc, label, action, ariaLabel, extraCls = '') {
+  const b = btn(doc, label, `icon-btn icon-btn--ghost${extraCls ? ` ${extraCls}` : ''}`, action);
+  if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+  return b;
+}
+
+function makeViewTab(doc, label, action) {
+  const tab = btn(doc, label, 'view-tab', action);
+  tab.setAttribute('role', 'tab');
+  tab.setAttribute('aria-selected', 'false');
+  return tab;
 }
 
 /**
- * 构建 Shadow DOM 内主容器骨架（Layers / Header / Notice / Search / Stage / Companions / Folio / Guide / Footer / Toast）
+ * 构建 Shadow DOM 内持久骨架（双缓冲背景、极简顶栏、通知条、搜索、主舞台、支线、卷宗、引导层与底栏指令舱）
  */
 export function buildSkeletonDom(doc, darkMode, displayMode = 'full') {
   const main = el(doc, 'main', 'scene');
@@ -65,34 +64,36 @@ export function buildSkeletonDom(doc, darkMode, displayMode = 'full') {
 
   const layers = el(doc, 'div', 'layers');
   layers.setAttribute('aria-hidden', 'true');
-  layers.append(el(doc, 'div', 'land'), el(doc, 'div', 'rover-veil'), el(doc, 'div', 'fog'), el(doc, 'div', 'terrain'), el(doc, 'div', 'dust'));
+  const bgStage = el(doc, 'div', 'bg-stage');
+  bgStage.dataset.activeSlot = 'a';
+  bgStage.append(el(doc, 'div', 'bg-buffer bg-buffer-a is-active'), el(doc, 'div', 'bg-buffer bg-buffer-b'));
+  layers.append(bgStage, el(doc, 'div', 'bg-scrim'), el(doc, 'div', 'rover-veil'), el(doc, 'div', 'terrain'), el(doc, 'div', 'dust'));
 
   const header = el(doc, 'header', 'top-bar');
   const heading = el(doc, 'div', 'heading');
-  const backBtn = btn(doc, '‹', 'icon-btn back', 'nav-back');
-  backBtn.setAttribute('aria-label', '返回地区总览');
-  heading.append(backBtn, el(doc, 'span', 'brand', '✧'), el(doc, 'b', '', '漂泊行迹'), el(doc, 'span', 'crumb', '索拉里斯'));
+  heading.append(makeIconBtn(doc, '‹', 'nav-back', '返回地区总览', 'back'), el(doc, 'span', 'brand', '✧'), el(doc, 'b', '', '漂泊行迹'), el(doc, 'span', 'crumb', '索拉里斯'));
 
-  const tools = el(doc, 'div', 'tools');
-  const toolsNav = el(doc, 'div', 'tools-nav');
-  const compBtn = createDualLabelPill(doc, '伴星支线', '伴星', 'open-companions');
+  const viewTabs = el(doc, 'div', 'view-tabs');
+  viewTabs.setAttribute('role', 'tablist');
+  viewTabs.setAttribute('aria-label', '视图切换');
+  const tabComp = makeViewTab(doc, '支线', 'open-companions');
   const compBadge = el(doc, 'span', 'badge-count', '0');
   compBadge.hidden = true;
-  compBtn.append(compBadge);
-  const locateBtn = createDualLabelPill(doc, '定位当前', '定位', 'locate-current');
-  const isMin = displayMode === 'minimal';
-  const modeBtn = createDualLabelPill(doc, isMin ? '完整视图' : '简洁模式', isMin ? '完整' : '简洁', 'toggle-display-mode');
-  toolsNav.append(compBtn, locateBtn, modeBtn);
+  tabComp.append(compBadge);
+  viewTabs.append(makeViewTab(doc, '总览', 'nav-back'), makeViewTab(doc, '路线', 'open-region-map'), tabComp);
 
-  const toolsUtil = el(doc, 'div', 'tools-util');
-  const searchBtn = btn(doc, '', 'icon-btn', 'toggle-search');
+  const isMin = displayMode === 'minimal';
+  const modeBtn = btn(doc, '', 'pill-btn', 'toggle-display-mode');
+  modeBtn.append(el(doc, 'span', 'btn-label-full', isMin ? '完整视图' : '简洁模式'), el(doc, 'span', 'btn-label-short', isMin ? '完整' : '简洁'));
+  const toolsNav = el(doc, 'div', 'tools-nav');
+  toolsNav.append(viewTabs, modeBtn);
+
+  const searchBtn = makeIconBtn(doc, '', 'toggle-search', '搜索章节与支线');
   searchBtn.append(makeToolbarSvg(doc, 'icon-search', [['circle', { cx: 7, cy: 7, r: 4.5 }], ['path', { d: 'M10.4 10.4L14 14' }]]));
-  searchBtn.setAttribute('aria-label', '搜索章节与伴星');
-  searchBtn.title = '搜索章节与伴星 (/)';
-  const helpBtn = btn(doc, '?', 'icon-btn', 'open-help-guide');
-  helpBtn.setAttribute('aria-label', '操作速查指南');
+  searchBtn.title = '搜索章节与支线 (/)';
+  const helpBtn = makeIconBtn(doc, '?', 'open-help-guide', '操作速查指南');
   helpBtn.title = '操作速查指南';
-  const themeBtn = btn(doc, '', 'icon-btn', 'toggle-theme');
+  const themeBtn = makeIconBtn(doc, '', 'toggle-theme', darkMode ? '切换为浅色手账模式' : '切换为深海暗色模式');
   const sunIcon = makeToolbarSvg(doc, 'icon-sun', [
     ['circle', { cx: 8, cy: 8, r: 3 }],
     ['path', { d: 'M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45L3.4 12.6' }],
@@ -101,51 +102,36 @@ export function buildSkeletonDom(doc, darkMode, displayMode = 'full') {
   setSvgHidden(sunIcon, !darkMode);
   setSvgHidden(moonIcon, Boolean(darkMode));
   themeBtn.append(sunIcon, moonIcon);
-  themeBtn.setAttribute('aria-label', darkMode ? '切换为浅色手账模式' : '切换为深海暗色模式');
   themeBtn.title = darkMode ? '切换为浅色手账模式' : '切换为深海暗色模式';
-  const exitBtn = btn(doc, '×', 'icon-btn', 'close-trail');
-  exitBtn.setAttribute('aria-label', '关闭漂泊行迹');
-  toolsUtil.append(searchBtn, helpBtn, themeBtn, exitBtn);
+  const toolsUtil = el(doc, 'div', 'tools-util');
+  toolsUtil.append(searchBtn, helpBtn, themeBtn, makeIconBtn(doc, '×', 'close-trail', '关闭漂泊行迹'));
 
+  const tools = el(doc, 'div', 'tools');
   tools.append(toolsNav, toolsUtil);
   header.append(heading, tools);
 
   const notice = el(doc, 'div', 'notice-strip');
   notice.hidden = true;
-
   const searchDrawer = el(doc, 'div', 'search-drawer');
   searchDrawer.hidden = true;
-
   const stage = el(doc, 'section', 'stage');
   stage.append(el(doc, 'div', 'rail-slot'));
-
   const compView = el(doc, 'section', 'companions-view');
-  compView.setAttribute('aria-label', '伴星支线');
+  compView.setAttribute('aria-label', '支线');
   compView.hidden = true;
-
   const folio = el(doc, 'section', 'detail folio');
   folio.setAttribute('aria-label', '剧情卷宗');
   folio.hidden = true;
-
-  const guideLayer = el(doc, 'div', 'guide-layer');
+  const guideLayer = el(doc, 'aside', 'guide-layer');
+  guideLayer.setAttribute('aria-label', '使用说明');
   guideLayer.hidden = true;
-
-  const footer = el(doc, 'footer', 'bottom-bar');
-  const sign = el(doc, 'div', 'sign');
-  sign.append(el(doc, 'span', 'footer-name', '索拉里斯'), el(doc, 'span', 'footer-sub', ''));
-  const footTools = el(doc, 'div', 'foot-tools');
-  const leftBtn = btn(doc, '‹', 'icon-btn', 'scroll-left');
-  leftBtn.setAttribute('aria-label', '向前翻阅');
-  const rightBtn = btn(doc, '›', 'icon-btn', 'scroll-right');
-  rightBtn.setAttribute('aria-label', '向后翻阅');
-  footTools.append(leftBtn, el(doc, 'div', 'bar'), rightBtn);
-  footer.append(sign, footTools);
-
+  const dock = el(doc, 'footer', 'trail-dock');
+  dock.setAttribute('aria-label', '主线控制栏');
   const toastEl = el(doc, 'div', 'status-toast');
   toastEl.setAttribute('role', 'status');
   toastEl.setAttribute('aria-live', 'polite');
 
-  main.append(layers, header, notice, searchDrawer, stage, compView, folio, guideLayer, footer, toastEl);
+  main.append(layers, header, notice, searchDrawer, stage, compView, folio, guideLayer, dock, toastEl);
   return main;
 }
 
@@ -169,126 +155,159 @@ function hasOpenModalDialog(root) {
   return [...(root?.querySelectorAll?.('dialog') || [])].some((d) => Boolean(d.open || d.hasAttribute?.('open')));
 }
 
+function getVisibleMinimalStackVersions(uiState) {
+  const filter = uiState.minimalRegionFilter || 'all';
+  const counts = new Map();
+  for (const row of uiState.rows || []) {
+    if (!row || row.isOptional || !row.version) continue;
+    if (filter !== 'all' && row.regionId !== filter) continue;
+    counts.set(row.version, (counts.get(row.version) || 0) + 1);
+  }
+  return [...counts.entries()].filter(([, n]) => n >= 2).map(([v]) => v);
+}
+
 /**
- * 绑定 Shadow DOM 内部所有按钮、搜索输入与弹窗事件委托
+ * 绑定 Shadow DOM 内部所有按钮、搜索输入、聚光灯引导与弹窗事件委托
  */
 export function bindShellDelegates(root, store, uiState, ops) {
-  const { actionCtx, announce, closePlotTrail, isReducedMotion, locateCurrentFocus, scrollMinimalToCurrent, renderActiveStageAndPage, renderChrome, renderNoticeStrip } = ops;
+  const {
+    actionCtx, announce, closePlotTrail, isReducedMotion, locateCurrentFocus,
+    scrollMinimalToCurrent, resetBgStagePaths, renderActiveStageAndPage, renderChrome, renderNoticeStrip,
+  } = ops;
+  const readScrollPos = () => {
+    const scroller = uiState.view === 'companions' ? root.querySelector('.companions-view') : (root.querySelector('.rail') || root.querySelector('.minimal-stage'));
+    return scroller ? { left: scroller.scrollLeft || 0, top: scroller.scrollTop || 0 } : null;
+  };
+  const saveMapScroll = (fromSearch) => {
+    if (fromSearch) { uiState.savedMapScroll = null; return; }
+    if (uiState.page === 'map') { const pos = readScrollPos(); if (pos) uiState.savedMapScroll = { view: uiState.view, ...pos }; }
+  };
+
+  const tourOps = {
+    isReducedMotion,
+    renderActiveStageAndPage,
+    goToStep: (nextIdx) => {
+      prepareTourStep(root, uiState, nextIdx, tourOps);
+      renderChrome();
+      renderTourOrHelpOverlay(root, uiState, tourOps);
+    },
+    syncTourView: () => { renderChrome(); renderTourOrHelpOverlay(root, uiState, tourOps); },
+  };
+  bindTourRuntime(root, store, uiState, tourOps);
 
   const openSearchDrawer = () => {
-    uiState.searchOpen = true;
-    uiState.helpOpen = false;
-    uiState.tourOpen = false;
-    renderTourOrHelpOverlay(root, uiState);
+    uiState.searchOpen = true; uiState.searchActiveIndex = 0; uiState.helpOpen = false; uiState.tourOpen = false; uiState.dockMoreOpen = false;
+    renderTourOrHelpOverlay(root, uiState, tourOps);
     renderChrome();
     renderSearchDrawer(root, uiState);
     root.querySelector('.search-input')?.focus?.();
   };
-
-  const closeSearchDrawer = () => {
-    uiState.searchOpen = false;
-    renderChrome();
-    renderSearchDrawer(root, uiState);
-  };
+  const closeSearchDrawer = () => { uiState.searchOpen = false; renderChrome(); renderSearchDrawer(root, uiState); };
   const closeGuideOverlays = () => {
-    uiState.helpOpen = false;
-    uiState.tourOpen = false;
+    if (uiState.tourOpen) saveTourSeen(true);
+    uiState.helpOpen = false; uiState.tourOpen = false; uiState.tourFeedback = '';
     renderChrome();
-    renderTourOrHelpOverlay(root, uiState);
+    renderTourOrHelpOverlay(root, uiState, tourOps);
   };
   const openMainFolio = (elNode, fromSearch = false) => {
-    const vi = parseInt(elNode.dataset.vi || '0', 10);
-    const pi = parseInt(elNode.dataset.pi || '0', 10);
-    const row = uiState.rows.find((r) => r.vi === vi && r.pi === pi);
+    const row = uiState.rows.find((r) => r.vi === parseInt(elNode.dataset.vi || '0', 10) && r.pi === parseInt(elNode.dataset.pi || '0', 10));
     if (!row) return;
-    if (fromSearch) {
-      closeSearchDrawer();
-      if (row.version && !row.isOptional) uiState.expandedVersions.add(row.version);
-      uiState.regionId = row.regionId || uiState.regionId;
-    }
-    uiState.focusTarget = { kind: 'main', row };
-    uiState.page = 'chapter';
-    renderActiveStageAndPage();
+    saveMapScroll(fromSearch);
+    if (fromSearch) { closeSearchDrawer(); if (row.version && !row.isOptional) uiState.expandedVersions.add(row.version); uiState.regionId = row.regionId || uiState.regionId; }
+    uiState.dockMoreOpen = false; uiState.focusTarget = { kind: 'main', row }; uiState.page = 'chapter';
+    renderActiveStageAndPage({ skipAutoCenter: !fromSearch });
   };
   const openCompanionFolio = (elNode, fromSearch = false) => {
     const character = elNode.dataset.character || '';
     if (!character) return;
+    saveMapScroll(fromSearch);
     if (fromSearch) closeSearchDrawer();
     const activeStep = uiState.activeInfo?.activeCompanion?.character === character ? Number(uiState.activeInfo.activeCompanion.stepIdx) || 0 : 0;
-    uiState.focusTarget = { kind: 'companion', character, actIdx: activeStep };
-    uiState.page = 'chapter';
-    renderActiveStageAndPage();
+    uiState.dockMoreOpen = false; uiState.focusTarget = { kind: 'companion', character, actIdx: activeStep }; uiState.page = 'chapter';
+    renderActiveStageAndPage({ skipAutoCenter: !fromSearch });
+  };
+  const leaveFolio = () => {
+    const row = uiState.focusTarget?.kind === 'main' ? uiState.focusTarget.row : null;
+    if (row?.version && !row.isOptional) uiState.expandedVersions.add(row.version);
+    uiState.page = 'map';
+    const saved = uiState.savedMapScroll?.view === uiState.view ? uiState.savedMapScroll : null;
+    uiState.savedMapScroll = null;
+    renderActiveStageAndPage(saved ? { preserveScroll: saved, skipAutoCenter: true } : {});
+  };
+  const switchMapView = (nextView, regionId = null, extraOpts = {}) => {
+    uiState.page = 'map'; uiState.view = nextView; uiState.dockMoreOpen = false;
+    if (regionId) uiState.regionId = regionId;
+    renderActiveStageAndPage({ animateStage: true, ...extraOpts });
+  };
+  const stepFolio = (dir) => {
+    const t = resolveAdjacentFolioTarget(uiState.focusTarget, uiState.rows, uiState.companionList, dir);
+    if (t) { uiState.focusTarget = t; renderActiveStageAndPage(); }
   };
 
   store.delegateActions(root, 'click', {
     'close-trail': () => closePlotTrail(),
-    'nav-back': () => {
-      uiState.page = 'map';
-      uiState.view = 'atlas';
-      renderActiveStageAndPage();
+    'nav-back': () => switchMapView('atlas'),
+    'open-region-map': () => switchMapView('region', uiState.regionId || uiState.activeInfo?.activeMainRow?.regionId || 'jin'),
+    'open-companions': (e) => { if (!e?.defaultPrevented) switchMapView('companions'); },
+    'select-region': (_e, elNode) => {
+      const reg = elNode.dataset.regionId || 'jin';
+      if (uiState.displayMode === 'minimal') uiState.minimalRegionFilter = reg;
+      if (uiState.focusTarget?.kind === 'main' && (uiState.focusTarget.row?.regionId || '') !== reg) uiState.focusTarget = null;
+      switchMapView('region', reg, { animateStage: true, scrollToRegion: reg });
     },
-    'folio-back': () => {
-      const row = uiState.focusTarget?.kind === 'main' ? uiState.focusTarget.row : null;
-      if (row?.version && !row.isOptional) uiState.expandedVersions.add(row.version);
-      uiState.page = 'map';
-      renderActiveStageAndPage();
-    },
-    'folio-prev': () => {
-      const nextTarget = resolveAdjacentFolioTarget(uiState.focusTarget, uiState.rows, uiState.companionList, -1);
-      if (!nextTarget) return;
-      uiState.focusTarget = nextTarget;
-      renderActiveStageAndPage();
-    },
-    'folio-next': () => {
-      const nextTarget = resolveAdjacentFolioTarget(uiState.focusTarget, uiState.rows, uiState.companionList, 1);
-      if (!nextTarget) return;
-      uiState.focusTarget = nextTarget;
-      renderActiveStageAndPage();
-    },
-    'dismiss-notice': () => {
-      uiState.dismissedNoticeSig = uiState.currentNoticeSig || '';
-      renderNoticeStrip();
-    },
+    'open-current-folio': (e) => { if (e?.defaultPrevented) return; uiState.dockMoreOpen = false; locateCurrentFocus(true); },
+    'locate-current': () => { uiState.dockMoreOpen = false; locateCurrentFocus(false); },
+    'toggle-dock-more': () => { uiState.dockMoreOpen = !uiState.dockMoreOpen; renderChrome(); },
+    'folio-back': leaveFolio,
+    'folio-prev': () => stepFolio(-1),
+    'folio-next': () => stepFolio(1),
+    'dismiss-notice': () => { uiState.dismissedNoticeSig = uiState.currentNoticeSig || ''; renderNoticeStrip(); },
     'clear-temp-wb-summaries': () => executeClearTempSummaries(actionCtx),
     'reopen-jump-handoff': () => reopenJumpHandoff({ shadowRoot: root, uiState, ctx: actionCtx }),
     'minimal-scroll-current': () => scrollMinimalToCurrent?.(),
-    'select-region': (_e, elNode) => {
-      uiState.regionId = elNode.dataset.regionId || 'jin';
-      uiState.view = 'region';
-      uiState.page = 'map';
-      renderActiveStageAndPage();
-    },
-    'open-companions': () => {
-      uiState.page = 'map';
-      uiState.view = 'companions';
-      renderActiveStageAndPage();
-    },
-    'locate-current': () => locateCurrentFocus(true),
     'toggle-display-mode': () => {
       uiState.displayMode = uiState.displayMode === 'minimal' ? 'full' : 'minimal';
-      saveDisplayMode(uiState.displayMode);
-      renderActiveStageAndPage();
+      uiState.dockMoreOpen = false; saveDisplayMode(uiState.displayMode); renderActiveStageAndPage({ animateStage: true });
     },
     'toggle-version-stack': (_e, elNode) => {
       const ver = elNode.dataset.version || '';
       if (!ver) return;
-      const scroller = root.querySelector('.rail') || root.querySelector('.minimal-stage');
-      const prevScroll = scroller ? { left: scroller.scrollLeft || 0, top: scroller.scrollTop || 0 } : null;
-      const expanding = !uiState.expandedVersions.has(ver);
-      if (expanding) uiState.expandedVersions.add(ver);
-      else uiState.expandedVersions.delete(ver);
-      renderActiveStageAndPage({ preserveScroll: prevScroll, scrollToVersion: expanding ? ver : '' });
+      const reg = elNode.dataset.regionId || elNode.closest?.('[data-region-id]')?.dataset?.regionId || uiState.rows.find((r) => r.version === ver)?.regionId || '';
+      if (!uiState.expandedVersions.has(ver)) {
+        uiState.expandedVersions.add(ver); if (reg) uiState.lastExpandedByRegion.set(reg, ver);
+        renderActiveStageAndPage({ preserveScroll: readScrollPos(), scrollToVersion: ver, justExpandedVersion: ver, animateStage: false });
+        return;
+      }
+      const finish = () => {
+        uiState.expandedVersions.delete(ver);
+        if (reg && uiState.lastExpandedByRegion.get(reg) === ver) uiState.lastExpandedByRegion.delete(reg);
+        renderActiveStageAndPage({ preserveScroll: readScrollPos(), scrollToVersion: '', justExpandedVersion: '', animateStage: false });
+      };
+      const box = uiState.displayMode !== 'minimal' ? root.querySelector(`.version-group-expanded[data-version="${ver}"]`) : null;
+      if (!box || typeof globalThis.requestAnimationFrame !== 'function') { finish(); return; }
+      if (box.classList.contains('is-collapsing')) return;
+      box.classList.remove('is-just-expanded'); box.classList.add('is-collapsing');
+      setTimeout(() => { if (uiState.expandedVersions.has(ver)) finish(); }, 165);
     },
-    'filter-minimal-region': (_e, elNode) => {
-      uiState.minimalRegionFilter = elNode.dataset.regionId || 'all';
-      renderActiveStageAndPage();
+    'toggle-minimal-expand-all': () => {
+      const stackVers = getVisibleMinimalStackVersions(uiState);
+      if (!stackVers.length) return;
+      const allExp = stackVers.every((v) => uiState.expandedVersions.has(v));
+      stackVers.forEach((v) => (allExp ? uiState.expandedVersions.delete(v) : uiState.expandedVersions.add(v)));
+      renderActiveStageAndPage({ preserveScroll: readScrollPos(), skipAutoCenter: true, animateStage: false });
     },
-    'toggle-search': () => {
-      if (uiState.searchOpen) closeSearchDrawer();
-      else openSearchDrawer();
+    'toggle-branch-group': (_e, elNode) => {
+      const anchorVer = elNode.dataset.anchorVer || elNode.closest?.('[data-anchor-ver]')?.dataset?.anchorVer || '';
+      if (!anchorVer) return;
+      if (uiState.expandedBranchAnchors.has(anchorVer)) uiState.expandedBranchAnchors.delete(anchorVer);
+      else uiState.expandedBranchAnchors.add(anchorVer);
+      renderActiveStageAndPage({ preserveScroll: readScrollPos(), skipAutoCenter: true, animateStage: false });
     },
+    'filter-minimal-region': (_e, elNode) => { uiState.minimalRegionFilter = elNode.dataset.regionId || 'all'; renderActiveStageAndPage(); },
+    'toggle-search': () => (uiState.searchOpen ? closeSearchDrawer() : openSearchDrawer()),
     'clear-search': () => {
       uiState.searchQuery = '';
+      uiState.searchActiveIndex = 0;
       const inputEl = root.querySelector('.search-drawer .search-input');
       if (inputEl) inputEl.value = '';
       renderSearchDrawer(root, uiState);
@@ -298,87 +317,50 @@ export function bindShellDelegates(root, store, uiState, ops) {
     'search-pick-main': (_e, elNode) => openMainFolio(elNode, true),
     'search-pick-comp': (_e, elNode) => openCompanionFolio(elNode, true),
     'open-help-guide': () => {
-      uiState.helpOpen = !uiState.helpOpen;
-      if (uiState.helpOpen) {
-        uiState.tourOpen = false;
-        uiState.searchOpen = false;
-        renderSearchDrawer(root, uiState);
-      }
-      renderChrome();
-      renderTourOrHelpOverlay(root, uiState);
+      uiState.helpOpen = !uiState.helpOpen; uiState.dockMoreOpen = false;
+      if (uiState.helpOpen) { uiState.tourOpen = false; uiState.searchOpen = false; renderSearchDrawer(root, uiState); }
+      renderChrome(); renderTourOrHelpOverlay(root, uiState, tourOps);
     },
     'help-close': closeGuideOverlays,
     'tour-restart': () => {
-      uiState.helpOpen = false;
-      uiState.tourOpen = true;
-      uiState.tourStep = 0;
-      renderChrome();
-      renderTourOrHelpOverlay(root, uiState);
+      uiState.helpOpen = false; uiState.tourOpen = true; uiState.tourExpandedVersion = ''; uiState.tourStackVersion = '';
+      prepareTourStep(root, uiState, 0, tourOps); renderChrome(); renderTourOrHelpOverlay(root, uiState, tourOps);
     },
-    'tour-prev': () => {
-      uiState.tourStep = Math.max(0, (Number(uiState.tourStep) || 0) - 1);
-      renderTourOrHelpOverlay(root, uiState);
-    },
+    'tour-prev': () => tourOps.goToStep(Math.max(0, (Number(uiState.tourStep) || 0) - 1)),
     'tour-next': () => {
       const step = Number(uiState.tourStep) || 0;
-      if (step < 3) uiState.tourStep = step + 1;
-      else {
-        saveTourSeen(true);
-        uiState.tourOpen = false;
+      if (step === 1 && uiState.tourStackVersion && !uiState.expandedVersions.has(uiState.tourStackVersion)) {
+        uiState.expandedVersions.add(uiState.tourStackVersion); uiState.tourExpandedVersion = uiState.tourStackVersion;
       }
-      renderTourOrHelpOverlay(root, uiState);
+      if (step === 2 && uiState.page === 'chapter') { uiState.page = 'map'; uiState.view = 'region'; }
+      if (step < TOUR_STEPS.length - 1) { tourOps.goToStep(step + 1); return; }
+      saveTourSeen(true); uiState.tourOpen = false; uiState.tourFeedback = '';
+      renderChrome(); renderTourOrHelpOverlay(root, uiState, tourOps);
     },
-    'tour-skip': () => {
-      saveTourSeen(true);
-      uiState.tourOpen = false;
-      renderTourOrHelpOverlay(root, uiState);
-    },
-    'toggle-theme': async () => {
-      uiState.darkMode = !uiState.darkMode;
-      await saveGlobalSetting(GLOBAL_DARK_MODE_KEY, uiState.darkMode);
-      renderChrome();
-    },
+    'tour-skip': closeGuideOverlays,
+    'toggle-theme': async () => { uiState.darkMode = !uiState.darkMode; await saveGlobalSetting(GLOBAL_DARK_MODE_KEY, uiState.darkMode); renderChrome(); },
     'scroll-left': () => root.querySelector('.rail')?.scrollBy({ left: -Math.max(180, root.querySelector('.rail').clientWidth * 0.64), behavior: isReducedMotion() ? 'instant' : 'smooth' }),
     'scroll-right': () => root.querySelector('.rail')?.scrollBy({ left: Math.max(180, root.querySelector('.rail').clientWidth * 0.64), behavior: isReducedMotion() ? 'instant' : 'smooth' }),
     'open-main-folio': (_e, elNode) => openMainFolio(elNode, false),
     'open-companion-folio': (_e, elNode) => openCompanionFolio(elNode, false),
-    'filter-companions': (_e, elNode) => {
-      uiState.companionFilter = elNode.dataset.filter || 'all';
-      renderActiveStageAndPage();
-    },
-    'switch-ledger-tab': (_e, elNode) => {
-      uiState.ledgerTab = elNode.dataset.tab || '分歧';
-      renderActiveStageAndPage();
-    },
-    'start-companion': (_e, elNode) => {
-      const character = elNode.dataset.character || '';
-      if (character) promptStartCompanion({ shadowRoot: root, character, actIdx: 0, activeInfo: uiState.activeInfo, companionList: uiState.companionList, ctx: actionCtx });
-    },
-    'dock-start-companion': (_e, elNode) => {
-      const character = elNode.dataset.character || '';
-      const actIdx = parseInt(elNode.dataset.actIdx || '0', 10) || 0;
-      if (character) promptStartCompanion({ shadowRoot: root, character, actIdx, activeInfo: uiState.activeInfo, companionList: uiState.companionList, ctx: actionCtx });
-    },
+    'filter-companions': (_e, elNode) => { uiState.companionFilter = elNode.dataset.filter || 'all'; renderActiveStageAndPage(); },
+    'switch-ledger-tab': (_e, elNode) => { uiState.ledgerTab = elNode.dataset.tab || '分歧'; renderActiveStageAndPage(); },
+    'start-companion': (_e, elNode) => { const ch = elNode.dataset.character || ''; if (ch) promptStartCompanion({ shadowRoot: root, character: ch, actIdx: 0, activeInfo: uiState.activeInfo, companionList: uiState.companionList, ctx: actionCtx }); },
+    'dock-start-companion': (_e, elNode) => { const ch = elNode.dataset.character || ''; if (ch) promptStartCompanion({ shadowRoot: root, character: ch, actIdx: parseInt(elNode.dataset.actIdx || '0', 10) || 0, activeInfo: uiState.activeInfo, companionList: uiState.companionList, ctx: actionCtx }); },
     'exit-companion': () => promptExitCompanion({ shadowRoot: root, activeCompanion: uiState.activeInfo?.activeCompanion, activeMainRow: uiState.activeInfo?.activeMainRow, ctx: actionCtx }),
-    'toggle-companion-done': (_e, elNode) => {
-      const character = elNode.dataset.character || '';
-      if (character) promptToggleCompanionDone({ shadowRoot: root, character, completed: elNode.dataset.completed === 'true', ctx: actionCtx });
-    },
-    'dock-advance-live': () => promptAdvanceLive({ shadowRoot: root, activeInfo: uiState.activeInfo, companionList: uiState.companionList, statData: uiState.statData, ctx: actionCtx }),
-    'dock-review-ai-offer': () => promptReviewAiOffer({ shadowRoot: root, pendingOffer: uiState.activeInfo?.pendingOffer, activeInfo: uiState.activeInfo, statData: uiState.statData, ctx: actionCtx }),
+    'toggle-companion-done': (_e, elNode) => { const ch = elNode.dataset.character || ''; if (ch) promptToggleCompanionDone({ shadowRoot: root, character: ch, completed: elNode.dataset.completed === 'true', ctx: actionCtx }); },
+    'dock-advance-live': (e) => { if (!e?.defaultPrevented) promptAdvanceLive({ shadowRoot: root, activeInfo: uiState.activeInfo, companionList: uiState.companionList, statData: uiState.statData, ctx: actionCtx }); },
+    'dock-review-ai-offer': (e) => { if (!e?.defaultPrevented) promptReviewAiOffer({ shadowRoot: root, pendingOffer: uiState.activeInfo?.pendingOffer, activeInfo: uiState.activeInfo, statData: uiState.statData, ctx: actionCtx }); },
     'dock-jump-this-chapter': (_e, elNode) => {
-      const vi = parseInt(elNode.dataset.vi || '0', 10);
-      const pi = parseInt(elNode.dataset.pi || '0', 10);
-      const row = uiState.rows.find((r) => r.vi === vi && r.pi === pi);
+      const row = uiState.rows.find((r) => r.vi === parseInt(elNode.dataset.vi || '0', 10) && r.pi === parseInt(elNode.dataset.pi || '0', 10));
       promptJumpToChapter({ shadowRoot: root, row, defaultPS: false, activeInfo: uiState.activeInfo, storyMap: getStoryMap(), ctx: actionCtx });
     },
-    'open-jump-modal': () => promptOpenJumpModal({ shadowRoot: root, storyMap: getStoryMap(), activeInfo: uiState.activeInfo, rows: uiState.rows, ctx: actionCtx }),
-    'toggle-postscript': () => promptTogglePostscript({ shadowRoot: root, activeInfo: uiState.activeInfo, ctx: actionCtx }),
-    'undo-last-action': () => promptUndoAction({ shadowRoot: root, ctx: actionCtx }),
+    'open-jump-modal': () => { uiState.dockMoreOpen = false; promptOpenJumpModal({ shadowRoot: root, storyMap: getStoryMap(), activeInfo: uiState.activeInfo, rows: uiState.rows, ctx: actionCtx }); },
+    'toggle-postscript': () => { uiState.dockMoreOpen = false; promptTogglePostscript({ shadowRoot: root, activeInfo: uiState.activeInfo, ctx: actionCtx }); },
+    'undo-last-action': () => { uiState.dockMoreOpen = false; promptUndoAction({ shadowRoot: root, ctx: actionCtx }); },
     'retry-all-images': () => {
-      clearBgUrlCache();
-      uiState.brokenBgPaths?.clear?.();
-      uiState.brokenImageCount = 0;
+      clearBgUrlCache(); resetBgStagePaths?.(uiState);
+      uiState.brokenBgPaths?.clear?.(); uiState.brokenImageCount = 0;
       retryAllShadowImages(root);
       renderActiveStageAndPage();
       announce('正在重新加载图片资源...');
@@ -389,16 +371,27 @@ export function bindShellDelegates(root, store, uiState, ops) {
         closePlotTrail();
         sbApi.switchTab('page-story', null, 'theme-purple', { forceExpand: true });
         sbApi.getMountHost?.()?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      } else {
-        announce('请先在最新对话楼层展开状态栏。');
-      }
+      } else announce('请先在最新对话楼层展开状态栏。');
     },
   });
 
+  store.listen(root, 'click', (e) => {
+    const raw = e.target;
+    const node = raw?.nodeType === 3 ? raw.parentElement : raw;
+    if (uiState.dockMoreOpen && !node?.closest?.('.dock-more-wrap')) { uiState.dockMoreOpen = false; renderChrome(); }
+    if (uiState.helpOpen && node?.classList?.contains?.('guide-layer')) closeGuideOverlays();
+  });
+
   store.listen(root, 'input', (e) => {
-    const target = e.target;
-    if (!target?.classList?.contains?.('search-input')) return;
-    uiState.searchQuery = target.value || '';
+    const cls = e.target?.classList;
+    if (cls?.contains?.('comp-search-input') || e.target?.dataset?.action === 'search-companions') {
+      uiState.companionSearchQuery = e.target.value || '';
+      renderActiveStageAndPage({ companionResultsOnly: true, animateStage: false });
+      return;
+    }
+    if (!cls?.contains?.('search-input')) return;
+    uiState.searchQuery = e.target.value || '';
+    uiState.searchActiveIndex = 0;
     renderSearchDrawer(root, uiState, { resultsOnly: true });
   });
 
@@ -406,39 +399,51 @@ export function bindShellDelegates(root, store, uiState, ops) {
     if (e.defaultPrevented) return;
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
       if (!uiState.shell?.isConnected || hasOpenModalDialog(root) || isEditableEventTarget(e, root, root.ownerDocument)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      openSearchDrawer();
+      e.preventDefault(); e.stopPropagation(); openSearchDrawer(); return;
+    }
+    if (uiState.searchOpen && !uiState.helpOpen && !uiState.tourOpen && !hasOpenModalDialog(root) && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        moveSearchSelection(root, uiState, e.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+      if (e.key === 'Enter' && e.target?.classList?.contains?.('search-input')) {
+        const hit = getActiveSearchHit(root, uiState);
+        if (hit) {
+          e.preventDefault(); e.stopPropagation();
+          if (hit.dataset?.action === 'search-pick-comp') openCompanionFolio(hit, true);
+          else openMainFolio(hit, true);
+          return;
+        }
+      }
+    }
+    if (
+      (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+      !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing &&
+      uiState.shell?.isConnected && uiState.page === 'chapter' &&
+      !uiState.searchOpen && !uiState.helpOpen && !uiState.tourOpen &&
+      !hasOpenModalDialog(root) && !isEditableEventTarget(e, root, root.ownerDocument)
+    ) {
+      e.preventDefault(); e.stopPropagation();
+      stepFolio(e.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
     if (e.key !== 'Escape') return;
-    if (uiState.searchOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeSearchDrawer();
-    } else if (uiState.helpOpen || uiState.tourOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeGuideOverlays();
-    }
+    if (uiState.searchOpen) { e.preventDefault(); e.stopPropagation(); closeSearchDrawer(); }
+    else if (uiState.helpOpen || uiState.tourOpen) { e.preventDefault(); e.stopPropagation(); closeGuideOverlays(); }
+    else if (uiState.dockMoreOpen) { e.preventDefault(); e.stopPropagation(); uiState.dockMoreOpen = false; renderChrome(); }
   };
   store.listen(root, 'keydown', handleKeydown);
   store.listen(uiState.shell, 'keydown', handleKeydown);
 
-  bindShadowImageGuard(root, store, (brokenCnt) => {
-    uiState.brokenImageCount = brokenCnt;
-    renderNoticeStrip();
-  });
+  bindShadowImageGuard(root, store, (brokenCnt) => { uiState.brokenImageCount = brokenCnt; renderNoticeStrip(); });
 
   store.listen(uiState.shell, 'cancel', (e) => {
     e.preventDefault();
     if (uiState.searchOpen) closeSearchDrawer();
     else if (uiState.helpOpen || uiState.tourOpen) closeGuideOverlays();
-    else if (uiState.page === 'chapter') {
-      uiState.page = 'map';
-      renderActiveStageAndPage();
-    } else {
-      closePlotTrail();
-    }
+    else if (uiState.dockMoreOpen) { uiState.dockMoreOpen = false; renderChrome(); }
+    else if (uiState.page === 'chapter') leaveFolio();
+    else closePlotTrail();
   });
 }

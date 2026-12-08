@@ -81,7 +81,7 @@ function ensureGalleryModalDom(disposables, onChange) {
     '    <label class="ww-switch-row ww-preset-switch-row">',
     '      <input type="checkbox" id="ww-preset-auto-companion" checked>',
     '      <span class="switch-track"></span>',
-    '      <span class="switch-label">角色自动附带当前版本前所有伴星任务已经完成的记忆</span>',
+    '      <span class="switch-label">角色自动附带当前版本前所有支线任务已经完成的记忆</span>',
     '    </label>',
     '  </div>',
     '  <div class="ww-presets-grid" id="ww-presets-grid"></div>',

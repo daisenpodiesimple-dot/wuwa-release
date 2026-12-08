@@ -398,10 +398,10 @@ function readFormCtrl(id, prop) {
   return $ ? (prop === 'checked' ? $('#' + id).is(':checked') : $('#' + id).val()) : undefined;
 }
 
-/** 计算 P3 伴星开关下方实时解锁清单文案（与 submitOpening 落盘口径一致） */
+/** 计算 P3 支线开关下方实时解锁清单文案（与 submitOpening 落盘口径一致） */
 export function buildCompanionSwitchNote(opts = {}) {
   const autoUnlock = Boolean(opts.autoUnlock ?? isAutoCompanionEnabled());
-  if (!autoUnlock) return '已关闭，所有伴星记忆需在游玩对应伴星任务后解锁。';
+  if (!autoUnlock) return '已关闭，所有支线记忆需在游玩对应支线任务后解锁。';
 
   const isStoryMode = Boolean(opts.isStoryMode ?? readFormCtrl('ww-is-story-mode', 'checked'));
   const storyMap = Array.isArray(opts.storyMap) ? opts.storyMap : getActiveStoryMap();
@@ -417,9 +417,9 @@ export function buildCompanionSwitchNote(opts = {}) {
   const companions = Array.isArray(compList) && compList.length > 0 ? compList : BUILTIN_COMPANIONS;
   const names = Object.keys(computeAutoCompletedCompanions(cleanVer, companions));
 
-  if (names.length === 0) return '当前为起始版本，暂无前置伴星记忆可附带。';
+  if (names.length === 0) return '当前为起始版本，暂无前置支线记忆可附带。';
   const scope = isStoryMode ? `当前所选版本（v${cleanVer}）` : `最新剧情版本（v${cleanVer}）`;
-  return `${scope}前共 ${names.length} 位伴星将自动附带记忆：${names.join('、')}`;
+  return `${scope}前共 ${names.length} 个支线将自动附带记忆：${names.join('、')}`;
 }
 
 /** 刷新 #companion-switch-note 实时解锁清单提示 */

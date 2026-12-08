@@ -1,16 +1,13 @@
 /**
  * @file trail-actions.js
- * @description 漂泊行迹确认弹窗、伴星启停/完成度切换、主线推进与跨版本跳转闭环执行桥
+ * @description 漂泊行迹确认弹窗、支线启停/完成度切换、主线推进与跨版本跳转闭环执行桥
  */
 
-import { getCompanionsUnlockedAtVersion } from '../../../shared/contracts/companion.js';
+import { getCompanionsUnlockedAtVersion, getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
 import { toast } from '../core/host-env.js';
 import {
-  activateSkippedSummaries,
-  buildJumpTransitionCommand,
-  clearSkippedSummaries,
-  computeSkippedVersions,
-  getSkippedSummariesState,
+  activateSkippedSummaries, buildJumpTransitionCommand, clearSkippedSummaries,
+  computeJumpContextPlan, getSkippedSummariesState,
 } from '../core/jump-handoff.js';
 import { manualAction, plotRuntimeState } from '../core/manual-actions.js';
 import { getStoryMap } from '../data/story-db.js';
@@ -36,11 +33,11 @@ async function runPlotCommand(commandObj, ctx, opts = {}) {
     ctx?.announce?.('已暂缓本次推进建议。');
   } else if (commandObj.设置伴星完成) {
     const ch = commandObj.设置伴星完成.character;
-    ctx?.announce?.(commandObj.设置伴星完成.completed ? `已记录「${ch}」伴星完成，记忆已解锁。` : `已将「${ch}」伴星标为未完成。`);
+    ctx?.announce?.(commandObj.设置伴星完成.completed ? `已记录「${ch}」支线完成，回忆已解锁。` : `已将「${ch}」支线标为未完成。`);
   } else if (commandObj.开启伴星) {
-    ctx?.announce?.(`已开启「${commandObj.开启伴星.character}」伴星任务。`);
+    ctx?.announce?.(`已开启「${commandObj.开启伴星.character}」支线任务。`);
   } else if (commandObj.退出伴星) {
-    ctx?.announce?.('已暂离伴星，回到原先记录的剧情位置。');
+    ctx?.announce?.('已暂离支线，回到原先记录的剧情位置。');
   } else {
     ctx?.announce?.(res.message || '已保存，下一轮正文将承接当前章节。');
   }
@@ -75,6 +72,8 @@ function presentJumpHandoffDialog(shadowRoot, payload, ctx) {
     targetTitle: payload.targetTitle || payload.targetLabel || '目标章节',
     commandText: payload.commandText || '',
     skippedVersions: payload.skippedVersions || [],
+    skippedLeadingParts: payload.skippedLeadingParts || [],
+    skippedRangeLabels: payload.skippedRangeLabels || [],
     syncSummariesRequested: Boolean(payload.syncSummariesRequested),
     wbResult: payload.wbResult || null,
     announce: ctx?.announce,
@@ -98,24 +97,31 @@ export async function executeJumpWithHandoff({ shadowRoot, commandObj, meta = {}
   const toIsPostScript = Boolean(opt.ps);
   const targetScene = stripSceneColon(opt.sceneLabel || '');
   const skippedVersions = Array.isArray(meta.skippedVersions) ? meta.skippedVersions : [];
-  const syncRequested = Boolean(meta.syncSkippedSummaries && skippedVersions.length > 0);
+  const skippedLeadingParts = Array.isArray(meta.skippedLeadingParts) ? meta.skippedLeadingParts : [];
+  const skippedRangeLabels = Array.isArray(meta.skippedRangeLabels) ? meta.skippedRangeLabels : [];
+  const syncRequested = Boolean(meta.syncSkippedSummaries && (skippedVersions.length > 0 || skippedLeadingParts.length > 0));
   const targetLabel = formatTargetLabel(toVersion, toTitle, toPartNum, toIsPostScript);
 
   let wbResult = null;
   if (syncRequested) {
-    wbResult = await activateSkippedSummaries(skippedVersions, { ttlRounds: 1, sourceLabel: targetLabel });
+    wbResult = await activateSkippedSummaries(
+      { versions: skippedVersions, parts: skippedLeadingParts },
+      { ttlRounds: 1, sourceLabel: targetLabel }
+    );
     ctx?.onTempSummariesUpdated?.(getSkippedSummariesState());
   }
 
   const commandText = buildJumpTransitionCommand({
     fromLabel: meta.fromLabel || '', toVersion, toTitle, toPartNum, toIsPostScript,
-    targetScene, skippedVersions, companionNote: meta.companionNote || '',
+    targetScene, skippedVersions, skippedLeadingParts, companionNote: meta.companionNote || '',
   });
   const payload = {
     targetLabel,
     targetTitle: targetScene ? `${targetLabel} · ${targetScene}` : targetLabel,
     commandText,
     skippedVersions: [...skippedVersions],
+    skippedLeadingParts: [...skippedLeadingParts],
+    skippedRangeLabels: [...skippedRangeLabels],
     syncSummariesRequested: syncRequested,
     wbResult: wbResult ? { ...wbResult } : null,
   };
@@ -149,9 +155,11 @@ export function reopenJumpHandoff({ shadowRoot, uiState, ctx }) {
       targetTitle: targetLabel,
       commandText: buildJumpTransitionCommand({
         toVersion, toTitle, toPartNum, toIsPostScript, skippedVersions,
-        companionNote: activeInfo?.activeCompanion ? `当前正在进行「${activeInfo.activeCompanion.character}」伴星。` : '',
+        companionNote: activeInfo?.activeCompanion ? `当前正在进行「${activeInfo.activeCompanion.character}」支线。` : '',
       }),
       skippedVersions,
+      skippedLeadingParts: [],
+      skippedRangeLabels: [],
       syncSummariesRequested: true,
       wbResult: { ok: true, activatedCount, activatedNames: names, versions: skippedVersions },
     };
@@ -164,15 +172,15 @@ function buildVersionEndChoices({ activeMainRow, hasNextVersion, nextVerFirstRow
   const choices = [
     {
       label: '进入本版后日谈（日常模式）',
-      sub: `${activeMainRow?.title ? `${activeMainRow.title} · ` : ''}后日谈，可自由体验伴星支线`,
+      sub: `${activeMainRow?.title ? `${activeMainRow.title} · ` : ''}后日谈，可自由体验支线任务`,
       buttonLabel: '进入后日谈',
       command: { 推进剧情: true, skipPostScript: false },
     },
   ];
   if (Array.isArray(unlocked) && unlocked.length > 0) {
     choices.push({
-      label: '进入本版后日谈并前往伴星支线',
-      sub: `前往开启 ${unlocked.map((c) => c.character).join('、')} 伴星任务`,
+      label: '进入本版后日谈并前往支线',
+      sub: `前往开启 ${unlocked.map((c) => getSideQuestDisplayName(c) || c.character).join('、')} 支线`,
       buttonLabel: '进入后日谈并前往',
       command: { 推进剧情: true, skipPostScript: false },
       openCompanionsAfter: true,
@@ -198,9 +206,9 @@ export function promptAdvanceLive({ shadowRoot, activeInfo, companionList, statD
     const curStep = Number(activeCompanion.stepIdx) || 0;
     const isLastAct = curStep >= Math.max(0, parts.length - 1);
     openConfirmDialog(shadowRoot, {
-      title: isLastAct ? '完成伴星并返回？' : '推进至伴星下一幕？',
+      title: isLastAct ? '完成支线并返回？' : '推进至支线下一幕？',
       message: isLastAct
-        ? `「${activeCompanion.character}」伴星将记为已完成并解锁角色记忆，随后返回先前的剧情位置。`
+        ? `「${activeCompanion.character}」支线将记为已完成并解锁相关回忆，随后返回先前的剧情位置。`
         : '当前幕将记为结束，下一轮正文将承接下一幕剧情。',
       choices: [
         {
@@ -295,19 +303,19 @@ export function promptReviewAiOffer({ shadowRoot, pendingOffer, activeInfo, stat
 
 export function promptStartCompanion({ shadowRoot, character, actIdx = 0, activeInfo, companionList, ctx }) {
   const comp = companionList.find((c) => c.character === character);
-  const title = comp ? `${character}伴星《${comp.title}》` : `${character}伴星`;
+  const title = comp ? (getSideQuestDisplayName(comp) || comp.title || character) : character;
   const inActiveComp = Boolean(activeInfo.activeCompanion);
   const inMainline = Boolean(!activeInfo.isPostScript && !inActiveComp);
   const msg = inActiveComp
-    ? `当前正在进行「${activeInfo.activeCompanion.character}」伴星，确认切换为「${character}」伴星吗？`
+    ? `当前正在进行「${activeInfo.activeCompanion.character}」支线，确认切换为「${character}」支线吗？`
     : inMainline
-      ? '当前正处于主线剧情中，开启伴星将自动暂存当前主线断点；待伴星完结或暂离后，会自动恢复主线进度。'
-      : '将在保留当前剧情进度的前提下开启伴星任务；完结或暂离后自动回到当前后日谈。';
+      ? '当前正处于主线剧情中，开启支线将自动暂存当前主线断点；待支线完结或暂离后，会自动恢复主线进度。'
+      : '将在保留当前剧情进度的前提下开启支线任务；完结或暂离后自动回到当前后日谈。';
 
   openConfirmDialog(shadowRoot, {
-    title: inMainline ? '暂存主线并开启伴星？' : '开启伴星任务？',
+    title: inMainline ? '暂存主线并开启支线？' : '开启支线任务？',
     message: msg,
-    choices: [{ label: '确认开启', buttonLabel: '开启伴星', destination: title, command: { 开启伴星: { character, stepIdx: actIdx } } }],
+    choices: [{ label: '确认开启', buttonLabel: '开启支线', destination: title, command: { 开启伴星: { character, stepIdx: actIdx } } }],
     cancelText: '暂不开启',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
@@ -315,10 +323,10 @@ export function promptStartCompanion({ shadowRoot, character, actIdx = 0, active
 
 export function promptExitCompanion({ shadowRoot, activeCompanion, activeMainRow, ctx }) {
   openConfirmDialog(shadowRoot, {
-    title: '暂离伴星返回原进度？',
-    message: `将退出当前「${activeCompanion?.character || ''}」伴星（暂不标为已完成），并恢复原先保存的主线或后日谈位置。`,
+    title: '暂离支线返回原进度？',
+    message: `将退出当前「${activeCompanion?.character || ''}」支线（暂不标为已完成），并恢复原先保存的主线或后日谈位置。`,
     choices: [{ label: '确认返回', buttonLabel: '确认返回', destination: activeMainRow?.title || '原剧情位置', command: { 退出伴星: { markCompleted: false } } }],
-    cancelText: '继续伴星',
+    cancelText: '继续支线',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
 }
@@ -327,9 +335,9 @@ export function promptToggleCompanionDone({ shadowRoot, character, completed, ct
   openConfirmDialog(shadowRoot, {
     title: completed ? '标为已完成？' : '标为未完成？',
     message: completed
-      ? `将「${character}」伴星标为已完成后，该角色将在后续对话中拥有此伴星任务的记忆。`
-      : `将「${character}」伴星标为未完成后，该角色在后续对话中将暂不附带此伴星任务的记忆。`,
-    choices: [{ label: completed ? '确认标为已完成' : '确认标为未完成', buttonLabel: '确认更改', destination: `${character}伴星 · ${completed ? '已完成' : '未完成'}`, command: { 设置伴星完成: { character, completed: Boolean(completed) } } }],
+      ? `将「${character}」支线标为已完成后，相关角色将在后续对话中拥有此支线任务的回忆。`
+      : `将「${character}」支线标为未完成后，相关角色在后续对话中将暂不附带此支线任务的回忆。`,
+    choices: [{ label: completed ? '确认标为已完成' : '确认标为未完成', buttonLabel: '确认更改', destination: `${character} · ${completed ? '已完成' : '未完成'}`, command: { 设置伴星完成: { character, completed: Boolean(completed) } } }],
     cancelText: '取消',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
@@ -340,7 +348,7 @@ export function promptTogglePostscript({ shadowRoot, activeInfo, ctx }) {
   openConfirmDialog(shadowRoot, {
     title: nextPS ? '进入当前章节后日谈？' : '退出后日谈切回主线？',
     message: nextPS
-      ? '进入后日谈日常模式后，主线将暂时保持在此章节完结态，适合日常交流与体验伴星任务。'
+      ? '进入后日谈日常模式后，主线将暂时保持在此章节完结态，适合日常交流与体验支线任务。'
       : '退出后日谈后将恢复主线章节演绎状态。',
     choices: [{ label: nextPS ? '进入后日谈' : '切回主线', buttonLabel: '确认切换', destination: `${activeInfo.activeMainRow?.title || '当前章节'}${nextPS ? ' · 后日谈' : ' · 主线'}`, command: { 修改后日谈模式为: nextPS } }],
     cancelText: '取消',
@@ -364,9 +372,9 @@ export function promptJumpToChapter({ shadowRoot, row, model = null, sceneLabel 
   const cleanScene = stripSceneColon(sceneLabel);
   const cleanNext = stripSceneColon(nextSceneLabel);
   if (model?.kind === 'companion') {
-    const targetName = `${model.character} · ${model.title}`;
+    const targetName = model.title && model.title.includes(model.character) ? model.title : `${model.character} · ${model.title}`;
     openConfirmDialog(shadowRoot, {
-      title: cleanScene ? '开启伴星并跳至指定场景？' : '开启此伴星篇章？',
+      title: cleanScene ? '开启支线并跳至指定场景？' : '开启此支线篇章？',
       message: cleanScene ? `将开启「${targetName}」并从「${cleanScene}」开始演绎。` : `将切换至「${targetName}」。`,
       choices: [{ label: '确认前往', buttonLabel: '确认前往', destination: cleanScene ? `${targetName} · ${cleanScene}` : targetName, command: { 开启伴星: { character: model.character, stepIdx: model.actIdx, sceneLabel: cleanScene || undefined, nextSceneLabel: cleanNext || undefined } } }],
       cancelText: '取消',
@@ -377,9 +385,9 @@ export function promptJumpToChapter({ shadowRoot, row, model = null, sceneLabel 
   if (!row) return;
   const map = Array.isArray(storyMap) && storyMap.length > 0 ? storyMap : getStoryMap();
   const fromInfo = buildFromJumpInfo(activeInfo, map);
-  const skippedVersions = fromInfo
-    ? computeSkippedVersions(fromInfo, { majorVerIdx: row.vi, partIdx: row.pi, isPostScript: Boolean(defaultPS), version: row.version }, map)
-    : [];
+  const jumpPlan = fromInfo
+    ? computeJumpContextPlan(fromInfo, { majorVerIdx: row.vi, partIdx: row.pi, isPostScript: Boolean(defaultPS), version: row.version }, map)
+    : { skippedFullVersions: [], skippedLeadingParts: [], skippedRangeLabels: [], hasSkippedContext: false };
 
   openConfirmDialog(shadowRoot, {
     title: cleanScene ? '跳转到指定场景？' : '跳转到此章节？',
@@ -387,15 +395,17 @@ export function promptJumpToChapter({ shadowRoot, row, model = null, sceneLabel 
       ? `将把当前进度切换至「${row.title}」的「${cleanScene}」场景。`
       : '确认后将切换当前章节进度（可在底部工具菜单勾选或于跳窗中指定是否直接进入后日谈）。',
     choices: [{ label: '确认跳转', buttonLabel: '确认跳转', destination: cleanScene ? `${row.title} · ${cleanScene}` : row.title, command: { 跳转版本_选项: { v: row.vi, p: row.pi, ps: Boolean(defaultPS), sceneLabel: cleanScene || undefined, nextSceneLabel: cleanNext || undefined } } }],
-    wbSyncPreview: skippedVersions.length > 0 ? { skippedVersions, defaultChecked: true } : null,
+    wbSyncPreview: jumpPlan.hasSkippedContext ? { jumpPlan, skippedVersions: jumpPlan.skippedFullVersions, skippedLeadingParts: jumpPlan.skippedLeadingParts, skippedRangeLabels: jumpPlan.skippedRangeLabels, defaultChecked: true } : null,
     cancelText: '取消',
     onConfirm: (picked, wbMeta) => executeJumpWithHandoff({
       shadowRoot, commandObj: picked.command, ctx,
       meta: {
         storyMap: map, fromLabel: activeInfo?.displayStr || activeInfo?.activeMainRow?.title || '',
         toVersion: row.version, toTitle: row.title, toPartNum: row.p,
-        companionNote: activeInfo?.activeCompanion ? `已从「${activeInfo.activeCompanion.character}」伴星切回主线目标章节。` : '',
-        skippedVersions: wbMeta?.skippedVersions || skippedVersions,
+        companionNote: activeInfo?.activeCompanion ? `已从「${activeInfo.activeCompanion.character}」支线切回主线目标章节。` : '',
+        skippedVersions: wbMeta?.skippedVersions || jumpPlan.skippedFullVersions,
+        skippedLeadingParts: wbMeta?.skippedLeadingParts || jumpPlan.skippedLeadingParts,
+        skippedRangeLabels: wbMeta?.skippedRangeLabels || jumpPlan.skippedRangeLabels,
         syncSkippedSummaries: Boolean(wbMeta?.syncSkippedSummaries),
       },
     }),
@@ -416,8 +426,10 @@ export function promptOpenJumpModal({ shadowRoot, storyMap, activeInfo, rows, ct
           toVersion: targetRow?.version || storyMap?.[choice.v]?.version || '',
           toTitle: targetRow?.title || storyMap?.[choice.v]?.parts?.[choice.p] || '目标章节',
           toPartNum: choice.p + 1,
-          companionNote: activeInfo?.activeCompanion ? `已从「${activeInfo.activeCompanion.character}」伴星切回主线目标章节。` : '',
+          companionNote: activeInfo?.activeCompanion ? `已从「${activeInfo.activeCompanion.character}」支线切回主线目标章节。` : '',
           skippedVersions: wbMeta?.skippedVersions || [],
+          skippedLeadingParts: wbMeta?.skippedLeadingParts || [],
+          skippedRangeLabels: wbMeta?.skippedRangeLabels || [],
           syncSkippedSummaries: Boolean(wbMeta?.syncSkippedSummaries),
         },
       });
@@ -428,7 +440,7 @@ export function promptOpenJumpModal({ shadowRoot, storyMap, activeInfo, rows, ct
 export function promptUndoAction({ shadowRoot, ctx }) {
   openConfirmDialog(shadowRoot, {
     title: '撤销上次操作？',
-    message: '将回滚至上次修改前的章节进度、事件节点与伴星状态。',
+    message: '将回滚至上次修改前的章节进度、事件节点与支线状态。',
     choices: [{ label: '确认撤销', buttonLabel: '确认撤销', destination: '恢复操作前状态', command: { 重置状态: true } }],
     cancelText: '取消',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),

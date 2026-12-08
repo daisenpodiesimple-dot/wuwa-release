@@ -312,7 +312,7 @@ function buildPlotTrailEntryHtml(sd) {
         <button type="button" class="story-trail-primary" id="btn-open-plot-trail" data-action="open-plot-trail" data-view="current" title="打开漂泊行迹">${icon('compass')}<span>打开漂泊行迹</span></button>
         <div class="story-trail-pills">
           <button type="button" class="story-trail-pill" id="btn-open-plot-atlas" data-action="open-plot-trail" data-view="atlas" title="查看地域总览">${icon('layers')}<span>地域总览</span></button>
-          <button type="button" class="story-trail-pill" id="btn-open-plot-companions" data-action="open-plot-trail" data-view="companions" title="查看伴星支线">${icon('sparkles')}<span>伴星支线</span>${companionBadgeHtml}</button>
+          <button type="button" class="story-trail-pill" id="btn-open-plot-companions" data-action="open-plot-trail" data-view="companions" title="查看支线">${icon('sparkles')}<span>支线</span>${companionBadgeHtml}</button>
         </div>
       </div>
     </div>`;
@@ -398,7 +398,7 @@ export function renderStoryTab(sd) {
     .join('');
 
   const compRow = plot.当前伴星
-    ? `<div class="row"><span class="label">当前伴星</span><span class="val hl">${escHtml(plot.当前伴星)}</span></div>`
+    ? `<div class="row"><span class="label">当前支线</span><span class="val hl">${escHtml(plot.当前伴星)}</span></div>`
     : '';
 
   const trailEntryHtml = buildPlotTrailEntryHtml(data);

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   03-companions.css — 伴星支线专属视图、进行中横幅与完成度切换卡片
+   03-companions.css — 统一支线目录视图（14 项支线、四态视觉、实时检索与简洁清单）
    ========================================================================== */
 
 .companions-view {
@@ -17,6 +17,7 @@
   flex-direction: column;
   gap: 18px;
 }
+.companions-inner.is-entering { animation: reveal 220ms cubic-bezier(0.22, 1, 0.36, 1); }
 
 .comp-active-banner {
   display: flex;
@@ -26,47 +27,18 @@
   gap: 12px;
   padding: 14px 16px;
   border-radius: 10px;
-  border: 1px solid var(--gold-accent);
+  border: 2px solid var(--current-border);
   background: var(--bg-card);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 0 0 3px var(--current-halo-soft), var(--card-shadow);
 }
-.comp-active-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.comp-active-meta {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.comp-active-meta strong {
-  font: 600 16px/1.35 var(--font-serif);
-  color: var(--text-gold);
-}
-.comp-active-meta span {
-  font-size: 13px;
-  color: var(--text-sub);
-}
-.comp-active-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+.comp-active-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.comp-active-meta { display: grid; gap: 2px; min-width: 0; }
+.comp-active-meta strong { font: 600 16px/1.35 var(--font-serif); color: var(--text-gold); }
+.comp-active-meta span { font-size: 13px; color: var(--text-sub); }
+.comp-active-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.comp-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.comp-filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.comp-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.comp-filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .comp-filter-btn {
   min-height: 44px;
   padding: 6px 14px;
@@ -75,23 +47,28 @@
   background: var(--bg-chip);
   color: var(--text-sub);
   font-size: 13px;
+  transition: border-color 160ms ease, background-color 160ms ease, scale 70ms ease;
 }
-.comp-filter-btn[aria-pressed="true"] {
-  border-color: var(--gold-accent);
-  background: var(--bg-elevated);
-  color: var(--text-gold);
-  font-weight: 600;
-}
-.comp-tip-note {
-  font-size: 12.5px;
-  color: var(--text-sub);
-}
+.comp-filter-btn:hover { border-color: var(--gold-border); color: var(--text-main); }
+.comp-filter-btn:active { scale: 0.975; }
+.comp-filter-btn[aria-pressed="true"] { border-color: var(--gold-accent); background: var(--bg-elevated); color: var(--text-gold); font-weight: 600; }
 
-.comp-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.comp-search-wrap { flex: 1 1 210px; max-width: 340px; min-width: 180px; }
+.comp-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-mid);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 13.5px;
 }
+.comp-search-input::placeholder { color: var(--text-muted); }
+.comp-tip-note { flex-basis: 100%; font-size: 12.5px; color: var(--text-sub); }
+
+.comp-results { display: flex; flex-direction: column; gap: 18px; }
+.comp-section { display: flex; flex-direction: column; gap: 12px; }
 .comp-section-head {
   display: flex;
   align-items: baseline;
@@ -100,21 +77,10 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border-soft);
 }
-.comp-section-head h2 {
-  margin: 0;
-  font: 600 18px/1.35 var(--font-serif);
-  color: var(--text-gold);
-}
-.comp-section-head span {
-  font-size: 12.5px;
-  color: var(--text-sub);
-}
+.comp-section-head h2 { margin: 0; font: 600 18px/1.35 var(--font-serif); color: var(--text-gold); }
+.comp-section-head span { font-size: 12.5px; color: var(--text-sub); }
 
-.comp-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 14px;
-}
+.comp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
 .comp-card {
   display: flex;
   flex-direction: column;
@@ -123,22 +89,50 @@
   border-radius: 10px;
   border: 1px solid var(--border-soft);
   background: var(--bg-card);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: var(--card-shadow);
+  transition: translate 180ms ease-out, opacity 200ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+@media (hover: hover) {
+  .comp-card:hover { translate: 0 -2px; border-color: var(--gold-border); }
+}
+@media (hover: none) {
+  .comp-card:hover { translate: none; }
 }
 .comp-card.is-new-unlock {
   border-color: var(--gold-border);
-  box-shadow: 0 0 0 1px rgba(229, 196, 132, 0.16);
+  box-shadow: 0 0 0 1px var(--current-halo-soft), var(--card-shadow);
 }
-.comp-card.is-running {
-  border-color: var(--gold-strong);
-  box-shadow: 0 0 0 1px var(--gold-accent), 0 8px 24px rgba(229, 196, 132, 0.18);
+.comp-card.is-running,
+.comp-card.is-state-current {
+  opacity: 1;
+  border: 2px solid var(--current-border);
+  box-shadow: 0 0 0 3px var(--current-halo-soft), 0 12px 28px rgba(0, 0, 0, 0.34);
 }
+.scene[data-theme="light"] .comp-card.is-running,
+.scene[data-theme="light"] .comp-card.is-state-current {
+  box-shadow: 0 0 0 3px var(--current-halo-soft), 0 10px 24px rgba(56, 42, 20, 0.16);
+}
+.comp-card.is-state-done { opacity: 0.88; }
+.comp-card.is-state-done .comp-avatar { filter: saturate(0.82) brightness(0.92); transition: filter 200ms ease-out; }
+.comp-card.is-state-done:is(:hover, :focus-within) { opacity: 1; }
+.comp-card.is-state-done:is(:hover, :focus-within) .comp-avatar { filter: none; }
+.comp-card.is-state-future {
+  opacity: 0.58;
+  border-style: dashed;
+  border-color: var(--future-border);
+  box-shadow: none;
+}
+.scene[data-theme="light"] .comp-card.is-state-future { opacity: 0.62; }
+.comp-card.is-state-future .comp-avatar { filter: saturate(0.35) brightness(0.82); transition: filter 200ms ease-out; }
+.comp-card.is-state-future:is(:hover, :focus-within) {
+  opacity: 0.96;
+  border-style: solid;
+  border-color: var(--gold-border);
+  box-shadow: var(--card-shadow);
+}
+.comp-card.is-state-future:is(:hover, :focus-within) .comp-avatar { filter: none; }
 
-.comp-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+.comp-card-head { display: flex; align-items: center; gap: 12px; }
 .comp-avatar {
   width: 52px;
   height: 52px;
@@ -152,32 +146,21 @@
   font-family: var(--font-serif);
   font-size: 16px;
 }
-.comp-title-col {
-  min-width: 0;
-  flex: 1;
-}
-.comp-char-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.comp-char-row strong {
-  font-size: 16px;
-  color: var(--text-main);
-}
-.comp-ver-tag {
+.comp-title-col { min-width: 0; flex: 1; }
+.comp-char-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.comp-char-row strong { font-size: 16px; color: var(--text-main); }
+.comp-ver-tag,
+.comp-type-tag {
   font-size: 11.5px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--border-soft);
   color: var(--text-sub);
+  pointer-events: none;
+  cursor: default;
 }
-.comp-quest-title {
-  font: 600 15px/1.4 var(--font-serif);
-  color: var(--text-gold);
-  margin-top: 2px;
-}
+.comp-type-tag { color: var(--text-gold); border-color: var(--gold-border); background: var(--bg-chip); }
+.comp-quest-title { font: 600 14.5px/1.4 var(--font-serif); color: var(--text-gold); margin-top: 2px; }
 .comp-summary {
   margin: 0;
   font-size: 13px;
@@ -188,58 +171,49 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.comp-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.comp-badges { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .comp-badge {
   font-size: 11.5px;
   padding: 2px 8px;
   border-radius: 4px;
   border: 1px solid var(--border-soft);
   color: var(--text-sub);
+  pointer-events: none;
+  cursor: default;
 }
-.comp-badge.is-gold {
-  border-color: var(--gold-border);
-  color: var(--text-gold);
-  background: var(--bg-elevated);
-}
-.comp-badge.is-ok {
-  border-color: var(--ok-border);
-  color: var(--ok-text);
-  background: var(--ok-bg);
-}
+.comp-badge.is-gold { border-color: var(--gold-border); color: var(--text-gold); background: var(--bg-elevated); }
+.comp-badge.is-current { border-color: var(--current-border); color: var(--current-text); background: var(--current-bg); font-weight: 600; }
+.comp-badge.is-ok { border-color: var(--done-border); color: var(--done-text); background: var(--done-bg); }
+.comp-badge.is-future { border-color: var(--future-border); color: var(--future-text); background: var(--future-bg); }
 
-.comp-card-actions {
-  margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
+.comp-card-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.comp-card-actions button { flex: 1 1 auto; min-height: 44px; font-size: 13px; padding: 6px 10px; }
+
+/* 简洁模式：无头像紧凑列表 */
+.companions-inner.is-minimal { gap: 12px; }
+.companions-inner.is-minimal .comp-grid { grid-template-columns: 1fr; gap: 8px; }
+.companions-inner.is-minimal .comp-card.is-minimal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
 }
-.comp-card-actions button {
-  flex: 1 1 auto;
-  min-height: 44px;
-  font-size: 13px;
-  padding: 6px 10px;
-}
+.companions-inner.is-minimal .comp-card-actions { margin-top: 0; padding-top: 0; flex-wrap: nowrap; }
+.companions-inner.is-minimal .comp-card-actions button { flex: none; padding: 6px 12px; font-size: 12.5px; }
 
 @media (max-width: 760px) {
-  .companions-view {
-    padding: 8px 12px max(28px, env(safe-area-inset-bottom));
-  }
-  .comp-grid {
+  .companions-view { padding: 8px 12px max(28px, env(safe-area-inset-bottom)); }
+  .comp-search-wrap { max-width: none; flex: 1 1 100%; }
+  .comp-grid { grid-template-columns: 1fr; gap: 10px; }
+  .companions-inner.is-minimal .comp-card.is-minimal-row {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+    padding: 10px 12px;
   }
-  .comp-active-banner {
-    padding: 12px;
-  }
-  .comp-active-actions {
-    width: 100%;
-  }
-  .comp-active-actions button {
-    flex: 1 1 auto;
-  }
+  .companions-inner.is-minimal .comp-card-actions { flex-wrap: wrap; }
+  .companions-inner.is-minimal .comp-card-actions button { flex: 1 1 auto; }
+  .comp-active-banner { padding: 12px; }
+  .comp-active-actions { width: 100%; }
+  .comp-active-actions button { flex: 1 1 auto; }
 }

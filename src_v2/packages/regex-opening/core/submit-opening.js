@@ -67,9 +67,10 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   targetData._storyState.partIdx = config.partIdx;
   targetData._storyState.isPostScript = config.isPostScript;
   targetData._storyState._anchorVer = config.anchorVerStr;
-  targetData._storyState._schemaVer = 3;
+  targetData._storyState._schemaVer = 4;
   targetData._storyState._companionAutoUnlock = Boolean(config.autoUnlockCompanion);
   targetData._storyState._companionMigrated = true;
+  targetData._storyState._sideQuestMigrated = true;
   targetData._storyState.activeCompanion = null;
   targetData.指令 = {
     推进剧情: null,
@@ -250,7 +251,7 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
     const isStory = $('#ww-is-story-mode').is(':checked');
     const autoUnlockCompanion = isAutoCompanionEnabled();
     const activeStoryMap = getActiveStoryMap();
-    let majorVerIdx = 13;
+    let majorVerIdx = 11;
     let partIdx = 3;
     let isPostScript = true;
     let storyLocTitle = 'v3.0 Part 4 后日谈模式';

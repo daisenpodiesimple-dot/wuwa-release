@@ -4,14 +4,17 @@
  */
 
 import {
-  getByPath,
-  getGlobalVars,
-  getChatVars,
-  getMessageVars,
-  getPrimaryWorldbookName,
-  getWorldbookSafe,
+  getByPath, getGlobalVars, getChatVars, getMessageVars, getPrimaryWorldbookName, getWorldbookSafe,
 } from './host-env.js';
 import { SWITCHER_STATE, runtimeState } from './state.js';
+import {
+  extractEntryVersion,
+  getSimpTradType,
+  resolveStoryEntryMeta,
+  resolveSummaryEntryMeta,
+} from './wuwa-meta.js';
+
+export { getSimpTradType, resolveStoryEntryMeta, resolveSummaryEntryMeta };
 
 export function getCoreName(entryName) {
   if (!entryName) return '';
@@ -26,12 +29,6 @@ export function getEntryType(entryName) {
   return 'other';
 }
 
-export function getSimpTradType(entryName) {
-  if (/[\(（]简[\)）]/.test(entryName)) return 'simp';
-  if (/[\(（]繁[\)）]/.test(entryName)) return 'trad';
-  return 'none';
-}
-
 export function getMvuModeType(entryName) {
   if (/\[\s*默认\s*\]/.test(entryName)) return 'default';
   if (/\[\s*精简\s*\]/.test(entryName)) return 'minimal';
@@ -43,13 +40,7 @@ export function matchSimpTradMode(simpTrad, mode) {
   return simpTrad === mode;
 }
 
-export function extractSummaryVersion(entryName) {
-  const s = String(entryName || '');
-  const primary = s.match(/🎬\uFE0F?\s*v?(\d+\.\d+)/i);
-  if (primary) return primary[1];
-  const fallback = s.match(/\bv?(\d+\.\d+)\b/i);
-  return fallback ? fallback[1] : '';
-}
+export function extractSummaryVersion(entryName) { return extractEntryVersion(entryName); }
 
 export function isRoverPairEntry(pair) {
   const name = pair.displayName || '';
@@ -136,6 +127,17 @@ export function checkStoryActivation(entry, scanText) {
   return false;
 }
 
+function matchKeywordWithBoundary(textLower, keyLower) {
+  let idx = textLower.indexOf(keyLower);
+  while (idx !== -1) {
+    const afterChar = textLower[idx + keyLower.length] || '';
+    const endsWithDigit = /\d$/.test(keyLower);
+    if (!endsWithDigit || !/\d/.test(afterChar)) return true;
+    idx = textLower.indexOf(keyLower, idx + 1);
+  }
+  return false;
+}
+
 export function isAutoBlueKeywordHit(entry, displayText) {
   if (!entry || !entry.enabled) return false;
   const strategy = entry.strategy;
@@ -143,7 +145,9 @@ export function isAutoBlueKeywordHit(entry, displayText) {
   const keys = strategy.keys || [];
   if (keys.length === 0) return false;
   const textLower = (displayText || '').toLowerCase();
-  return keys.some((key) => typeof key === 'string' && textLower.includes(key.toLowerCase()));
+  return keys.some(
+    (key) => typeof key === 'string' && key.trim() && matchKeywordWithBoundary(textLower, key.toLowerCase())
+  );
 }
 
 export function checkAutoBlueActivation(entry, displayText) {
@@ -221,24 +225,35 @@ export async function scanAndPairEntries() {
     entries.forEach((entry) => {
       const name = entry.name || '';
       if (name.includes('✍️')) {
+        const storyMeta = resolveStoryEntryMeta(entry);
         stories.push({
           uid: entry.uid,
           name,
           enabled: entry.enabled,
           bookName: targetBook,
           strategy: entry.strategy,
-          simpTrad: getSimpTradType(name),
+          simpTrad: storyMeta.simpTrad,
+          metaKind: storyMeta.kind,
+          metaVer: storyMeta.ver,
+          metaAct: storyMeta.act,
+          metaWeightPart: storyMeta.weightPart,
+          metaQuest: storyMeta.quest,
         });
         return;
       }
       if (name.includes('🎬')) {
+        const sumMeta = resolveSummaryEntryMeta(entry);
         summaries.push({
           uid: entry.uid,
           name,
           enabled: entry.enabled,
           bookName: targetBook,
           strategy: entry.strategy,
-          simpTrad: getSimpTradType(name),
+          simpTrad: sumMeta.simpTrad,
+          metaKind: sumMeta.kind,
+          metaVer: sumMeta.ver,
+          metaPartStart: sumMeta.partStart,
+          metaPartEnd: sumMeta.partEnd,
         });
         return;
       }

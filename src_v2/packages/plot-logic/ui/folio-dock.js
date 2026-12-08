@@ -25,12 +25,12 @@ function resolveDockPresentation(model, activeInfo, statData, depth) {
     ctaLabel = '过渡中';
   } else if (!model.isLive) {
     if (model.kind === 'companion') {
-      destLabel = activeCompanion ? '切换伴星' : isPostScript ? '从后日谈开启' : '暂存主线断点并开启';
-      destTitle = `${model.character} · ${model.title}`;
-      ctaLabel = model.parts.length > 1 ? `开启第 ${model.actIdx + 1} 幕` : '开启此伴星';
+      destLabel = activeCompanion ? '切换支线' : isPostScript ? '从后日谈开启' : '暂存主线断点并开启';
+      destTitle = model.questType === 'side' ? model.title : `${model.character} · ${model.title}`;
+      ctaLabel = model.parts.length > 1 ? `开启第 ${model.actIdx + 1} 幕` : '开启此支线';
       ctaAction = 'dock-start-companion';
     } else {
-      destLabel = activeCompanion ? '退出伴星并跳转' : '切换至所选章节';
+      destLabel = activeCompanion ? '退出支线并跳转' : '切换至所选章节';
       destTitle = model.title;
       ctaLabel = '跳转到此章节';
       ctaAction = 'dock-jump-this-chapter';
@@ -42,14 +42,14 @@ function resolveDockPresentation(model, activeInfo, statData, depth) {
     ctaAction = 'dock-review-ai-offer';
   } else if (model.kind === 'companion') {
     const isLastAct = model.actIdx >= Math.max(0, model.parts.length - 1);
-    destLabel = isLastAct ? '伴星完结返回' : '伴星下一幕';
+    destLabel = isLastAct ? '支线完结返回' : '支线下一幕';
     destTitle = isLastAct ? '完成并恢复主线/后日谈位置' : model.parts[model.actIdx + 1]?.title || '下一幕';
-    ctaLabel = isLastAct ? '完成伴星并返回' : '推进伴星下一幕';
+    ctaLabel = isLastAct ? '完成支线并返回' : '推进支线下一幕';
     ctaAction = 'dock-advance-live';
   } else if (nextStep?.hitFinalEnd) {
     destLabel = '后日谈';
     destTitle = '已到达当前收录最新章节';
-    ctaLabel = '前往伴星支线';
+    ctaLabel = '前往支线';
     ctaAction = 'open-companions';
   } else if (!isPostScript && nextStep?.isPostScript) {
     destLabel = '大版本完结';
@@ -83,16 +83,20 @@ export function buildChapterDock(doc, model, activeInfo, statData, depth, broken
   );
 
   destTxt.append(el(doc, 'small', '', destLabel), el(doc, 'strong', '', destTitle));
-  const thumb = el(doc, 'span', 'dock-thumb');
-  applyReliableBgVar(thumb, 'background-image', model.artRelPath, handlers?.isStale, handlers?.onBgError);
-  dest.append(thumb, destTxt);
+  if (handlers?.isMinimal) {
+    dest.append(destTxt);
+  } else {
+    const thumb = el(doc, 'span', 'dock-thumb');
+    applyReliableBgVar(thumb, 'background-image', model.artRelPath, handlers?.isStale, handlers?.onBgError);
+    dest.append(thumb, destTxt);
+  }
 
   const tools = el(doc, 'details', 'chapter-tools');
   tools.append(el(doc, 'summary', '', '篇章操作'));
 
   if (model.kind === 'companion' && model.parts.length > 1) {
     const actSel = el(doc, 'select');
-    actSel.setAttribute('aria-label', '选择伴星幕次');
+    actSel.setAttribute('aria-label', '选择支线幕次');
     model.parts.forEach((p, idx) => {
       actSel.add(new Option(`第 ${idx + 1} 幕：${p.title}`, String(idx)));
     });
@@ -128,8 +132,18 @@ export function buildChapterDock(doc, model, activeInfo, statData, depth, broken
     tools.append(btn(doc, toggleLabel, 'quiet-btn', 'toggle-postscript'));
   }
 
+  if (model.kind === 'companion' && !isZeroDepth && !isLocked) {
+    tools.append(
+      btn(doc, model.completed ? '标为未完成' : '标为已完成', 'quiet-btn', 'toggle-companion-done', {
+        character: model.character,
+        questKey: model.character,
+        completed: String(!model.completed),
+      })
+    );
+  }
+
   if (activeCompanion && !isZeroDepth && !isLocked) {
-    tools.append(btn(doc, '暂离伴星返回原进度', 'quiet-btn', 'exit-companion', { character: activeCompanion.character }));
+    tools.append(btn(doc, '暂离支线返回原进度', 'quiet-btn', 'exit-companion', { character: activeCompanion.character }));
   }
 
   if (statData?._backupContext && !isZeroDepth) {

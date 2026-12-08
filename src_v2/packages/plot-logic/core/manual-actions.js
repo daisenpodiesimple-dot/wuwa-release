@@ -27,6 +27,7 @@ import {
   toast,
 } from './host-env.js';
 import { calculateStoryLogic } from './story-calculator.js';
+import { findCompanionEntry } from './story-step-engine.js';
 import { syncInjections } from './prompt-injections.js';
 import { emitRuntimeEvent, setPendingAiAdvanceOffer } from './runtime-events.js';
 
@@ -243,15 +244,18 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
       preservedCommandBag = stat.指令 && typeof stat.指令 === 'object' ? cloneDeep(stat.指令) : null;
       stat.指令 = createCleanCommandBag();
       const tag = baseState.activeCompanion
-        ? `${baseState.activeCompanion.character}伴星`
+        ? `${baseState.activeCompanion.character}支线`
         : `v${storyMap[baseState.majorVerIdx]?.version || baseState._anchorVer || '1.0'} P${(Number(baseState.partIdx) || 0) + 1}`;
       applyDivergenceRecord(stat, cmd.记录偏移, tag);
       actionLabel = '已记入本局剧情偏移';
     } else if (cmd.设置伴星完成 && cmd.设置伴星完成.character && Object.keys(cmd).length === 1) {
       preservedCommandBag = stat.指令 && typeof stat.指令 === 'object' ? cloneDeep(stat.指令) : null;
       stat.指令 = createCleanCommandBag();
-      stat.指令.设置伴星完成 = cmd.设置伴星完成;
-      actionLabel = cmd.设置伴星完成.completed ? `已标记完成「${cmd.设置伴星完成.character}」伴星` : `已取消「${cmd.设置伴星完成.character}」伴星完成标记`;
+      const rawCh = String(cmd.设置伴星完成.character).trim();
+      const resolved = findCompanionEntry(companionMap, rawCh);
+      const ch = resolved?.character || rawCh;
+      stat.指令.设置伴星完成 = { ...cmd.设置伴星完成, character: ch };
+      actionLabel = cmd.设置伴星完成.completed ? `已标记完成「${ch}」支线` : `已取消「${ch}」支线完成标记`;
     } else {
       if (stat._trans_prompt) {
         toast('error', '当前处于过渡状态，请先发送消息或点击撤销按钮。');
@@ -261,28 +265,29 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
       let singleCmd = null;
 
       if (cmd.开启伴星 && cmd.开启伴星.character) {
-        const ch = String(cmd.开启伴星.character).trim();
-        const comp = companionMap.find((c) => c.character === ch);
-        if (!comp) throw new Error(`未找到「${ch}」伴星条目。`);
+        const rawCh = String(cmd.开启伴星.character).trim();
+        const comp = findCompanionEntry(companionMap, rawCh);
+        if (!comp) throw new Error(`未找到「${rawCh}」支线条目。`);
+        const ch = comp.character;
         const stepIdx = Math.max(0, Math.min(parseInt(cmd.开启伴星.stepIdx, 10) || 0, Math.max(0, comp.steps.length - 1)));
         const compTitle = getStoryDisplayString({ activeCompanion: { character: ch, sourceVer: comp.sourceVer, stepIdx } }, storyMap, companionMap);
         stat._trans_depth = floorBefore;
         stat._trans_prompt = buildCompanionEnterTransPrompt(oldTitle, compTitle, ch);
         if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
         stat.剧情.章节终止条件 = TERM_COND_JUMP;
-        singleCmd = { 开启伴星: cmd.开启伴星 };
-        actionLabel = `已开启「${ch}」伴星`;
+        singleCmd = { 开启伴星: { ...cmd.开启伴星, character: ch, stepIdx } };
+        actionLabel = `已开启「${ch}」支线`;
         clearsOffer = true;
       } else if (cmd.退出伴星) {
         const ac = baseState.activeCompanion;
-        if (!ac?.character) throw new Error('当前未处于伴星任务中。');
+        if (!ac?.character) throw new Error('当前未处于支线任务中。');
         const rm = ac.returnMain || baseState;
         const retTitle = getStoryDisplayString(rm, storyMap, companionMap);
         const markCompleted = Boolean(cmd.退出伴星?.markCompleted);
         stat._trans_depth = floorBefore;
         stat._trans_prompt = buildCompanionReturnTransPrompt(ac.character, retTitle, rm.progress, markCompleted);
         singleCmd = { 退出伴星: cmd.退出伴星 };
-        actionLabel = markCompleted ? `已完成「${ac.character}」伴星并返回主线` : `已退出「${ac.character}」伴星并返回主线`;
+        actionLabel = markCompleted ? `已完成「${ac.character}」支线并返回主线` : `已退出「${ac.character}」支线并返回主线`;
         clearsOffer = true;
       } else if (cmd.推进剧情 === true) {
         const skipPS = Boolean(cmd.skipPostScript ?? cmd.跳过后日谈 ?? hooks.skipPostScript ?? request.skip);
@@ -305,7 +310,7 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
             step.returnMain?.progress,
             true
           );
-          actionLabel = `已完成「${step.companionCompleted}」伴星并返回主线`;
+          actionLabel = `已完成「${step.companionCompleted}」支线并返回主线`;
         } else {
           stat._trans_prompt = buildManualAdvanceTransPrompt(oldTitle, nextTitle);
           if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
@@ -341,7 +346,7 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         clearsOffer = true;
       } else if (cmd.修改后日谈模式为 !== undefined && cmd.修改后日谈模式为 !== null) {
         if (baseState.activeCompanion) {
-          throw new Error('伴星任务进行中无法切换后日谈模式，请先完成或退出伴星。');
+          throw new Error('支线任务进行中无法切换后日谈模式，请先完成或退出支线。');
         }
         const targetState = cmd.修改后日谈模式为 === true;
         const newTitle = getStoryDisplayString({ ...baseState, isPostScript: targetState }, storyMap, companionMap);

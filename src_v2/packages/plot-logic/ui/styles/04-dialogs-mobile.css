@@ -2,6 +2,15 @@
    04-dialogs-mobile.css — 嵌套确认/快速跳转弹窗 & 移动端卷宗/底栏/安全区适配
    ========================================================================== */
 
+@keyframes dialog-pop {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sheet-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .advance-confirm {
   box-sizing: border-box;
   max-height: 86dvh;
@@ -14,6 +23,7 @@
   box-shadow: var(--shadow-lg);
   overflow-y: auto;
 }
+.advance-confirm[open] { animation: dialog-pop 190ms cubic-bezier(0.22, 1, 0.36, 1); }
 .advance-confirm::backdrop { background: rgba(6, 12, 18, 0.68); }
 .advance-confirm[data-theme="light"]::backdrop { background: rgba(36, 28, 16, 0.42); }
 .advance-confirm header, .confirm-buttons {
@@ -53,12 +63,7 @@
   font-size: 13px;
 }
 .confirm-unlock-box strong { color: var(--text-gold); display: block; margin-bottom: 4px; }
-.confirm-unlock-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin: 6px 0;
-}
+.confirm-unlock-list { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 6px 0; }
 .confirm-unlock-item {
   display: inline-flex;
   align-items: center;
@@ -117,14 +122,9 @@
   margin-bottom: 4px;
 }
 .jump-part-btn.is-selected { border-color: var(--gold-accent); background: var(--bg-elevated); }
-.jump-scene-label {
-  display: grid;
-  gap: 4px;
-  margin: 8px 0;
-  font-size: 13px;
-}
+.jump-scene-label { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
 .jump-scene-select {
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 8px;
   background: var(--bg-input);
   border: 1px solid var(--border-mid);
@@ -147,17 +147,8 @@
   line-height: 1.45;
 }
 .jump-wb-sync-row input[type="checkbox"] { margin-top: 2px; }
-.jump-wb-sync-title {
-  display: block;
-  color: var(--text-main);
-  font-weight: 600;
-}
-.jump-wb-sync-note {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--text-sub);
-}
+.jump-wb-sync-title { display: block; color: var(--text-main); font-weight: 600; }
+.jump-wb-sync-note { display: block; margin-top: 2px; font-size: 12px; color: var(--text-sub); }
 
 .jump-handoff-dialog { width: min(580px, 94vw); }
 .handoff-target {
@@ -179,15 +170,8 @@
   line-height: 1.5;
   color: var(--text-sub);
 }
-.handoff-wb-status.is-active {
-  border-color: var(--ok-border);
-  background: var(--ok-bg);
-  color: var(--ok-text);
-}
-.handoff-wb-status.is-warn {
-  border-color: var(--gold-border);
-  color: var(--text-gold);
-}
+.handoff-wb-status.is-active { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-text); }
+.handoff-wb-status.is-warn { border-color: var(--gold-border); color: var(--text-gold); }
 .handoff-wb-details { margin-top: 6px; color: var(--text-main); }
 .handoff-wb-details summary { cursor: pointer; font-weight: 500; min-height: 28px; }
 .handoff-wb-details ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-sub); }
@@ -204,12 +188,7 @@
   line-height: 1.6;
   resize: vertical;
 }
-.handoff-feedback {
-  min-height: 20px;
-  margin-top: 6px;
-  font-size: 12.5px;
-  color: var(--text-gold);
-}
+.handoff-feedback { min-height: 20px; margin-top: 6px; font-size: 12.5px; color: var(--text-gold); }
 .handoff-actions { flex-wrap: wrap; }
 
 @media (max-width: 760px) {
@@ -218,23 +197,18 @@
   .folio-region { padding-left: 8px; font-size: 12.5px; }
   .folio-top-actions { gap: 4px; }
   .folio-nav-btn { padding: 4px 8px; font-size: 12px; }
-  .folio-exit { min-width: 40px; width: 40px; padding: 0; font-size: 22px; }
-  .folio-spread { grid-template-columns: 1fr; padding: 12px 14px 28px; gap: 16px; }
+  .folio-exit { min-width: 44px; width: 44px; padding: 0; font-size: 22px; }
+  .folio-spread { grid-template-columns: 1fr; padding: 12px 14px 28px; gap: 14px; }
   .folio-left, .folio-right { display: contents; }
   .folio-hero { order: 0; aspect-ratio: 16/9; }
   .folio-meta { order: 1; gap: 4px 12px; }
-  .folio-stage { order: 2; padding: 8px 0 8px 12px; }
-  .folio-journal { order: 3; margin-top: 6px; }
-  .folio-lead { order: 4; margin-top: 6px; }
-  .folio-cast { order: 5; margin-top: 6px; }
-  .hint-details { order: 6; margin-top: 6px; }
+  .folio-stage { order: 2; padding: 12px 14px; }
+  .folio-journal { order: 3; margin-top: 0; }
+  .folio-lead { order: 4; margin-top: 0; }
+  .folio-cast { order: 5; margin-top: 0; }
+  .hint-details { order: 6; margin-top: 0; }
   .cast-face { width: 36px; height: 36px; }
-  .chapter-dock {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
-  }
+  .chapter-dock { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); }
   .chapter-destination { grid-column: 1 / -1; margin-right: 0; }
   .dock-thumb { display: none; }
   .chapter-tools { justify-self: start; }
@@ -248,6 +222,7 @@
     border-radius: 14px 14px 0 0;
     padding: 16px 16px max(18px, env(safe-area-inset-bottom));
   }
+  .advance-confirm[open] { animation: sheet-up 210ms cubic-bezier(0.22, 1, 0.36, 1); }
   .confirm-buttons { flex-direction: column-reverse; align-items: stretch; }
   .confirm-buttons button { width: 100%; }
   .handoff-textarea { min-height: 112px; }
@@ -255,39 +230,28 @@
 
 @media (max-height: 500px) and (min-width: 560px) {
   .folio-top { min-height: 44px; padding: 2px 12px; }
-  .folio-spread {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    padding: 10px 14px 20px;
-    gap: 16px;
-  }
+  .folio-spread { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); padding: 10px 14px 20px; gap: 16px; }
   .folio-left, .folio-right { display: block; }
   .folio-hero, .folio-meta, .folio-stage, .folio-journal, .folio-lead, .folio-cast, .hint-details { order: initial; }
+  .folio-lead, .folio-cast, .folio-journal { margin-top: 12px; }
   .folio-hero { aspect-ratio: 16/7.8; }
   .folio-title { padding: 10px 14px; }
   .folio h1 { font-size: 20px; }
-  .chapter-dock {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 52px;
-    padding: 4px 12px max(4px, env(safe-area-inset-bottom));
-  }
+  .chapter-dock { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 12px max(4px, env(safe-area-inset-bottom)); }
   .chapter-destination { grid-column: auto; margin-right: auto; }
   .chapter-destination strong { font-size: 14.5px; }
   .dock-thumb { display: block; width: 52px; }
   .chapter-tools summary { min-height: 40px; padding: 8px 6px; font-size: 13px; }
   .chapter-dock > .primary-btn { min-height: 40px; padding: 6px 12px; min-width: auto; font-size: 13px; }
   .chapter-tools[open] { left: auto; right: 12px; width: min(300px, 85vw); max-height: 68dvh; }
-  .advance-confirm {
-    width: min(520px, 92vw);
-    inset: 0;
-    margin: auto;
-    max-height: 92dvh;
-    border-radius: 10px;
-    padding: 14px 18px;
-  }
+  .advance-confirm { width: min(520px, 92vw); inset: 0; margin: auto; max-height: 92dvh; border-radius: 10px; padding: 14px 18px; }
+  .advance-confirm[open] { animation: dialog-pop 190ms cubic-bezier(0.22, 1, 0.36, 1); }
   .confirm-buttons { flex-direction: row; align-items: center; }
   .confirm-buttons button { width: auto; }
   .jump-handoff-dialog { width: min(580px, 92vw); }
   .handoff-textarea { min-height: 92px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advance-confirm[open] { animation: none !important; }
 }

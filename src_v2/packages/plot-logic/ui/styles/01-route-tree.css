@@ -1,0 +1,311 @@
+/* ==========================================================================
+   01-route-tree.css — 桌面路线分支树：上方单金色脊梁轴、主线声波铭牌与向下弯曲银白分支树
+   ========================================================================== */
+
+/* ---- 通用矢量节点铭牌、声波脉冲接头与支线分支 SVG 连线 ---- */
+.node-plate-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  flex: none;
+}
+.caption.node-plate,
+.node-plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: var(--plate-h, 34px);
+  height: var(--plate-h, 34px);
+  padding: 0 7px;
+  background: rgba(12, 18, 28, 0.92);
+  border: 1px solid var(--gold-border);
+  border-radius: 3px;
+  color: var(--text-main);
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: left;
+}
+.scene[data-theme="light"] .caption.node-plate,
+.scene[data-theme="light"] .node-plate {
+  background: rgba(255, 251, 244, 0.96);
+  border-color: var(--gold-border);
+  color: var(--text-main);
+}
+.node-icon-svg { width: 16px; height: 16px; flex: none; display: block; }
+.node-icon-svg.is-mainline { color: var(--gold-strong); }
+.node-icon-svg.is-side[data-quest-type="character"] { color: #b7a0f8; }
+.node-icon-svg.is-side[data-quest-type="side"] { color: #67d9a7; }
+.scene[data-theme="light"] .node-icon-svg.is-mainline { color: var(--gold-accent); }
+.scene[data-theme="light"] .node-icon-svg.is-side[data-quest-type="character"] { color: #6b4fc2; }
+.scene[data-theme="light"] .node-icon-svg.is-side[data-quest-type="side"] { color: #247c55; }
+
+.node-ver-tag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-gold);
+  letter-spacing: 0.02em;
+}
+.node-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.branch-kind-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-soft);
+  background: rgba(186, 204, 222, 0.14);
+  color: var(--text-sub);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.branch-kind-tag[data-quest-type="character"] {
+  border-color: rgba(183, 160, 248, 0.44);
+  background: rgba(154, 126, 236, 0.16);
+  color: #d4c4ff;
+}
+.scene[data-theme="light"] .branch-kind-tag { background: rgba(104, 88, 60, 0.08); }
+.scene[data-theme="light"] .branch-kind-tag[data-quest-type="character"] {
+  border-color: rgba(107, 79, 194, 0.34);
+  background: rgba(107, 79, 194, 0.10);
+  color: #5b3fb4;
+}
+
+.spine-pulse-svg {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 24px;
+  height: 14px;
+  pointer-events: none;
+  z-index: 2;
+}
+.spine-pulse-svg.is-left { right: 100%; }
+.spine-pulse-svg.is-right { left: 100%; }
+.spine-pulse-svg.is-gold { color: var(--gold-strong); }
+.spine-pulse-svg.is-silver { color: rgba(208, 224, 238, 0.85); }
+.scene[data-theme="light"] .spine-pulse-svg.is-gold { color: var(--gold-accent); }
+.scene[data-theme="light"] .spine-pulse-svg.is-silver { color: rgba(104, 88, 60, 0.7); }
+
+/* 桌面路线分支树 SVG 连线样式（由 tree-svg-connectors.js 绘制） */
+.route-branch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.route-spine-bridge {
+  fill: none;
+  stroke: var(--gold-accent);
+  stroke-width: 1.5;
+  opacity: 0.78;
+}
+.route-branch-group { opacity: 0.62; }
+.route-branch-group.is-current { opacity: 0.74; }
+.route-branch-group.is-future { opacity: 0.48; }
+.route-branch-dot { fill: #d0deec; stroke: none; }
+.route-branch-dot.is-future { fill: #8ea0ab; }
+.route-branch-trunk {
+  fill: none;
+  stroke: #d0deec;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.route-branch-trunk.is-future {
+  stroke: #8ea0ab;
+  stroke-dasharray: 4 3;
+}
+.route-branch-elbow {
+  fill: none;
+  stroke: #d0deec;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.route-branch-elbow.is-current {
+  stroke: var(--current-border);
+  stroke-width: 1.75;
+}
+.route-branch-elbow.is-unified,
+.route-branch-elbow.is-available,
+.route-branch-elbow.is-done { stroke: #d0deec; }
+.route-branch-elbow.is-future { stroke: #8ea0ab; stroke-dasharray: 4 3; }
+.route-branch-elbow.is-more { stroke: #d0deec; stroke-dasharray: 3 3; }
+.route-branch-pulse { stroke: #d0deec; stroke-width: 1.5; stroke-linecap: round; }
+.route-branch-pulse.is-future { stroke: #8ea0ab; }
+
+.scene[data-theme="light"] .route-branch-group { opacity: 0.56; }
+.scene[data-theme="light"] .route-branch-group.is-current { opacity: 0.72; }
+.scene[data-theme="light"] .route-branch-group.is-future { opacity: 0.44; }
+.scene[data-theme="light"] .route-branch-dot { fill: #6c5c42; }
+.scene[data-theme="light"] .route-branch-dot.is-future { fill: #68583c; }
+.scene[data-theme="light"] .route-branch-trunk,
+.scene[data-theme="light"] .route-branch-elbow,
+.scene[data-theme="light"] .route-branch-elbow.is-unified,
+.scene[data-theme="light"] .route-branch-elbow.is-available,
+.scene[data-theme="light"] .route-branch-elbow.is-done,
+.scene[data-theme="light"] .route-branch-elbow.is-more,
+.scene[data-theme="light"] .route-branch-pulse { stroke: #6c5c42; }
+.scene[data-theme="light"] .route-branch-trunk.is-future,
+.scene[data-theme="light"] .route-branch-elbow.is-future,
+.scene[data-theme="light"] .route-branch-pulse.is-future { stroke: #68583c; }
+
+/* ---- 桌面端上方笔直金色脊梁轴 + 下垂支线树 ---- */
+@media (min-width: 761px) and (min-height: 501px) {
+  .scene[data-view="region"] .rail {
+    --card: clamp(168px, 14.5vw, 224px);
+    --branch-card: clamp(142px, 11.8vw, 184px);
+    --plate-h: 34px;
+    --spine-y: max(calc(var(--card) * 0.5625 + 72px), 23.5dvh);
+    height: 100%;
+    min-height: 0;
+    align-items: stretch;
+    padding-inline: 6vw 10vw;
+  }
+  .scene[data-view="region"] .column {
+    flex: 0 0 calc(var(--card) + 52px);
+    height: 100%;
+    position: relative;
+  }
+  .scene[data-view="region"] .region-divider-col {
+    flex: 0 0 132px;
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .scene[data-view="region"] .region-divider-col::before {
+    content: "";
+    position: absolute;
+    inset: var(--spine-y) 0 auto;
+    height: 1.5px;
+    background: linear-gradient(90deg, rgba(231, 205, 135, 0.45), var(--gold-accent), rgba(198, 172, 115, 0.55));
+  }
+  .scene[data-view="region"] .region-divider-col.is-state-done::before { background: var(--done-line); }
+  .scene[data-view="region"] .region-divider-col.is-state-future::before {
+    height: 0;
+    background: none;
+    border-top: 1.5px dashed var(--future-line);
+  }
+  .scene[data-view="region"] .act-subcol {
+    flex: 0 0 calc(var(--card) + 44px);
+    height: 100%;
+    position: relative;
+  }
+  .scene[data-view="region"] .column::before,
+  .scene[data-view="region"] .act-subcol::before {
+    content: "";
+    position: absolute;
+    inset: var(--spine-y) 0 auto;
+    height: 1.5px;
+    background: linear-gradient(90deg, rgba(231, 205, 135, 0.58), var(--gold-accent), rgba(198, 172, 115, 0.68));
+  }
+  .scene[data-view="region"] .is-state-done.column::before,
+  .scene[data-view="region"] .is-state-done.act-subcol::before { background: var(--done-line); }
+  .scene[data-view="region"] .is-state-future.column::before,
+  .scene[data-view="region"] .is-state-future.act-subcol::before {
+    height: 0;
+    background: none;
+    border-top: 1.5px dashed var(--future-line);
+  }
+  .scene[data-view="region"] .chapter {
+    position: absolute;
+    left: 50%;
+    top: var(--spine-y);
+    width: var(--card);
+    transform: translate(-50%, calc(-100% + (var(--plate-h) / 2)));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .scene[data-view="region"] .chapter .print { border-radius: 3px 3px 0 0; }
+  .scene[data-view="region"] .tile.version-stack .print { border-radius: 4px; }
+  .scene[data-view="region"] .chapter > .tile-badges .ver-badge { display: none; }
+  .scene[data-view="region"] .tile.version-stack > .tile-badges { justify-content: flex-end; right: 18px; top: 6px; }
+  .scene[data-view="region"] .chapter .caption.node-plate { border-radius: 0 0 3px 3px; }
+  .scene[data-view="region"] .tile.version-stack .caption.node-plate { border-radius: 4px; padding: 0 8px; gap: 5px; }
+  .scene[data-view="region"] .tile > .pin { display: none; }
+
+  .branch-anchor-col {
+    position: relative;
+    flex: 0 0 calc(var(--branch-card) + 74px);
+    height: 100%;
+    padding: calc(var(--spine-y) + 14px) 16px 10px 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .version-group-expanded .branch-anchor-col {
+    flex: 0 0 calc(var(--branch-card) + 66px);
+    padding-right: 10px;
+  }
+  .branch-nodes {
+    position: relative;
+    z-index: 2;
+    width: var(--branch-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 100%;
+  }
+  .branch-nodes.is-branch-expanded {
+    gap: 6px;
+    overflow-y: auto;
+    overflow-x: visible;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+  .branch-node {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+  }
+  .branch-node .print { border-radius: 3px 3px 0 0; }
+  .branch-node .node-plate {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 7px;
+    border-top: 0;
+    border-color: rgba(186, 204, 222, 0.44);
+    border-radius: 0 0 3px 3px;
+    font-size: 12px;
+  }
+  .scene[data-theme="light"] .branch-node .node-plate { border-color: var(--border-mid); }
+  .branch-node.is-state-current .node-plate { border-color: var(--current-border); }
+  .branch-node.is-state-available .node-plate { border-color: rgba(74, 188, 140, 0.5); }
+  .branch-nodes.is-branch-expanded .branch-node .print { aspect-ratio: 16/6.6; }
+  .branch-nodes.is-branch-expanded .branch-node .node-plate { height: 28px; min-height: 28px; font-size: 11.5px; }
+  .branch-more-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px dashed var(--gold-border);
+    background: var(--bg-card);
+    color: var(--text-gold);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    transition: border-color 160ms ease, background-color 160ms ease, translate 160ms ease, scale 70ms ease;
+  }
+  .branch-more-btn:hover { border-style: solid; border-color: var(--gold-strong); background: var(--bg-elevated); translate: 0 -1px; }
+  .branch-more-btn:active { scale: 0.975; }
+}

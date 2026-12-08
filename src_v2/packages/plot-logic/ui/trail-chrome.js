@@ -1,9 +1,9 @@
 /**
  * @file trail-chrome.js
- * @description 漂泊行迹样式聚合、快照派生、顶底栏与不遮挡通知条渲染
+ * @description 漂泊行迹样式聚合、快照派生、顶栏分段导航、底栏指令舱调度与通知条渲染
  */
 
-import { getCompanionStatusList, getCompanionsUnlockedAtVersion } from '../../../shared/contracts/companion.js';
+import { getCompanionStatusList } from '../../../shared/contracts/companion.js';
 import { computeNextStoryStep, getCompanionMap, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
 import { getCurrentDepth } from '../core/host-env.js';
 import { getSkippedSummariesState } from '../core/jump-handoff.js';
@@ -12,20 +12,21 @@ import { getPendingAiAdvanceOffer } from '../core/runtime-flow.js';
 import tokensThemeCss from './styles/00-tokens-theme.css';
 import chromeLayersCss from './styles/00-chrome-layers.css';
 import atlasRegionCss from './styles/01-atlas-region.css';
+import routeTreeCss from './styles/01-route-tree.css';
 import regionMobileCss from './styles/01-region-mobile.css';
 import folioDockCss from './styles/02-folio-dock.css';
 import companionsCss from './styles/03-companions.css';
 import dialogsMobileCss from './styles/04-dialogs-mobile.css';
 import stackMinimalCss from './styles/05-stack-minimal.css';
+import chromeCommandTourCss from './styles/06-chrome-command-tour.css';
 import { buildMainlineRows } from './atlas-region-view.js';
+import { syncBgStageForView } from './bg-stage-controller.js';
+import { renderCommandDock } from './command-dock.js';
 import {
-  applyReliableBgVar,
   btn,
   el,
   extractPresentCast,
   getRegionMeta,
-  resolveRegionScenePath,
-  resolveRegionSealPath,
   resolveRoverVariant,
 } from './ui-helpers.js';
 
@@ -33,11 +34,13 @@ export const COMBINED_CSS = [
   tokensThemeCss,
   chromeLayersCss,
   atlasRegionCss,
+  routeTreeCss,
   regionMobileCss,
   folioDockCss,
   companionsCss,
   dialogsMobileCss,
   stackMinimalCss,
+  chromeCommandTourCss,
 ].join('\n');
 
 export function buildActiveInfo(statData, storyMap, companionMap, rows) {
@@ -100,12 +103,13 @@ export function shouldSyncFocusCommand(commandObj) {
   );
 }
 
-export function applySceneRegionBg(root, regionId, isStale, onBgError, includeBase = false) {
-  const scene = root?.querySelector('.scene');
-  if (!scene) return;
-  applyReliableBgVar(scene, '--land', resolveRegionScenePath(regionId), isStale, onBgError);
-  applyReliableBgVar(scene, '--region-seal', resolveRegionSealPath(regionId), isStale);
-  if (includeBase) applyReliableBgVar(scene, '--base-texture', 'JourneyArt/atlas/bottom_terrain.webp', isStale);
+/**
+ * 兼容旧签名：委托双缓冲背景控制器同步背景图床与地域印章
+ */
+export function applySceneRegionBg(root, regionId, isStale, onBgError, includeBase = false, uiState = null) {
+  if (!root?.querySelector('.scene')) return;
+  const targetState = uiState || { regionId, view: includeBase ? 'companions' : 'region', statData: {} };
+  void syncBgStageForView(root, targetState, { isStale, onBgError });
 }
 
 export function computeUiFingerprint(statData) {
@@ -148,14 +152,14 @@ function formatWbVersionRange(versions) {
   return `v${list[0]}~v${list[list.length - 1]}`;
 }
 
+/**
+ * 顶部通知条瘦身渲染（仅在收到推进建议、临时跨版本梗概或图片加载受限时显示）
+ */
 export function renderNoticeStrip(uiState) {
   const strip = uiState.shadowRoot?.querySelector('.notice-strip');
   if (!strip) return;
   const doc = uiState.shadowRoot.ownerDocument;
-  const { activeInfo, companionList, statData } = uiState;
-  const completedMap = statData?.剧情?.已完成伴星 || {};
-  const atEndOrPs = Boolean(activeInfo?.isPostScript || (!activeInfo?.isPostScript && activeInfo?.nextStep?.isPostScript));
-  const newlyUnlocked = getCompanionsUnlockedAtVersion(activeInfo?.activeMainRow?.version || '', companionList, completedMap);
+  const { activeInfo } = uiState;
   const totalBroken = (uiState.brokenImageCount || 0) + (uiState.brokenBgPaths?.size || 0);
   const wbState = getSkippedSummariesState();
   uiState.tempWbState = wbState;
@@ -169,12 +173,6 @@ export function renderNoticeStrip(uiState) {
     kind = 'offer';
     const o = activeInfo.pendingOffer;
     noticeSig = `offer:${o.revision || ''}|${o.stamp || ''}|${o.termCond || ''}`;
-  } else if (activeInfo?.activeCompanion) {
-    kind = 'companion';
-    noticeSig = `comp:${activeInfo.activeCompanion.character}:${activeInfo.activeCompanion.stepIdx || 0}`;
-  } else if (atEndOrPs && newlyUnlocked.length > 0 && uiState.view !== 'companions') {
-    kind = 'unlock';
-    noticeSig = `unlock:${activeInfo?.activeMainRow?.version || ''}:${newlyUnlocked.map((c) => c.character).join(',')}`;
   } else if (totalBroken > 0) {
     kind = 'broken';
     noticeSig = `broken:${totalBroken}`;
@@ -206,14 +204,6 @@ export function renderNoticeStrip(uiState) {
   if (kind === 'offer') {
     txt.append(el(doc, 'strong', '', '收到剧情推进建议：'), doc.createTextNode(activeInfo.pendingOffer.termCond || '点击确认后续走向'));
     actions.append(btn(doc, '查看建议', 'notice-strip-btn', 'dock-review-ai-offer'));
-  } else if (kind === 'companion') {
-    const ch = activeInfo.activeCompanion.character;
-    txt.append(el(doc, 'strong', '', `伴星进行中 · ${ch}`), doc.createTextNode('（主线位置已暂存，完成后自动返回）'));
-    actions.append(btn(doc, '打开当前卷宗', 'notice-strip-btn', 'locate-current'));
-  } else if (kind === 'unlock') {
-    const names = newlyUnlocked.map((c) => `${c.character}《${c.title}》`).join('、');
-    txt.append(el(doc, 'strong', '', '本版本新解锁伴星：'), doc.createTextNode(names));
-    actions.append(btn(doc, '前往伴星支线', 'notice-strip-btn', 'open-companions'));
   } else if (kind === 'broken') {
     txt.append(doc.createTextNode(`当前有 ${totalBroken} 处资源图片加载受限，可尝试切换线路重试。`));
     actions.append(btn(doc, '重试加载', 'notice-strip-btn', 'retry-all-images'));
@@ -240,6 +230,27 @@ export function renderNoticeStrip(uiState) {
   strip.append(txt, actions);
 }
 
+function updateSegmentedNav(root, uiState) {
+  const specs = [
+    ['.view-tabs [data-action="nav-back"]', uiState.view === 'atlas'],
+    ['.view-tabs [data-action="open-region-map"]', uiState.view === 'region'],
+    ['.view-tabs [data-action="open-companions"]', uiState.view === 'companions'],
+  ];
+  for (const [sel, active] of specs) {
+    const tab = root.querySelector(sel);
+    if (!tab) continue;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  }
+  const compTab = root.querySelector('.view-tabs [data-action="open-companions"]');
+  const badge = compTab?.querySelector('.badge-count');
+  if (badge) {
+    const pendingNew = (uiState.companionList || []).filter((c) => !c.completed && (c.isNewThisVersion || c.unlocked)).length;
+    badge.hidden = pendingNew === 0;
+    badge.textContent = String(pendingNew);
+  }
+}
+
 export function renderChrome(uiState) {
   const root = uiState.shadowRoot;
   const scene = root?.querySelector('.scene');
@@ -250,30 +261,32 @@ export function renderChrome(uiState) {
   scene.dataset.page = uiState.page;
   scene.dataset.theme = theme;
   scene.dataset.displayMode = displayMode;
+  scene.classList.toggle('is-tour-open', Boolean(uiState.tourOpen));
   if (root.host) root.host.dataset.theme = theme;
   root.querySelectorAll('dialog.advance-confirm').forEach((dlg) => {
     dlg.dataset.theme = theme;
   });
 
-  const backBtn = root.querySelector('[data-action="nav-back"]');
+  const backBtn = root.querySelector('.heading [data-action="nav-back"]');
   if (backBtn) backBtn.hidden = uiState.view === 'atlas' && uiState.page === 'map';
 
-  const regMeta = getRegionMeta(uiState.regionId);
   const crumb = root.querySelector('.crumb');
   if (crumb) {
-    crumb.textContent = uiState.view === 'atlas' ? '索拉里斯' : uiState.view === 'companions' ? '伴星支线' : regMeta.name;
-  }
-
-  const compBtn = root.querySelector('[data-action="open-companions"]');
-  if (compBtn) {
-    compBtn.classList.toggle('is-active', uiState.view === 'companions');
-    const pendingNew = uiState.companionList.filter((c) => !c.completed && (c.isNewThisVersion || c.unlocked)).length;
-    const badge = compBtn.querySelector('.badge-count');
-    if (badge) {
-      badge.hidden = pendingNew === 0;
-      badge.textContent = String(pendingNew);
+    if (uiState.view === 'companions') {
+      crumb.textContent = '支线';
+    } else if (displayMode === 'minimal') {
+      if (uiState.view === 'atlas') {
+        crumb.textContent = '地区总览';
+      } else {
+        const filterId = uiState.minimalRegionFilter || 'all';
+        crumb.textContent = filterId === 'all' ? '全部地区' : getRegionMeta(filterId).name;
+      }
+    } else {
+      crumb.textContent = uiState.view === 'atlas' ? '索拉里斯' : getRegionMeta(uiState.regionId).name;
     }
   }
+
+  updateSegmentedNav(root, uiState);
 
   const modeBtn = root.querySelector('[data-action="toggle-display-mode"]');
   if (modeBtn) {
@@ -315,21 +328,6 @@ export function renderChrome(uiState) {
     }
   }
 
-  const footName = root.querySelector('.footer-name');
-  const footSub = root.querySelector('.footer-sub');
-  const footTools = root.querySelector('.foot-tools');
-  if (footName) {
-    footName.textContent = uiState.view === 'atlas' ? '索拉里斯' : uiState.view === 'companions' ? '伴星支线' : regMeta.name;
-  }
-  if (footSub) {
-    footSub.textContent =
-      uiState.view === 'atlas'
-        ? '选择地区浏览主线与支线轨迹'
-        : uiState.view === 'companions'
-          ? '独立于主线进度，可在后日谈自由体验'
-          : uiState.activeInfo?.displayStr || regMeta.subtitle;
-  }
-  if (footTools) footTools.hidden = uiState.view === 'companions' || displayMode === 'minimal';
-
   renderNoticeStrip(uiState);
+  renderCommandDock(root, uiState);
 }

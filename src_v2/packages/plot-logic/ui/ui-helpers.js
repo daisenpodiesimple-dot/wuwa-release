@@ -134,37 +134,66 @@ export function resolveActorAvatarRelPath(name, roverVariant) {
   return getActorAvatarPath(name, roverVariant) || ACTOR_AVATAR_PATHS[name] || '';
 }
 
+let SHARED_LAZY_OBSERVER = null;
+const LAZY_TASKS = new WeakMap();
+const RESOLVED_BG_CACHE = new Map();
+
+function getLazyObserver() {
+  const IO = typeof IntersectionObserver === 'function' ? IntersectionObserver : null;
+  if (!IO) return null;
+  if (!SHARED_LAZY_OBSERVER) {
+    SHARED_LAZY_OBSERVER = new IO((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const fn = LAZY_TASKS.get(entry.target);
+        LAZY_TASKS.delete(entry.target);
+        SHARED_LAZY_OBSERVER.unobserve(entry.target);
+        fn?.();
+      }
+    }, { root: null, rootMargin: '280px 320px' });
+  }
+  return SHARED_LAZY_OBSERVER;
+}
+
 /**
- * 异步解析可靠背景 URL 后设置 CSS 变量（含生命周期保护，防止销毁/切换后旧请求覆写）
+ * 异步解析可靠背景 URL 后设置 CSS 变量（支持可选 IntersectionObserver 懒加载与生命周期保护）
  */
-export function applyReliableBgVar(targetEl, cssVar, relPath, isStaleFn, onLoadError) {
+export function applyReliableBgVar(targetEl, cssVar, relPath, isStaleFn, onLoadError, opts = null) {
   if (!targetEl || !cssVar) return;
-  if (!relPath) {
-    targetEl.style.setProperty(cssVar, 'none');
-    return;
-  }
-  const immediate = resolveAssetUrl(relPath, 0);
-  if (immediate) {
-    targetEl.style.setProperty(cssVar, `url("${immediate}")`);
-  }
-  loadReliableBgUrl(relPath)
-    .then((validUrl) => {
-      if (isStaleFn?.() || !targetEl.isConnected) return;
-      if (validUrl) {
-        targetEl.style.setProperty(cssVar, `url("${validUrl}")`);
-        targetEl.classList.remove('is-bg-broken');
-      } else {
+  if (!relPath) { targetEl.style.setProperty(cssVar, 'none'); return; }
+  const cached = RESOLVED_BG_CACHE.get(relPath);
+  if (cached) { targetEl.style.setProperty(cssVar, `url("${cached}")`); targetEl.classList.remove('is-bg-broken'); return; }
+  const runLoad = () => {
+    if (isStaleFn?.()) return;
+    const immediate = resolveAssetUrl(relPath, 0);
+    if (immediate) targetEl.style.setProperty(cssVar, `url("${immediate}")`);
+    loadReliableBgUrl(relPath)
+      .then((validUrl) => {
+        if (validUrl) RESOLVED_BG_CACHE.set(relPath, validUrl);
+        if (isStaleFn?.() || !targetEl.isConnected) return;
+        if (validUrl) {
+          targetEl.style.setProperty(cssVar, `url("${validUrl}")`);
+          targetEl.classList.remove('is-bg-broken');
+        } else {
+          targetEl.style.setProperty(cssVar, 'none');
+          targetEl.classList.add('is-bg-broken');
+          onLoadError?.(relPath);
+        }
+      })
+      .catch(() => {
+        if (isStaleFn?.() || !targetEl.isConnected) return;
         targetEl.style.setProperty(cssVar, 'none');
         targetEl.classList.add('is-bg-broken');
         onLoadError?.(relPath);
-      }
-    })
-    .catch(() => {
-      if (isStaleFn?.() || !targetEl.isConnected) return;
-      targetEl.style.setProperty(cssVar, 'none');
-      targetEl.classList.add('is-bg-broken');
-      onLoadError?.(relPath);
-    });
+      });
+  };
+  const obs = opts?.lazyRoot ? getLazyObserver() : null;
+  if (obs) {
+    LAZY_TASKS.set(targetEl, runLoad);
+    obs.observe(targetEl);
+    return;
+  }
+  runLoad();
 }
 
 /**
@@ -256,7 +285,7 @@ export function stripSceneColon(text) {
 }
 
 /**
- * 合并动态故事引擎的伴星 `steps` 与静态展示目录的 `parts`（附带场景列表与原始小节号）
+ * 合并动态故事引擎的支线 `steps` 与静态展示目录的 `parts`（附带场景列表、梗概、地点、人物与封面）
  */
 export function resolveCompanionActs(cInfo) {
   const char = cInfo?.character || '';
@@ -272,11 +301,19 @@ export function resolveCompanionActs(cInfo) {
     const s = rawSteps[i] || {};
     const c = catParts[i] || {};
     const rawScenes = Array.isArray(s.scenes) ? s.scenes : Array.isArray(c.scenes) ? c.scenes : [];
+    const cast = Array.isArray(s.cast) && s.cast.length > 0 ? s.cast : Array.isArray(c.cast) ? c.cast : [];
     acts.push({
       origPartNum: s.origPartNum ?? c.origPartNum ?? i + 1,
       title: s.title || c.title || `第 ${i + 1} 幕`,
       keyword: s.keyword || c.keyword || '',
       entryName: s.entryName || c.entryName || '',
+      place: s.place || c.place || '',
+      date: s.date || c.date || '',
+      summary: s.summary || c.summary || '',
+      cast,
+      art: s.art || c.art || '',
+      femaleArt: s.femaleArt || c.femaleArt || '',
+      artF: s.artF || c.artF || '',
       scenes: rawScenes.map(stripSceneColon).filter(Boolean),
     });
   }
@@ -338,6 +375,24 @@ export function extractVersionArcTitle(acts) {
     if (clean && !seen.includes(clean)) seen.push(clean);
   }
   return seen.join(' · ') || cleanChapterTitle(acts[0]?.title || '');
+}
+
+/**
+ * 解析总览地区卡的进度状态与已抵达节数
+ */
+export function resolveAtlasRegionState(regionRows, activeMainRow, isTracked) {
+  const list = Array.isArray(regionRows) ? regionRows : [];
+  let reached = 0;
+  if (activeMainRow) {
+    for (const row of list) {
+      if (row.vi < activeMainRow.vi || (row.vi === activeMainRow.vi && row.pi <= activeMainRow.pi)) {
+        reached += 1;
+      }
+    }
+  }
+  if (isTracked) return { state: 'current', cls: 'is-state-current', reached, total: list.length };
+  if (reached === 0) return { state: 'future', cls: 'is-state-future', reached, total: list.length };
+  return { state: 'done', cls: 'is-state-done', reached, total: list.length };
 }
 
 /**

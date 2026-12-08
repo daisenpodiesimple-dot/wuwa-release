@@ -3,6 +3,7 @@
  * @description 全屏卷宗阅读态（题图裂图重试、人物头像、进度事实、联动 ledger 与底部操作栏）
  */
 
+import { getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
 import { resolveAssetUrl } from '../../../shared/utils/cdn-image.js';
 import { COMPANION_CATALOG } from '../data/catalog.js';
 import { buildChapterDock } from './folio-dock.js';
@@ -36,19 +37,21 @@ function appendFacts(doc, rows) {
   return dl;
 }
 
-function buildCastList(doc, people, roverVariant) {
+function buildCastList(doc, people, roverVariant, isMinimal = false) {
   const ul = el(doc, 'ul', 'cast-list');
   for (const person of people) {
     const li = el(doc, 'li');
-    const avatarPath = resolveActorAvatarRelPath(person.name, roverVariant);
-    li.append(
-      createRetryableImgSlot(doc, avatarPath, {
-        slotClass: 'img-slot cast-face',
-        alt: person.name,
-        fallbackLabel: person.name.slice(-2),
-        compact: true,
-      })
-    );
+    if (!isMinimal) {
+      const avatarPath = resolveActorAvatarRelPath(person.name, roverVariant);
+      li.append(
+        createRetryableImgSlot(doc, avatarPath, {
+          slotClass: 'img-slot cast-face',
+          alt: person.name,
+          fallbackLabel: person.name.slice(-2),
+          compact: true,
+        })
+      );
+    }
     const subText = [person.activity, person.identity, person.mood].find((v) => v && !/^等待AI/.test(v)) || '';
     const by = el(doc, 'span', 'cast-by');
     by.append(el(doc, 'b', '', person.name));
@@ -76,6 +79,9 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
     );
     const regionId = cat.regionId || 'jin';
     const verStr = cInfo.sourceVer || cat.sourceVer || '1.0';
+    const questType = cat.questType || cInfo.questType || 'character';
+    const kindLabel = questType === 'character' ? '伴星' : '支线';
+    const displayTitle = getSideQuestDisplayName({ ...cInfo, questType }) || cInfo.character;
     const progress = isLive
       ? { state: 'current', label: activeInfo?.pendingOffer ? '待确认推进' : '进行中', cls: 'is-state-current' }
       : cInfo.completed
@@ -84,25 +90,28 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
     return {
       kind: 'companion',
       character: cInfo.character,
+      questType,
+      kindLabel,
+      displayTitle,
       completed: Boolean(cInfo.completed),
-      title: partObj.title || `${cInfo.character}伴星 - ${cInfo.title || cat.title}`,
-      eyebrow: `v${verStr} · ${cInfo.character} · 伴星任务${parts.length > 1 ? `（第 ${actIdx + 1}/${parts.length} 幕）` : ''}`,
+      title: partObj.title || displayTitle,
+      eyebrow: `v${verStr} · ${questType === 'side' ? displayTitle : cInfo.character} · ${kindLabel}${parts.length > 1 ? `（第 ${actIdx + 1}/${parts.length} 幕）` : ''}`,
       regionName: `${getRegionMeta(regionId).name} · v${verStr}`,
-      place: cat.place || '',
-      date: '',
-      summary: cat.summary || '',
+      place: partObj.place || cat.place || '',
+      date: partObj.date || cat.date || '',
+      summary: partObj.summary || cat.summary || '',
       originNote: cInfo.completed
-        ? '已完成此伴星，角色记忆已解锁，可随时重新体验。'
-        : '独立伴星篇章，可在后日谈中随时开启，不占主线进度。',
-      cast: Array.isArray(cat.cast) ? cat.cast : [cInfo.character],
+        ? '已完成此支线，相关回忆已解锁，可随时重新体验。'
+        : '独立支线篇章，可在后日谈中随时开启，不占主线进度。',
+      cast: Array.isArray(partObj.cast) && partObj.cast.length > 0 ? partObj.cast : Array.isArray(cat.cast) ? cat.cast : [cInfo.character],
       scenes: Array.isArray(partObj.scenes) ? partObj.scenes : [],
       openings: [],
-      artRelPath: resolveChapterArtRelPath(cat, roverVariant, regionId),
+      artRelPath: resolveChapterArtRelPath({ ...cat, ...partObj }, roverVariant, regionId),
       parts,
       actIdx,
       isLive,
       progress,
-      backLabel: '‹ 返回伴星',
+      backLabel: '‹ 返回支线',
     };
   }
 
@@ -120,7 +129,7 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
     place: row?.place || '',
     date: row?.date || '',
     summary: row?.summary || stripSceneColon(row?.scenes?.[0]) || row?.title || '',
-    originNote: row?.isOptional ? '可选纪闻/外传篇章，独立于主线推进。' : '',
+    originNote: row?.isOptional ? '可选支线篇章，独立于主线推进。' : '',
     cast: row?.cast || [],
     scenes: (row?.scenes || []).map(stripSceneColon).filter(Boolean),
     openings: row?.openings || [],
@@ -134,7 +143,7 @@ function resolveFolioModel(focusTarget, activeInfo, companionList, roverVariant)
 }
 
 /**
- * 计算同地区相邻章节或双幕伴星上下幕只读预览目标
+ * 计算同地区相邻章节或支线多幕上下幕只读预览目标
  */
 export function resolveAdjacentFolioTarget(focusTarget, rows, companionList, dir) {
   if (!focusTarget || (dir !== -1 && dir !== 1)) return null;
@@ -190,6 +199,7 @@ export function renderFolioView({
         more: Boolean(panel.querySelector('.stage-more')?.open),
         hint: Boolean(panel.querySelector('.hint-details')?.open),
         lead: Boolean(panel.querySelector('.folio-lead-fold')?.open),
+        effect: Boolean(panel.querySelector('.effect-editor')?.open),
       }
     : null;
 
@@ -228,23 +238,27 @@ export function renderFolioView({
   const left = el(doc, 'div', 'folio-left');
   const right = el(doc, 'div', 'folio-right');
 
-  const hero = el(doc, 'div', 'folio-hero img-slot');
-  hero.setAttribute('data-img-box', 'true');
-  const heroImg = doc.createElement('img');
-  heroImg.alt = model.title;
-  heroImg.draggable = false;
-  heroImg.dataset.assetPath = model.artRelPath;
-  heroImg.dataset.imgState = 'loading';
-  heroImg.src = resolveAssetUrl(model.artRelPath, 0);
-  const heroFallback = el(doc, 'span', 'img-fallback');
-  heroFallback.style.justifyContent = 'flex-start';
-  heroFallback.style.paddingTop = '18px';
-  heroFallback.append(el(doc, 'span', '', '章节插画加载失败'), btn(doc, '点击重试', 'img-retry-btn', 'retry-img'));
+  const hero = el(doc, 'div', isMinimal ? 'folio-hero is-minimal' : 'folio-hero img-slot');
   const titleWrap = el(doc, 'div', 'folio-title');
   const titleMeta = el(doc, 'div', 'folio-title-meta');
   titleMeta.append(el(doc, 'span', 'eyebrow', model.eyebrow), createStatePill(doc, model.progress));
   titleWrap.append(titleMeta, el(doc, 'h1', '', cleanChapterTitle(model.title)));
-  hero.append(heroImg, heroFallback, el(doc, 'div', 'folio-hero-scrim'), titleWrap);
+  if (isMinimal) {
+    hero.append(titleWrap);
+  } else {
+    hero.setAttribute('data-img-box', 'true');
+    const heroImg = doc.createElement('img');
+    heroImg.alt = model.title;
+    heroImg.draggable = false;
+    heroImg.dataset.assetPath = model.artRelPath;
+    heroImg.dataset.imgState = 'loading';
+    heroImg.src = resolveAssetUrl(model.artRelPath, 0);
+    const heroFallback = el(doc, 'span', 'img-fallback');
+    heroFallback.style.justifyContent = 'flex-start';
+    heroFallback.style.paddingTop = '18px';
+    heroFallback.append(el(doc, 'span', '', '章节插画加载失败'), btn(doc, '点击重试', 'img-retry-btn', 'retry-img'));
+    hero.append(heroImg, heroFallback, el(doc, 'div', 'folio-hero-scrim'), titleWrap);
+  }
 
   const meta = el(doc, 'div', 'folio-meta');
   if (model.place) meta.append(el(doc, 'span', '', model.place));
@@ -260,29 +274,29 @@ export function renderFolioView({
 
   let lead;
   if (isMinimal) {
-    lead = el(doc, 'details', 'folio-lead-fold');
+    lead = el(doc, 'details', 'folio-lead-fold folio-surface');
     lead.append(el(doc, 'summary', '', '剧情概览'), el(doc, 'p', '', model.summary));
     if (model.originNote) lead.append(el(doc, 'small', '', model.originNote));
   } else {
-    lead = el(doc, 'section', 'folio-lead');
+    lead = el(doc, 'section', 'folio-lead folio-surface');
     lead.append(el(doc, 'h2', '', '剧情概览'), el(doc, 'p', '', model.summary));
     if (model.originNote) lead.append(el(doc, 'small', '', model.originNote));
   }
 
   const presentPeople = model.isLive ? extractPresentCast(statData) : null;
   const peopleList = presentPeople !== null ? presentPeople : model.cast.map((name) => ({ name }));
-  const whoSec = el(doc, 'section', 'folio-cast');
+  const whoSec = el(doc, 'section', 'folio-cast folio-surface');
   whoSec.append(
     el(doc, 'h2', '', presentPeople !== null ? '在场人物' : '本篇登场人物'),
-    peopleList.length > 0 ? buildCastList(doc, peopleList, roverVariant) : el(doc, 'p', 'record-empty', '当前暂无在场人物。')
+    peopleList.length > 0 ? buildCastList(doc, peopleList, roverVariant, isMinimal) : el(doc, 'p', 'record-empty', '当前暂无在场人物。')
   );
   left.append(hero, meta, lead, whoSec);
 
   const plot = statData?.剧情 || {};
   const prog = plot.主线进度 || {};
-  const stageSec = el(doc, 'section', 'folio-stage');
+  const stageSec = el(doc, 'section', 'folio-stage folio-surface');
   const stageHead = el(doc, 'div', 'folio-section-head');
-  stageHead.append(el(doc, 'h2', '', '当前剧情'), el(doc, 'span', 'state-mark', model.isLive ? '当前现场' : '篇章预览'));
+  stageHead.append(el(doc, 'h2', '', '当前剧情'), el(doc, 'span', `state-mark${model.isLive ? '' : ' is-preview'}`, model.isLive ? '当前现场' : '篇章预览'));
 
   const nowEvent = model.isLive
     ? cleanLedgerDisplayValue(prog.当前事件) || model.scenes[0] || model.title
@@ -298,7 +312,7 @@ export function renderFolioView({
         ['当前时间', formatSolarisTime(statData?.世界?.当前时间 || '')],
       ])
     );
-    const modeLabel = activeInfo.activeCompanion ? '伴星支线' : activeInfo.isPostScript ? '后日谈' : '主线剧情';
+    const modeLabel = activeInfo.activeCompanion ? '支线任务' : activeInfo.isPostScript ? '后日谈' : '主线剧情';
     const floorText = depth <= 0 ? '开局阶段' : `第 ${depth} 轮对话`;
     const lockText = depth <= 0 ? '开始对话后即可操作' : statData?._trans_prompt ? '篇章过渡中（发送下一轮对话或撤销操作后解除）' : '正常';
     const more = el(doc, 'details', 'stage-more');
@@ -326,7 +340,9 @@ export function renderFolioView({
 
   right.append(stageSec);
   appendChoiceHints(doc, right);
-  right.append(buildJournalSection({ doc, hostWin, plot, model, ledgerTab, depth, disposables: folioDisposables, onSaveOffset: handlers.onSaveOffset }));
+  const journalSec = buildJournalSection({ doc, hostWin, plot, model, ledgerTab, depth, disposables: folioDisposables, onSaveOffset: handlers.onSaveOffset });
+  journalSec?.classList?.add('folio-surface');
+  right.append(journalSec);
 
   spread.append(left, right);
   scroll.append(spread);
@@ -334,16 +350,26 @@ export function renderFolioView({
   const dock = buildChapterDock(doc, model, activeInfo, statData, depth, brokenImageCount, folioDisposables, {
     ...handlers,
     isStale,
+    isMinimal,
   });
   panel.replaceChildren(top, scroll, dock);
   panel.dataset.folioKey = nextFolioKey;
   panel.setAttribute('aria-label', `${model.title} · 卷宗`);
+  const isEntering = prevId !== nextFolioKey;
+  if (isEntering) {
+    panel.classList.remove('is-entering');
+    void panel.offsetWidth;
+    panel.classList.add('is-entering');
+  } else {
+    panel.classList.remove('is-entering');
+  }
 
   if (openDetails) {
     if (openDetails.meta) { const d = panel.querySelector('.folio-meta details'); if (d) d.open = true; }
     if (openDetails.more) { const d = panel.querySelector('.stage-more'); if (d) d.open = true; }
     if (openDetails.hint) { const d = panel.querySelector('.hint-details'); if (d) d.open = true; }
     if (openDetails.lead) { const d = panel.querySelector('.folio-lead-fold'); if (d) d.open = true; }
+    if (openDetails.effect) { const d = panel.querySelector('.effect-editor'); if (d) d.open = true; }
   }
 
   if (prevId === nextFolioKey) {

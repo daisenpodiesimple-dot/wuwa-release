@@ -88,6 +88,13 @@ export const JOURNEY_ART_PATHS = Object.freeze({
   'node-410030-f': 'JourneyArt/nodes/node_410030_f.webp',
   'node-410040': 'JourneyArt/nodes/node_410040.webp',
   'node-410050': 'JourneyArt/nodes/node_410050.webp',
+  'sq-fallen-leaves': 'JourneyArt/nodes/sq_fallen_leaves.webp',
+  'sq-old-man-whale': 'JourneyArt/nodes/sq_old_man_whale.webp',
+  'sq-old-man-whale-f': 'JourneyArt/nodes/sq_old_man_whale_f.webp',
+  'sq-your-summer': 'JourneyArt/nodes/sq_your_summer.webp',
+  'sq-zephyr-journey': 'JourneyArt/nodes/sq_zephyr_journey.webp',
+  'sq-edgerunners': 'JourneyArt/nodes/sq_edgerunners.webp',
+  'sq-moonlike-heart': 'JourneyArt/nodes/sq_moonlike_heart.webp',
 });
 
 export const ACTOR_AVATAR_PATHS = Object.freeze({
@@ -187,7 +194,7 @@ function resolveArtKey(keyOrPath) {
 
 /**
  * 根据章节元数据与漂泊者性别变体解析章节题图相对路径
- * @param {string | { art?: string, femaleArt?: string, regionId?: string } | null | undefined} meta
+ * @param {string | { art?: string, femaleArt?: string, artF?: string, regionId?: string, region?: string } | null | undefined} meta
  * @param {'m' | 'f' | 'neutral'} [roverVariant='m']
  * @param {string} [regionFallbackKey='cover-jin']
  * @returns {string}
@@ -198,11 +205,13 @@ export function getChapterArtPath(meta, roverVariant = 'm', regionFallbackKey = 
   if (typeof meta === 'string') return resolveArtKey(meta) || fallback;
 
   const variant = normalizeVariant(roverVariant);
-  if (variant === 'neutral' && meta.femaleArt) {
-    return (meta.regionId && resolveArtKey(`scene-${meta.regionId}`)) || fallback;
+  const femaleKey = meta.femaleArt || meta.artF;
+  const regKey = meta.regionId || meta.region;
+  if (variant === 'neutral' && femaleKey) {
+    return (regKey && resolveArtKey(`scene-${regKey}`)) || fallback;
   }
-  if (variant === 'f' && meta.femaleArt) {
-    return resolveArtKey(meta.femaleArt) || resolveArtKey(meta.art) || fallback;
+  if (variant === 'f' && femaleKey) {
+    return resolveArtKey(femaleKey) || resolveArtKey(meta.art) || fallback;
   }
   return resolveArtKey(meta.art) || fallback;
 }

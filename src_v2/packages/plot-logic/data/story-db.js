@@ -12,8 +12,14 @@ import {
   cleanRawChapterTitle,
   formatStoryDisplayString,
   mergeCompanionMaps,
+  resolveStoryPartIdx,
+  resolveWeightPartNum,
   runComputeNextStoryStep,
 } from '../core/story-step-engine.js';
+
+export { resolveStoryPartIdx, resolveWeightPartNum };
+
+const SIDE_TITLE_TAG_RE = /\[\s*(?:支线|伴星)\s*\]/;
 
 export const rawStoryText = `
 v1.0 Part 1: 但觉今州胜旧州 (上)
@@ -154,18 +160,33 @@ export function parseWorldbookEntriesToStoryMap(entries) {
   const items = [];
   for (const entry of entries) {
     const rawName = String(entry?.name || entry?.comment || '').trim();
-    if (!rawName.includes('✍️') || /\(繁\)|（繁）/.test(rawName)) continue;
+    if (!rawName.includes('✍️')) continue;
+    if (/\(繁\)|（繁）/.test(rawName)) continue;
+
     const match = rawName.match(/✍️\s*v(\d+)\.(\d+)[\s_]*[Pp](?:art\s*)?(\d+)\s*(?:[：:]|\s+)\s*(.+)$/);
     if (!match) continue;
-    const partNum = parseInt(match[3], 10);
+
+    const [, majorStr, minorStr, partStr, rawTitleText] = match;
+    const verStr = `${majorStr}.${minorStr}`;
+    const partNum = parseInt(partStr, 10);
     if (!Number.isFinite(partNum) || partNum < 1) continue;
+
+    const hasSideTag = SIDE_TITLE_TAG_RE.test(rawName);
+    const strippedTitle = rawTitleText.replace(/^\s*(?:\[\s*(?:支线|伴星)\s*\]\s*)+/, '').trim();
+    const cleanTitle = cleanRawChapterTitle(strippedTitle);
+    const isSide = hasSideTag || cleanTitle.includes('伴星');
+    const weightPartNum =
+      verStr === '3.4' && cleanTitle.includes('我们选择天空') && partNum < 4 ? partNum + 3 : partNum;
+
     items.push({
-      major: parseInt(match[1], 10),
-      minor: parseInt(match[2], 10),
-      verStr: `${match[1]}.${match[2]}`,
+      major: parseInt(majorStr, 10),
+      minor: parseInt(minorStr, 10),
+      verStr,
       partNum,
-      cleanTitle: cleanRawChapterTitle(match[4]),
+      weightPartNum,
+      cleanTitle,
       entryName: rawName,
+      metaKind: isSide ? 'side' : '',
     });
   }
   return buildMapsFromParsedItems(items);

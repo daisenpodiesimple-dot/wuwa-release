@@ -1,10 +1,12 @@
 /**
  * @file confirm-dialog.js
- * @description 嵌套确认弹窗（推进/后日谈二选一/AI推进建议/伴星提醒/撤回）与全章节快速跳转弹窗
+ * @description 嵌套确认弹窗（推进/后日谈二选一/AI推进建议/支线提醒/撤回）与全章节快速跳转弹窗
  */
 
+import { getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
 import { DisposableStore } from '../../../shared/utils/dom.js';
-import { computeSkippedVersions } from '../core/jump-handoff.js';
+import { COMPANION_CATALOG } from '../data/catalog.js';
+import { computeJumpContextPlan } from '../core/jump-handoff.js';
 import { appendChoiceHints } from './folio-ledger.js';
 import { applyDialogSwipeShield } from './interaction-utils.js';
 import { btn, createRetryableImgSlot, el, resolveActorAvatarRelPath, stripSceneColon } from './ui-helpers.js';
@@ -16,7 +18,37 @@ function formatSyncVersionRange(versions) {
   return `v${list[0]} ~ v${list[list.length - 1]}`;
 }
 
-function createWbSyncBox(doc, initialVersions = [], defaultChecked = true) {
+function normalizeSyncPlan(input) {
+  if (Array.isArray(input)) {
+    const vers = input.filter(Boolean);
+    const label = formatSyncVersionRange(vers);
+    return {
+      skippedFullVersions: vers,
+      skippedLeadingParts: [],
+      skippedRangeLabels: label ? [label] : [],
+      hasSkippedContext: vers.length > 0,
+    };
+  }
+  const vers = Array.isArray(input?.skippedFullVersions)
+    ? input.skippedFullVersions.filter(Boolean)
+    : Array.isArray(input?.skippedVersions)
+      ? input.skippedVersions.filter(Boolean)
+      : [];
+  const parts = Array.isArray(input?.skippedLeadingParts) ? input.skippedLeadingParts.filter(Boolean) : [];
+  const labels = Array.isArray(input?.skippedRangeLabels) && input.skippedRangeLabels.length > 0
+    ? input.skippedRangeLabels.filter(Boolean)
+    : vers.length > 0
+      ? [formatSyncVersionRange(vers)]
+      : [];
+  return {
+    skippedFullVersions: vers,
+    skippedLeadingParts: parts,
+    skippedRangeLabels: labels,
+    hasSkippedContext: vers.length > 0 || parts.length > 0,
+  };
+}
+
+function createWbSyncBox(doc, initialPlan = [], defaultChecked = true) {
   const box = el(doc, 'div', 'jump-wb-sync-box');
   const row = el(doc, 'label', 'jump-wb-sync-row');
   const checkbox = doc.createElement('input');
@@ -29,24 +61,29 @@ function createWbSyncBox(doc, initialVersions = [], defaultChecked = true) {
   row.append(checkbox, textWrap);
   box.append(row);
 
-  let currentVersions = [];
-  const update = (versions, preserveChecked = false) => {
-    currentVersions = Array.isArray(versions) ? versions.filter(Boolean) : [];
-    const hasSkipped = currentVersions.length > 0;
-    box.hidden = !hasSkipped;
-    if (hasSkipped) {
-      const range = formatSyncVersionRange(currentVersions);
-      titleEl.textContent = `自动临时载入跳过版本的剧情梗概（${range}，发送过渡消息 1 轮后自动关闭）`;
+  let currentPlan = normalizeSyncPlan(initialPlan);
+  const update = (planInput, preserveChecked = false) => {
+    currentPlan = normalizeSyncPlan(planInput);
+    box.hidden = !currentPlan.hasSkippedContext;
+    if (currentPlan.hasSkippedContext) {
+      const range = currentPlan.skippedRangeLabels.join('、') || formatSyncVersionRange(currentPlan.skippedFullVersions);
+      titleEl.textContent = `自动临时载入跳过章节的剧情梗概（${range}，发送过渡消息 1 轮后自动关闭）`;
       if (!preserveChecked) checkbox.checked = Boolean(defaultChecked);
     }
   };
-  update(initialVersions, false);
+  update(initialPlan, false);
 
   return {
     box,
     checkbox,
     update,
-    getVersions: () => [...currentVersions],
+    getVersions: () => [...currentPlan.skippedFullVersions],
+    getPlan: () => ({
+      skippedFullVersions: [...currentPlan.skippedFullVersions],
+      skippedLeadingParts: [...currentPlan.skippedLeadingParts],
+      skippedRangeLabels: [...currentPlan.skippedRangeLabels],
+      hasSkippedContext: currentPlan.hasSkippedContext,
+    }),
   };
 }
 
@@ -60,7 +97,7 @@ function mountConfirmDialog(shadowRoot, dialog) {
 }
 
 /**
- * 打开嵌套确认弹窗（支持单选、版本末二选一、伴星新解锁提醒与 AI 拒绝按钮）
+ * 打开嵌套确认弹窗（支持单选、版本末二选一、支线新解锁提醒与 AI 拒绝按钮）
  */
 export function openConfirmDialog(shadowRoot, options) {
   const doc = shadowRoot?.ownerDocument;
@@ -125,29 +162,31 @@ export function openConfirmDialog(shadowRoot, options) {
 
   if (Array.isArray(unlockedCompanions) && unlockedCompanions.length > 0) {
     const box = el(doc, 'div', 'confirm-unlock-box');
-    box.append(el(doc, 'strong', '', '本阶段已解锁伴星任务'));
+    box.append(el(doc, 'strong', '', '本阶段已解锁支线任务'));
     const avatarList = el(doc, 'div', 'confirm-unlock-list');
     for (const c of unlockedCompanions) {
       const item = el(doc, 'div', 'confirm-unlock-item');
-      const avatarPath = resolveActorAvatarRelPath(c.character, roverVariant);
+      const cat = COMPANION_CATALOG?.[c.character];
+      const avatarPath = cat?.avatars?.[0] || resolveActorAvatarRelPath(c.character, roverVariant);
+      const displayLabel = getSideQuestDisplayName(c) || c.title || c.character;
       item.append(
         createRetryableImgSlot(doc, avatarPath, {
           slotClass: 'img-slot confirm-unlock-avatar',
-          alt: c.character,
+          alt: displayLabel,
           fallbackLabel: c.character.slice(-2),
           compact: true,
         }),
-        el(doc, 'span', '', `${c.character}《${c.title}》`)
+        el(doc, 'span', '', displayLabel)
       );
       avatarList.append(item);
     }
-    box.append(avatarList, el(doc, 'span', '', '进入后日谈后可在「伴星支线」随时开启体验。'));
+    box.append(avatarList, el(doc, 'span', '', '进入后日谈后可在「支线」页随时开启体验。'));
     dialog.append(box);
   }
 
-  const syncSkipped = Array.isArray(wbSyncPreview?.skippedVersions) ? wbSyncPreview.skippedVersions : [];
-  const syncBox = syncSkipped.length > 0
-    ? createWbSyncBox(doc, syncSkipped, wbSyncPreview?.defaultChecked !== false)
+  const previewPlan = normalizeSyncPlan(wbSyncPreview?.jumpPlan || wbSyncPreview);
+  const syncBox = previewPlan.hasSkippedContext
+    ? createWbSyncBox(doc, previewPlan, wbSyncPreview?.defaultChecked !== false)
     : null;
   if (syncBox) dialog.append(syncBox.box);
 
@@ -174,9 +213,21 @@ export function openConfirmDialog(shadowRoot, options) {
   store.listen(goBtn, 'click', () => {
     if (!selected && choices.length > 0) return;
     const picked = selected;
-    const wbMeta = syncBox
-      ? { syncSkippedSummaries: Boolean(syncBox.checkbox.checked), skippedVersions: syncBox.getVersions() }
-      : { syncSkippedSummaries: false, skippedVersions: [] };
+    const plan = syncBox ? syncBox.getPlan() : null;
+    const wbMeta = plan
+      ? {
+          syncSkippedSummaries: Boolean(syncBox.checkbox.checked),
+          skippedVersions: plan.skippedFullVersions,
+          skippedLeadingParts: plan.skippedLeadingParts,
+          skippedRangeLabels: plan.skippedRangeLabels,
+          jumpPlan: plan,
+        }
+      : {
+          syncSkippedSummaries: false,
+          skippedVersions: [],
+          skippedLeadingParts: [],
+          skippedRangeLabels: [],
+        };
     finishClose();
     onConfirm?.(picked, wbMeta);
   });
@@ -264,7 +315,7 @@ export function openJumpModalDialog(shadowRoot, { storyMap, currentVerIdx, curre
     isPostScript: Boolean(currentIsPS),
     version: fromVer,
   };
-  const computeCurrentSkipped = () => {
+  const computeCurrentPlan = () => {
     const targetVer = storyMap[selectedV]?.version || '';
     const toInfo = {
       majorVerIdx: selectedV,
@@ -272,16 +323,16 @@ export function openJumpModalDialog(shadowRoot, { storyMap, currentVerIdx, curre
       isPostScript: Boolean(psCheck.checked),
       version: targetVer,
     };
-    return computeSkippedVersions(fromInfo, toInfo, storyMap);
+    return computeJumpContextPlan(fromInfo, toInfo, storyMap);
   };
 
-  const syncBox = createWbSyncBox(doc, computeCurrentSkipped(), true);
+  const syncBox = createWbSyncBox(doc, computeCurrentPlan(), true);
   let userTouchedSync = false;
   store.listen(syncBox.checkbox, 'change', () => {
     userTouchedSync = true;
   });
   const refreshWbSync = () => {
-    syncBox.update(computeCurrentSkipped(), userTouchedSync);
+    syncBox.update(computeCurrentPlan(), userTouchedSync);
   };
 
   store.listen(listBox, 'click', (e) => {
@@ -318,7 +369,7 @@ export function openJumpModalDialog(shadowRoot, { storyMap, currentVerIdx, curre
     const idx = sceneSelect.selectedIndex;
     const pickedScene = idx > 0 ? currentScenes[idx - 1] || sceneSelect.value || '' : '';
     const nextScene = idx > 0 ? currentScenes[idx] || '' : '';
-    const skippedVersions = computeCurrentSkipped();
+    const plan = computeCurrentPlan();
     const choice = {
       v: selectedV,
       p: selectedP,
@@ -327,8 +378,11 @@ export function openJumpModalDialog(shadowRoot, { storyMap, currentVerIdx, curre
       nextSceneLabel: nextScene,
     };
     const wbMeta = {
-      syncSkippedSummaries: skippedVersions.length > 0 && Boolean(syncBox.checkbox.checked),
-      skippedVersions,
+      syncSkippedSummaries: plan.hasSkippedContext && Boolean(syncBox.checkbox.checked),
+      skippedVersions: plan.skippedFullVersions,
+      skippedLeadingParts: plan.skippedLeadingParts,
+      skippedRangeLabels: plan.skippedRangeLabels,
+      jumpPlan: plan,
     };
     finishClose();
     onConfirmJump?.(choice, wbMeta);

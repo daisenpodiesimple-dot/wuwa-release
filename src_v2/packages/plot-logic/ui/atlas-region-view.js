@@ -1,40 +1,49 @@
 /**
  * @file atlas-region-view.js
- * @description Atlas 地区总览轨道与 Region 主线/可选分支时间轴渲染（桌面横滑+贝塞尔分支 / 移动纵轴列表）
+ * @description Atlas 地区总览声波轨道、Route 路线分支树调度与简洁模式零头图视图分发
  */
 
 import { OPTIONAL_BRANCH_ANCHORS, REGIONS, getRegionForVersion } from '../data/catalog.js';
+import { buildRegionProgressStats, buildUnifiedSideQuestList } from './branch-tree-model.js';
+import { wireHorizontalDrag } from './interaction-utils.js';
+import { renderMinimalAtlasView, renderMinimalRouteView } from './minimal-views.js';
+import { bindAtlasWaveConnectors, bindRouteTreeConnectors, makeAtlasOrbStarsSvg } from './tree-svg-connectors.js';
 import {
-  bindBranchForkLines,
-  drawAtlasRibbonLayers,
-  mountAtlasParallaxSeals,
-  wireHorizontalDrag,
-} from './interaction-utils.js';
-import {
-  applyReliableBgVar,
-  btn,
-  cleanChapterTitle,
-  el,
-  getRegionMeta,
-  getStoryCatalogEntry,
-  resolveChapterArtRelPath,
-  resolveRegionCoverPath,
-  resolveRegionRomanPath,
-  resolveRegionScenePath,
-  resolveRegionSealPath,
+  applyReliableBgVar, btn, cleanChapterTitle, el, getRegionMeta, getStoryCatalogEntry,
+  resolveChapterArtRelPath, resolveRegionCoverPath, resolveRegionRomanPath, resolveRegionSealPath,
 } from './ui-helpers.js';
-import {
-  buildMinimalControlBar,
-  buildMinimalVersionCard,
-  buildVersionGroups,
-  renderGroupedRegionRail,
-} from './version-stack-view.js';
+import { buildVersionGroups, formatStackCountLabel, renderGroupedRegionRail } from './version-stack-view.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const STATUS_ICONS = Object.freeze({
+  done: 'M4.7 9.1 1.9 6.3l1-1 1.8 1.8 4.4-4.4 1 1z',
+  available: 'M6.6 2v4.6l1.7-1.7.9.9L6 9.1 2.8 5.8l.9-.9 1.7 1.7V2z',
+  current: 'M6 1.5 7.4 4.6 10.5 6 7.4 7.4 6 10.5 4.6 7.4 1.5 6 4.6 4.6z',
+  future: 'M6 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
+});
 
 function sanitizeKindLabel(raw) {
-  return String(raw || '')
-    .replace(/\s*·\s*卡内行程/g, '')
-    .replace(/卡内行程/g, '')
-    .trim();
+  return String(raw || '').replace(/\s*·\s*卡内行程/g, '').replace(/卡内行程/g, '').trim();
+}
+
+function makeStatusBadgeSvg(doc, state) {
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('width', '11');
+  svg.setAttribute('height', '11');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = doc.createElementNS(SVG_NS, 'path');
+  p.setAttribute('fill', 'currentColor');
+  p.setAttribute('d', STATUS_ICONS[state] || STATUS_ICONS.future);
+  svg.append(p);
+  return svg;
+}
+
+function updateRailScrollVars(rail, shadowRoot) {
+  if (!rail || !shadowRoot) return;
+  const max = Math.max(0, (rail.scrollWidth || 0) - (rail.clientWidth || 0));
+  const bar = shadowRoot.querySelector('.bar');
+  if (bar) bar.style.setProperty('--at', `${(max ? (100 * (rail.scrollLeft || 0)) / max : 0).toFixed(2)}%`);
 }
 
 /**
@@ -53,17 +62,14 @@ export function buildMainlineRows(storyMap, roverVariant) {
       const id = `${version}/${p}`;
       const catalog = getStoryCatalogEntry(version, p);
       const anchorId = OPTIONAL_BRANCH_ANCHORS?.[id] || null;
-      const title = cleanChapterTitle(rawTitle);
-      const rawKind = catalog?.kindLabel || catalog?.kind || '';
-      const kindLabel = sanitizeKindLabel(rawKind) || (anchorId ? '支线' : '');
-      const scenes = Array.isArray(catalog?.scenes) ? catalog.scenes : [];
+      const kindLabel = sanitizeKindLabel(catalog?.kindLabel || catalog?.kind || '') || (anchorId ? '支线' : '');
       rows.push({
         id,
         version,
         p,
         vi,
         pi,
-        title,
+        title: cleanChapterTitle(rawTitle),
         regionId,
         isOptional: Boolean(anchorId),
         anchorId,
@@ -73,7 +79,7 @@ export function buildMainlineRows(storyMap, roverVariant) {
         date: catalog?.date || '',
         cast: Array.isArray(catalog?.cast) ? catalog.cast : [],
         openings: Array.isArray(catalog?.openings) ? catalog.openings : [],
-        scenes,
+        scenes: Array.isArray(catalog?.scenes) ? catalog.scenes : [],
         artRelPath: resolveChapterArtRelPath(catalog, roverVariant, regionId),
       });
     });
@@ -82,56 +88,43 @@ export function buildMainlineRows(storyMap, roverVariant) {
   return rows;
 }
 
-function renderAtlasRail(ctx) {
-  const { doc, rail, rows, companionList, activeMainRow, isStale, onBgError } = ctx;
+function renderAtlasRail({ doc, rail, rows, sideQuests, activeMainRow, isPostScript, isStale, onBgError }) {
   const regionList = Array.isArray(REGIONS) ? REGIONS : Object.values(REGIONS || {});
-  const activeRegionId = activeMainRow?.regionId || 'jin';
+  const stats = buildRegionProgressStats({ regions: regionList, storyRows: rows, activeMainRow, isPostScript, sideQuests });
 
-  const visibleRegions = regionList.filter((r) => rows.some((row) => !row.isOptional && row.regionId === r.id));
-  visibleRegions.forEach((r, idx) => {
-    const regionRows = rows.filter((row) => !row.isOptional && row.regionId === r.id);
-    const tracked = activeRegionId === r.id;
-    let reached = 0;
-    if (activeMainRow) {
-      for (const row of regionRows) {
-        if (row.vi < activeMainRow.vi || (row.vi === activeMainRow.vi && row.pi <= activeMainRow.pi)) {
-          reached += 1;
-        }
-      }
-    }
-
-    const tile = btn(doc, '', `tile territory${tracked ? ' tracked-territory' : ''}`, 'select-region', {
-      key: r.id,
-      regionId: r.id,
+  stats.forEach((stat, idx) => {
+    const tile = btn(doc, '', `tile territory${stat.isTracked ? ' tracked-territory' : ''} ${stat.cls}`, 'select-region', {
+      key: stat.id,
+      regionId: stat.id,
     });
-    tile.style.setProperty('--dy', `${[0, 44, -6, 34][idx % 4]}px`);
+    tile.style.setProperty('--dy', `${[0, 38, -12, 28][idx % 4]}px`);
 
-    const orb = el(doc, 'span', `orb${tracked ? ' is-live' : ''}`, tracked ? '' : '◇');
-    if (tracked) {
-      orb.append(el(doc, 'i', 'track-arrow'), el(doc, 'small', '', '追踪中'));
-    }
+    const orb = el(doc, 'span', `orb${stat.isTracked ? ' is-live' : ''}`);
+    orb.append(makeAtlasOrbStarsSvg(doc));
+    const stem = el(doc, 'span', 'stem');
+    stem.setAttribute('aria-hidden', 'true');
+
+    const head = el(doc, 'span', 'territory-head');
+    const seal = el(doc, 'span', 'territory-seal');
+    seal.setAttribute('aria-hidden', 'true');
+    applyReliableBgVar(seal, '--seal', resolveRegionSealPath(stat.id), isStale);
+    const count = el(doc, 'span', 'region-count');
+    count.append(el(doc, 'b', '', String(stat.reached)), el(doc, 'i', '', `/${stat.total}`));
+    head.append(seal, el(doc, 'span', 'region-name', stat.name), count);
 
     const plate = el(doc, 'span', 'plate');
     const print = el(doc, 'span', 'print');
-    applyReliableBgVar(print, '--cover', resolveRegionCoverPath(r.id), isStale, onBgError);
-    const roman = el(doc, 'span', 'chapter-roman');
-    applyReliableBgVar(roman, '--roman', resolveRegionRomanPath(r.id), isStale);
-    print.append(roman);
+    applyReliableBgVar(print, '--cover', resolveRegionCoverPath(stat.id), isStale, onBgError);
+    const statusBar = el(doc, 'span', `territory-status-bar is-${stat.state}`);
+    statusBar.append(makeStatusBadgeSvg(doc, stat.state), doc.createTextNode(stat.statusLabel));
+    const roman = el(doc, 'span', 'roman-plaque');
+    roman.setAttribute('aria-hidden', 'true');
+    applyReliableBgVar(roman, '--roman', resolveRegionRomanPath(stat.id), isStale);
+    print.append(statusBar, roman);
     plate.append(print);
 
-    const line = el(doc, 'span', 'region-line');
-    line.append(el(doc, 'span', 'region-name', r.name));
-    const count = el(doc, 'span', 'region-count');
-    count.append(el(doc, 'b', '', String(reached)), el(doc, 'i', '', `/${regionRows.length}`));
-    line.append(count);
-
-    tile.append(orb, el(doc, 'span', 'stem'), plate, line, el(doc, 'span', 'region-sub', r.subtitle));
-
-    const regionCompanions = companionList.filter((c) => (getRegionForVersion(c.sourceVer)?.id || 'jin') === r.id);
-    const pendingInRegion = regionCompanions.filter((c) => !c.completed);
-    if (pendingInRegion.length > 0) {
-      tile.append(el(doc, 'span', 'territory-comp-tag', `可体验伴星 ${pendingInRegion.length}`));
-    }
+    tile.append(orb, stem, head, plate, el(doc, 'span', 'region-sub', stat.subtitle));
+    if (stat.availableSideCount > 0) tile.append(el(doc, 'span', 'territory-comp-tag', `可接取支线 ${stat.availableSideCount}`));
     rail.append(tile);
   });
 }
@@ -141,69 +134,69 @@ function isVerticalRail(rail, hostWin) {
   return dir === 'column' || (rail.scrollHeight > rail.clientHeight + 8 && rail.scrollWidth <= rail.clientWidth + 8);
 }
 
-function renderMinimalStageView({ doc, railSlot, rows, companionList, activeInfo, bookmarkRowId, statData, depth = 0, expandedVersions = new Set(), minimalRegionFilter = 'all' }) {
-  const wrap = el(doc, 'div', 'minimal-stage');
-  const { groups } = buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId);
-  const expanded = expandedVersions instanceof Set ? expandedVersions : new Set();
-  const canAct = depth > 0 && !statData?._trans_prompt;
-  const regionList = Array.isArray(REGIONS) ? REGIONS : Object.values(REGIONS || {});
-  const visibleRegions = regionList.filter((r) => groups.some((g) => g.regionId === r.id));
-
-  const filterBar = el(doc, 'div', 'min-filter-bar');
-  const allBtn = btn(doc, '全部', 'min-filter-pill', 'filter-minimal-region', { regionId: 'all' });
-  allBtn.setAttribute('aria-pressed', String(minimalRegionFilter === 'all'));
-  filterBar.append(allBtn);
-  for (const reg of visibleRegions) {
-    const b = btn(doc, reg.name, 'min-filter-pill', 'filter-minimal-region', { regionId: reg.id });
-    b.setAttribute('aria-pressed', String(minimalRegionFilter === reg.id));
-    filterBar.append(b);
+function pickInitialMapTile(rail, { view, regionId, scrollToRegion, lastExpandedByRegion, expandedVersions, focusKey, scrollToKey, rows }) {
+  let pickedTile = null;
+  if (view === 'atlas') {
+    rail.querySelectorAll('.tile').forEach((tile) => {
+      const yes = Boolean(regionId && tile.dataset.key === regionId);
+      tile.classList.toggle('picked', yes);
+      tile.setAttribute('aria-pressed', String(yes));
+      if (yes && !pickedTile) pickedTile = tile;
+    });
+    return pickedTile;
   }
-  const locateBtn = btn(doc, '定位当前', 'btn-min-locate', 'minimal-scroll-current');
-  locateBtn.title = '滚动到当前进度版本';
-  filterBar.append(locateBtn);
-  wrap.append(filterBar, buildMinimalControlBar(doc, { activeInfo, statData, depth }));
 
-  const targetRegions = minimalRegionFilter && minimalRegionFilter !== 'all' ? visibleRegions.filter((r) => r.id === minimalRegionFilter) : visibleRegions;
-  for (const reg of targetRegions) {
-    const regGroups = groups.filter((g) => g.regionId === reg.id);
-    if (regGroups.length === 0) continue;
-    const sec = el(doc, 'section', 'min-region-section');
-    const regHead = el(doc, 'div', 'min-region-head');
-    regHead.append(el(doc, 'h2', '', getRegionMeta(reg.id).name), el(doc, 'span', '', `${regGroups.length} 个版本`));
-    const grid = el(doc, 'div', 'min-grid');
-    for (const grp of regGroups) grid.append(buildMinimalVersionCard(doc, grp, { expanded, activeInfo, bookmarkRowId, canAct }));
-    sec.append(regHead, grid);
-    wrap.append(sec);
+  if (scrollToRegion) {
+    const lastExpVer = lastExpandedByRegion instanceof Map
+      ? lastExpandedByRegion.get(scrollToRegion)
+      : lastExpandedByRegion?.[scrollToRegion] || '';
+    if (lastExpVer && expandedVersions instanceof Set && expandedVersions.has(lastExpVer)) {
+      pickedTile =
+        rail.querySelector(`.version-group-expanded[data-version="${lastExpVer}"] .tile.chapter.is-tracked`) ||
+        rail.querySelector(`.version-group-expanded[data-version="${lastExpVer}"] .tile.chapter`) ||
+        rail.querySelector(`.tile[data-region-id="${scrollToRegion}"][data-version="${lastExpVer}"]`);
+    }
+    if (!pickedTile && focusKey && rows.some((r) => r.id === focusKey && r.regionId === scrollToRegion)) {
+      pickedTile = [...rail.querySelectorAll('.tile')].find((tile) => {
+        if (tile.dataset.regionId && tile.dataset.regionId !== scrollToRegion) return false;
+        const actKeys = tile.dataset.actKeys ? tile.dataset.actKeys.split(',') : [];
+        return tile.dataset.key === focusKey || actKeys.includes(focusKey);
+      }) || null;
+    }
+    if (!pickedTile) pickedTile = rail.querySelector(`.tile[data-region-id="${scrollToRegion}"]`);
+    rail.querySelectorAll('.tile').forEach((tile) => {
+      const yes = Boolean(pickedTile && tile === pickedTile);
+      tile.classList.toggle('picked', yes);
+      tile.setAttribute('aria-pressed', String(yes));
+    });
+    return pickedTile;
   }
-  railSlot.replaceChildren(wrap);
+
+  const targetKey = scrollToKey || focusKey;
+  rail.querySelectorAll('.tile').forEach((tile) => {
+    const actKeys = tile.dataset.actKeys ? tile.dataset.actKeys.split(',') : [];
+    const yes = Boolean(targetKey && (tile.dataset.key === targetKey || actKeys.includes(targetKey)));
+    tile.classList.toggle('picked', yes);
+    tile.setAttribute('aria-pressed', String(yes));
+    if (yes && !pickedTile) pickedTile = tile;
+  });
+  return pickedTile;
 }
 
 /**
- * 渲染 Atlas / Region 轨道（含相册堆叠折叠与简洁模式），并绑定拖拽、视差、流光与滚动跟随
+ * 渲染 Atlas / Region 轨道（含官方声波、支线分支树、Bug #1 定位与零头图简洁模式）
  */
 export function renderMapStage(opts) {
   const {
-    shadowRoot,
-    hostWin,
-    view,
-    regionId,
-    rows,
-    companionList,
-    activeMainRow,
-    bookmarkRowId,
-    focusKey,
-    roverVariant,
-    isReducedMotion,
-    isStale,
-    stageDisposables,
-    onRegionScrollSync,
-    onBgError,
-    displayMode = 'full',
-    expandedVersions = new Set(),
-    minimalRegionFilter = 'all',
-    statData = null,
-    activeInfo = null,
-    depth = 0,
+    shadowRoot, hostWin, view = 'atlas', regionId = 'jin', rows = [], companionList = [], companionMap = null,
+    completedMap = null, activeCompanion, currentMainVer = '', isPostScript = false, gender = null,
+    activeMainRow = null, bookmarkRowId = null, focusKey = '', roverVariant = 'm',
+    isReducedMotion = () => false, isStale = () => false, stageDisposables,
+    onRegionScrollSync, onRegionBgSync, onBgError, displayMode = 'full',
+    expandedVersions = new Set(), expandedBranchAnchors = new Set(), lastExpandedByRegion = null,
+    justExpandedVersion = '', minimalRegionFilter = 'all', scrollToRegion = '', statData = null,
+    activeInfo = null, depth = 0, animateStage = false, skipAutoCenter = false,
+    forceCenterPicked = false, scrollToVersion = '', scrollToKey = '',
   } = opts;
 
   const doc = shadowRoot.ownerDocument;
@@ -213,76 +206,75 @@ export function renderMapStage(opts) {
 
   const normalizedMode = displayMode === 'minimal' ? 'minimal' : 'full';
   scene.dataset.displayMode = normalizedMode;
-  const regMeta = getRegionMeta(regionId);
-  scene.style.setProperty('--ink', regMeta.ink || '#a3b4c7');
+  scene.style.setProperty('--ink', getRegionMeta(regionId).ink || '#a3b4c7');
 
-  const effectiveActiveInfo =
-    activeInfo ||
-    (activeMainRow
-      ? { activeMainRow, majorVerIdx: activeMainRow.vi, partIdx: activeMainRow.pi, isPostScript: false }
-      : null);
+  const resolvedMainRow = activeMainRow || activeInfo?.activeMainRow || null;
+  const effectiveActiveInfo = activeInfo || (resolvedMainRow
+    ? { activeMainRow: resolvedMainRow, majorVerIdx: resolvedMainRow.vi, partIdx: resolvedMainRow.pi, isPostScript: Boolean(isPostScript) }
+    : null);
+
+  const sideQuests = buildUnifiedSideQuestList({
+    companionMap: Array.isArray(companionList) && companionList.length > 0 ? companionList : companionMap,
+    state: statData,
+    completedMap: completedMap || statData?.剧情?.已完成伴星,
+    activeCompanion: activeCompanion !== undefined ? activeCompanion : effectiveActiveInfo?.activeCompanion,
+    currentMainVer: currentMainVer || resolvedMainRow?.version || '',
+    isPostScript: Boolean(isPostScript || effectiveActiveInfo?.isPostScript),
+    gender: gender ?? roverVariant,
+    roverVariant,
+  });
 
   if (normalizedMode === 'minimal') {
-    renderMinimalStageView({
-      doc,
-      railSlot,
-      rows,
-      companionList,
-      activeInfo: effectiveActiveInfo,
-      bookmarkRowId,
-      statData,
-      depth,
-      expandedVersions,
-      minimalRegionFilter,
-    });
+    if (view === 'atlas') {
+      renderMinimalAtlasView({ doc, railSlot, rows, sideQuests, activeInfo: effectiveActiveInfo, animateStage });
+    } else {
+      const { groups } = buildVersionGroups(rows, companionList, effectiveActiveInfo, bookmarkRowId, sideQuests);
+      renderMinimalRouteView({
+        doc, railSlot, groups, sideQuests, activeInfo: effectiveActiveInfo, bookmarkRowId, statData, depth,
+        expandedVersions, expandedBranchAnchors, justExpandedVersion,
+        minimalRegionFilter: scrollToRegion || minimalRegionFilter || 'all',
+        animateStage, formatStackLabel: formatStackCountLabel,
+      });
+    }
     return;
   }
 
-  const rail = el(doc, 'div', 'rail');
+  const rail = el(doc, 'div', animateStage ? 'rail is-entering' : 'rail');
   rail.tabIndex = 0;
   rail.setAttribute('aria-label', view === 'atlas' ? '地区总览' : '主线与分支路线');
 
   if (view === 'atlas') {
-    renderAtlasRail({ doc, rail, rows, companionList, activeMainRow, isStale, onBgError });
+    renderAtlasRail({
+      doc, rail, rows, sideQuests, activeMainRow: resolvedMainRow,
+      isPostScript: Boolean(isPostScript || effectiveActiveInfo?.isPostScript), isStale, onBgError,
+    });
   } else {
     renderGroupedRegionRail({
-      doc,
-      rail,
-      rows,
-      companionList,
-      activeInfo: effectiveActiveInfo,
-      bookmarkRowId,
-      expandedVersions,
-      isStale,
-      onBgError,
+      doc, rail, rows, companionList, sideQuests, activeInfo: effectiveActiveInfo, bookmarkRowId,
+      expandedVersions, expandedBranchAnchors, justExpandedVersion, isStale, onBgError,
     });
   }
 
   railSlot.replaceChildren(rail);
-
   applyReliableBgVar(scene, '--region-seal', resolveRegionSealPath(regionId), isStale);
-
   const portraitRel = roverVariant === 'f' ? 'JourneyArt/atlas/atlas_rover_f.webp' : roverVariant === 'm' ? 'JourneyArt/atlas/atlas_rover_m.webp' : '';
   applyReliableBgVar(scene, '--rover-portrait', portraitRel, isStale);
-  applyReliableBgVar(
-    scene,
-    '--land',
-    view === 'atlas' && portraitRel ? portraitRel : resolveRegionScenePath(regionId),
-    isStale,
-    onBgError
-  );
   applyReliableBgVar(scene, '--base-texture', 'JourneyArt/atlas/bottom_terrain.webp', isStale);
-
+  stageDisposables.listen(rail, 'wheel', (e) => {
+    const drawer = e.target?.closest?.('.expanded-acts-drawer');
+    if (drawer && drawer.scrollHeight > drawer.clientHeight + 2 && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      e.stopImmediatePropagation();
+    }
+  }, { passive: true });
   wireHorizontalDrag(rail, shadowRoot, isReducedMotion, stageDisposables);
 
+  let syncedRegionId = scrollToRegion || regionId;
   if (view === 'atlas') {
-    drawAtlasRibbonLayers(shadowRoot, doc, stageDisposables);
-    mountAtlasParallaxSeals(rail, hostWin, isStale, stageDisposables);
+    bindAtlasWaveConnectors(rail, hostWin, stageDisposables);
   } else {
-    bindBranchForkLines(rail, hostWin, stageDisposables);
+    bindRouteTreeConnectors(rail, hostWin, stageDisposables);
     let followRaf = 0;
     let rafPending = false;
-    let syncedRegionId = regionId;
     const tiles = [...rail.querySelectorAll('.tile[data-region-id]')];
     const syncCenterRegion = () => {
       followRaf = 0;
@@ -296,67 +288,49 @@ export function renderMapStage(opts) {
         const r = t.getBoundingClientRect();
         if (!r.width && !r.height) continue;
         const dist = vertical ? Math.abs(r.top + r.height / 2 - center) : Math.abs(r.left + r.width / 2 - center);
-        if (dist < bestDist) {
-          best = t;
-          bestDist = dist;
-        }
+        if (dist < bestDist) { best = t; bestDist = dist; }
       }
       const nextRegId = best?.dataset?.regionId || rows.find((item) => item.id === best?.dataset?.key)?.regionId;
       if (nextRegId && nextRegId !== syncedRegionId) {
         syncedRegionId = nextRegId;
         onRegionScrollSync?.(nextRegId);
+        onRegionBgSync?.(nextRegId);
       }
     };
-    stageDisposables.listen(
-      rail,
-      'scroll',
-      () => {
-        if (followRaf || isStale()) return;
-        rafPending = true;
-        const id = hostWin.requestAnimationFrame(syncCenterRegion);
-        if (rafPending) followRaf = id;
-      },
-      { passive: true }
-    );
-    stageDisposables.add(() => {
-      if (followRaf) hostWin.cancelAnimationFrame(followRaf);
-    });
+    stageDisposables.listen(rail, 'scroll', () => {
+      if (followRaf || isStale()) return;
+      rafPending = true;
+      const id = hostWin.requestAnimationFrame(syncCenterRegion);
+      if (rafPending) followRaf = id;
+    }, { passive: true });
+    stageDisposables.add(() => { if (followRaf) hostWin.cancelAnimationFrame(followRaf); });
   }
 
-  // 键盘左右/Home/End 聚焦切换
   stageDisposables.listen(rail, 'keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const tiles = [...rail.querySelectorAll('.tile')];
     if (tiles.length === 0) return;
     let idx = tiles.indexOf(shadowRoot.activeElement);
-    if (e.key === 'Home') idx = 0;
-    else if (e.key === 'End') idx = tiles.length - 1;
-    else idx = Math.max(0, Math.min(tiles.length - 1, idx + (e.key === 'ArrowRight' ? 1 : -1)));
+    idx = e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : Math.max(0, Math.min(tiles.length - 1, idx + (e.key === 'ArrowRight' ? 1 : -1)));
     const picked = tiles[idx];
     picked?.focus?.({ preventScroll: true });
     scrollTileToCenter(rail, picked, isReducedMotion());
   });
 
-  // 高亮当前选中项并居中（兼容折叠版叠卡的 actKeys 集合）
-  const targetKey = view === 'atlas' ? regionId : focusKey;
-  let pickedTile = null;
-  rail.querySelectorAll('.tile').forEach((tile) => {
-    const actKeys = tile.dataset.actKeys ? tile.dataset.actKeys.split(',') : [];
-    const yes = Boolean(targetKey && (tile.dataset.key === targetKey || actKeys.includes(targetKey)));
-    tile.classList.toggle('picked', yes);
-    tile.setAttribute('aria-pressed', String(yes));
-    if (yes && !pickedTile) pickedTile = tile;
+  const pickedTile = pickInitialMapTile(rail, {
+    view, regionId, scrollToRegion, lastExpandedByRegion, expandedVersions, focusKey, scrollToKey, rows,
   });
-  if (pickedTile) {
+  if (pickedTile && (!skipAutoCenter || forceCenterPicked || scrollToVersion || scrollToKey || scrollToRegion)) {
     scrollTileToCenter(rail, pickedTile, true);
+    if (scrollToRegion) syncedRegionId = scrollToRegion;
+    updateRailScrollVars(rail, shadowRoot);
   }
 }
 
 export function scrollTileToCenter(rail, tile, instant = false) {
   if (!rail || !tile) return;
-  const compact = isVerticalRail(rail, rail.ownerDocument?.defaultView);
-  if (compact) {
+  if (isVerticalRail(rail, rail.ownerDocument?.defaultView)) {
     tile.scrollIntoView?.({ block: 'center', behavior: instant ? 'instant' : 'smooth' });
     return;
   }

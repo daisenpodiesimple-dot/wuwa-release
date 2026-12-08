@@ -77,7 +77,7 @@ export function resolveCurrentMainVersion(sd) {
 }
 
 /**
- * 汇总状态栏各入口所需的「漂泊行迹」版本、伴星统计与角标提醒状态
+ * 汇总状态栏各入口所需的「漂泊行迹」版本、支线统计与角标提醒状态
  * @param {Record<string, any> | null | undefined} sd
  */
 export function getPlotTrailEntrySummary(sd) {
@@ -102,9 +102,9 @@ export function getPlotTrailEntrySummary(sd) {
 
   let phaseLabel = '主线探索';
   if (activeCompanionChar) {
-    phaseLabel = activeCompanionChar.startsWith('伴星')
+    phaseLabel = activeCompanionChar.startsWith('支线')
       ? activeCompanionChar
-      : `伴星 · ${activeCompanionChar}`;
+      : `支线 · ${activeCompanionChar}`;
   } else if (isPostScript) {
     phaseLabel = version ? `v${version} · 后日谈` : '后日谈';
   } else if (version) {
@@ -113,8 +113,8 @@ export function getPlotTrailEntrySummary(sd) {
 
   const companionStatLabel =
     unlockedPendingCount > 0
-      ? `已完成伴星 ${completedCount}/${totalCount} · 待体验 ${unlockedPendingCount}`
-      : `已完成伴星 ${completedCount}/${totalCount}`;
+      ? `已完成支线 ${completedCount}/${totalCount} · 待体验 ${unlockedPendingCount}`
+      : `已完成支线 ${completedCount}/${totalCount}`;
 
   const showDockDot = Boolean((isPostScript && unlockedPendingCount > 0) || pendingAiAdvance);
 

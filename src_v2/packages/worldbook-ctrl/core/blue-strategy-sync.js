@@ -14,6 +14,7 @@ import {
   createEmptyTempJumpBlue,
 } from './state.js';
 import { matchSimpTradMode, isAutoBlueKeywordHit, extractSummaryVersion } from './entry-scanner.js';
+import { getNormalizedStoryMeta, getNormalizedSummaryMeta } from './wuwa-meta.js';
 import { getTempJumpSummaryState, TEMP_SUMMARIES_CHANGED_EVENT } from './jump-summary-bridge.js';
 import { applyStrategyChanges } from './worldbook-ops.js';
 
@@ -58,24 +59,45 @@ export async function syncAutoBlueStrategies(localData, displayText) {
   if (stories.length === 0 && summaries.length === 0) return false;
 
   const mode = SWITCHER_STATE.simpTradMode;
+  const displayStr = String(displayText || '');
+  const isPostScriptDisplay = /后日谈/.test(displayStr);
+
   const storyHits = stories
-    .filter(
-      (s) =>
-        s.enabled &&
-        matchSimpTradMode(s.simpTrad, mode) &&
-        !isProtectedBlueUid(s.uid) &&
-        isAutoBlueKeywordHit(s, displayText)
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    .map((s) => ({ item: s, meta: getNormalizedStoryMeta(s) }))
+    .filter(({ item: s, meta }) => {
+      if (!s.enabled || !matchSimpTradMode(meta.simpTrad, mode) || isProtectedBlueUid(s.uid)) {
+        return false;
+      }
+      if (!isAutoBlueKeywordHit(s, displayText)) return false;
+      if (meta.kind === 'side') {
+        if (isPostScriptDisplay) return false;
+        if (meta.ver && meta.act) {
+          const escapedVer = meta.ver.replace(/\./g, '\\.');
+          const exactPartRe = new RegExp(`v${escapedVer}\\s*(?:Part|P)\\s*${meta.act}(?!\\d)`, 'i');
+          if (!exactPartRe.test(displayStr)) return false;
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const sideRankA = a.meta.kind === 'side' ? 1 : 0;
+      const sideRankB = b.meta.kind === 'side' ? 1 : 0;
+      if (sideRankA !== sideRankB) return sideRankA - sideRankB;
+      return a.item.name.localeCompare(b.item.name, 'zh-CN');
+    })
+    .map(({ item }) => item);
 
   const summaryHits = summaries
-    .filter(
-      (s) =>
-        s.enabled &&
-        matchSimpTradMode(s.simpTrad, mode) &&
+    .filter((s) => {
+      if (!s.enabled) return false;
+      const meta = getNormalizedSummaryMeta(s);
+      if (meta.kind === 'side-summary') return false;
+      return (
+        matchSimpTradMode(meta.simpTrad, mode) &&
         !isProtectedBlueUid(s.uid) &&
         isAutoBlueKeywordHit(s, displayText)
-    )
+      );
+    })
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
 
   const candidates = [...storyHits, ...summaryHits];

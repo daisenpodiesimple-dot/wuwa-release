@@ -1,20 +1,27 @@
 /**
  * @file version-stack-view.js
- * @description 同版本多幕相册堆叠分组与 Region 折叠/原位展开渲染（含跨版本支线与伴星双向挂靠）
+ * @description 主线相册叠卡、原位展开与官方向下弯曲支线分支树渲染（PC 金轴垂枝 + 移动左轴缩进树）
  */
 
 import { getRegionForVersion } from '../data/catalog.js';
+import { buildUnifiedSideQuestList, compareSideQuestPriority, groupSideQuestsByAnchor } from './branch-tree-model.js';
+import { createMainlineWaveformSvg, makeMainlineNodeIcon, makeSideQuestNodeIcon } from './tree-svg-connectors.js';
 import {
-  applyReliableBgVar,
-  btn,
-  cleanChapterTitle,
-  createRetryableImgSlot,
-  createStatePill,
-  el,
-  extractVersionArcTitle,
-  resolveGroupProgressInfo,
-  resolveMainProgressInfo,
+  applyReliableBgVar, btn, cleanChapterTitle, createStatePill, el,
+  extractVersionArcTitle, getRegionMeta, resolveGroupProgressInfo, resolveMainProgressInfo, resolveRegionSealPath,
 } from './ui-helpers.js';
+
+const STATE_SORT_RANK = Object.freeze({ current: 0, postscript: 0, bookmarked: 0, available: 1, future: 2, done: 3 });
+const REGION_ROMAN_TEXT = Object.freeze({ jin: 'I', rina: 'II', lahai: 'III', meng: 'IV' });
+
+function toPillTone(state) {
+  if (state === 'done') return 'is-done';
+  if (state === 'available') return 'is-available';
+  if (state === 'future') return 'is-future';
+  if (state === 'postscript') return 'is-current is-postscript';
+  if (state === 'bookmarked') return 'is-current is-bookmarked';
+  return 'is-current';
+}
 
 function buildPillsByNodeId(rows, companionList) {
   const mainRows = rows.filter((r) => !r.isOptional);
@@ -40,13 +47,22 @@ function buildPillsByNodeId(rows, companionList) {
 }
 
 /**
- * 按版本号聚合同版本主线幕次，并挂靠伴星与可选分支
+ * 按版本号聚合同版本主线幕次，并挂靠统一支线与可选分支
  */
-export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId) {
+export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId, sideQuests = null) {
   const list = Array.isArray(rows) ? rows : [];
   const mainRows = list.filter((r) => !r.isOptional);
   const branchRows = list.filter((r) => r.isOptional);
   const pillsByNodeId = buildPillsByNodeId(list, companionList);
+  const resolvedSides = Array.isArray(sideQuests)
+    ? sideQuests
+    : buildUnifiedSideQuestList({
+        companionMap: companionList,
+        activeCompanion: activeInfo?.activeCompanion,
+        currentMainVer: activeInfo?.activeMainRow?.version || '',
+        isPostScript: Boolean(activeInfo?.isPostScript),
+      });
+  const sideByAnchor = groupSideQuestsByAnchor(resolvedSides);
 
   const byVer = new Map();
   for (const row of mainRows) {
@@ -63,18 +79,13 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
     const progress = resolveGroupProgressInfo(grp.acts, activeInfo, bookmarkRowId);
     const activeAct = progress.activeActIdx >= 0 ? grp.acts[progress.activeActIdx] : grp.acts[0];
     const actIds = new Set(grp.acts.map((a) => a.id));
-
     const companions = [];
     const seenChars = new Set();
     for (const act of grp.acts) {
       for (const comp of pillsByNodeId.get(act.id) || []) {
-        if (!seenChars.has(comp.character)) {
-          seenChars.add(comp.character);
-          companions.push(comp);
-        }
+        if (!seenChars.has(comp.character)) { seenChars.add(comp.character); companions.push(comp); }
       }
     }
-
     const forks = branchRows
       .filter((r) => actIds.has(r.anchorId))
       .map((forkRow) => ({ row: forkRow, anchorId: forkRow.anchorId, companions: pillsByNodeId.get(forkRow.id) || [] }));
@@ -90,41 +101,16 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
       progress,
       companions,
       forks,
+      sideQuests: sideByAnchor[grp.version] || [],
     });
   }
 
-  return { groups, pillsByNodeId };
+  return { groups, pillsByNodeId, sideByAnchor };
 }
 
 export function formatStackCountLabel(group) {
-  if (group.progress.activeActIdx >= 0) {
-    const cur = group.progress.activeActIdx + 1;
-    const total = group.acts.length;
-    return `第 ${cur}/${total} 幕`;
-  }
+  if (group.progress.activeActIdx >= 0) return `第 ${group.progress.activeActIdx + 1}/${group.acts.length} 幕`;
   return `${group.acts.length} 幕`;
-}
-
-function makePillBar(doc, companions) {
-  if (!Array.isArray(companions) || companions.length === 0) return null;
-  const pillBar = el(doc, 'div', 'chapter-comp-pills');
-  for (const c of companions) {
-    const pBtn = btn(doc, c.completed ? `✓ ${c.character}伴星` : `✦ ${c.character}伴星`, 'comp-anchor-pill', 'open-companion-folio', {
-      character: c.character,
-    });
-    pBtn.title = `${c.character}伴星：${c.title}`;
-    pillBar.append(pBtn);
-  }
-  return pillBar;
-}
-
-function makeBranchSvg(doc) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = doc.createElementNS(ns, 'svg');
-  svg.classList.add('fork-lines');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.append(doc.createElementNS(ns, 'path'), doc.createElementNS(ns, 'circle'));
-  return svg;
 }
 
 function makeTileBadges(doc, version, progress) {
@@ -133,275 +119,289 @@ function makeTileBadges(doc, version, progress) {
   return wrap;
 }
 
-function makeSingleChapterTile(doc, row, progress, { actBadgeText = '', isStale, onBgError }) {
+function makeMainlinePlateRow(doc, version, title, extraNode = null, { hideVerTag = false } = {}) {
+  const row = el(doc, 'span', 'node-plate-row');
+  const plate = el(doc, 'span', 'caption node-plate');
+  plate.append(makeMainlineNodeIcon(doc));
+  if (!hideVerTag) plate.append(el(doc, 'span', 'node-ver-tag', `v${version}`));
+  plate.append(el(doc, 'span', extraNode || hideVerTag ? 'node-title stack-title-text' : 'node-title', title));
+  if (extraNode) plate.append(extraNode);
+  row.append(createMainlineWaveformSvg(doc, 'left', 'gold'), plate, createMainlineWaveformSvg(doc, 'right', 'gold'));
+  return row;
+}
+
+function makeSingleChapterTile(doc, row, progress, { actBadgeText = '', isStale, onBgError, lazyRoot = null }) {
   const isTracked = progress.state === 'current' || progress.state === 'postscript';
   const tile = btn(doc, '', `tile chapter${isTracked ? ' is-tracked' : ''}`, 'open-main-folio', {
-    key: row.id,
-    vi: row.vi,
-    pi: row.pi,
-    regionId: row.regionId,
+    key: row.id, vi: row.vi, pi: row.pi, version: row.version, regionId: row.regionId,
   });
   const art = el(doc, 'span', 'print');
-  applyReliableBgVar(art, '--cover', row.artRelPath, isStale, onBgError);
+  applyReliableBgVar(art, '--cover', row.artRelPath, isStale, onBgError, { lazyRoot });
   if (actBadgeText) art.append(el(doc, 'span', 'act-badge', actBadgeText));
-  tile.append(
-    art,
-    makeTileBadges(doc, row.version, progress),
-    el(doc, 'span', 'caption', cleanChapterTitle(row.title)),
-    el(doc, 'span', 'pin', progress.state === 'done' ? '✓' : '◆')
-  );
+  tile.append(art, makeTileBadges(doc, row.version, progress), makeMainlinePlateRow(doc, row.version, cleanChapterTitle(row.title)), el(doc, 'span', 'pin', progress.state === 'done' ? '✓' : '◆'));
   return tile;
 }
 
-function makeCollapsedStackColumn(doc, group, { isStale, onBgError }) {
+function makeCollapsedStackColumn(doc, group, { isStale, onBgError, lazyRoot = null }) {
   const isTracked = group.progress.state === 'current' || group.progress.state === 'postscript';
   const activeAct = group.progress.activeActIdx >= 0 ? group.acts[group.progress.activeActIdx] : group.acts[0];
   const col = el(doc, 'div', `column is-stack ${group.progress.cls}`);
   col.dataset.version = group.version;
+  col.dataset.regionId = group.regionId;
 
   const tile = btn(doc, '', `tile chapter version-stack${isTracked ? ' is-tracked' : ''}`, 'toggle-version-stack', {
-    version: group.version,
-    key: activeAct.id,
-    actKeys: group.acts.map((a) => a.id).join(','),
-    regionId: group.regionId,
+    version: group.version, key: activeAct.id, actKeys: group.acts.map((a) => a.id).join(','), regionId: group.regionId,
   });
   tile.setAttribute('aria-expanded', 'false');
 
   const stackWrap = el(doc, 'span', 'print-stack-wrap');
   const art = el(doc, 'span', 'print');
-  applyReliableBgVar(art, '--cover', group.coverArtRelPath, isStale, onBgError);
-  art.append(el(doc, 'span', 'stack-count-badge', formatStackCountLabel(group)));
+  applyReliableBgVar(art, '--cover', group.coverArtRelPath, isStale, onBgError, { lazyRoot });
+  art.append(
+    el(doc, 'span', 'ver-corner-badge', `v${group.version}`),
+    el(doc, 'span', 'stack-count-badge', formatStackCountLabel(group))
+  );
   stackWrap.append(art);
 
-  const caption = el(doc, 'span', 'caption');
-  caption.append(el(doc, 'span', 'stack-title-text', group.versionTitle), el(doc, 'span', 'stack-expand-hint', `展开 ${group.acts.length} 幕 ▾`));
-  tile.append(stackWrap, makeTileBadges(doc, group.version, group.progress), caption, el(doc, 'span', 'pin', group.progress.state === 'done' ? '✓' : '◆'));
+  tile.append(
+    stackWrap,
+    makeTileBadges(doc, group.version, group.progress),
+    makeMainlinePlateRow(doc, group.version, group.versionTitle, null, { hideVerTag: true }),
+    el(doc, 'span', 'pin', group.progress.state === 'done' ? '✓' : '◆')
+  );
   col.append(tile);
-
-  const pillBar = makePillBar(doc, group.companions);
-  const hasQuickOpen = group.progress.activeActIdx >= 0;
-  if (hasQuickOpen || pillBar) {
-    const subRow = el(doc, 'div', 'stack-sub-row');
-    if (hasQuickOpen) subRow.append(btn(doc, '直达当前幕 ›', 'stack-quick-open-btn', 'open-main-folio', { vi: activeAct.vi, pi: activeAct.pi }));
-    if (pillBar) subRow.append(pillBar);
-    col.append(subRow);
-  }
   return col;
 }
 
-function makeBranchFan(doc, forkObj, orderIdx, { activeInfo, bookmarkRowId, isStale, onBgError }) {
-  const { row, anchorId, companions } = forkObj;
-  const progress = resolveMainProgressInfo(row, activeInfo, bookmarkRowId);
-  const isTracked = progress.state === 'current' || progress.state === 'postscript';
-  const fan = el(doc, 'div', `fan ${progress.cls}`);
-  fan.dataset.anchor = anchorId;
-  fan.dataset.order = String(orderIdx);
+function makeBranchNodeTile(doc, item, { activeInfo, bookmarkRowId, isStale, onBgError, lazyRoot = null }) {
+  const isFork = Boolean(item.isForkRow);
+  const row = isFork ? item.row : null;
+  const progress = isFork ? resolveMainProgressInfo(row, activeInfo, bookmarkRowId) : null;
+  const state = isFork ? progress.state : item.state;
+  const stateCls = isFork ? progress.cls : item.stateCls;
+  const stateLabel = isFork ? progress.label : item.stateLabel;
+  const isTracked = state === 'current' || state === 'postscript';
 
-  const card = btn(doc, '', `tile fork${isTracked ? ' is-tracked' : ''}`, 'open-main-folio', {
-    key: row.id,
-    vi: row.vi,
-    pi: row.pi,
-    regionId: row.regionId,
-  });
-  card.classList.add(orderIdx % 2 ? 'lane-upper' : 'lane-lower');
-  card.style.setProperty('--lane', `${[76, 23, 82, 18][orderIdx % 4]}%`);
+  const tile = isFork
+    ? btn(doc, '', `tile branch-node ${stateCls}${isTracked ? ' is-tracked' : ''}`, 'open-main-folio', {
+        key: row.id, vi: row.vi, pi: row.pi, version: row.version, regionId: row.regionId, anchor: row.anchorId || '',
+      })
+    : btn(doc, '', `tile branch-node ${stateCls}${isTracked ? ' is-tracked' : ''}`, 'open-companion-folio', {
+        character: item.key, questKey: item.key, key: `side:${item.key}`, regionId: item.regionId, unlockVer: item.unlockAtVer,
+      });
 
   const art = el(doc, 'span', 'print');
-  applyReliableBgVar(art, '--cover', row.artRelPath, isStale, onBgError);
-  card.append(
-    art,
-    makeTileBadges(doc, row.version, progress),
-    el(doc, 'span', 'caption', cleanChapterTitle(row.title)),
-    el(doc, 'span', 'pin', progress.state === 'done' ? '✓' : '◇')
-  );
-  if (row.kindLabel) card.append(el(doc, 'span', 'kind', row.kindLabel));
+  applyReliableBgVar(art, '--cover', isFork ? row.artRelPath : item.artRelPath, isStale, onBgError, { lazyRoot });
+  if (!isFork && item.actCount > 1) art.append(el(doc, 'span', 'stack-count-badge', `共 ${item.actCount} 幕`));
 
-  fan.append(makeBranchSvg(doc), card);
-  const forkPills = makePillBar(doc, companions);
-  if (forkPills) fan.append(forkPills);
-  return fan;
+  const badges = el(doc, 'span', 'tile-badges');
+  badges.append(el(doc, 'span', `branch-status-tab state-pill ${toPillTone(state)}`, stateLabel));
+
+  const plate = el(doc, 'span', 'caption node-plate');
+  const kindText = isFork ? row.kindLabel || '支线' : item.kindLabel || (item.questType === 'character' ? '伴星' : '支线');
+  const kindTag = el(doc, 'span', 'branch-kind-tag', kindText);
+  kindTag.dataset.questType = isFork ? 'side' : item.questType || 'side';
+  plate.append(
+    makeSideQuestNodeIcon(doc, isFork ? 'side' : item.questType),
+    kindTag,
+    el(doc, 'span', 'node-title', isFork ? cleanChapterTitle(row.title) : item.displayTitle)
+  );
+  tile.append(art, badges, plate);
+  return tile;
 }
 
-function makeExpandedGroupBox(doc, group, pillsByNodeId, { activeInfo, bookmarkRowId, isStale, onBgError }) {
-  const box = el(doc, 'div', `version-group-expanded ${group.progress.cls}`);
-  box.dataset.version = group.version;
+function makeBranchAnchorColumn(doc, anchorKey, regionId, items, opts, stateCls = '') {
+  const { expandedBranchAnchors, activeInfo, bookmarkRowId, isStale, onBgError } = opts;
+  const col = el(doc, 'div', `branch-anchor-col branch-cluster${stateCls ? ` ${stateCls}` : ''}`);
+  col.dataset.anchorVer = anchorKey;
+  col.dataset.regionId = regionId;
 
-  const head = el(doc, 'div', 'version-group-head');
-  const bar = el(doc, 'div', 'version-group-bar');
-  const titleWrap = el(doc, 'div', 'version-group-title');
-  titleWrap.append(el(doc, 'span', 'ver-badge', `v${group.version}`), el(doc, 'strong', '', group.versionTitle), createStatePill(doc, group.progress));
-  const collapseBtn = btn(doc, '收起 ▴', 'stack-collapse-btn', 'toggle-version-stack', { version: group.version });
-  collapseBtn.setAttribute('aria-expanded', 'true');
-  bar.append(titleWrap, collapseBtn);
-  head.append(bar);
-  box.append(head);
+  const isExpanded = expandedBranchAnchors instanceof Set && expandedBranchAnchors.has(anchorKey);
+  col.dataset.expanded = String(isExpanded);
+  const hasOverflow = items.length > 2;
+  const visible = hasOverflow && !isExpanded ? items.slice(0, 2) : items;
+  const hiddenCount = Math.max(0, items.length - visible.length);
 
-  const lastActId = group.acts[group.acts.length - 1]?.id;
-  const trailingForks = [];
-  let forkOrder = 0;
+  const nodesBox = el(doc, 'div', `branch-nodes${isExpanded ? ' is-branch-expanded' : ''}`);
+  for (const item of visible) {
+    nodesBox.append(makeBranchNodeTile(doc, item, { activeInfo, bookmarkRowId, isStale, onBgError }));
+  }
+  if (hasOverflow) {
+    const moreBtn = btn(doc, isExpanded ? '收起支线 ▴' : `+ 其余 ${hiddenCount} 条支线 ▾`, 'branch-more-btn', 'toggle-branch-group', { anchorVer: anchorKey });
+    moreBtn.setAttribute('aria-expanded', String(isExpanded));
+    nodesBox.append(moreBtn);
+  }
+  col.append(nodesBox);
+  return col;
+}
 
-  group.acts.forEach((act, idx) => {
-    const actProg = resolveMainProgressInfo(act, activeInfo, bookmarkRowId);
-    const subCol = el(doc, 'div', `act-subcol ${actProg.cls}`);
-    subCol.append(makeSingleChapterTile(doc, act, actProg, { actBadgeText: `第 ${act.p} 幕`, isStale, onBgError }));
-    const actPills = makePillBar(doc, pillsByNodeId.get(act.id));
-    if (actPills) subCol.append(actPills);
-    box.append(subCol);
-
-    const attached = group.forks.filter((f) => f.anchorId === act.id);
-    if (idx < group.acts.length - 1 && act.id !== lastActId) {
-      for (const f of attached) box.append(makeBranchFan(doc, f, forkOrder++, { activeInfo, bookmarkRowId, isStale, onBgError }));
-    } else {
-      trailingForks.push(...attached);
-    }
+function mergeCollapsedBranchItems(group, sideQuests, activeInfo, bookmarkRowId) {
+  const forks = (group.forks || []).map((f) => {
+    const prog = resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId);
+    return { isForkRow: true, row: f.row, sortRank: STATE_SORT_RANK[prog.state] ?? 2, isNewlyUnlocked: false, timelineOrder: -1 };
   });
+  return [...forks, ...(sideQuests || [])].sort(compareSideQuestPriority);
+}
 
-  return { box, trailingForks, nextForkOrder: forkOrder };
+function makeDrawerActTile(doc, act, progress, { isStale, onBgError, lazyRoot = null }) {
+  const isTracked = progress.state === 'current' || progress.state === 'postscript';
+  const tile = btn(doc, '', `tile chapter is-drawer-act ${progress.cls}${isTracked ? ' is-tracked' : ''}`, 'open-main-folio', {
+    key: act.id, vi: act.vi, pi: act.pi, version: act.version, regionId: act.regionId,
+  });
+  const art = el(doc, 'span', 'print drawer-act-thumb');
+  applyReliableBgVar(art, '--cover', act.artRelPath, isStale, onBgError, { lazyRoot });
+  art.append(el(doc, 'span', 'ver-corner-badge', `第 ${act.p} 幕`));
+
+  const badges = el(doc, 'span', 'tile-badges');
+  badges.append(createStatePill(doc, progress));
+
+  const body = el(doc, 'span', 'drawer-act-body caption node-plate');
+  const meta = el(doc, 'span', 'drawer-act-meta');
+  meta.append(el(doc, 'span', 'act-badge', `第 ${act.p} 幕`), createStatePill(doc, progress));
+  body.append(makeMainlineNodeIcon(doc), meta, el(doc, 'span', 'drawer-act-title node-title', cleanChapterTitle(act.title)));
+  tile.append(art, badges, body);
+  return tile;
+}
+
+function makeExpandedGroupBox(doc, group, opts) {
+  const { activeInfo, bookmarkRowId, isJustExpanded = false, isStale, onBgError, lazyRoot = null } = opts;
+  const isTracked = group.progress.state === 'current' || group.progress.state === 'postscript';
+  const box = el(doc, 'div', `version-group-expanded is-downward ${group.progress.cls}${isJustExpanded ? ' is-just-expanded' : ''}`);
+  box.dataset.version = group.version;
+  box.dataset.regionId = group.regionId;
+
+  const anchorCard = el(doc, 'div', `expanded-anchor-card ${group.progress.cls}${isTracked ? ' is-tracked' : ''}`);
+  anchorCard.dataset.action = 'toggle-version-stack';
+  anchorCard.dataset.version = group.version;
+  anchorCard.dataset.regionId = group.regionId;
+  anchorCard.setAttribute('role', 'button');
+  anchorCard.setAttribute('tabindex', '0');
+  anchorCard.setAttribute('aria-expanded', 'true');
+  anchorCard.title = '点击收起';
+  const anchorHead = el(doc, 'div', 'expanded-anchor-visual');
+  const anchorThumb = el(doc, 'span', 'print expanded-anchor-thumb');
+  applyReliableBgVar(anchorThumb, '--cover', group.coverArtRelPath, isStale, onBgError, { lazyRoot });
+  anchorThumb.append(
+    el(doc, 'span', 'ver-corner-badge', `v${group.version}`),
+    el(doc, 'span', 'stack-count-badge', formatStackCountLabel(group))
+  );
+  const anchorBadges = el(doc, 'span', 'tile-badges');
+  anchorBadges.append(createStatePill(doc, group.progress));
+  anchorHead.append(anchorThumb, anchorBadges);
+
+  const anchorPlateRow = el(doc, 'div', 'node-plate-row expanded-anchor-plate');
+  const anchorPlate = el(doc, 'div', 'caption node-plate');
+  anchorPlate.append(
+    makeMainlineNodeIcon(doc),
+    el(doc, 'strong', 'node-title', group.versionTitle)
+  );
+  const collapseBtn = btn(doc, '收起 ▴', 'stack-collapse-btn', 'toggle-version-stack', { version: group.version, regionId: group.regionId });
+  collapseBtn.setAttribute('aria-expanded', 'true');
+  anchorPlate.append(collapseBtn);
+  anchorPlateRow.append(createMainlineWaveformSvg(doc, 'left', 'gold'), anchorPlate, createMainlineWaveformSvg(doc, 'right', 'gold'));
+  anchorCard.append(anchorHead, anchorPlateRow);
+  box.append(anchorCard);
+
+  const drawer = el(doc, 'div', 'expanded-acts-drawer');
+  drawer.dataset.version = group.version;
+  drawer.dataset.regionId = group.regionId;
+  for (const act of group.acts) {
+    const actProg = resolveMainProgressInfo(act, activeInfo, bookmarkRowId);
+    drawer.append(makeDrawerActTile(doc, act, actProg, { isStale, onBgError, lazyRoot }));
+  }
+  box.append(drawer);
+
+  return { box, trailingForks: [...(group.forks || [])] };
+}
+
+function makeRegionDividerCol(doc, regionId, stateCls, { isStale, lazyRoot }) {
+  const meta = getRegionMeta(regionId);
+  const col = el(doc, 'div', `region-divider-col ${stateCls || ''}`.trim());
+  col.dataset.regionId = regionId;
+  col.setAttribute('aria-label', `地区章节：${meta.name}`);
+  if (meta.ink) col.style.setProperty('--region-ink', meta.ink);
+
+  const emblem = el(doc, 'span', 'region-divider-emblem');
+  emblem.setAttribute('aria-hidden', 'true');
+  const seal = el(doc, 'span', 'region-divider-seal');
+  applyReliableBgVar(seal, '--seal', resolveRegionSealPath(regionId), isStale, null, { lazyRoot });
+  emblem.append(seal);
+
+  const link = el(doc, 'span', 'region-divider-link');
+  link.setAttribute('aria-hidden', 'true');
+  link.append(el(doc, 'span', 'region-divider-diamond'));
+
+  const textWrap = el(doc, 'div', 'region-divider-text');
+  const titleRow = el(doc, 'div', 'region-divider-title-row');
+  const romanTxt = REGION_ROMAN_TEXT[regionId] || '';
+  if (romanTxt) titleRow.append(el(doc, 'span', 'region-divider-roman', romanTxt));
+  titleRow.append(el(doc, 'span', 'region-divider-name', meta.name));
+  textWrap.append(titleRow);
+  if (meta.subtitle) textWrap.append(el(doc, 'span', 'region-divider-sub', meta.subtitle));
+
+  const card = el(doc, 'div', 'region-divider-card');
+  card.append(emblem, link, textWrap);
+  col.append(card);
+  return col;
 }
 
 /**
- * 渲染支持相册叠卡与原位展开的 Region 路线图轨道
+ * 渲染支持相册叠卡、正下方大卡展开、地区标题分割与官方向下分支树的 Region 路线图轨道
  */
 export function renderGroupedRegionRail(ctx) {
-  const { doc, rail, rows, companionList, activeInfo, bookmarkRowId, expandedVersions, isStale, onBgError } = ctx;
-  const { groups, pillsByNodeId } = buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId);
+  const {
+    doc, rail, rows, companionList, sideQuests = null, activeInfo, bookmarkRowId,
+    expandedVersions, expandedBranchAnchors = new Set(), justExpandedVersion = '', isStale, onBgError,
+  } = ctx;
+
+  const { groups, sideByAnchor } = buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId, sideQuests);
   const expanded = expandedVersions instanceof Set ? expandedVersions : new Set();
+  const branchExpanded = expandedBranchAnchors instanceof Set ? expandedBranchAnchors : new Set();
+  let lastRegionId = '';
+  let prevMainWasDone = false;
 
   for (const group of groups) {
+    const isGroupDone = group.progress.state === 'done';
+    if (group.regionId && group.regionId !== lastRegionId) {
+      lastRegionId = group.regionId;
+      const dividerCls = isGroupDone ? 'is-state-done' : group.progress.cls;
+      const dividerCol = makeRegionDividerCol(doc, group.regionId, dividerCls, { isStale, lazyRoot: rail });
+      if (prevMainWasDone) dividerCol.dataset.prevDone = 'true';
+      rail.append(dividerCol);
+    }
+    const anchoredSides = sideByAnchor[group.version] || [];
+    const branchOpts = { expandedBranchAnchors: branchExpanded, activeInfo, bookmarkRowId, isStale, onBgError, lazyRoot: rail };
+
     if (!group.isStack) {
       const act = group.acts[0];
       const actProg = resolveMainProgressInfo(act, activeInfo, bookmarkRowId);
       const col = el(doc, 'div', `column ${actProg.cls}`);
-      col.append(makeSingleChapterTile(doc, act, actProg, { isStale, onBgError }));
-      const pillBar = makePillBar(doc, pillsByNodeId.get(act.id));
-      if (pillBar) col.append(pillBar);
+      col.dataset.version = group.version;
+      col.dataset.regionId = group.regionId;
+      if (prevMainWasDone) col.dataset.prevDone = 'true';
+      col.append(makeSingleChapterTile(doc, act, actProg, { isStale, onBgError, lazyRoot: rail }));
       rail.append(col);
-      group.forks.forEach((f, idx) => rail.append(makeBranchFan(doc, f, idx, { activeInfo, bookmarkRowId, isStale, onBgError })));
+      const items = mergeCollapsedBranchItems(group, anchoredSides, activeInfo, bookmarkRowId);
+      if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, actProg.cls));
+      prevMainWasDone = actProg.state === 'done';
       continue;
     }
 
     if (expanded.has(group.version)) {
-      const { box, trailingForks, nextForkOrder } = makeExpandedGroupBox(doc, group, pillsByNodeId, { activeInfo, bookmarkRowId, isStale, onBgError });
+      const { box, trailingForks } = makeExpandedGroupBox(doc, group, {
+        ...branchOpts, isJustExpanded: Boolean(justExpandedVersion && justExpandedVersion === group.version),
+      });
+      if (prevMainWasDone) box.dataset.prevDone = 'true';
       rail.append(box);
-      trailingForks.forEach((f, idx) => rail.append(makeBranchFan(doc, f, nextForkOrder + idx, { activeInfo, bookmarkRowId, isStale, onBgError })));
+      const trailingItems = mergeCollapsedBranchItems({ forks: trailingForks }, anchoredSides, activeInfo, bookmarkRowId);
+      if (trailingItems.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, trailingItems, branchOpts, group.progress.cls));
     } else {
-      rail.append(makeCollapsedStackColumn(doc, group, { isStale, onBgError }));
-      group.forks.forEach((f, idx) => rail.append(makeBranchFan(doc, f, idx, { activeInfo, bookmarkRowId, isStale, onBgError })));
+      const stackCol = makeCollapsedStackColumn(doc, group, { isStale, onBgError, lazyRoot: rail });
+      if (prevMainWasDone) stackCol.dataset.prevDone = 'true';
+      rail.append(stackCol);
+      const items = mergeCollapsedBranchItems(group, anchoredSides, activeInfo, bookmarkRowId);
+      if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, group.progress.cls));
     }
+    prevMainWasDone = isGroupDone;
   }
-}
-
-export function buildMinimalControlBar(doc, { activeInfo, statData, depth }) {
-  const bar = el(doc, 'div', 'min-control-bar');
-  const isZeroDepth = depth <= 0;
-  const canAct = !isZeroDepth && !statData?._trans_prompt;
-
-  let curText = '当前：未定位剧情进度';
-  if (activeInfo?.activeCompanion) {
-    const bp = activeInfo.activeMainRow;
-    curText = `当前：${activeInfo.activeCompanion.character}伴星（主线断点：v${bp?.version || ''} ${bp?.title || ''}）`;
-  } else if (activeInfo?.activeMainRow) {
-    const r = activeInfo.activeMainRow;
-    curText = `当前：v${r.version} · ${r.title}${activeInfo.isPostScript ? ' · 后日谈' : ''}`;
-  }
-  bar.append(el(doc, 'div', 'min-cur-summary', curText));
-
-  const ops = el(doc, 'div', 'min-control-actions');
-  if (isZeroDepth) {
-    ops.append(el(doc, 'span', 'min-lock-note', '发送首条对话后可操作剧情'));
-  } else if (activeInfo?.activeCompanion) {
-    const ch = activeInfo.activeCompanion.character;
-    ops.append(btn(doc, '继续伴星', 'primary-btn', 'open-companion-folio', { character: ch }), btn(doc, '暂离返回', 'quiet-btn', 'exit-companion', { character: ch }));
-  } else {
-    if (activeInfo?.pendingOffer) {
-      ops.append(btn(doc, '查看推进建议', 'primary-btn', 'dock-review-ai-offer'));
-    } else {
-      const advBtn = btn(doc, '推进', 'primary-btn', 'dock-advance-live');
-      advBtn.disabled = !canAct || Boolean(activeInfo?.nextStep?.hitFinalEnd);
-      ops.append(advBtn);
-    }
-    const psBtn = btn(doc, activeInfo?.isPostScript ? '切回主线' : '切换后日谈', 'quiet-btn', 'toggle-postscript');
-    psBtn.disabled = !canAct || !activeInfo?.activeMainRow;
-    const jumpBtn = btn(doc, '快速跳转', 'quiet-btn', 'open-jump-modal');
-    jumpBtn.disabled = !canAct;
-    ops.append(psBtn, jumpBtn);
-  }
-  if (statData?._backupContext && !isZeroDepth) ops.append(btn(doc, '撤销', 'quiet-btn', 'undo-last-action'));
-  bar.append(ops);
-  return bar;
-}
-
-function buildMinimalActRow(doc, row, progress, { isBranch = false, canAct }) {
-  const item = el(doc, 'div', `min-act-row ${progress.cls}${isBranch ? ' is-branch' : ''}`);
-  const meta = el(doc, 'div', 'min-act-info');
-  meta.append(el(doc, 'span', 'min-act-code', isBranch ? row.kindLabel || '支线' : `P${row.p}`), el(doc, 'span', 'min-act-title', cleanChapterTitle(row.title)), createStatePill(doc, progress));
-  const btns = el(doc, 'div', 'min-act-actions');
-  const jumpBtn = btn(doc, '跳转', 'quiet-btn', 'dock-jump-this-chapter', { vi: row.vi, pi: row.pi });
-  jumpBtn.disabled = !canAct;
-  btns.append(jumpBtn, btn(doc, '详情', 'quiet-btn', 'open-main-folio', { vi: row.vi, pi: row.pi }));
-  item.append(meta, btns);
-  return item;
-}
-
-function isActiveProgressState(state) {
-  return state === 'current' || state === 'postscript' || state === 'bookmarked';
-}
-
-export function buildMinimalVersionCard(doc, group, { expanded, activeInfo, bookmarkRowId, canAct }) {
-  const isActive =
-    isActiveProgressState(group.progress.state) ||
-    group.forks.some((f) => isActiveProgressState(resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId).state));
-  const card = el(doc, 'article', `min-ver-card ${group.progress.cls}${group.isStack ? ' is-stack' : ''}${isActive ? ' is-active' : ''}`);
-  card.dataset.version = group.version;
-  if (isActive) card.dataset.isActive = '1';
-
-  const head = el(doc, 'div', 'min-ver-head');
-  const thumbSlot = createRetryableImgSlot(doc, group.coverArtRelPath, { slotClass: 'img-slot min-thumb', alt: group.versionTitle, fallbackLabel: `v${group.version}`, compact: true });
-  const info = el(doc, 'div', 'min-ver-info');
-  const topLine = el(doc, 'div', 'min-ver-meta');
-  topLine.append(el(doc, 'span', 'ver-badge', `v${group.version}`), createStatePill(doc, group.progress));
-  if (group.isStack) topLine.append(el(doc, 'span', 'min-stack-tag', formatStackCountLabel(group)));
-  info.append(topLine, el(doc, 'h3', 'min-ver-title', group.versionTitle));
-
-  const mainActionBtn = group.isStack
-    ? btn(doc, expanded.has(group.version) ? '收起 ▴' : '展开 ▾', 'quiet-btn min-ver-toggle', 'toggle-version-stack', { version: group.version })
-    : btn(doc, '详情', 'quiet-btn min-ver-toggle', 'open-main-folio', { vi: group.acts[0].vi, pi: group.acts[0].pi });
-  if (group.isStack) mainActionBtn.setAttribute('aria-expanded', String(expanded.has(group.version)));
-  head.append(thumbSlot, info, mainActionBtn);
-  card.append(head);
-
-  if (!group.isStack) {
-    const act = group.acts[0];
-    const quickBar = el(doc, 'div', 'min-ver-extras');
-    const jumpBtn = btn(doc, '跳转此章', 'quiet-btn min-fork-chip', 'dock-jump-this-chapter', { vi: act.vi, pi: act.pi });
-    jumpBtn.disabled = !canAct;
-    quickBar.append(jumpBtn);
-    card.append(quickBar);
-  }
-
-  if (group.companions.length > 0 || group.forks.length > 0) {
-    const extras = el(doc, 'div', 'min-ver-extras');
-    for (const c of group.companions) extras.append(btn(doc, `${c.completed ? '✓' : '✦'} ${c.character}伴星`, 'comp-anchor-pill', 'open-companion-folio', { character: c.character }));
-    for (const f of group.forks) {
-      const fProg = resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId);
-      extras.append(btn(doc, `${f.row.version} ${cleanChapterTitle(f.row.title)}`, `min-fork-chip ${fProg.cls}`, 'open-main-folio', { vi: f.row.vi, pi: f.row.pi }));
-      for (const fc of f.companions) extras.append(btn(doc, `${fc.completed ? '✓' : '✦'} ${fc.character}伴星`, 'comp-anchor-pill', 'open-companion-folio', { character: fc.character }));
-    }
-    card.append(extras);
-  }
-
-  if (group.isStack && expanded.has(group.version)) {
-    const actList = el(doc, 'div', 'min-ver-acts');
-    const lastId = group.acts[group.acts.length - 1]?.id;
-    group.acts.forEach((act, idx) => {
-      actList.append(buildMinimalActRow(doc, act, resolveMainProgressInfo(act, activeInfo, bookmarkRowId), { canAct }));
-      if (idx < group.acts.length - 1 && act.id !== lastId) {
-        for (const f of group.forks.filter((fk) => fk.anchorId === act.id)) {
-          actList.append(buildMinimalActRow(doc, f.row, resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId), { isBranch: true, canAct }));
-        }
-      }
-    });
-    card.append(actList);
-  }
-  return card;
 }

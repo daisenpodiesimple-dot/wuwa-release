@@ -178,6 +178,7 @@ export function buildWuwaMvuSchema(z) {
       _schemaVer: z.number().prefault(2),
       _companionAutoUnlock: smartBoolean.optional(),
       _companionMigrated: smartBoolean.optional(),
+      _sideQuestMigrated: smartBoolean.optional(),
       activeCompanion: ActiveCompanionSchema.nullable().optional().prefault(null),
     }).prefault({ majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 }),
 
@@ -259,8 +260,17 @@ export function buildWuwaMvuSchema(z) {
         剧情显示: z.string().readonly().prefault('初始化中...'),
         剧情权重: z.number().readonly().prefault(0),
         是否为后日谈: smartBoolean.readonly().prefault(false),
-        已完成伴星: z.record(z.string(), smartBoolean).readonly().prefault({}),
-        当前伴星: z.string().nullable().readonly().prefault(null),
+        已完成伴星: z
+          .record(z.string(), smartBoolean)
+          .readonly()
+          .describe('已完成支线任务记录（包含9位角色支线与5个官方支线，仅兼容保留内部键名），只读')
+          .prefault({}),
+        当前伴星: z
+          .string()
+          .nullable()
+          .readonly()
+          .describe('当前正在进行的支线任务键名（无进行中支线时为null，仅兼容保留内部键名），只读')
+          .prefault(null),
         战斗状态: z.string().prefault('非战斗'),
         当前长期目标: z.string().optional(),
         章节终止条件: z.string().optional(),

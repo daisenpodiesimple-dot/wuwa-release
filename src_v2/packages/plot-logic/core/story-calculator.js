@@ -10,7 +10,10 @@ import {
   getCompanionMap,
   getStoryDisplayString,
   getStoryMap,
+  resolveStoryPartIdx,
+  resolveWeightPartNum,
 } from '../data/story-db.js';
+import { findCompanionEntry } from './story-step-engine.js';
 import {
   buildAdvancedEventFields,
   buildJumpedEventFields,
@@ -104,15 +107,17 @@ export function calculateStoryLogic(stat_data) {
     }
   }
 
-  // 2. 伴星完成状态手动覆写 / 开启伴星 / 退出伴星
+  // 2. 支线完成状态手动覆写 / 开启支线 / 退出支线（保持 MVU 指令与 stat_data 字段名兼容）
   if (cmd.设置伴星完成 && cmd.设置伴星完成.character) {
-    const ch = String(cmd.设置伴星完成.character).trim();
+    const rawCh = String(cmd.设置伴星完成.character).trim();
+    const resolved = findCompanionEntry(companionMap, rawCh);
+    const ch = resolved?.character || rawCh;
     if (ch) data.剧情.已完成伴星[ch] = Boolean(cmd.设置伴星完成.completed);
   }
 
   if (cmd.开启伴星 && cmd.开启伴星.character) {
-    const ch = String(cmd.开启伴星.character).trim();
-    const comp = companionMap.find((c) => c.character === ch);
+    const rawCh = String(cmd.开启伴星.character).trim();
+    const comp = findCompanionEntry(companionMap, rawCh);
     if (comp) {
       const returnMain =
         activeCompanion?.returnMain ||
@@ -178,10 +183,11 @@ export function calculateStoryLogic(stat_data) {
     const match = jumpInput.match(/v?(\d+\.\d+)(?:\s+Part\s+(\d+))?/i);
     if (match) {
       const targetVer = match[1];
-      const targetPartNum = match[2] ? parseInt(match[2], 10) : 1;
+      const hasExplicitPart = Boolean(match[2]);
+      const targetPartNum = hasExplicitPart ? parseInt(match[2], 10) : 1;
       const targetIdx = storyMap.findIndex((ver) => ver.version === targetVer);
       const matchedComp =
-        targetIdx === -1 || targetPartNum > storyMap[targetIdx].parts.length
+        hasExplicitPart || targetIdx === -1
           ? findCompanionStepByVersionPart(companionMap, targetVer, targetPartNum)
           : null;
       if (matchedComp) {
@@ -205,7 +211,7 @@ export function calculateStoryLogic(stat_data) {
       } else if (targetIdx !== -1) {
         activeCompanion = null;
         majorVerIdx = targetIdx;
-        partIdx = Math.max(0, Math.min(targetPartNum - 1, storyMap[targetIdx].parts.length - 1));
+        partIdx = hasExplicitPart ? resolveStoryPartIdx(storyMap[targetIdx], targetPartNum) : 0;
         isPostScript =
           cmd.修改后日谈模式为 !== null && cmd.修改后日谈模式为 !== undefined
             ? cmd.修改后日谈模式为 === true
@@ -310,7 +316,7 @@ export function calculateStoryLogic(stat_data) {
   let weightValue = 0;
   if (currentVerObj) {
     const [major, minor] = currentVerObj.version.split('.').map((n) => parseInt(n, 10) || 0);
-    const partVal = partIdx + 1;
+    const partVal = resolveWeightPartNum(currentVerObj, partIdx);
     const baseWeight = major * 1000 + minor * 100;
     weightValue = weightPS ? baseWeight + 1 + partVal : baseWeight + partVal;
   }
@@ -323,9 +329,10 @@ export function calculateStoryLogic(stat_data) {
     partIdx,
     isPostScript: effectivePS,
     _anchorVer: currentAnchorVer,
-    _schemaVer: 3,
+    _schemaVer: 4,
     ...(companionAutoUnlock !== undefined ? { _companionAutoUnlock: companionAutoUnlock } : {}),
     _companionMigrated: true,
+    _sideQuestMigrated: true,
     activeCompanion,
   };
   data.指令 = {

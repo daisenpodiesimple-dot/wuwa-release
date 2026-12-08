@@ -1,122 +1,131 @@
 /**
  * @file companions-view.js
- * @description 伴星支线专属视图（待体验/本版新解锁/已完成分栏、进行中控制、记忆开关与详情预览）
+ * @description 统一支线目录视图（14 项角色/版本支线、状态筛选、实时检索与零头图简洁清单）
  */
 
-import { COMPANION_CATALOG } from '../data/catalog.js';
-import { btn, createRetryableImgSlot, el, resolveActorAvatarRelPath, resolveCompanionActs } from './ui-helpers.js';
+import { buildUnifiedSideQuestList, compareSideQuestPriority, filterSideQuests } from './branch-tree-model.js';
+import { btn, createRetryableImgSlot, el, resolveActorAvatarRelPath } from './ui-helpers.js';
 
-function getCompanionMeta(item) {
-  const cat = COMPANION_CATALOG?.[item.character] || {};
-  return {
-    character: item.character,
-    title: item.title || cat.title || `${item.character}伴星`,
-    sourceVer: item.sourceVer || cat.sourceVer || '1.0',
-    unlockAtVer: item.unlockAtVer || cat.unlockAtVer || item.sourceVer || '1.0',
-    summary: cat.summary || item.summary || `与${item.character}同行的专属篇章。`,
-    place: cat.place || '',
-    parts: resolveCompanionActs(item),
-  };
+function toBadgeTone(state) {
+  if (state === 'current') return 'is-current';
+  if (state === 'done') return 'is-ok';
+  if (state === 'available') return 'is-gold';
+  return 'is-future';
 }
 
-function buildActiveBanner(doc, activeCompanion, companionList, roverVariant) {
-  const item = companionList.find((c) => c.character === activeCompanion.character) || {
-    character: activeCompanion.character,
-    title: activeCompanion.character,
-    sourceVer: activeCompanion.sourceVer,
+function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal) {
+  const activeKey = String(activeCompanion?.character || '').trim();
+  const item = sideList.find((q) => q.key === activeKey) || {
+    key: activeKey,
+    title: activeKey,
+    displayTitle: activeKey,
+    sourceVer: activeCompanion?.sourceVer || '1.0',
+    acts: [{}],
+    avatarPath: resolveActorAvatarRelPath(activeKey, roverVariant),
   };
-  const meta = getCompanionMeta(item);
-  const totalActs = Math.max(1, meta.parts.length || 1);
-  const currentAct = Math.min(totalActs, (Number(activeCompanion.stepIdx) || 0) + 1);
+  const totalActs = Math.max(1, item.acts?.length || 1);
+  const currentAct = Math.min(totalActs, (Number(activeCompanion?.stepIdx) || 0) + 1);
 
   const banner = el(doc, 'section', 'comp-active-banner');
   const info = el(doc, 'div', 'comp-active-info');
-  const avatarPath = resolveActorAvatarRelPath(meta.character, roverVariant);
-  info.append(
-    createRetryableImgSlot(doc, avatarPath, {
-      slotClass: 'img-slot comp-avatar',
-      alt: meta.character,
-      fallbackLabel: meta.character.slice(-2),
-      compact: true,
-    })
-  );
+  if (!isMinimal) {
+    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant);
+    info.append(
+      createRetryableImgSlot(doc, avatarPath, {
+        slotClass: 'img-slot comp-avatar',
+        alt: item.displayTitle,
+        fallbackLabel: item.key.slice(-2),
+        compact: true,
+      })
+    );
+  }
 
   const textCol = el(doc, 'div', 'comp-active-meta');
   textCol.append(
-    el(doc, 'strong', '', `正在进行 · ${meta.character}伴星《${meta.title}》`),
-    el(doc, 'span', '', `当前进度：第 ${currentAct} / ${totalActs} 幕（来源版本 v${meta.sourceVer}，主线断点已自动暂存）`)
+    el(doc, 'strong', '', `正在进行 · ${item.displayTitle}`),
+    el(doc, 'span', '', `当前进度：第 ${currentAct} / ${totalActs} 幕（来源版本 v${item.sourceVer}，主线断点已自动暂存）`)
   );
   info.append(textCol);
 
   const actions = el(doc, 'div', 'comp-active-actions');
   actions.append(
-    btn(doc, '打开当前卷宗', 'primary-btn', 'open-companion-folio', { character: meta.character }),
-    btn(doc, '暂离返回', 'quiet-btn', 'exit-companion', { character: meta.character })
+    btn(doc, '打开当前卷宗', 'primary-btn', 'open-companion-folio', { character: item.key, questKey: item.key }),
+    btn(doc, '暂离返回', 'quiet-btn', 'exit-companion', { character: item.key, questKey: item.key })
   );
   banner.append(info, actions);
   return banner;
 }
 
-function buildCompanionCard(doc, item, { isActive, isPostScript, roverVariant, isMinimal = false }) {
-  const meta = getCompanionMeta(item);
+function buildQuestCard(doc, item, { isPostScript, roverVariant, isMinimal }) {
   const isCompleted = Boolean(item.completed);
-  const isNew = Boolean(item.isNewThisVersion && !isCompleted);
-  const isUnlocked = Boolean(item.unlocked);
+  const isActive = Boolean(item.isCurrent);
+  const isNew = Boolean(item.isNewlyUnlocked && !isCompleted);
+  const stateCls = isActive
+    ? ' is-running is-state-current'
+    : isCompleted
+      ? ' is-state-done'
+      : !item.unlocked
+        ? ' is-state-future'
+        : ' is-state-available';
 
-  const cardCls = `comp-card${isNew ? ' is-new-unlock' : ''}${isActive ? ' is-running' : ''}`;
-  const card = el(doc, 'article', cardCls);
+  const card = el(doc, 'article', `comp-card${isMinimal ? ' is-minimal-row' : ''}${isNew ? ' is-new-unlock' : ''}${stateCls}`);
+  card.dataset.questKey = item.key;
 
   const head = el(doc, 'div', 'comp-card-head');
-  const avatarPath = resolveActorAvatarRelPath(meta.character, roverVariant);
-  head.append(
-    createRetryableImgSlot(doc, avatarPath, {
-      slotClass: 'img-slot comp-avatar',
-      alt: meta.character,
-      fallbackLabel: meta.character.slice(-2),
-      compact: true,
-    })
-  );
+  if (!isMinimal) {
+    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant);
+    head.append(
+      createRetryableImgSlot(doc, avatarPath, {
+        slotClass: 'img-slot comp-avatar',
+        alt: item.displayTitle,
+        fallbackLabel: item.key.slice(-2),
+        compact: true,
+      })
+    );
+  }
 
   const titleCol = el(doc, 'div', 'comp-title-col');
   const charRow = el(doc, 'div', 'comp-char-row');
+  const primaryName = item.questType === 'character' ? item.character : item.title;
+  const subLine = item.questType === 'character' ? item.title : item.place || (item.cast?.slice(0, 2).join(' · ') || '版本支线');
   charRow.append(
-    el(doc, 'strong', '', meta.character),
-    el(doc, 'span', 'comp-ver-tag', `v${meta.sourceVer}`)
+    el(doc, 'strong', '', primaryName),
+    el(doc, 'span', 'comp-ver-tag', `v${item.sourceVer}`),
+    el(doc, 'span', 'comp-type-tag', item.kindLabel || (item.questType === 'character' ? '伴星' : '支线'))
   );
-  titleCol.append(charRow, el(doc, 'div', 'comp-quest-title', meta.title));
+  titleCol.append(charRow, el(doc, 'div', 'comp-quest-title', subLine));
   head.append(titleCol);
   card.append(head);
 
   const badges = el(doc, 'div', 'comp-badges');
-  if (isActive) {
-    badges.append(el(doc, 'span', 'comp-badge is-gold', '当前正在演绎'));
-  }
-  if (isCompleted) {
-    badges.append(el(doc, 'span', 'comp-badge is-ok', '已完成 · 记忆已解锁'));
-  } else if (isNew) {
-    badges.append(el(doc, 'span', 'comp-badge is-gold', '本版本新解锁'));
-  } else if (isUnlocked) {
-    badges.append(el(doc, 'span', 'comp-badge is-gold', '已解锁 · 待体验'));
-  } else {
-    badges.append(el(doc, 'span', 'comp-badge', isPostScript ? '后日谈可自由开启' : `于 v${meta.unlockAtVer} 解锁`));
-  }
-  if (meta.parts.length > 1) {
-    badges.append(el(doc, 'span', 'comp-badge', `共 ${meta.parts.length} 幕`));
-  }
+  let badgeText = '';
+  if (isActive) badgeText = '进行中';
+  else if (isCompleted) badgeText = '✓ 已完成 · 记忆已解锁';
+  else if (isNew) badgeText = '本版本新解锁';
+  else if (item.unlocked) badgeText = '可接取';
+  else badgeText = isPostScript ? '后日谈可自由开启' : `于 v${item.unlockAtVer} 解锁`;
+  badges.append(el(doc, 'span', `comp-badge ${toBadgeTone(item.state)}`, badgeText));
+  if (item.actCount > 1) badges.append(el(doc, 'span', 'comp-badge', `共 ${item.actCount} 幕`));
   card.append(badges);
+
   if (!isMinimal) {
-    card.append(el(doc, 'p', 'comp-summary', meta.summary));
+    card.append(el(doc, 'p', 'comp-summary', item.summary));
   }
 
   const actions = el(doc, 'div', 'comp-card-actions');
-  const startLabel = isActive ? '继续此伴星' : isCompleted ? '再次体验' : '开启伴星';
+  const startLabel = isActive ? '继续此支线' : isCompleted ? '再次体验' : '开启支线';
   actions.append(
     btn(doc, startLabel, isActive ? 'primary-btn' : 'quiet-btn', isActive ? 'open-companion-folio' : 'start-companion', {
-      character: meta.character,
+      character: item.key,
+      questKey: item.key,
     }),
-    btn(doc, '详情', 'quiet-btn', 'open-companion-folio', { character: meta.character }),
+    btn(doc, '详情', 'quiet-btn', 'open-companion-folio', {
+      character: item.key,
+      questKey: item.key,
+    }),
     btn(doc, isCompleted ? '标为未完成' : '标为已完成', 'quiet-btn', 'toggle-companion-done', {
-      character: meta.character,
+      character: item.key,
+      questKey: item.key,
       completed: String(!isCompleted),
     })
   );
@@ -124,111 +133,161 @@ function buildCompanionCard(doc, item, { isActive, isPostScript, roverVariant, i
   return card;
 }
 
+function renderQuestSection(doc, title, list, cardOpts, emptyText) {
+  const sec = el(doc, 'section', 'comp-section');
+  const head = el(doc, 'div', 'comp-section-head');
+  head.append(el(doc, 'h2', '', title), el(doc, 'span', '', `${list.length} 项`));
+  sec.append(head);
+  if (list.length === 0) {
+    sec.append(el(doc, 'p', 'record-empty', emptyText));
+    return sec;
+  }
+  const grid = el(doc, 'div', 'comp-grid');
+  for (const item of list) grid.append(buildQuestCard(doc, item, cardOpts));
+  sec.append(grid);
+  return sec;
+}
+
+function applySearchAndFilter(sideList, filter, query) {
+  if (filter === 'future') {
+    return filterSideQuests(sideList, { filter: 'all', query }).filter((q) => !q.unlocked && !q.completed && !q.isCurrent);
+  }
+  if (filter === 'new' || filter === 'available') {
+    return filterSideQuests(sideList, { filter: 'available', query });
+  }
+  return filterSideQuests(sideList, { filter, query });
+}
+
+function syncFilterPills(pillsBox, sideList, filter) {
+  const availCnt = sideList.filter((q) => !q.completed && (q.unlocked || q.isCurrent)).length;
+  const doneCnt = sideList.filter((q) => q.completed).length;
+  const futureCnt = sideList.filter((q) => !q.completed && !q.unlocked && !q.isCurrent).length;
+  const defs = [
+    { key: 'all', match: ['all'], label: `全部 (${sideList.length})` },
+    { key: 'available', match: ['available', 'new'], label: `可接取 (${availCnt})` },
+    { key: 'done', match: ['done'], label: `已完成 (${doneCnt})` },
+    { key: 'future', match: ['future'], label: `未到达 (${futureCnt})` },
+  ];
+  const doc = pillsBox.ownerDocument;
+  const btns = [];
+  for (const def of defs) {
+    const b = btn(doc, def.label, 'comp-filter-btn', 'filter-companions', { filter: def.key });
+    b.setAttribute('aria-pressed', String(def.match.includes(filter)));
+    btns.push(b);
+  }
+  pillsBox.replaceChildren(...btns);
+}
+
+function renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal }) {
+  const filtered = applySearchAndFilter(sideList, filter, query);
+  const cardOpts = { isPostScript, roverVariant, isMinimal };
+  const sections = [];
+
+  if (filter === 'all') {
+    const pendingList = filtered.filter((q) => !q.completed).sort(compareSideQuestPriority);
+    const doneList = filtered.filter((q) => q.completed).sort(compareSideQuestPriority);
+    sections.push(
+      renderQuestSection(doc, '待体验支线', pendingList, cardOpts, query ? '没有符合搜索条件的待体验支线。' : '当前暂无待体验支线。'),
+      renderQuestSection(doc, '已完成', doneList, cardOpts, query ? '没有符合搜索条件的已完成支线。' : '尚无已完成的支线。')
+    );
+  } else if (filter === 'done') {
+    sections.push(renderQuestSection(doc, '已完成', filtered, cardOpts, '没有符合当前条件的已完成支线。'));
+  } else if (filter === 'future') {
+    sections.push(renderQuestSection(doc, '未到达支线', filtered, cardOpts, '没有符合当前条件的未到达支线。'));
+  } else {
+    const heading = filter === 'pending' ? '待体验支线' : '可接取支线';
+    sections.push(renderQuestSection(doc, heading, filtered, cardOpts, '当前筛选下暂无符合条件的支线。'));
+  }
+  resultsBox.replaceChildren(...sections);
+}
+
 /**
- * 渲染专属「伴星支线」视图
+ * 渲染统一「支线」目录视图（支持 14 项支线、实时检索保活焦点与简洁零头像清单）
  */
-export function renderCompanionsView({
-  shadowRoot,
-  companionList,
-  activeCompanion,
-  isPostScript,
-  roverVariant,
-  filter = 'all',
-  displayMode = 'full',
-}) {
+export function renderCompanionsView(opts) {
+  const {
+    shadowRoot,
+    companionList = [],
+    activeCompanion = null,
+    isPostScript = false,
+    roverVariant = 'm',
+    filter = 'all',
+    displayMode = 'full',
+    animateStage = false,
+    currentMainVer = '',
+    completedMap = null,
+    state = null,
+    searchQuery = '',
+    sideSearchQuery = '',
+    resultsOnly = false,
+  } = opts || {};
+
   const container = shadowRoot?.querySelector('.companions-view');
   if (!container) return;
   const doc = shadowRoot.ownerDocument;
   const isMinimal = displayMode === 'minimal';
-  const inner = el(doc, 'div', `companions-inner${isMinimal ? ' is-minimal' : ''}`);
+  const query = String(searchQuery || sideSearchQuery || '');
 
-  if (activeCompanion?.character) {
-    inner.append(buildActiveBanner(doc, activeCompanion, companionList, roverVariant));
+  const sideList = buildUnifiedSideQuestList({
+    companionMap: companionList,
+    state,
+    completedMap,
+    activeCompanion,
+    currentMainVer,
+    isPostScript,
+    roverVariant,
+  });
+
+  const existingInner = container.querySelector('.companions-inner');
+  const existingInput = container.querySelector('.comp-search-input');
+  const existingResults = container.querySelector('.comp-results');
+  const existingPills = container.querySelector('.comp-filter-pills');
+  const canPatchInPlace =
+    Boolean(existingInner && existingInput && existingResults && existingPills) &&
+    existingInner.classList.contains('is-minimal') === isMinimal &&
+    (resultsOnly || shadowRoot.activeElement === existingInput);
+
+  if (canPatchInPlace) {
+    if (existingInput.value !== query && shadowRoot.activeElement !== existingInput) {
+      existingInput.value = query;
+    }
+    syncFilterPills(existingPills, sideList, filter);
+    renderResultsInto(existingResults, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal });
+    return;
   }
 
-  const pendingList = companionList
-    .filter((c) => !c.completed)
-    .sort((a, b) => Number(Boolean(b.isNewThisVersion)) - Number(Boolean(a.isNewThisVersion)) || Number(Boolean(b.unlocked)) - Number(Boolean(a.unlocked)));
-  const doneList = companionList.filter((c) => c.completed);
-  const newCount = pendingList.filter((c) => c.isNewThisVersion || c.unlocked).length;
+  const inner = el(doc, 'div', `companions-inner${isMinimal ? ' is-minimal' : ''}${animateStage ? ' is-entering' : ''}`);
+  if (activeCompanion?.character) {
+    inner.append(buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal));
+  }
 
   const filterBar = el(doc, 'div', 'comp-filter-bar');
   const pills = el(doc, 'div', 'comp-filter-pills');
-  const filterItems = [
-    { key: 'all', label: `全部 (${companionList.length})` },
-    { key: 'new', label: `新解锁 / 待体验 (${newCount})` },
-    { key: 'pending', label: `未完成 (${pendingList.length})` },
-    { key: 'done', label: `已完成 (${doneList.length})` },
-  ];
-  for (const f of filterItems) {
-    const b = btn(doc, f.label, 'comp-filter-btn', 'filter-companions', { filter: f.key });
-    b.setAttribute('aria-pressed', String(filter === f.key));
-    pills.append(b);
-  }
+  syncFilterPills(pills, sideList, filter);
+
+  const searchWrap = el(doc, 'div', 'comp-search-wrap');
+  const searchInput = doc.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'comp-search-input side-search-input';
+  searchInput.dataset.action = 'search-companions';
+  searchInput.placeholder = '搜索支线名称、角色或版本号...';
+  searchInput.setAttribute('aria-label', '搜索支线');
+  searchInput.value = query;
+  searchWrap.append(searchInput);
+
   if (!isMinimal) {
     const tipText = isPostScript
-      ? '当前处于后日谈，可自由选择任意伴星任务开启体验；完成后自动回到当前位置。'
-      : '当前处于主线阶段；开启伴星将暂存主线断点，完成后自动返回原章节。';
-    filterBar.append(pills, el(doc, 'span', 'comp-tip-note', tipText));
+      ? '当前处于后日谈，可自由开启任意支线；完成后自动回到当前位置。'
+      : '当前处于主线阶段；开启支线将暂存主线断点，完成后自动返回原章节。';
+    filterBar.append(pills, searchWrap, el(doc, 'span', 'comp-tip-note', tipText));
   } else {
-    filterBar.append(pills);
+    filterBar.append(pills, searchWrap);
   }
   inner.append(filterBar);
 
-  const showPending = filter === 'all' || filter === 'pending' || filter === 'new';
-  const showDone = filter === 'all' || filter === 'done';
-
-  if (showPending) {
-    const listToShow = filter === 'new' ? pendingList.filter((c) => c.isNewThisVersion || c.unlocked) : pendingList;
-    const sec = el(doc, 'section', 'comp-section');
-    const head = el(doc, 'div', 'comp-section-head');
-    head.append(
-      el(doc, 'h2', '', filter === 'new' ? '本阶段新解锁 / 可优先体验' : '待体验伴星'),
-      el(doc, 'span', '', `${listToShow.length} 项`)
-    );
-    sec.append(head);
-    if (listToShow.length === 0) {
-      sec.append(el(doc, 'p', 'record-empty', '当前筛选下暂无待体验伴星任务。'));
-    } else {
-      const grid = el(doc, 'div', 'comp-grid');
-      for (const item of listToShow) {
-        grid.append(
-          buildCompanionCard(doc, item, {
-            isActive: activeCompanion?.character === item.character,
-            isPostScript,
-            roverVariant,
-            isMinimal,
-          })
-        );
-      }
-      sec.append(grid);
-    }
-    inner.append(sec);
-  }
-
-  if (showDone) {
-    const sec = el(doc, 'section', 'comp-section');
-    const head = el(doc, 'div', 'comp-section-head');
-    head.append(el(doc, 'h2', '', '已完成（角色记忆已解锁）'), el(doc, 'span', '', `${doneList.length} 项`));
-    sec.append(head);
-    if (doneList.length === 0) {
-      sec.append(el(doc, 'p', 'record-empty', '尚无已完成的伴星任务。'));
-    } else {
-      const grid = el(doc, 'div', 'comp-grid');
-      for (const item of doneList) {
-        grid.append(
-          buildCompanionCard(doc, item, {
-            isActive: activeCompanion?.character === item.character,
-            isPostScript,
-            roverVariant,
-            isMinimal,
-          })
-        );
-      }
-      sec.append(grid);
-    }
-    inner.append(sec);
-  }
+  const resultsBox = el(doc, 'div', 'comp-results');
+  renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, roverVariant, isMinimal });
+  inner.append(resultsBox);
 
   container.replaceChildren(inner);
 }

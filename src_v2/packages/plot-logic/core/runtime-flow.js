@@ -120,7 +120,10 @@ export async function runHeartbeatTick(hooks = {}) {
     const expectedPS = st.activeCompanion ? false : Boolean(st.isPostScript);
     const psStale = Boolean(plot.是否为后日谈) !== expectedPS;
     const companionStale = (plot.当前伴星 ?? null) !== (st.activeCompanion?.character ?? null);
-    const schemaStale = (Number(st._schemaVer) || 2) < 3 || st._companionMigrated !== true;
+    const schemaStale =
+      (Number(st._schemaVer) || 2) < 4 ||
+      st._companionMigrated !== true ||
+      st._sideQuestMigrated !== true;
     const weightMirrorStale = plot.剧情权重 !== stat.剧情权重;
     const storyMap = getStoryMap();
     const anchorMissing = Boolean(st._anchorVer && storyMap.length > 0 && !storyMap.some((v) => v.version === st._anchorVer));

@@ -1,9 +1,17 @@
 /**
  * @file tour-search-ui.js
- * @description 章节/角色快速搜索纯算法与折叠抽屉、4 步新手引导及「?」一页速查指南
+ * @description 章节/角色快速搜索纯算法与折叠抽屉、5 步交互式引导入口及「?」一页速查指南
  */
 
+import { getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
 import { COMPANION_CATALOG } from '../data/catalog.js';
+import {
+  TOUR_STEPS,
+  disposeTourRuntime,
+  refreshTourWatchers,
+  renderSpotlightTour,
+  syncSpotlightLayout,
+} from './spotlight-tour.js';
 import {
   btn,
   cleanChapterTitle,
@@ -16,25 +24,6 @@ import {
 } from './ui-helpers.js';
 
 const MAX_SEARCH_HITS = 24;
-
-const TOUR_STEPS = [
-  {
-    title: '视图与简洁模式',
-    body: '点击地区卡片可查看章节路线图；想要更快速切章或推进时，点顶栏「简洁」即可切到紧凑列表。',
-  },
-  {
-    title: '相册堆叠与进度标记',
-    body: '多幕版本默认收成一张相册卡，点击原地展开各幕；节点分别标出「✓ 已完成」「进行中 / 后日谈」与「未到达」。',
-  },
-  {
-    title: '跳转与梗概联动',
-    body: '向前跨版本跳转时，可顺带临时开启过往版本梗概供 AI 衔接，一轮对话后自动关闭；跳转后可一键填入输入框。',
-  },
-  {
-    title: '后日谈自由伴星',
-    body: '伴星支线不占主线进度；在任意版本的后日谈都可自由体验伴星，完成后自动回到原处并解锁角色记忆。',
-  },
-];
 
 function matchMainRow(row, q, qNoV) {
   const ver = String(row?.version || '').toLowerCase();
@@ -72,12 +61,12 @@ function matchCompanionItem(comp, cat, q, qNoV) {
   const cast = Array.isArray(cat?.cast) ? cat.cast : [ch];
   const scenes = (Array.isArray(cat?.parts) ? cat.parts : comp?.steps || []).flatMap((p) => p?.scenes || []);
 
-  if (ch.toLowerCase() === q) return { score: 105, matchReason: `伴星主角：${ch}` };
-  if (ch.toLowerCase().includes(q)) return { score: 92, matchReason: `伴星主角：${ch}` };
+  if (ch.toLowerCase() === q) return { score: 105, matchReason: `支线：${ch}` };
+  if (ch.toLowerCase().includes(q)) return { score: 92, matchReason: `支线：${ch}` };
   if (qNoV && (srcVer === qNoV || unlockVer === qNoV)) {
     return { score: 89, matchReason: `版本 v${comp?.sourceVer || cat?.sourceVer || ''}` };
   }
-  if (title.toLowerCase().includes(q)) return { score: 82, matchReason: `伴星篇名：${title}` };
+  if (title.toLowerCase().includes(q)) return { score: 82, matchReason: `支线篇名：${title}` };
   const hitCast = cast.find((c) => String(c || '').toLowerCase().includes(q));
   if (hitCast) return { score: 70, matchReason: `登场：${hitCast}` };
   if (place.toLowerCase().includes(q)) return { score: 60, matchReason: `地点：${place}` };
@@ -87,7 +76,7 @@ function matchCompanionItem(comp, cat, q, qNoV) {
 }
 
 /**
- * 在全部主线/支线章节与伴星目录中执行即时模糊匹配
+ * 在全部主线/支线章节目录中执行即时模糊匹配
  */
 export function searchPlotCatalog(query, rows, companionList, activeInfo) {
   const rawQuery = String(query ?? '').trim();
@@ -149,9 +138,45 @@ function ensureDrawerContainer(root) {
   return drawer;
 }
 
+export function applySearchActiveHit(resultsEl, uiState, scroll = false) {
+  const hits = [...(resultsEl?.querySelectorAll?.('.search-hit') || [])];
+  if (hits.length === 0) {
+    if (uiState) uiState.searchActiveIndex = -1;
+    return null;
+  }
+  const raw = Number(uiState?.searchActiveIndex);
+  const cur = Number.isInteger(raw) && raw >= 0 ? raw : 0;
+  const idx = ((cur % hits.length) + hits.length) % hits.length;
+  if (uiState) uiState.searchActiveIndex = idx;
+  hits.forEach((hit, i) => {
+    const active = i === idx;
+    hit.classList.toggle('is-kb-active', active);
+    hit.setAttribute('aria-selected', String(active));
+  });
+  if (scroll) hits[idx]?.scrollIntoView?.({ block: 'nearest' });
+  return hits[idx];
+}
+
+export function moveSearchSelection(root, uiState, delta) {
+  const resultsEl = root?.querySelector?.('.search-drawer .search-results');
+  const hits = [...(resultsEl?.querySelectorAll?.('.search-hit') || [])];
+  if (hits.length === 0) return null;
+  const cur = Number.isInteger(uiState?.searchActiveIndex) && uiState.searchActiveIndex >= 0 ? uiState.searchActiveIndex : 0;
+  uiState.searchActiveIndex = ((cur + delta) % hits.length + hits.length) % hits.length;
+  return applySearchActiveHit(resultsEl, uiState, true);
+}
+
+export function getActiveSearchHit(root, uiState) {
+  const resultsEl = root?.querySelector?.('.search-drawer .search-results');
+  const hits = [...(resultsEl?.querySelectorAll?.('.search-hit') || [])];
+  if (hits.length === 0) return null;
+  return hits.find((h) => h.classList.contains('is-kb-active')) || hits[0];
+}
+
 function renderSearchResults(doc, resultsEl, uiState) {
   const query = String(uiState?.searchQuery ?? '').trim();
   if (!query) {
+    if (uiState) uiState.searchActiveIndex = 0;
     resultsEl.replaceChildren(
       el(doc, 'p', 'search-hint', '可输入版本号（如 2.2、3.1）、章节名、地点或登场角色名（如 守岸人、珂莱塔）快速直达。')
     );
@@ -160,7 +185,8 @@ function renderSearchResults(doc, resultsEl, uiState) {
 
   const { mainHits, compHits } = searchPlotCatalog(query, uiState?.rows, uiState?.companionList, uiState?.activeInfo);
   if (mainHits.length === 0 && compHits.length === 0) {
-    resultsEl.replaceChildren(el(doc, 'p', 'search-empty', `未找到与「${query}」相关的章节或伴星。`));
+    if (uiState) uiState.searchActiveIndex = 0;
+    resultsEl.replaceChildren(el(doc, 'p', 'search-empty', `未找到与「${query}」相关的章节或支线。`));
     return;
   }
 
@@ -172,11 +198,12 @@ function renderSearchResults(doc, resultsEl, uiState) {
       ? { state: 'current', label: '进行中' }
       : comp.completed
         ? { state: 'done', label: '✓ 已完成' }
-        : { state: 'future', label: '伴星支线' };
+        : { state: 'future', label: '待体验支线' };
+    const displayTitle = getSideQuestDisplayName({ ...comp, questType: cat?.questType || comp?.questType }) || comp.character;
     const hitBtn = btn(doc, '', 'search-hit is-companion', 'search-pick-comp', { character: comp.character });
     hitBtn.append(
-      el(doc, 'span', 'ver-badge', `v${comp.sourceVer || cat?.sourceVer || '1.0'} · 伴星`),
-      el(doc, 'strong', 'search-hit-title', `${comp.character}《${comp.title || cat?.title || ''}》`),
+      el(doc, 'span', 'ver-badge', `v${comp.sourceVer || cat?.sourceVer || '1.0'} · 支线`),
+      el(doc, 'strong', 'search-hit-title', displayTitle),
       createStatePill(doc, compState),
       el(doc, 'span', 'search-hit-reason', matchReason)
     );
@@ -196,6 +223,7 @@ function renderSearchResults(doc, resultsEl, uiState) {
   }
 
   resultsEl.replaceChildren(...nodes);
+  applySearchActiveHit(resultsEl, uiState, false);
 }
 
 /**
@@ -245,16 +273,16 @@ function ensureGuideContainer(root) {
   if (!scene) return null;
   const doc = root.ownerDocument;
   layer = el(doc, 'aside', 'guide-layer');
-  layer.setAttribute('aria-label', '使用说明');
+  layer.setAttribute('aria-label', '交互式使用引导');
   layer.hidden = true;
   scene.append(layer);
   return layer;
 }
 
 /**
- * 渲染非模态 4 步新手引导或「?」一页操作速查卡
+ * 渲染 5 步交互式聚光灯引导或「?」一页操作速查卡
  */
-export function renderTourOrHelpOverlay(root, uiState) {
+export function renderTourOrHelpOverlay(root, uiState, ops = {}) {
   const layer = ensureGuideContainer(root);
   if (!layer) return;
   const doc = root.ownerDocument;
@@ -262,42 +290,31 @@ export function renderTourOrHelpOverlay(root, uiState) {
   const showHelp = !showTour && Boolean(uiState?.helpOpen);
 
   if (!showTour && !showHelp) {
+    disposeTourRuntime(uiState);
+    delete layer.dataset.tourStep;
+    delete layer.dataset.tourSub;
+    layer.classList.remove('is-help-mode');
     layer.hidden = true;
     layer.replaceChildren();
     return;
   }
 
-  layer.hidden = false;
-  const card = el(doc, 'div', `guide-card ${showTour ? 'is-tour' : 'is-help'}`);
-
   if (showTour) {
-    const stepIdx = Math.max(0, Math.min(Number(uiState?.tourStep) || 0, TOUR_STEPS.length - 1));
-    const step = TOUR_STEPS[stepIdx];
-
-    const head = el(doc, 'div', 'guide-head');
-    const closeX = btn(doc, '×', 'guide-close-icon', 'tour-skip');
-    closeX.setAttribute('aria-label', '跳过引导');
-    head.append(el(doc, 'span', 'guide-kicker', `使用指引 · ${stepIdx + 1} / ${TOUR_STEPS.length}`), closeX);
-
-    const dots = el(doc, 'div', 'guide-steps-dots');
-    for (let i = 0; i < TOUR_STEPS.length; i += 1) {
-      dots.append(el(doc, 'span', `guide-dot${i === stepIdx ? ' is-active' : ''}`));
-    }
-
-    const actions = el(doc, 'div', 'guide-actions');
-    const skipBtn = btn(doc, '跳过不再提示', 'quiet-btn guide-skip-btn', 'tour-skip');
-    const navGroup = el(doc, 'div', 'guide-nav-group');
-    const prevBtn = btn(doc, '上一步', 'quiet-btn', 'tour-prev');
-    prevBtn.disabled = stepIdx === 0;
-    const nextBtn = btn(doc, stepIdx === TOUR_STEPS.length - 1 ? '开始使用' : '下一步', 'primary-btn', 'tour-next');
-    navGroup.append(prevBtn, nextBtn);
-    actions.append(skipBtn, navGroup);
-
-    card.append(head, el(doc, 'h3', '', step.title), el(doc, 'p', '', step.body), dots, actions);
-    layer.replaceChildren(card);
+    renderSpotlightTour(root, layer, uiState, ops);
+    refreshTourWatchers(root, uiState);
     return;
   }
 
+  disposeTourRuntime(uiState);
+  delete layer.dataset.tourStep;
+  delete layer.dataset.tourSub;
+  layer.hidden = false;
+  layer.classList.add('is-help-mode');
+  layer.setAttribute('aria-label', '操作速查指南');
+
+  const card = el(doc, 'div', 'guide-card is-help');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'false');
   const head = el(doc, 'div', 'guide-head');
   const closeX = btn(doc, '×', 'guide-close-icon', 'help-close');
   closeX.setAttribute('aria-label', '关闭速查');
@@ -312,10 +329,12 @@ export function renderTourOrHelpOverlay(root, uiState) {
 
   const actions = el(doc, 'div', 'guide-actions');
   actions.append(
-    btn(doc, '重新播放分步引导', 'quiet-btn', 'tour-restart'),
+    btn(doc, '重新播放交互引导', 'quiet-btn', 'tour-restart'),
     btn(doc, '我知道了', 'primary-btn', 'help-close')
   );
 
   card.append(head, el(doc, 'h3', '', '漂泊行迹怎么用'), list, actions);
   layer.replaceChildren(card);
 }
+
+export { syncSpotlightLayout };

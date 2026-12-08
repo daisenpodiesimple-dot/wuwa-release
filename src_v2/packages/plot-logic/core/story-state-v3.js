@@ -1,11 +1,12 @@
 /**
  * @file story-state-v3.js
- * @description v3 伴星解耦状态机迁移与 returnMain 断点恢复辅助纯函数
+ * @description v3/v4 统一支线解耦状态机迁移与 returnMain 断点恢复辅助纯函数
  */
 
-import { computeAutoCompletedCompanions } from '../../../shared/contracts/companion.js';
+import { compareVersionStr } from '../../../shared/contracts/companion.js';
 import { buildRelationAttitude } from '../data/attitude-prompts.js';
 import { cloneDeep } from './host-env.js';
+import { findCompanionEntry } from './story-step-engine.js';
 
 export function ensureStoryDomains(data) {
   if (!data.世界 || typeof data.世界 !== 'object') data.世界 = {};
@@ -100,9 +101,10 @@ export function findCompanionStepByVersionPart(companionMap, verStr, partNum) {
 
 export function normalizeActiveCompanion(rawAc, companionMap) {
   if (!rawAc || typeof rawAc !== 'object' || !rawAc.character) return null;
-  const character = String(rawAc.character).trim();
-  if (!character) return null;
-  const comp = (companionMap || []).find((c) => c.character === character);
+  const rawChar = String(rawAc.character).trim();
+  if (!rawChar) return null;
+  const comp = findCompanionEntry(companionMap || [], rawChar);
+  const character = comp?.character || rawChar;
   const maxStep = Math.max(0, (comp?.steps?.length || 1) - 1);
   const rawStep = parseInt(rawAc.stepIdx, 10);
   const stepIdx = Number.isFinite(rawStep) ? Math.max(0, Math.min(rawStep, maxStep)) : 0;
@@ -163,13 +165,41 @@ export function restoreMainlineFromReturnMain(data, returnMain, storyMap) {
   return { majorVerIdx, partIdx, isPostScript };
 }
 
-function applyAutoUnlockIntoMap(targetMap, targetVer, companionMap) {
-  const autoMap = computeAutoCompletedCompanions(targetVer, companionMap);
-  for (const [charName, done] of Object.entries(autoMap)) {
-    if (done === true && targetMap[charName] === undefined) {
-      targetMap[charName] = true;
+function applyAutoUnlockIntoMap(targetMap, targetVer, companionMap, excludeSourceVer = '') {
+  const target = String(targetVer || '').trim();
+  if (!target) return;
+  for (const item of companionMap || []) {
+    const ch = String(item?.character || '').trim();
+    const unlockVer = String(item?.unlockAtVer || item?.sourceVer || '').trim();
+    const srcVer = String(item?.sourceVer || unlockVer || '').trim();
+    if (!ch || !unlockVer) continue;
+    if (excludeSourceVer && compareVersionStr(srcVer, excludeSourceVer) >= 0) continue;
+    if (compareVersionStr(unlockVer, target) < 0 && targetMap[ch] === undefined) {
+      targetMap[ch] = true;
     }
   }
+}
+
+function anchorToPrevVersionEnd(storyMap, targetPrevVer, fallbackIdx = 0) {
+  if (!Array.isArray(storyMap) || storyMap.length === 0) {
+    return { majorVerIdx: 0, partIdx: 0, anchorVer: targetPrevVer };
+  }
+  const idx = storyMap.findIndex((v) => v.version === targetPrevVer);
+  const majorVerIdx = idx >= 0 ? idx : Math.max(0, Math.min(fallbackIdx, storyMap.length - 1));
+  const partIdx = Math.max(0, (storyMap[majorVerIdx]?.parts?.length || 1) - 1);
+  return { majorVerIdx, partIdx, anchorVer: storyMap[majorVerIdx]?.version || targetPrevVer };
+}
+
+function enterMigratedSideQuest(data, companionMap, key, stepIdx, majorVerIdx, partIdx, anchorVer) {
+  const comp = findCompanionEntry(companionMap, key);
+  if (!comp) return null;
+  const maxStep = Math.max(0, (comp.steps?.length || 1) - 1);
+  return {
+    character: comp.character,
+    sourceVer: comp.sourceVer,
+    stepIdx: Math.max(0, Math.min(stepIdx, maxStep)),
+    returnMain: buildReturnMainSnapshot(data, majorVerIdx, partIdx, true, anchorVer),
+  };
 }
 
 export function initAndMigrateStoryState(data, storyMap, companionMap) {
@@ -178,41 +208,68 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
   if (!Number.isFinite(majorVerIdx) || majorVerIdx < 0) majorVerIdx = 0;
   let partIdx = parseInt(rawSt.partIdx, 10);
   if (!Number.isFinite(partIdx) || partIdx < 0) partIdx = 0;
+  const rawPartIdx = partIdx;
   let isPostScript = toBool(rawSt.isPostScript, false);
   let anchorVer = typeof rawSt._anchorVer === 'string' ? rawSt._anchorVer.trim() : '';
   let activeCompanion = normalizeActiveCompanion(rawSt.activeCompanion, companionMap);
 
   const schemaVer = Number(rawSt._schemaVer) || 2;
   const alreadyMigrated = rawSt._companionMigrated === true;
+  const needSideQuestMigration = schemaVer < 4 || rawSt._sideQuestMigrated !== true;
   const hasAutoFlag = Object.prototype.hasOwnProperty.call(rawSt, '_companionAutoUnlock');
   const companionAutoUnlock = hasAutoFlag ? toBool(rawSt._companionAutoUnlock, true) : undefined;
   const autoUnlockDisabled = hasAutoFlag && companionAutoUnlock === false;
+  const doneMap = data.剧情.已完成伴星;
+  const displayStr = String(data?.剧情?.剧情显示 || '');
+  const weightVal = Number(data?.剧情?.剧情权重 || data?.剧情权重 || 0);
   let migratedNow = false;
 
-  // 1. 存量 v1.4（仅含椿伴星）旧档安全迁移：主线锚定至 v1.3 后日谈
-  const has14 = storyMap.some((v) => v.version === '1.4');
-  if (anchorVer === '1.4' && !has14 && storyMap.length > 0) {
-    if (schemaVer < 3 && !alreadyMigrated && !autoUnlockDisabled) {
-      applyAutoUnlockIntoMap(data.剧情.已完成伴星, '1.4', companionMap);
+  // 1. 存量移除版本（v1.4 / v2.1 / v2.3）旧档无损迁移至前序主线后日谈及对应支线状态
+  if (anchorVer === '1.4' && !storyMap.some((v) => v.version === '1.4') && storyMap.length > 0) {
+    if ((schemaVer < 3 || needSideQuestMigration) && !autoUnlockDisabled) {
+      applyAutoUnlockIntoMap(doneMap, '1.4', companionMap, '1.4');
     }
-    const v13Idx = storyMap.findIndex((v) => v.version === '1.3');
-    majorVerIdx = v13Idx >= 0 ? v13Idx : 0;
-    partIdx = Math.max(0, (storyMap[majorVerIdx]?.parts?.length || 1) - 1);
-    anchorVer = storyMap[majorVerIdx]?.version || '1.3';
+    ({ majorVerIdx, partIdx, anchorVer } = anchorToPrevVersionEnd(storyMap, '1.3'));
     if (isPostScript) {
-      if (data.剧情.已完成伴星['椿'] === undefined) data.剧情.已完成伴星['椿'] = true;
-      isPostScript = true;
+      if (doneMap['椿'] === undefined) doneMap['椿'] = true;
     } else if (!activeCompanion) {
-      const chun = companionMap.find((c) => c.character === '椿');
-      if (chun) {
-        activeCompanion = {
-          character: '椿',
-          sourceVer: '1.4',
-          stepIdx: 0,
-          returnMain: buildReturnMainSnapshot(data, majorVerIdx, partIdx, true, anchorVer),
-        };
-        isPostScript = false;
+      activeCompanion = enterMigratedSideQuest(data, companionMap, '椿', 0, majorVerIdx, partIdx, anchorVer);
+      if (activeCompanion) isPostScript = false;
+    }
+    migratedNow = true;
+  } else if (anchorVer === '2.1' && !storyMap.some((v) => v.version === '2.1') && storyMap.length > 0) {
+    if (needSideQuestMigration && !autoUnlockDisabled) {
+      applyAutoUnlockIntoMap(doneMap, '2.1', companionMap, '2.1');
+    }
+    ({ majorVerIdx, partIdx, anchorVer } = anchorToPrevVersionEnd(storyMap, '2.0'));
+    if (isPostScript) {
+      if (doneMap['叶落无声'] === undefined && (rawPartIdx === 0 || !autoUnlockDisabled)) doneMap['叶落无声'] = true;
+      if (rawPartIdx >= 1 && doneMap['老人鱼海'] === undefined) doneMap['老人鱼海'] = true;
+    } else if (!activeCompanion) {
+      if (rawPartIdx >= 1 && !autoUnlockDisabled && doneMap['叶落无声'] === undefined) doneMap['叶落无声'] = true;
+      const targetKey = rawPartIdx >= 1 ? '老人鱼海' : '叶落无声';
+      activeCompanion = enterMigratedSideQuest(data, companionMap, targetKey, 0, majorVerIdx, partIdx, anchorVer);
+      if (activeCompanion) isPostScript = false;
+    }
+    migratedNow = true;
+  } else if (anchorVer === '2.3' && !storyMap.some((v) => v.version === '2.3') && storyMap.length > 0) {
+    if (needSideQuestMigration && !autoUnlockDisabled) {
+      applyAutoUnlockIntoMap(doneMap, '2.3', companionMap, '2.3');
+    }
+    ({ majorVerIdx, partIdx, anchorVer } = anchorToPrevVersionEnd(storyMap, '2.2'));
+    if (isPostScript) {
+      if (doneMap['唯你的长夏永不凋落'] === undefined && (rawPartIdx <= 1 || !autoUnlockDisabled)) {
+        doneMap['唯你的长夏永不凋落'] = true;
       }
+      if (rawPartIdx >= 2 && doneMap['赞妮'] === undefined) doneMap['赞妮'] = true;
+    } else if (!activeCompanion) {
+      if (rawPartIdx <= 1) {
+        activeCompanion = enterMigratedSideQuest(data, companionMap, '唯你的长夏永不凋落', rawPartIdx, majorVerIdx, partIdx, anchorVer);
+      } else {
+        if (!autoUnlockDisabled && doneMap['唯你的长夏永不凋落'] === undefined) doneMap['唯你的长夏永不凋落'] = true;
+        activeCompanion = enterMigratedSideQuest(data, companionMap, '赞妮', rawPartIdx - 2, majorVerIdx, partIdx, anchorVer);
+      }
+      if (activeCompanion) isPostScript = false;
     }
     migratedNow = true;
   }
@@ -228,7 +285,43 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
     }
   }
 
-  // 3. 存量 V2 旧档若停留在已剥离的伴星 Part（如 v1.0 P4/5、v2.0 P6/7），无损转入伴星态
+  // 3. 存量 v3.4 / v3.7 剥离分幕旧档无损迁移
+  const matchedVerStr = storyMap[majorVerIdx]?.version || anchorVer;
+  if (needSideQuestMigration && matchedVerStr === '3.4' && storyMap.length > 0) {
+    const isExplicitSky = /我们选择天空|v3\.4\s*Part\s*[45]/i.test(displayStr) || weightVal >= 3404;
+    if (isExplicitSky || rawPartIdx >= 3) {
+      const len34 = storyMap[majorVerIdx]?.parts?.length || 2;
+      partIdx = rawPartIdx >= 3 ? Math.max(0, Math.min(rawPartIdx - 3, len34 - 1)) : Math.max(0, Math.min(rawPartIdx, len34 - 1));
+      if (!autoUnlockDisabled) applyAutoUnlockIntoMap(doneMap, '3.4', companionMap);
+    } else {
+      if (!autoUnlockDisabled) applyAutoUnlockIntoMap(doneMap, '3.4', companionMap, '3.4');
+      ({ majorVerIdx, partIdx, anchorVer } = anchorToPrevVersionEnd(storyMap, '3.3', majorVerIdx - 1));
+      if (isPostScript) {
+        if (doneMap['边缘行者联动'] === undefined) doneMap['边缘行者联动'] = true;
+      } else if (!activeCompanion) {
+        activeCompanion = enterMigratedSideQuest(data, companionMap, '边缘行者联动', rawPartIdx, majorVerIdx, partIdx, anchorVer);
+        if (activeCompanion) isPostScript = false;
+      }
+    }
+    migratedNow = true;
+  } else if (
+    needSideQuestMigration &&
+    matchedVerStr === '3.7' &&
+    storyMap.length > 0 &&
+    (rawPartIdx >= 3 || /璇心如月寄尘情|v3\.7\s*Part\s*4/i.test(displayStr))
+  ) {
+    if (!autoUnlockDisabled) applyAutoUnlockIntoMap(doneMap, '3.7', companionMap, '3.7');
+    partIdx = Math.max(0, (storyMap[majorVerIdx]?.parts?.length || 3) - 1);
+    if (isPostScript) {
+      if (doneMap['璇心如月寄尘情'] === undefined) doneMap['璇心如月寄尘情'] = true;
+    } else if (!activeCompanion) {
+      activeCompanion = enterMigratedSideQuest(data, companionMap, '璇心如月寄尘情', 0, majorVerIdx, partIdx, '3.7');
+      if (activeCompanion) isPostScript = false;
+    }
+    migratedNow = true;
+  }
+
+  // 4. 存量 V2 旧档停留在已剥离伴星 Part（如 v1.0 P4/5、v2.0 P6/7）转入支线态
   const curVerObj = storyMap[majorVerIdx];
   if (
     schemaVer < 3 &&
@@ -241,9 +334,7 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
     partIdx = Math.max(0, curVerObj.parts.length - 1);
     if (matched) {
       if (isPostScript) {
-        if (data.剧情.已完成伴星[matched.comp.character] === undefined) {
-          data.剧情.已完成伴星[matched.comp.character] = true;
-        }
+        if (doneMap[matched.comp.character] === undefined) doneMap[matched.comp.character] = true;
       } else {
         activeCompanion = {
           character: matched.comp.character,
@@ -260,20 +351,14 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
     partIdx = Math.max(0, Math.min(partIdx, Math.max(0, curVerObj.parts.length - 1)));
   }
 
-  // 4. 通用 V2 → V3 伴星前置完成记忆迁移
+  // 5. 通用 V2/V3 → V4 前置支线完成记忆补全
   const resolvedVer = curVerObj ? curVerObj.version : anchorVer || '1.0';
-  if (schemaVer < 3 && !alreadyMigrated && !autoUnlockDisabled && !migratedNow) {
-    applyAutoUnlockIntoMap(data.剧情.已完成伴星, resolvedVer, companionMap);
+  if (needSideQuestMigration && !autoUnlockDisabled && !migratedNow) {
+    applyAutoUnlockIntoMap(doneMap, resolvedVer, companionMap);
   }
 
   if (activeCompanion && !activeCompanion.returnMain) {
-    activeCompanion.returnMain = buildReturnMainSnapshot(
-      data,
-      majorVerIdx,
-      partIdx,
-      true,
-      resolvedVer
-    );
+    activeCompanion.returnMain = buildReturnMainSnapshot(data, majorVerIdx, partIdx, true, resolvedVer);
   }
 
   return { majorVerIdx, partIdx, isPostScript, anchorVer: resolvedVer, activeCompanion, companionAutoUnlock };

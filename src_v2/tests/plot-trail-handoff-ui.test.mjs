@@ -16,7 +16,7 @@ registerHooks({
 });
 
 import { ALLOWED_GLOBAL_KEYS } from '../shared/contracts/registry.js';
-import { buildPreviewHostHtml, buildPreviewSummaryEntries } from '../tools/plot-preview-mocks.mjs';
+import { buildPreviewHostHtml, buildPreviewScenarios, buildPreviewStoryPartEntries, buildPreviewSummaryEntries } from '../tools/plot-preview-mocks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const V2_ROOT = path.resolve(__dirname, '..');
@@ -285,12 +285,15 @@ function createDomNode(tagName = 'DIV', opts = {}) {
       if (!event.target) event.target = node;
       if (typeof event.preventDefault !== 'function') event.preventDefault = () => { event.defaultPrevented = true; };
       if (typeof event.stopPropagation !== 'function') event.stopPropagation = () => { event._stopped = true; };
-      if (typeof event.stopImmediatePropagation !== 'function') event.stopImmediatePropagation = () => { event._stopped = true; };
+      if (typeof event.stopImmediatePropagation !== 'function') event.stopImmediatePropagation = () => { event._stopped = true; event._immStopped = true; };
       const shouldBubble = event.bubbles !== undefined ? Boolean(event.bubbles) : BUBBLING_EVENTS.has(event.type);
       let cur = node;
       while (cur) {
         event.currentTarget = cur;
-        cur._listeners?.get(event.type)?.forEach((fn) => fn(event));
+        for (const fn of [...(cur._listeners?.get(event.type) || [])]) {
+          fn(event);
+          if (event._immStopped) break;
+        }
         if (!shouldBubble || event._stopped) break;
         cur = cur.parentNode;
       }
@@ -400,8 +403,12 @@ function withGlobals(overrides, fn) {
   }
 }
 
-test('静态结构与规范：Dev B 全文件 <= 450 行、零内联事件、三态顶栏与弹窗样式完整', () => {
+test('静态结构与规范：Dev B 全文件 <= 450 行、零内联事件、双缓冲/指令舱/聚光灯样式完整', () => {
   const devBFiles = [
+    'packages/plot-logic/ui/bg-stage-controller.js',
+    'packages/plot-logic/ui/command-dock.js',
+    'packages/plot-logic/ui/spotlight-tour.js',
+    'packages/plot-logic/ui/tour-search-ui.js',
     'packages/plot-logic/ui/jump-handoff-dialog.js',
     'packages/plot-logic/ui/confirm-dialog.js',
     'packages/plot-logic/ui/trail-actions.js',
@@ -410,6 +417,7 @@ test('静态结构与规范：Dev B 全文件 <= 450 行、零内联事件、三
     'packages/plot-logic/ui/plot-trail-shell.js',
     'packages/plot-logic/ui/styles/00-chrome-layers.css',
     'packages/plot-logic/ui/styles/04-dialogs-mobile.css',
+    'packages/plot-logic/ui/styles/06-chrome-command-tour.css',
     'tools/plot-preview-mocks.mjs',
     'tools/build-plot-preview.mjs',
   ];
@@ -421,12 +429,18 @@ test('静态结构与规范：Dev B 全文件 <= 450 行、零内联事件、三
   }
 
   const chromeCss = readV2('packages/plot-logic/ui/styles/00-chrome-layers.css');
-  assert.match(chromeCss, /@media\s*\(max-width:\s*560px\)\s*and\s*\(min-height:\s*501px\)/);
-  assert.match(chromeCss, /@media\s*\(max-width:\s*560px\)\s*and\s*\(min-height:\s*501px\)[\s\S]*\.status-toast\s*\{[^}]*top:\s*112px[^}]*pointer-events:\s*none/);
-  assert.match(chromeCss, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(chromeCss, /@media\s*\(max-height:\s*500px\)[\s\S]*flex-wrap:\s*nowrap/);
-  assert.match(chromeCss, /@media\s*\(max-height:\s*500px\)[\s\S]*\.status-toast\s*\{[^}]*top:\s*auto[^}]*bottom:\s*52px[^}]*pointer-events:\s*none/);
   assert.match(chromeCss, /\.notice-wb-inline\b/);
+  assert.match(chromeCss, /\.notice-dismiss-btn\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/);
+
+  const tourCss = readV2('packages/plot-logic/ui/styles/06-chrome-command-tour.css');
+  assert.match(tourCss, /@media\s*\(max-width:\s*560px\)\s*and\s*\(min-height:\s*501px\)/);
+  assert.match(tourCss, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(tourCss, /\.status-toast\s*\{[^}]*bottom:\s*calc\(74px\s*\+\s*env\(safe-area-inset-bottom\)\)[^}]*z-index:\s*25[^}]*pointer-events:\s*none/);
+  assert.match(tourCss, /@media\s*\(max-height:\s*500px\)[\s\S]*flex-wrap:\s*nowrap/);
+  assert.match(tourCss, /@media\s*\(max-height:\s*500px\)[\s\S]*\.status-toast\s*\{[^}]*top:\s*auto[^}]*bottom:\s*54px/);
+  for (const cls of ['.bg-stage', '.bg-buffer', '.bg-scrim', '.view-tabs', 'footer.trail-dock', '.dock-primary-cta', '.dock-more-popover', '.dock-region-beacon', '.guide-layer', '.tour-mask-svg', '.tour-blocker', '.tour-spotlight-ring']) {
+    assert.ok(tourCss.includes(cls), `06-chrome-command-tour.css 缺少样式 ${cls}`);
+  }
 
   const dialogCss = readV2('packages/plot-logic/ui/styles/04-dialogs-mobile.css');
   for (const cls of ['.jump-wb-sync-box', '.jump-handoff-dialog', '.handoff-wb-status', '.handoff-textarea', '.handoff-actions']) {
@@ -450,10 +464,18 @@ test('骨架 DOM 与跳转弹窗动态计算跳过版本、文案平实且无技
     const skel = buildSkeletonDom(env.doc, true, 'minimal');
     root.append(skel);
     assert.equal(skel.dataset.displayMode, 'minimal');
+    assert.ok(skel.querySelector('.bg-stage .bg-buffer-a.is-active'));
+    assert.ok(skel.querySelector('.bg-stage .bg-buffer-b'));
+    assert.ok(skel.querySelector('.layers .bg-scrim'));
+    assert.ok(skel.querySelector('.view-tabs [data-action="nav-back"]'));
+    assert.ok(skel.querySelector('.view-tabs [data-action="open-region-map"]'));
+    assert.ok(skel.querySelector('.view-tabs [data-action="open-companions"]'));
     assert.ok(skel.querySelector('.tools-nav [data-action="toggle-display-mode"] .btn-label-full'));
     assert.ok(skel.querySelector('.tools-nav [data-action="toggle-display-mode"] .btn-label-short'));
     assert.ok(skel.querySelector('.tools-util [data-action="toggle-search"]'));
     assert.ok(skel.querySelector('.tools-util [data-action="open-help-guide"]'));
+    assert.ok(skel.querySelector('footer.trail-dock'));
+    assert.equal(skel.querySelector('footer.bottom-bar'), null);
     const searchIcon = skel.querySelector('.tools-util [data-action="toggle-search"] svg.icon-search');
     assert.ok(searchIcon);
     assert.equal(searchIcon.getAttribute('stroke'), 'currentColor');
@@ -489,7 +511,7 @@ test('骨架 DOM 与跳转弹窗动态计算跳过版本、文案平实且无技
     v20Btn.click();
     assert.equal(syncBox.hidden, false);
     assert.equal(syncInput.checked, true);
-    assert.ok(syncBox.textContent.includes('自动临时载入跳过版本的剧情梗概'));
+    assert.ok(syncBox.textContent.includes('自动临时载入跳过章节的剧情梗概'));
     assert.ok(syncBox.textContent.includes('v1.0 ~ v1.3'));
     for (const banned of ['蓝灯', 'constant', 'selective', 'MVU', 'Token']) {
       assert.equal(syncBox.textContent.includes(banned), false);
@@ -544,12 +566,16 @@ test('跳转闭环全链路：0楼拦截不开灯 / 跳转激活临时梗概 / �
   let clearCalls = 0;
 
   const mockWbCtrl = {
-    async activateTempJumpSummaries(versions, opts = {}) {
+    async activateTempJumpSummaries(payload, opts = {}) {
       activateCalls++;
+      const versions = Array.isArray(payload) ? payload : (payload?.versions || []);
+      const parts = Array.isArray(payload) ? [] : (payload?.parts || []);
+      const uids = [...versions.map((_, i) => 100 + i), ...parts.map((_, i) => 200 + i)];
+      const names = [...versions.map((v) => `🎬️${v}：剧情梗概`), ...parts.map((p) => `✍️v${p.version} P${p.partNum}`)];
       wbState = {
-        active: true,
-        uids: versions.map((_, i) => 100 + i),
-        names: versions.map((v) => `🎬️${v}：剧情梗概`),
+        active: uids.length > 0,
+        uids,
+        names,
         versions: [...versions],
         armedAtDepth: mockDepth,
         expireAtDepth: mockDepth + 2,
@@ -632,7 +658,7 @@ test('跳转闭环全链路：0楼拦截不开灯 / 跳转激活临时梗概 / �
       const handoffDlg = root.querySelector('.jump-handoff-dialog');
       assert.ok(handoffDlg);
       assert.equal(handoffDlg.parentNode.classList.contains('scene'), true);
-      assert.ok(handoffDlg.querySelector('.handoff-wb-status.is-active').textContent.includes('已临时开启 4 份过往版本梗概'));
+      assert.ok(handoffDlg.querySelector('.handoff-wb-status.is-active').textContent.includes('已临时开启 4 份过往剧情梗概'));
       const textarea = handoffDlg.querySelector('.handoff-textarea');
       assert.ok(textarea.value.includes('v2.0'));
 
@@ -753,11 +779,13 @@ test('壳状态隔离：引导、简洁模式持久化、搜索输入框保活�
     const { openPlotTrail, closePlotTrail, refreshPlotTrailUI } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
 
     try {
-      // 首次打开自动触发 4 步引导，点 4 次 tour-next 持久化 tourSeen
+      // 首次打开自动触发 5 步交互式聚光灯引导，点 5 次 tour-next 持久化 tourSeen
       await openPlotTrail({ view: 'atlas' });
       const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      assert.equal(root.querySelector('.scene').dataset.view, 'region');
+      assert.equal(root.querySelector('.scene').dataset.displayMode, 'full');
       assert.equal(root.querySelector('.guide-layer').hidden, false);
-      for (let i = 0; i < 4; i++) root.querySelector('[data-action="tour-next"]').click();
+      for (let i = 0; i < 5; i++) root.querySelector('[data-action="tour-next"]').click();
       assert.equal(root.querySelector('.guide-layer').hidden, true);
       assert.equal(env.storage.getItem('wuwa.plotTrail.tourSeen.v1'), '1');
 
@@ -801,7 +829,7 @@ test('独立预览器 Mock 世界书梗概与宿主面板结构完整性', () =>
   assert.ok(wbEntries.length >= 24);
   assert.ok(wbEntries.some((e) => e.name.includes('1.0')));
   assert.ok(wbEntries.some((e) => e.name.includes('3.3上')));
-  assert.ok(wbEntries.some((e) => e.name.includes('3.4上🌙：(简)')));
+  assert.ok(wbEntries.some((e) => e.name.includes('3.4上🌙：[支线](简)')));
   assert.ok(wbEntries.some((e) => e.name.includes('3.8')));
 
   const hostHtml = buildPreviewHostHtml('console.log(1)', 'https://example.local/');
@@ -959,6 +987,646 @@ test('P1-1 简洁模式展开保滚动、/ 键搜索、theme SVG 切换与重进
       root.querySelector('[data-action="handoff-fill-input"]').click();
       assert.equal(sendBox.value, rebuiltCmd);
     } finally {
+      closePlotTrail();
+    }
+  });
+});
+
+test('Round 6 双缓冲背景控制器：Over-Fade 槽位交替、幂等短路、120ms 防抖与竞态保护', async () => {
+  const env = setupUiEnv();
+  let fetchCount = 0;
+  const resolvers = [];
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    fetch: (url) => {
+      fetchCount += 1;
+      if (String(url).includes('slow_first')) {
+        return new Promise((r) => resolvers.push(() => r({ ok: true, status: 200 })));
+      }
+      return Promise.resolve({ ok: true, status: 200 });
+    },
+  }, async () => {
+    const { clearBgUrlCache } = await import('../shared/utils/cdn-image.js');
+    const { buildSkeletonDom } = await import('../packages/plot-logic/ui/trail-delegates.js');
+    const { transitionBgTo, scheduleBgTransition, disposeBgStage } = await import('../packages/plot-logic/ui/bg-stage-controller.js');
+    clearBgUrlCache();
+
+    const root = createDomNode('DIV', { ownerDocument: env.doc }).attachShadow();
+    const skel = buildSkeletonDom(env.doc, true, 'full');
+    root.append(skel);
+    const uiState = { bgState: null };
+
+    // 1. 首次切换 -> 槽位 b 激活，再调同一路径幂等短路不重复 fetch
+    assert.equal(await transitionBgTo(root, uiState, 'JourneyArt/regions/scene_jinzhou.webp', { hostWin: env.hostWin, isReducedMotion: () => true }), true);
+    assert.equal(uiState.bgState.activeSlot, 'b');
+    assert.equal(root.querySelector('.bg-buffer-b').classList.contains('is-active'), true);
+    assert.equal(root.querySelector('.bg-buffer-a').classList.contains('is-active'), false);
+    const afterFirstFetch = fetchCount;
+    assert.equal(await transitionBgTo(root, uiState, 'JourneyArt/regions/scene_jinzhou.webp', { hostWin: env.hostWin, isReducedMotion: () => true }), false);
+    assert.equal(fetchCount, afterFirstFetch);
+
+    // 2. 再次切换 -> 槽位 a 激活
+    assert.equal(await transitionBgTo(root, uiState, 'JourneyArt/regions/scene_rinascita.webp', { hostWin: env.hostWin, isReducedMotion: () => true }), true);
+    assert.equal(uiState.bgState.activeSlot, 'a');
+    assert.equal(root.querySelector('.bg-buffer-a').classList.contains('is-active'), true);
+
+    // 3. 120ms 地域滚动防抖：连续触发 3 次仅执行最后一次
+    const beforeDebounce = fetchCount;
+    scheduleBgTransition(root, uiState, 'JourneyArt/regions/scene_jinzhou.webp', { hostWin: env.hostWin, isReducedMotion: () => true, debounceMs: 50 });
+    scheduleBgTransition(root, uiState, 'JourneyArt/regions/scene_lahai.webp', { hostWin: env.hostWin, isReducedMotion: () => true, debounceMs: 50 });
+    scheduleBgTransition(root, uiState, 'JourneyArt/regions/scene_mengzhou.webp', { hostWin: env.hostWin, isReducedMotion: () => true, debounceMs: 50 });
+    await tick(80);
+    assert.equal(fetchCount, beforeDebounce + 1);
+    assert.equal(uiState.bgState.activePath, 'JourneyArt/regions/scene_mengzhou.webp');
+
+    // 4. pendingToken 异步竞态：旧请求晚归不得覆盖新请求
+    const slowPromise = transitionBgTo(root, uiState, 'JourneyArt/regions/slow_first.webp', { hostWin: env.hostWin, isReducedMotion: () => true });
+    await transitionBgTo(root, uiState, 'JourneyArt/regions/scene_rinascita.webp', { hostWin: env.hostWin, isReducedMotion: () => true });
+    resolvers.forEach((fn) => fn());
+    assert.equal(await slowPromise, false);
+    assert.equal(uiState.bgState.activePath, 'JourneyArt/regions/scene_rinascita.webp');
+    disposeBgStage(uiState);
+    clearBgUrlCache();
+  });
+});
+
+test('Round 6 指令舱 (.trail-dock) 全状态映射、定位与进卷宗分离及移动端更多弹层', async () => {
+  const env = setupUiEnv();
+  let mockDepth = 0;
+  const mockMvu = {
+    stat_data: {
+      玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
+      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
+    },
+  };
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    Option: class { constructor(text = '', value = '') { this.text = text; this.value = value; } },
+    fetch: async () => ({ ok: true, status: 200 }),
+    Event: env.hostWin.Event,
+    CustomEvent: env.hostWin.CustomEvent,
+    getLastMessageId: () => mockDepth,
+    Mvu: { events: { VARIABLE_UPDATE_ENDED: 'MVU_VARIABLE_UPDATE_ENDED' }, getMvuData: async () => JSON.parse(JSON.stringify(mockMvu)), replaceMvuData: async () => {} },
+  }, async () => {
+    const { resolveCommandDockModel } = await import('../packages/plot-logic/ui/command-dock.js');
+    const { openPlotTrail, closePlotTrail, refreshPlotTrailUI } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    const { buildMainlineRows } = await import('../packages/plot-logic/ui/atlas-region-view.js');
+    const { LOCAL_STORY_MAP, LOCAL_COMPANION_MAP } = await import('../packages/plot-logic/data/story-db.js');
+    const { getCompanionStatusList } = await import('../shared/contracts/companion.js');
+    const allRows = buildMainlineRows(LOCAL_STORY_MAP, 'm');
+    const v13EndRow = allRows.find((r) => r.id === '1.3/3');
+    const v10MidRow = allRows.find((r) => r.id === '1.0/1');
+    const v38EndRow = allRows.find((r) => r.id === '3.8/2') || allRows[allRows.length - 1];
+    const compList = getCompanionStatusList('1.3', LOCAL_COMPANION_MAP, {});
+
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: {} }, 0).cta.disabled, true);
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: { _trans_prompt: 'lock' }, tempWbState: { active: true }, activeInfo: {} }, 4).cta.action, 'reopen-jump-handoff');
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { pendingOffer: { termCond: 'ok' } } }, 4).cta.action, 'dock-review-ai-offer');
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, companionList: compList, activeInfo: { activeCompanion: { character: '吟霖', stepIdx: 0 } } }, 4).cta.label, '推进支线下一幕 →');
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, companionList: compList, activeInfo: { activeCompanion: { character: '吟霖', stepIdx: 1 } } }, 4).cta.label, '完成支线并返回');
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v10MidRow, isPostScript: false, nextStep: { isPostScript: false } } }, 4).cta.label, '推进下一幕 →');
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v13EndRow, isPostScript: false, nextStep: { isPostScript: true } } }, 4).cta.label, '进入后日谈 / 下一版 →');
+    const psModel = resolveCommandDockModel({ rows: allRows, statData: { 剧情: { 已完成伴星: {} } }, companionList: compList, activeInfo: { activeMainRow: v13EndRow, isPostScript: true, nextStep: { hitFinalEnd: false } } }, 4);
+    assert.equal(psModel.cta.label, '前往下一版本 →');
+    assert.ok(psModel.compHint?.label?.includes('支线'));
+    assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v38EndRow, isPostScript: true, nextStep: { hitFinalEnd: true } } }, 4).cta.action, 'open-companions');
+
+    try {
+      mockDepth = 10;
+      await openPlotTrail({ view: 'atlas', skipTour: true });
+      const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      const ctaBtn = root.querySelector('.trail-dock .dock-primary-cta');
+      assert.equal(ctaBtn.textContent, '进入后日谈 / 下一版 →');
+
+      // 点击「定位」留在地图，展开当前版本并添加 .is-locate-pulse
+      root.querySelector('.trail-dock [data-action="locate-current"]').click();
+      assert.equal(root.querySelector('.scene').dataset.page, 'map');
+      assert.equal(root.querySelector('.scene').dataset.view, 'region');
+      assert.ok(root.querySelector('.version-group-expanded[data-version="1.3"]'));
+      assert.ok(root.querySelector('.tile.is-locate-pulse'));
+
+      // 切换「更多 ⋯」弹层并点击左上/左下坐标卡打开卷宗
+      const moreBtn = root.querySelector('[data-action="toggle-dock-more"]');
+      moreBtn.click();
+      assert.equal(root.querySelector('.dock-more-popover').hidden, false);
+      root.querySelector('.trail-dock [data-action="open-current-folio"]').click();
+      assert.equal(root.querySelector('.scene').dataset.page, 'chapter');
+
+      // 外部 view: 'current' 契约仍直达当前卷宗
+      await openPlotTrail({ view: 'current', skipTour: true });
+      assert.equal(root.querySelector('.scene').dataset.page, 'chapter');
+      refreshPlotTrailUI(mockMvu.stat_data);
+    } finally {
+      closePlotTrail();
+    }
+  });
+});
+
+test('Round 6 5 步交互式聚光灯引导：Step 1 保护存档、Step 2~4 真实点击推进、心跳保滚动与引导不闪烁', async () => {
+  const env = setupUiEnv();
+  let replaceCount = 0;
+  const mockMvu = {
+    stat_data: {
+      玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
+      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
+    },
+  };
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    Option: class { constructor(text = '', value = '') { this.text = text; this.value = value; } },
+    fetch: async () => ({ ok: true, status: 200 }),
+    Event: env.hostWin.Event,
+    CustomEvent: env.hostWin.CustomEvent,
+    getLastMessageId: () => 12,
+    Mvu: {
+      events: { VARIABLE_UPDATE_ENDED: 'MVU_VARIABLE_UPDATE_ENDED' },
+      getMvuData: async () => JSON.parse(JSON.stringify(mockMvu)),
+      replaceMvuData: async () => { replaceCount += 1; },
+    },
+  }, async () => {
+    const { openPlotTrail, closePlotTrail, refreshPlotTrailUI } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    try {
+      await openPlotTrail({ view: 'atlas' });
+      const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '0');
+      assert.ok(root.querySelector('#wuwa-tour-hole-mask'));
+      assert.equal(root.querySelectorAll('.tour-blocker').length, 4);
+
+      // Step 1：真实点击底栏主 CTA 被安全拦截，绝不弹确认窗或改存档，260ms 后推进至 Step 2
+      root.querySelector('.trail-dock .dock-primary-cta').click();
+      assert.equal(root.querySelector('dialog.advance-confirm'), null);
+      assert.equal(replaceCount, 0);
+      assert.ok(root.querySelector('.tour-action-hint').textContent.includes('平时点击就会弹出确认'));
+      await tick(290);
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '1');
+
+      // 模拟用户滚动与 1s 心跳刷新：保留 .rail.scrollLeft 与引导卡片实例，绝不重置步骤
+      const rail = root.querySelector('.rail');
+      rail.scrollLeft = 420;
+      const tourCardRef = root.querySelector('.guide-card.is-tour');
+      mockMvu.stat_data.世界.当前时间 = '新历624年 夜';
+      refreshPlotTrailUI(mockMvu.stat_data);
+      assert.equal(root.querySelector('.rail').scrollLeft, 420);
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '1');
+      assert.equal(root.querySelector('.guide-card.is-tour'), tourCardRef);
+
+      // Step 2：真实点击叠卡展开后自动推进至 Step 3
+      const stackTile = root.querySelector('.column.is-stack .tile.version-stack');
+      assert.ok(stackTile);
+      stackTile.click();
+      assert.ok(root.querySelector('.version-group-expanded'));
+      await tick(290);
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '2');
+
+      // Step 3：真实点击展开单幕卡片打开卷宗，停留在 Step 3 展示详情后按「下一步」进 Step 4
+      root.querySelector('.version-group-expanded .tile.chapter').click();
+      await tick(100);
+      assert.equal(root.querySelector('.scene').dataset.page, 'chapter');
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '2');
+      root.querySelector('[data-action="tour-next"]').click();
+      assert.equal(root.querySelector('.scene').dataset.page, 'map');
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '3');
+
+      // Step 4：真实点击「伴星」标签切换视图并推进至 Step 5
+      root.querySelector('.top-bar [data-action="open-companions"]').click();
+      assert.equal(root.querySelector('.scene').dataset.view, 'companions');
+      await tick(290);
+      assert.equal(root.querySelector('.guide-layer').dataset.tourStep, '4');
+
+      // Step 5：点「开始使用」持久化并关闭
+      root.querySelector('[data-action="tour-next"]').click();
+      assert.equal(root.querySelector('.guide-layer').hidden, true);
+      assert.equal(env.storage.getItem('wuwa.plotTrail.tourSeen.v1'), '1');
+    } finally {
+      closePlotTrail();
+    }
+  });
+});
+
+test('Round 7 专项回归：底栏信标金点、搜索键盘流、卷宗左右翻幕、简洁面包屑同步与横屏聚光灯安全区', async () => {
+  const env = setupUiEnv();
+  const mockMvu = {
+    stat_data: {
+      玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
+      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
+    },
+  };
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    Option: class { constructor(text = '', value = '') { this.text = text; this.value = value; } },
+    fetch: async () => ({ ok: true, status: 200 }),
+    Event: env.hostWin.Event,
+    CustomEvent: env.hostWin.CustomEvent,
+    getLastMessageId: () => 12,
+    Mvu: { events: { VARIABLE_UPDATE_ENDED: 'MVU_VARIABLE_UPDATE_ENDED' }, getMvuData: async () => JSON.parse(JSON.stringify(mockMvu)), replaceMvuData: async () => {} },
+  }, async () => {
+    const { openPlotTrail, closePlotTrail } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    const { prepareTourStep, renderSpotlightTour, computeCoachmarkPosition } = await import('../packages/plot-logic/ui/spotlight-tour.js');
+    env.storage.setItem('wuwa.plotTrail.tourSeen.v1', '1');
+    env.storage.setItem('wuwa.plotTrail.displayMode', 'full');
+
+    try {
+      await openPlotTrail({ view: 'region', skipTour: true });
+      const dlg = env.doc.querySelector('.wuwa-plot-trail-dialog');
+      const root = dlg.querySelector('div').shadowRoot;
+
+      // 1. 小巧思 #2：底栏地域快切主线信标金点 + 进度提示（切到黎那汐塔后，今州胶囊仍保留信标金点）
+      root.querySelector('.dock-region-pill[data-region-id="rina"]').click();
+      const jinPill = root.querySelector('.dock-region-pill[data-region-id="jin"]');
+      const rinaPill = root.querySelector('.dock-region-pill[data-region-id="rina"]');
+      assert.equal(jinPill.classList.contains('is-main-home'), true);
+      assert.ok(jinPill.querySelector('.dock-region-beacon'));
+      assert.ok(/\d+\/\d+/.test(jinPill.title));
+      assert.equal(rinaPill.classList.contains('is-active'), true);
+      assert.equal(rinaPill.querySelector('.dock-region-beacon'), null);
+      assert.ok(/\d+\/\d+/.test(rinaPill.title));
+
+      // 2. P2-R6-3：简洁模式左上 .crumb 同步当前筛选地区名
+      root.querySelector('[data-action="toggle-display-mode"]').click();
+      assert.equal(root.querySelector('.crumb').textContent, '全部地区');
+      root.querySelector('[data-action="filter-minimal-region"][data-region-id="lahai"]').click();
+      assert.equal(root.querySelector('.crumb').textContent, '罗伊冰原');
+      root.querySelector('[data-action="toggle-display-mode"]').click();
+      assert.equal(root.querySelector('.crumb').textContent, '黎那汐塔');
+
+      // 3. 小巧思 #3：搜索抽屉纯键盘流（ArrowDown / ArrowUp / Enter 直达卷宗）
+      dlg.dispatchEvent({ type: 'keydown', key: '/', bubbles: true });
+      const searchInput = root.querySelector('.search-input');
+      searchInput.value = '守岸人';
+      searchInput.dispatchEvent({ type: 'input', bubbles: true });
+      const hits = root.querySelectorAll('.search-hit');
+      assert.ok(hits.length >= 2);
+      assert.equal(hits[0].classList.contains('is-kb-active'), true);
+      let scrolledToHit = null;
+      hits[1].scrollIntoView = (opts) => { scrolledToHit = opts; };
+      searchInput.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+      assert.equal(hits[0].classList.contains('is-kb-active'), false);
+      assert.equal(hits[1].classList.contains('is-kb-active'), true);
+      assert.deepEqual(scrolledToHit, { block: 'nearest' });
+      searchInput.dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+      assert.equal(hits[0].classList.contains('is-kb-active'), true);
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
+      assert.equal(root.querySelector('.scene').dataset.page, 'chapter');
+      assert.equal(root.querySelector('.search-drawer').hidden, true);
+
+      // 4. 小巧思 #4：卷宗页 ← / → 键盘连续翻幕，输入控件内或弹窗开启时不误触
+      const firstTitle = root.querySelector('.folio h1').textContent;
+      root.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true });
+      const secondTitle = root.querySelector('.folio h1').textContent;
+      assert.notEqual(secondTitle, firstTitle);
+      const tempInput = env.doc.createElement('input');
+      root.querySelector('.detail.folio').append(tempInput);
+      tempInput.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+      assert.equal(root.querySelector('.folio h1').textContent, secondTitle);
+      root.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+      assert.equal(root.querySelector('.folio h1').textContent, firstTitle);
+      root.querySelector('.folio-back').click();
+
+      // 5. P1-R6-2 & P2-R6-4：横屏聚光灯扣除顶底栏安全区贴合、气泡 0 重叠 & 窄屏竖屏 Step 5 贴合文案
+      env.hostWin.innerWidth = 667;
+      env.hostWin.innerHeight = 375;
+      const topBar = root.querySelector('.top-bar');
+      const dock = root.querySelector('.trail-dock');
+      topBar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 667, bottom: 48, width: 667, height: 48 });
+      dock.getBoundingClientRect = () => ({ left: 0, top: 325, right: 667, bottom: 375, width: 667, height: 50 });
+      const tourState = {
+        view: 'region', page: 'map', regionId: 'jin', displayMode: 'full',
+        rows: [], companionList: [], expandedVersions: new Set(), activeInfo: { activeMainRow: { version: '1.3', regionId: 'jin' } },
+      };
+      // 在区域视图下准备 Step 2（全宽叠卡原本穿透底栏 top:260, bottom:345 -> 自动滚贴合安全区）
+      const stateForStep2 = { ...tourState };
+      const stackTile = root.querySelector('.column.is-stack .tile.version-stack');
+      const rail = root.querySelector('.rail');
+      assert.ok(stackTile && rail);
+      rail.clientHeight = 277;
+      rail.scrollHeight = 900;
+      rail.scrollTop = 100;
+      stackTile.getBoundingClientRect = () => {
+        const delta = rail.scrollTop - 100;
+        return { left: 14, top: 260 - delta, right: 653, bottom: 345 - delta, width: 639, height: 85 };
+      };
+      prepareTourStep(root, stateForStep2, 1, { isReducedMotion: () => true });
+      const snappedRect = stackTile.getBoundingClientRect();
+      const hole = { left: 6, top: snappedRect.top - 8, right: 661, bottom: snappedRect.bottom + 8, width: 655, height: snappedRect.height + 16 };
+      assert.ok(hole.top >= 48, `横屏洞口顶边不得穿透顶栏: ${hole.top}`);
+      assert.ok(hole.bottom <= 325, `横屏洞口底边不得穿透底栏: ${hole.bottom}`);
+      const bubblePos = computeCoachmarkPosition(hole, { width: 360, height: 162 }, { width: 667, height: 375 });
+      const noOverlap = bubblePos.placement === 'top'
+        ? bubblePos.top + 162 <= hole.top
+        : bubblePos.placement === 'bottom' && bubblePos.top >= hole.bottom;
+      assert.ok(noOverlap, `横屏气泡不得压盖洞口: placement=${bubblePos.placement}, top=${bubblePos.top}, hole=[${hole.top},${hole.bottom}]`);
+
+      // 验证卡片位于轨道末尾（无法再向上滚，只能贴合安全区下缘）时气泡自动切到上方且 0 重叠
+      rail.scrollTop = 580;
+      stackTile.getBoundingClientRect = () => {
+        const delta = rail.scrollTop - 580;
+        return { left: 14, top: 235 - delta, right: 653, bottom: 320 - delta, width: 639, height: 85 };
+      };
+      prepareTourStep(root, stateForStep2, 1, { isReducedMotion: () => true });
+      const endRect = stackTile.getBoundingClientRect();
+      const endHole = { left: 6, top: endRect.top - 8, right: 661, bottom: endRect.bottom + 8, width: 655, height: endRect.height + 16 };
+      assert.ok(endHole.bottom <= 325, `末尾卡片洞口底边不得穿透底栏: ${endHole.bottom}`);
+      const topBubble = computeCoachmarkPosition(endHole, { width: 360, height: 162 }, { width: 667, height: 375 });
+      assert.equal(topBubble.placement, 'top');
+      assert.ok(topBubble.top + 162 <= endHole.top, '上方气泡底边不得压盖洞口顶边');
+
+      // 窄屏竖屏 Step 5 洞口未包含「简洁」按钮时切换贴合文案
+      env.hostWin.innerWidth = 390;
+      env.hostWin.innerHeight = 844;
+      root.querySelector('[data-action="toggle-display-mode"]').getBoundingClientRect = () => ({ left: 300, top: 58, right: 376, bottom: 102, width: 76, height: 44 });
+      root.querySelector('.tools-util').getBoundingClientRect = () => ({ left: 210, top: 8, right: 380, bottom: 52, width: 170, height: 44 });
+      const step5State = { tourOpen: true, tourStep: 4, page: 'map' };
+      renderSpotlightTour(root, root.querySelector('.guide-layer'), step5State);
+      assert.ok(root.querySelector('.guide-card.is-tour p').textContent.includes('下方「简洁」'));
+    } finally {
+      delete env.hostWin.innerWidth;
+      delete env.hostWin.innerHeight;
+      closePlotTrail();
+    }
+  });
+});
+
+test('Round 8 专项回归：Bug #1 跨区零回弹 / 支线折叠与检索保焦 / 多幕支线卷宗 / 简洁三态分化与全端零伴星残留', async () => {
+  const env = setupUiEnv();
+  const capturedWbCalls = [];
+  let mockMvu = {
+    stat_data: {
+      玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
+      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      _storyState: { _schemaVer: 4, _companionMigrated: true, _sideQuestMigrated: true, majorVerIdx: 4, partIdx: 0, isPostScript: false, activeCompanion: null },
+    },
+  };
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    Option: class { constructor(text = '', value = '') { this.text = text; this.value = value; } },
+    Event: env.hostWin.Event,
+    CustomEvent: env.hostWin.CustomEvent,
+    toastr: env.hostWin.toastr,
+    getLastMessageId: () => 18,
+    Mvu: {
+      events: { VARIABLE_UPDATE_ENDED: 'MVU_VARIABLE_UPDATE_ENDED' },
+      getMvuData: async () => JSON.parse(JSON.stringify(mockMvu)),
+      replaceMvuData: async (next) => { mockMvu = JSON.parse(JSON.stringify(next)); },
+    },
+    [ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL]: {
+      async activateTempJumpSummaries(payload) {
+        capturedWbCalls.push(payload);
+        return { ok: true, activatedCount: (payload?.versions?.length || 0) + (payload?.parts?.length || 0), activatedNames: ['🎬️demo'], versions: payload?.versions || [] };
+      },
+      clearTempJumpSummaries: async () => ({ ok: true, restoredCount: 0 }),
+      getTempJumpSummaryState: () => ({ active: false, uids: [], names: [], versions: [] }),
+    },
+  }, async () => {
+    const { openPlotTrail, closePlotTrail } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    const { openJumpModalDialog } = await import('../packages/plot-logic/ui/confirm-dialog.js');
+    const { getStoryMap } = await import('../packages/plot-logic/data/story-db.js');
+    env.storage.setItem('wuwa.plotTrail.tourSeen.v1', '1');
+    env.storage.setItem('wuwa.plotTrail.displayMode', 'full');
+
+    try {
+      await openPlotTrail({ view: 'region', skipTour: true });
+      const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      const tabText = [...root.querySelectorAll('.view-tabs .view-tab')].map((t) => t.textContent.replace(/\d+$/, '').trim());
+      assert.deepEqual(tabText, ['总览', '路线', '支线']);
+      assert.ok(root.querySelector('style').textContent.includes('route-branch-svg'));
+
+      // 1. Bug #1：在路线视图展开 1.3（今州）-> 切总览 -> 点黎那汐塔或拉海洛 -> 绝不回弹拉回 1.3
+      const stack13 = root.querySelector('.tile.version-stack[data-version="1.3"]');
+      assert.ok(stack13);
+      stack13.click();
+      assert.ok(root.querySelector('.version-group-expanded[data-version="1.3"]'));
+      root.querySelector('.view-tabs [data-action="nav-back"]').click();
+      assert.equal(root.querySelector('.scene').dataset.view, 'atlas');
+      root.querySelector('[data-action="select-region"][data-region-id="lahai"]').click();
+      assert.equal(root.querySelector('.scene').dataset.view, 'region');
+      const pickedCross = root.querySelector('.tile.picked');
+      assert.equal(pickedCross?.dataset.regionId, 'lahai');
+
+      // 切回总览再点原区 jin -> 精准落回上次展开的 1.3
+      root.querySelector('.view-tabs [data-action="nav-back"]').click();
+      root.querySelector('[data-action="select-region"][data-region-id="jin"]').click();
+      assert.equal(root.querySelector('.tile.picked')?.dataset.regionId, 'jin');
+      assert.equal(root.querySelector('.tile.picked')?.dataset.version, '1.3');
+
+      // 2. 分支折叠按钮 toggle-branch-group（2.0 有 4 条支线 > 2，原地展开保滚动）
+      const branchBtn = root.querySelector('[data-action="toggle-branch-group"][data-anchor-ver="2.0"]');
+      assert.ok(branchBtn);
+      branchBtn.click();
+      assert.equal(root.querySelector('.branch-anchor-col[data-anchor-ver="2.0"]')?.dataset.expanded, 'true');
+
+      // 3. Bug #2 UI：同版向前跳 v2.0 P1 -> P3 显示跳段提示条
+      openJumpModalDialog(root, {
+        storyMap: getStoryMap(), currentVerIdx: 4, currentPartIdx: 0, currentIsPS: false, currentVersion: '2.0',
+        getScenesForChapter: () => ['序幕'], onConfirmJump: () => {},
+      });
+      const dlg = root.querySelector('dialog.advance-confirm');
+      dlg.querySelector('.jump-part-btn[data-v="4"][data-p="2"]').click();
+      const box = dlg.querySelector('.jump-wb-sync-box');
+      assert.equal(box.hidden, false);
+      assert.ok(box.textContent.includes('v2.0 Part 1~2'));
+      dlg.querySelector('.confirm-buttons .quiet-btn').click();
+
+      // 4. 支线搜索原位保焦 + 14 项支线多幕卷宗翻阅 + 简洁模式 0 <img> + .crumb 三态分化
+      root.querySelector('.view-tabs [data-action="open-companions"]').click();
+      const compInput = root.querySelector('.comp-search-input');
+      assert.ok(compInput);
+      compInput.value = '长夏';
+      compInput.dispatchEvent({ type: 'input', bubbles: true });
+      assert.equal(root.querySelector('.comp-search-input'), compInput);
+      assert.ok(root.querySelector('.comp-card[data-quest-key="唯你的长夏永不凋落"]'));
+
+      root.querySelector('[data-action="open-companion-folio"][data-character="唯你的长夏永不凋落"]').click();
+      assert.equal(root.querySelector('.scene').dataset.page, 'chapter');
+      const act1Title = root.querySelector('.folio h1').textContent;
+      root.querySelector('[data-action="folio-next"]').click();
+      assert.notEqual(root.querySelector('.folio h1').textContent, act1Title);
+      root.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+      assert.equal(root.querySelector('.folio h1').textContent, act1Title);
+      assert.ok(root.querySelector('.chapter-dock [data-action="toggle-companion-done"]'));
+
+      root.querySelector('[data-action="toggle-display-mode"]').click();
+      assert.equal(root.querySelector('.folio-hero.is-minimal') !== null, true);
+      assert.equal(root.querySelectorAll('.detail.folio img').length, 0);
+
+      root.querySelector('.folio-back').click();
+      assert.equal(root.querySelector('.crumb').textContent, '支线');
+      root.querySelector('.view-tabs [data-action="nav-back"]').click();
+      assert.equal(root.querySelector('.crumb').textContent, '地区总览');
+      root.querySelector('[data-action="select-region"][data-region-id="rina"]').click();
+      assert.equal(root.querySelector('.crumb').textContent, '黎那汐塔');
+
+      // 5. 顶栏与全局导航/状态栏保持「支线」统一归类（单伴星任务标签在支线/卷宗内允许显示「伴星」）
+      const uiPaths = [
+        'packages/plot-logic/ui/trail-chrome.js', 'packages/plot-logic/ui/trail-delegates.js', 'packages/plot-logic/ui/command-dock.js',
+        'packages/plot-logic/ui/folio-dock.js', 'packages/plot-logic/ui/confirm-dialog.js',
+        'packages/plot-logic/ui/trail-actions.js', 'packages/plot-logic/ui/tour-search-ui.js', 'packages/plot-logic/ui/spotlight-tour.js',
+        'packages/status-bar/core/plot-entry.js', 'packages/status-bar/ui/tab-user-story.js',
+      ];
+      for (const rel of uiPaths) {
+        const cleaned = readV2(rel)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/\/\/.*$/gm, '')
+          .replace(/已完成伴星|当前伴星|开启伴星|退出伴星|设置伴星完成/g, '');
+        assert.equal(cleaned.includes('伴星'), false, `${rel} 仍残留玩家可见「伴星」文案`);
+      }
+
+      // 6. tree-svg-connectors MutationObserver 忽略 SVG 内部自触发变动，防止 60fps 空转
+      const { bindRouteTreeConnectors } = await import('../packages/plot-logic/ui/tree-svg-connectors.js');
+      let rafScheduled = 0;
+      let moCb = null;
+      const svgCol = env.doc.createElement('div');
+      svgCol.className = 'branch-anchor-col';
+      const svgNode = env.doc.createElement('svg');
+      svgNode.className = 'route-branch-svg';
+      const fakeRail = env.doc.createElement('div');
+      fakeRail.append(svgCol);
+      const mockHostWin = {
+        matchMedia: () => ({ matches: false }),
+        requestAnimationFrame: () => { rafScheduled += 1; return rafScheduled; },
+        cancelAnimationFrame: () => {},
+        MutationObserver: class {
+          constructor(cb) { moCb = cb; }
+          observe() {}
+          takeRecords() { return []; }
+          disconnect() {}
+        },
+      };
+      const cleanConn = bindRouteTreeConnectors(fakeRail, mockHostWin);
+      const baseRafCount = rafScheduled;
+      moCb([{ target: svgCol, addedNodes: [svgNode], removedNodes: [] }]);
+      assert.equal(rafScheduled, baseRafCount);
+      moCb([{ target: svgNode, addedNodes: [env.doc.createElement('path')], removedNodes: [] }]);
+      assert.equal(rafScheduled, baseRafCount);
+      cleanConn();
+    } finally {
+      closePlotTrail();
+    }
+  });
+});
+
+test('Round 9 集成回归：简洁全部展开保滚 / 聚光灯四端底栏安全距与预览器 +2 楼自动恢复', async () => {
+  const vm = await import('node:vm');
+  const { buildIframeBootstrapScript } = await import('../tools/build-plot-preview.mjs');
+  const { computeJumpContextPlan } = await import('../packages/plot-logic/core/jump-plan.js');
+  const { LOCAL_STORY_MAP } = await import('../packages/plot-logic/data/story-db.js');
+  const boot = buildIframeBootstrapScript(
+    JSON.stringify(buildPreviewScenarios()),
+    JSON.stringify([...buildPreviewSummaryEntries(), ...buildPreviewStoryPartEntries()]),
+    ''
+  );
+  const domClicks = {};
+  const winCtx = {
+    window: null,
+    document: {
+      readyState: 'loading',
+      addEventListener: (t, fn) => { if (t === 'DOMContentLoaded') fn(); },
+      getElementById: (id) => ({ id, classList: { toggle() {} }, replaceChildren() {}, append() {}, addEventListener: (t, fn) => { if (t === 'click') domClicks[id] = fn; } }),
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: () => ({ append() {}, setAttribute() {}, classList: { toggle() {} } }),
+    },
+    CustomEvent: class { constructor(t, o = {}) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent() {},
+    localStorage: { getItem: () => null, removeItem() {} },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    addEventListener() {},
+    parent: null,
+  };
+  winCtx.window = winCtx;
+  vm.runInNewContext(boot, winCtx);
+
+  const idxOf = (v) => LOCAL_STORY_MAP.findIndex((x) => x.version === v);
+  const p33Short = computeJumpContextPlan(
+    { majorVerIdx: idxOf('3.3'), partIdx: 0, isPostScript: false },
+    { majorVerIdx: idxOf('3.3'), partIdx: 2, isPostScript: false },
+    LOCAL_STORY_MAP
+  );
+  const resShort = await winCtx.WUWA_WB_CTRL.activateTempJumpSummaries({ versions: p33Short.skippedFullVersions, parts: p33Short.skippedLeadingParts });
+  assert.deepEqual([...resShort.activatedNames], ['✍️v3.3 P1：昨夜群星（上）', '✍️v3.3 P2：昨夜群星 (中)']);
+  assert.equal(winCtx.WUWA_WB_CTRL.getTempJumpSummaryState().active, true);
+  await domClicks['host-send-msg']();
+  assert.equal(winCtx.WUWA_WB_CTRL.getTempJumpSummaryState().active, false);
+
+  const env = setupUiEnv();
+  const mockMvu = {
+    stat_data: {
+      玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
+      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      _storyState: { _schemaVer: 4, _companionMigrated: true, _sideQuestMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
+    },
+  };
+  await withGlobals({
+    window: env.hostWin,
+    document: env.doc,
+    localStorage: env.storage,
+    Option: class { constructor(t = '', v = '') { this.text = t; this.value = v; } },
+    Event: env.hostWin.Event,
+    CustomEvent: env.hostWin.CustomEvent,
+    getLastMessageId: () => 12,
+    Mvu: { events: { VARIABLE_UPDATE_ENDED: 'MVU_VARIABLE_UPDATE_ENDED' }, getMvuData: async () => JSON.parse(JSON.stringify(mockMvu)), replaceMvuData: async () => {} },
+  }, async () => {
+    const { openPlotTrail, closePlotTrail } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    const { syncSpotlightLayout } = await import('../packages/plot-logic/ui/spotlight-tour.js');
+    env.storage.setItem('wuwa.plotTrail.tourSeen.v1', '1');
+    env.storage.setItem('wuwa.plotTrail.displayMode', 'minimal');
+    try {
+      await openPlotTrail({ view: 'region', skipTour: true });
+      const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      root.querySelector('[data-action="filter-minimal-region"][data-region-id="rina"]').click();
+      root.querySelector('.minimal-stage').scrollTop = 240;
+      const expandAllBtn = root.querySelector('[data-action="toggle-minimal-expand-all"]') || (() => {
+        const b = env.doc.createElement('button');
+        b.dataset.action = 'toggle-minimal-expand-all';
+        root.querySelector('.minimal-stage').append(b);
+        return b;
+      })();
+      expandAllBtn.click();
+      assert.equal(root.querySelector('.minimal-stage').scrollTop, 240);
+      assert.ok(root.querySelector('.min-ver-card[data-version="2.0"] .min-ver-acts'));
+      assert.equal(root.querySelector('.min-ver-card[data-version="1.0"]'), null);
+      const collapseAllBtn = root.querySelector('[data-action="toggle-minimal-expand-all"]') || (() => {
+        const b = env.doc.createElement('button');
+        b.dataset.action = 'toggle-minimal-expand-all';
+        root.querySelector('.minimal-stage').append(b);
+        return b;
+      })();
+      collapseAllBtn.click();
+      assert.equal(root.querySelector('.minimal-stage').scrollTop, 240);
+      assert.equal(root.querySelector('.min-ver-card[data-version="2.0"] .min-ver-acts'), null);
+
+      root.querySelector('[data-action="toggle-display-mode"]').click();
+      root.querySelector('[data-action="open-help-guide"]').click();
+      root.querySelector('[data-action="tour-restart"]').click();
+      root.querySelector('[data-action="tour-next"]').click();
+      env.hostWin.innerWidth = 375;
+      env.hostWin.innerHeight = 667;
+      root.querySelector('.top-bar').getBoundingClientRect = () => ({ left: 0, top: 0, right: 375, bottom: 108, width: 375, height: 108 });
+      root.querySelector('.trail-dock').getBoundingClientRect = () => ({ left: 0, top: 609, right: 375, bottom: 667, width: 375, height: 58 });
+      const stackCard = root.querySelector('.column.is-stack .tile.version-stack');
+      stackCard.getBoundingClientRect = () => ({ left: 16, top: 298, right: 359, bottom: 372, width: 343, height: 74 });
+      const tourCard = root.querySelector('.guide-card.is-tour');
+      tourCard.getBoundingClientRect = () => ({ left: 12, top: 0, width: 351, height: 250 });
+      root.querySelector('.guide-tour-body').getBoundingClientRect = () => ({ left: 28, top: 40, width: 319, height: 140 });
+      syncSpotlightLayout(root, { tourOpen: true, tourStep: 1, page: 'map' });
+      assert.equal(root.querySelector('.guide-tour-body').style.overflowY, 'auto');
+      assert.ok(parseInt(tourCard.style.maxHeight, 10) <= 609 - 8 - 392);
+    } finally {
+      delete env.hostWin.innerWidth;
+      delete env.hostWin.innerHeight;
       closePlotTrail();
     }
   });

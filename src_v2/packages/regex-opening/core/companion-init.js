@@ -195,9 +195,10 @@ export function upsertYamlSectionFields(yamlText, sectionName, fieldPairs) {
 export function injectCompanionFieldsIntoYaml(yamlText, { completedMap, autoUnlock }) {
   const autoFlag = Boolean(autoUnlock);
   let out = upsertYamlSectionFields(yamlText, '_storyState', [
-    ['_schemaVer', '3'],
+    ['_schemaVer', '4'],
     ['_companionAutoUnlock', String(autoFlag)],
     ['_companionMigrated', 'true'],
+    ['_sideQuestMigrated', 'true'],
   ]);
   out = upsertYamlSectionFields(out, '剧情', [
     ['已完成伴星', formatCompanionMapYaml(completedMap)],
