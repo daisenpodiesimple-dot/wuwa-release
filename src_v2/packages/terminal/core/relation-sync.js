@@ -10,6 +10,7 @@ import {
 import { getFxGlobalConfig } from './storage-config.js';
 import { getCurrentGameTime } from './time-quote.js';
 import { mutateMvu, readMvuSnapshot } from './services/mvu-bridge.js';
+import { getMvuRoleEntry } from './mvu-role-resolver.js';
 import { withDomainLock } from './services/store-kit.js';
 import { getSolarisDayKey } from './services/time-kit.js';
 import { clampInt } from './services/text-id-kit.js';
@@ -70,7 +71,7 @@ export function isFeixunRelSyncEnabled() {
 export function getCharRelationSnapshot(charKey) {
   if (!charKey || String(charKey).startsWith('group_')) return null;
   const { statData } = readMvuSnapshot();
-  const role = statData?.['角色']?.[charKey];
+  const role = getMvuRoleEntry(statData?.['角色'], charKey, statData);
   if (!role || typeof role !== 'object') return null;
   const rel = role['对主角关系'];
   if (!rel || typeof rel !== 'object') return null;
@@ -87,7 +88,7 @@ export function getCharRelationSnapshot(charKey) {
 export function buildFeixunRelationContext(charKey, displayName, userName) {
   const snap = getCharRelationSnapshot(charKey);
   const { statData } = readMvuSnapshot();
-  const role = statData?.['角色']?.[charKey];
+  const role = getMvuRoleEntry(statData?.['角色'], charKey, statData);
   const playerTokens = statData?.['玩家']?.['信物'];
   let block = '';
   if (snap) {
@@ -242,7 +243,7 @@ export async function applyFeixunRelationDelta(charKey, rawDelta, gameTimeStr) {
     let calc = null;
 
     const mvuRes = await mutateMvu((statData) => {
-      const rel = statData?.['角色']?.[charKey]?.['对主角关系'];
+      const rel = getMvuRoleEntry(statData?.['角色'], charKey, statData)?.['对主角关系'];
       if (!rel || typeof rel !== 'object') return { commit: false, result: null };
       calc = computeActualRelationDelta(readRelAxes(rel), rawDelta, usedPosToday);
       if (!calc.hasChange) {
@@ -330,7 +331,7 @@ export async function rollbackFeixunRelationDeltas(charKey, removedMessages) {
   return withDomainLock(REL_QUOTA_LOCK_DOMAIN, async () => {
     let rollbackActual = null;
     const mvuRes = await mutateMvu((statData) => {
-      const rel = statData?.['角色']?.[charKey]?.['对主角关系'];
+      const rel = getMvuRoleEntry(statData?.['角色'], charKey, statData)?.['对主角关系'];
       if (!rel || typeof rel !== 'object') return false;
 
       const before = readRelAxes(rel);

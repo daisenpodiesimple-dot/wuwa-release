@@ -120,6 +120,7 @@ export function buildContactList() {
   const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
   const cCustom = chatVars.fx_custom_chars || {};
   const customCharKeys = Object.keys(Object.assign({}, gCustom, cCustom));
+  const customCharSet = new Set(customCharKeys);
 
   const searchTerm = String(p$('#fx-search-input').val() || '').toLowerCase();
   const allLogs = getFeixunLogs();
@@ -154,10 +155,11 @@ export function buildContactList() {
     }
     const isUnlocked = isCharContactUnlocked(key, {
       data, mvuRoles, isRoverPlayer, plotWeight: currentPlotWeight,
-      forcedUnlocks, customKeys: customCharKeys, allLogs,
+      forcedUnlocks, customKeys: customCharKeys, allLogs, statData: mvuStat,
     });
     displayList.push({
       key, isGroup: false, data, isUnlocked,
+      isCustom: customCharSet.has(key),
       isForced: forcedUnlocks.includes(key),
       isPinned: pinnedChars.includes(key),
       isBottom: bottomChars.includes(key),
@@ -166,7 +168,7 @@ export function buildContactList() {
 
   Object.entries(allGroups).forEach(([key, groupData]) => {
     displayList.push({
-      key, isGroup: true, data: groupData, isUnlocked: true, isForced: false,
+      key, isGroup: true, data: groupData, isUnlocked: true, isCustom: false, isForced: false,
       isPinned: pinnedChars.includes(key), isBottom: bottomChars.includes(key),
     });
   });
@@ -191,7 +193,11 @@ export function buildContactList() {
   });
 
   if (searchTerm) {
-    displayList = displayList.filter((c) => getDisplayName(c.key).toLowerCase().includes(searchTerm));
+    displayList = displayList.filter(
+      (c) =>
+        getDisplayName(c.key).toLowerCase().includes(searchTerm) ||
+        String(c.key).toLowerCase().includes(searchTerm)
+    );
   }
 
   displayList.sort((a, b) => {
@@ -201,8 +207,12 @@ export function buildContactList() {
       if (aUnread > 0 && bUnread === 0) return -1;
       if (bUnread > 0 && aUnread === 0) return 1;
     }
-    if (a.isBottom !== b.isBottom) return a.isBottom ? 1 : -1;
-    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    const aBot = a.isBottom && a.isUnlocked;
+    const bBot = b.isBottom && b.isUnlocked;
+    if (aBot !== bBot) return aBot ? 1 : -1;
+    const aPin = a.isPinned && a.isUnlocked;
+    const bPin = b.isPinned && b.isUnlocked;
+    if (aPin !== bPin) return aPin ? -1 : 1;
     if (a.isUnlocked !== b.isUnlocked) return a.isUnlocked ? -1 : 1;
     if (!a.isUnlocked) return (b.data.plotWeight || 0) - (a.data.plotWeight || 0);
     if (a.latestTime || b.latestTime) return (b.latestTime || 0) - (a.latestTime || 0);
@@ -220,7 +230,7 @@ export function buildContactList() {
     const isTyping = typingKey === c.key;
 
     contactMetaMap.set(c.key, {
-      key: c.key, displayName: rawDisplayName, isGroup: c.isGroup, isUnlocked: c.isUnlocked,
+      key: c.key, displayName: rawDisplayName, isGroup: c.isGroup, isUnlocked: c.isUnlocked, isCustom: Boolean(c.isCustom),
     });
 
     const rowClasses = ['fx-contact-item'];
@@ -249,7 +259,7 @@ export function buildContactList() {
     }
 
     const stateIcoHtml = c.isUnlocked ? (c.isPinned ? PIN_ICO_SVG : c.isBottom ? BOTTOM_ICO_SVG : '') : '';
-    const moreBtnHtml = c.isUnlocked
+    const moreBtnHtml = c.isUnlocked || c.isCustom
       ? `<button type="button" class="fx-ci-more-btn" data-char="${escHtml(c.key)}" title="${c.isGroup ? '群聊管理' : '角色资料'}" aria-label="${c.isGroup ? '群聊管理' : '角色资料'}">${MORE_BTN_SVG}</button>`
       : '';
 
@@ -293,7 +303,7 @@ export function bindContactAndAddCharEvents(disposables = null) {
         e.stopPropagation();
         const charKey = moreBtn.getAttribute('data-char');
         const meta = charKey ? contactMetaMap.get(charKey) : null;
-        if (!meta || !meta.isUnlocked) return;
+        if (!meta || (!meta.isUnlocked && !meta.isCustom)) return;
         if (meta.isGroup) openGroupMgrModal(charKey);
         else openCharTagsModal(charKey);
         return;
@@ -307,9 +317,11 @@ export function bindContactAndAddCharEvents(disposables = null) {
 
       if (!meta.isUnlocked) {
         const dName = meta.displayName;
-        const warnMsg = cachedIsRoverPlayer
-          ? `「${dName}」尚未达到剧情解锁进度。\n\n正常解锁方式：推进主线剧情，或在正文中向对方询问/交换联系方式即可解锁。\n\n⚠️ 强制提前解锁可能导致角色对话与当前剧情脱节或提前剧透。确定要强行解锁吗？`
-          : `尚未获得「${dName}」的飞讯联系方式。\n\n正常解锁方式：在正文中向对方询问或交换联系方式即可自动解锁。\n\n⚠️ 强制提前解锁可能导致对方在飞讯中还不认识你或引发剧情逻辑错位。确定要强行解锁吗？`;
+        const warnMsg = meta.isCustom
+          ? `自定义角色「${dName}」当前设为正文认识并交换飞讯后解锁。\n\n正常解锁方式：在正文中向对方询问或交换联系方式即可自动解锁（也可点击右侧 ··· 修改角色资料或解锁方式）。\n\n确定要现在强制提前解锁吗？`
+          : cachedIsRoverPlayer
+            ? `「${dName}」尚未达到剧情解锁进度。\n\n正常解锁方式：推进主线剧情，或在正文中向对方询问/交换联系方式即可解锁。\n\n⚠️ 强制提前解锁可能导致角色对话与当前剧情脱节或提前剧透。确定要强行解锁吗？`
+            : `尚未获得「${dName}」的飞讯联系方式。\n\n正常解锁方式：在正文中向对方询问或交换联系方式即可自动解锁。\n\n⚠️ 强制提前解锁可能导致对方在飞讯中还不认识你或引发剧情逻辑错位。确定要强行解锁吗？`;
         const confirmed = await confirmDialog({
           title: '提前解锁联系人',
           message: warnMsg,

@@ -5,44 +5,45 @@
 
 import { DisposableStore, asElement, escHtml } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
-import {
-  ALL_REGIONS_TAG,
-  CUSTOM_CHAR_REGION_OPTIONS,
-  getCharRegions,
-  getRegionParent,
-} from '../data/char-regions.js';
-import { getJQ } from '../core/host-env.js';
+import { ALL_REGIONS_TAG, CUSTOM_CHAR_REGION_OPTIONS, getCharRegions, getRegionParent } from '../data/char-regions.js';
+import { getJQ, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
+import { getFeixunLogs } from '../core/storage-config.js';
+import { getCurrentPlotWeight, getDisplayName, fxResolveAvatar, fxResolveSignature } from '../core/time-quote.js';
+import { isCharContactUnlocked } from '../core/contact-unlock.js';
+import { normalizeCustomUnlockMode } from '../core/mvu-role-resolver.js';
 import {
-  getDisplayName,
-  fxResolveAvatar,
-  fxResolveSignature,
-} from '../core/time-quote.js';
-import {
-  getContactFlags,
-  togglePinContact,
-  toggleBottomContact,
-  relockForcedContact,
-  deleteCustomContact,
-  saveCustomCharProfile,
+  getContactFlags, togglePinContact, toggleBottomContact,
+  forceUnlockContact, relockForcedContact, deleteCustomContact, saveCustomCharProfile,
 } from '../core/contact-ops.js';
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
+import { cropSquareImageDataUrl } from './kit/media.js';
 import { renderAvatarHtml, bindAvatarFallback } from './kit/avatar-media.js';
-import { setHeaderSubtitle } from './shell/shell-header.js';
-import {
-  isCharPresentInMvu,
-  getCharUnavailableRecord,
-  markCharUnavailableToday,
-  clearCharUnavailable,
-} from '../core/availability-store.js';
+import { setHeaderTitle, setHeaderSubtitle } from './shell/shell-header.js';
+import { isCharPresentInMvu, getCharUnavailableRecord, markCharUnavailableToday, clearCharUnavailable } from '../core/availability-store.js';
 
 let activeModalStore = null;
 
 function resolveCharGender(charKey) {
   const g = FEIXUN_DB.characters[charKey]?.gender;
   return ['女', '男', '未知'].includes(g) ? g : '未知';
+}
+
+function checkContactUnlockedNow(charKey, unlockModeOverride = null) {
+  const statData = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
+  const chatVars = apiGetVariables({ type: 'chat' }) || {};
+  const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+  const cCustom = chatVars.fx_custom_chars || {};
+  const baseData = FEIXUN_DB.characters[charKey] || cCustom[charKey] || gCustom[charKey] || {};
+  return isCharContactUnlocked(charKey, {
+    data: unlockModeOverride ? { ...baseData, unlockMode: unlockModeOverride } : baseData,
+    mvuRoles: statData['角色'] || {}, isRoverPlayer: statData['玩家']?.['是否是漂泊者'] !== false,
+    plotWeight: getCurrentPlotWeight(),
+    forcedUnlocks: Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks : [],
+    customKeys: Object.keys({ ...gCustom, ...cCustom }), allLogs: getFeixunLogs() || {}, statData,
+  });
 }
 
 function buildGenderBadgeHtml(gender) {
@@ -70,11 +71,19 @@ function buildTagsReadonlyHtml(tags) {
   return `<div class="fx-ctag-chips">${chips}</div>`;
 }
 
-function buildOpsHtml(charKey) {
+function buildOpsHtml(charKey, unlockModeOverride = null) {
   const cur = getContactFlags(charKey);
+  const unlockedNow = checkContactUnlockedNow(charKey, unlockModeOverride);
+  const btns = [];
+  if (!unlockedNow) {
+    btns.push('<button type="button" class="fx-prof-act-btn is-full is-active" data-op="force-unlock"><i class="fa-solid fa-unlock-keyhole"></i><span>强制提前解锁</span></button>');
+    if (cur.isCustom) {
+      btns.push('<button type="button" class="fx-prof-act-btn is-full is-danger" data-op="delete-char"><i class="fa-solid fa-trash-can"></i><span>删除自定义角色</span></button>');
+    }
+    return btns.join('');
+  }
   const presentInMvu = isCharPresentInMvu(charKey);
   const unavail = getCharUnavailableRecord(charKey);
-  const btns = [];
   const isInThisChat =
     uiState.activeRootTab === 'feixun' &&
     uiState.activeSubView === 'chat' &&
@@ -117,23 +126,26 @@ export function openCharTagsModal(charKey, opts = {}) {
   });
 
   const displayName = getDisplayName(charKey);
-  const avatar = fxResolveAvatar(charKey) || '';
   const flags = getContactFlags(charKey);
   const isCustom = flags.isCustom;
 
+  let draftNick = displayName;
+  let draftAvatar = fxResolveAvatar(charKey) || '';
   let draftGender = resolveCharGender(charKey);
   let draftSig = fxResolveSignature(charKey) || '';
   let draftTags = getCharRegions(charKey);
+  let draftUnlockMode = flags.unlockMode;
 
-  const heroAvatarHtml = renderAvatarHtml({
-    src: avatar,
-    name: displayName,
-    fallbackChar: displayName.slice(0, 1),
-    imgClass: 'fx-prof-avatar',
-    fallbackClass: 'fx-prof-avatar fx-prof-avatar-fb',
+  const buildAvatarSlotHtml = (src, name) => renderAvatarHtml({
+    src, name, fallbackChar: (name || charKey).slice(0, 1),
+    imgClass: 'fx-prof-avatar', fallbackClass: 'fx-prof-avatar fx-prof-avatar-fb',
   });
+
+  const heroAvatarHtml = isCustom
+    ? `<div class="fx-prof-avatar-edit" id="fx-ctag-avatar-trigger" title="点击更换头像"><div id="fx-ctag-avatar-slot">${buildAvatarSlotHtml(draftAvatar, draftNick)}</div><span class="fx-prof-avatar-cam"><i class="fa-solid fa-camera"></i></span><input type="file" id="fx-ctag-avatar-input" accept="image/*" hidden></div>`
+    : buildAvatarSlotHtml(draftAvatar, displayName);
   const heroSubHtml = isCustom
-    ? ''
+    ? `<div class="fx-prof-note" id="fx-ctag-orig-key">${draftNick !== charKey ? `触发原名：${escHtml(charKey)}` : '点击左侧头像可更换图片'}</div>`
     : draftSig
       ? `<div class="fx-prof-sign">${escHtml(draftSig)}</div>`
       : '<div class="fx-prof-sign is-empty">暂无个性签名</div>';
@@ -141,11 +153,22 @@ export function openCharTagsModal(charKey, opts = {}) {
   const customFieldsHtml = isCustom
     ? `<div class="fx-prof-edit-fields">
         <div class="fx-prof-field-row">
+          <span class="fx-prof-label">昵称</span>
+          <input type="text" id="fx-ctag-nick-input" class="fx-prof-nick-input" maxlength="24" placeholder="输入显示昵称" value="${escHtml(draftNick)}">
+        </div>
+        <div class="fx-prof-field-row">
           <span class="fx-prof-label">性别</span>
           <div class="fx-prof-seg" id="fx-ctag-gender-seg">
             <button type="button" data-gender="女" class="${draftGender === '女' ? 'on' : ''}">女</button>
             <button type="button" data-gender="男" class="${draftGender === '男' ? 'on' : ''}">男</button>
             <button type="button" data-gender="未知" class="${draftGender === '未知' ? 'on' : ''}">未知</button>
+          </div>
+        </div>
+        <div class="fx-prof-field-row">
+          <span class="fx-prof-label">解锁方式</span>
+          <div class="fx-prof-seg is-fill" id="fx-ctag-unlock-seg">
+            <button type="button" data-unlock-mode="always" class="${draftUnlockMode === 'always' ? 'on' : ''}">开局直接解锁</button>
+            <button type="button" data-unlock-mode="story" class="${draftUnlockMode === 'story' ? 'on' : ''}">正文交换后解锁</button>
           </div>
         </div>
         <div class="fx-prof-section">
@@ -207,7 +230,7 @@ export function openCharTagsModal(charKey, opts = {}) {
   const $m = p$(modalEl);
   bindAvatarFallback(modalEl, { disposables: store });
 
-  const renderOps = () => $m.find('#fx-ctag-ops').html(buildOpsHtml(charKey));
+  const renderOps = () => $m.find('#fx-ctag-ops').html(buildOpsHtml(charKey, isCustom ? draftUnlockMode : null));
   const renderRegions = () => {
     if (!isCustom) {
       $m.find('#fx-ctag-preview').html(buildTagsReadonlyHtml(draftTags));
@@ -224,6 +247,29 @@ export function openCharTagsModal(charKey, opts = {}) {
 
   renderRegions();
   renderOps();
+
+  if (isCustom) {
+    const fileInp = $m.find('#fx-ctag-avatar-input')[0];
+    if (fileInp) {
+      store.listen(fileInp, 'change', async (ev) => {
+        const file = ev.currentTarget?.files?.[0];
+        if (ev.currentTarget) ev.currentTarget.value = '';
+        if (!file) return;
+        try {
+          draftAvatar = await cropSquareImageDataUrl(file, 152);
+          $m.find('#fx-ctag-avatar-slot').html(buildAvatarSlotHtml(draftAvatar, draftNick));
+        } catch { /* ignore */ }
+      });
+    }
+    const nickInp = $m.find('#fx-ctag-nick-input')[0];
+    if (nickInp) {
+      store.listen(nickInp, 'input', () => {
+        draftNick = String(nickInp.value || '').trim() || charKey;
+        $m.find('.fx-prof-name').text(draftNick);
+        $m.find('#fx-ctag-orig-key').text(draftNick !== charKey ? `触发原名：${charKey}` : '点击左侧头像可更换图片');
+      });
+    }
+  }
 
   const exitToContactsIfCurrent = () => {
     closeModal(modalId);
@@ -248,7 +294,11 @@ export function openCharTagsModal(charKey, opts = {}) {
         await uiHooks.openTerminalToChat(charKey, opts?.chatOpts || {});
         return;
       }
-      if (op === 'pin') {
+      if (op === 'force-unlock') {
+        await forceUnlockContact(charKey);
+        renderOps();
+        uiHooks.buildContactList();
+      } else if (op === 'pin') {
         await togglePinContact(charKey);
         renderOps();
         uiHooks.buildContactList();
@@ -261,11 +311,7 @@ export function openCharTagsModal(charKey, opts = {}) {
         renderOps();
         showToast('已恢复可发送飞讯', { type: 'success' });
       } else if (op === 'mark-unavail') {
-        await markCharUnavailableToday(charKey, {
-          reason: '手动设为无法发送飞讯',
-          source: 'manual',
-          forceManual: true,
-        });
+        await markCharUnavailableToday(charKey, { reason: '手动设为无法发送飞讯', source: 'manual', forceManual: true });
         renderOps();
         showToast('已标记为当日无法发送飞讯');
       } else if (op === 'relock') {
@@ -278,6 +324,11 @@ export function openCharTagsModal(charKey, opts = {}) {
 
     if (!isCustom) return;
 
+    if (target.closest('#fx-ctag-avatar-trigger') && target.id !== 'fx-ctag-avatar-input') {
+      $m.find('#fx-ctag-avatar-input')[0]?.click();
+      return;
+    }
+
     const segBtn = target.closest('#fx-ctag-gender-seg button');
     if (segBtn) {
       const g = segBtn.getAttribute('data-gender') || '未知';
@@ -288,25 +339,54 @@ export function openCharTagsModal(charKey, opts = {}) {
       return;
     }
 
+    const unlockBtn = target.closest('#fx-ctag-unlock-seg button');
+    if (unlockBtn) {
+      draftUnlockMode = normalizeCustomUnlockMode(unlockBtn.getAttribute('data-unlock-mode'));
+      $m.find('#fx-ctag-unlock-seg button').removeClass('on');
+      p$(unlockBtn).addClass('on');
+      renderOps();
+      return;
+    }
+
     const tagBtn = target.closest('.fx-ctag-opt');
     if (tagBtn) {
       const tag = tagBtn.getAttribute('data-tag');
       if (!tag) return;
-      draftTags = draftTags.includes(tag)
-        ? draftTags.filter((x) => x !== tag)
-        : [...draftTags, tag];
+      draftTags = draftTags.includes(tag) ? draftTags.filter((x) => x !== tag) : [...draftTags, tag];
       renderRegions();
       return;
     }
 
     if (target.closest('.fx-ctag-save')) {
+      const rawNick = String($m.find('#fx-ctag-nick-input').val() || '').trim();
+      const finalNick = rawNick || charKey;
+      if (finalNick !== charKey && (FEIXUN_DB.characters[finalNick] || finalNick === '漂泊者')) {
+        showToast('该昵称与已有角色重名：' + finalNick, { type: 'warning' });
+        return;
+      }
       draftSig = String($m.find('#fx-ctag-sig-input').val() || '').trim();
       await saveCustomCharProfile(charKey, {
+        nickname: finalNick,
+        avatar: draftAvatar,
         gender: draftGender,
         signature: draftSig,
         regions: draftTags,
+        unlockMode: draftUnlockMode,
       });
-      if (uiState.currentChatChar === charKey) setHeaderSubtitle(draftSig);
+      if (draftUnlockMode === 'always' && getContactFlags(charKey).isForced) {
+        const forced = (apiGetVariables({ type: 'chat' })?.fx_forced_unlocks || []).filter((k) => k !== charKey);
+        await apiInsertOrAssignVariables({ fx_forced_unlocks: forced }, { type: 'chat' });
+      }
+      if (!checkContactUnlockedNow(charKey, draftUnlockMode) && uiState.currentChatChar === charKey) {
+        exitToContactsIfCurrent();
+        showToast('角色资料已更新并设为待正文解锁', { type: 'success' });
+        return;
+      }
+      if (uiState.currentChatChar === charKey) {
+        setHeaderTitle(getDisplayName(charKey));
+        setHeaderSubtitle(draftSig);
+        uiHooks.renderChatMessages?.(charKey, false, 1, false);
+      }
       uiHooks.buildContactList();
       closeModal(modalId);
       showToast('角色资料已更新', { type: 'success' });

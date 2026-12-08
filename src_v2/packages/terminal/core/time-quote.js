@@ -175,6 +175,10 @@ export function getDisplayName(charKey) {
     const groupInfo = getFeixunGroups()[key];
     return groupInfo ? groupInfo.name : '未知群聊';
   }
+  const customNick = FEIXUN_DB.characters?.[key]?.nickname;
+  if (typeof customNick === 'string' && customNick.trim()) {
+    return customNick.trim();
+  }
   return key.startsWith('漂泊者') ? '漂泊者' : key;
 }
 

@@ -15,6 +15,7 @@ import {
 import { resolveFeedMinutesAgo } from './feed-time-pager.js';
 import { subtractGameTimeMinutes } from './services/time-kit.js';
 import { clampInt, createPrefixedId, shuffleArray } from './services/text-id-kit.js';
+import { getMvuRoleEntry } from './mvu-role-resolver.js';
 
 export const MOMENTS_PLAYER_TOKEN = '__PLAYER__';
 
@@ -232,7 +233,7 @@ export function pick223Subset(subPool, count, mvuRoles, allLogs, recentPosters, 
 
   unique
     .map((k) => {
-      const onScene = mvuRoles[k]?.['是否在场'] === true ? 1 : 0;
+      const onScene = getMvuRoleEntry(mvuRoles, k)?.['是否在场'] === true ? 1 : 0;
       const logs = allLogs[k];
       const lastTs = Array.isArray(logs) && logs.length > 0 ? Number(logs[logs.length - 1]?.timestamp) || 0 : 0;
       return { k, onScene, lastTs };

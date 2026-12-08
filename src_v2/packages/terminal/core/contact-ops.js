@@ -15,6 +15,11 @@ import { uiHooks } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
 import { deletePhysicalFeixunMessage } from './physical-sync.js';
+import {
+  getMvuRoleEntry,
+  normalizeCustomUnlockMode,
+} from './mvu-role-resolver.js';
+import { readMvuSnapshot } from './services/mvu-bridge.js';
 
 export function getContactFlags(charKey) {
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
@@ -23,11 +28,13 @@ export function getContactFlags(charKey) {
   const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks : [];
   const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
   const cCustom = chatVars.fx_custom_chars || {};
+  const customObj = cCustom[charKey] || gCustom[charKey] || null;
   return {
     isPinned: pinnedChars.includes(charKey),
     isBottom: bottomChars.includes(charKey),
     isForced: forcedUnlocks.includes(charKey),
-    isCustom: Boolean(gCustom[charKey] || cCustom[charKey]),
+    isCustom: Boolean(customObj),
+    unlockMode: normalizeCustomUnlockMode(customObj?.unlockMode ?? FEIXUN_DB.characters?.[charKey]?.unlockMode),
   };
 }
 
@@ -69,6 +76,18 @@ export async function toggleBottomContact(charKey) {
   }
   await apiInsertOrAssignVariables({ fx_pinned_chars: pinnedChars, fx_bottom_chars: bottomChars }, { type: 'chat' });
   return nextBottom;
+}
+
+export async function forceUnlockContact(charKey) {
+  if (!charKey) return false;
+  const chatVars = apiGetVariables({ type: 'chat' }) || {};
+  const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
+  if (!forcedUnlocks.includes(charKey)) {
+    forcedUnlocks.push(charKey);
+    await apiInsertOrAssignVariables({ fx_forced_unlocks: forcedUnlocks }, { type: 'chat' });
+  }
+  notify('success', `已强制解锁：${getDisplayName(charKey)}`);
+  return true;
 }
 
 export async function relockForcedContact(charKey) {
@@ -150,26 +169,66 @@ export async function deleteCustomContact(charKey) {
   return true;
 }
 
-export async function saveCustomCharProfile(charKey, { gender, signature, regions }) {
+export async function saveCustomCharProfile(
+  charKey,
+  { nickname, avatar, gender, signature, regions, unlockMode }
+) {
   const cleanGender = ['女', '男', '未知'].includes(gender) ? gender : '未知';
   const cleanSig = String(signature || '').trim();
   const cleanRegions = Array.from(new Set((regions || []).filter(Boolean)));
+  const hasNickParam = typeof nickname === 'string';
+  const trimmedNick = hasNickParam ? nickname.trim() : '';
+  const cleanNick = hasNickParam ? (trimmedNick && trimmedNick !== charKey ? trimmedNick : '') : undefined;
+  const cleanAvatar = typeof avatar === 'string' && avatar.trim() ? avatar.trim() : '';
+  const cleanUnlockMode =
+    unlockMode === 'story' || unlockMode === 'always'
+      ? normalizeCustomUnlockMode(unlockMode)
+      : undefined;
+
+  const applyPatch = (base) => {
+    const next = {
+      ...base,
+      gender: cleanGender,
+      signature: cleanSig,
+      regions: cleanRegions,
+    };
+    if (cleanAvatar) next.avatar = cleanAvatar;
+    if (cleanUnlockMode) next.unlockMode = cleanUnlockMode;
+    if (cleanNick !== undefined) {
+      if (cleanNick) next.nickname = cleanNick;
+      else delete next.nickname;
+    }
+    return next;
+  };
+
   if (FEIXUN_DB.characters[charKey]) {
-    FEIXUN_DB.characters[charKey].gender = cleanGender;
-    FEIXUN_DB.characters[charKey].signature = cleanSig;
-    FEIXUN_DB.characters[charKey].regions = cleanRegions;
+    FEIXUN_DB.characters[charKey] = applyPatch(FEIXUN_DB.characters[charKey]);
   }
   for (const scope of ['chat', 'global']) {
     try {
       const map = { ...(apiGetVariables({ type: scope })?.fx_custom_chars || {}) };
       if (map[charKey]) {
-        map[charKey] = {
-          ...map[charKey],
-          gender: cleanGender,
-          signature: cleanSig,
-          regions: cleanRegions,
-        };
+        map[charKey] = applyPatch(map[charKey]);
         await apiInsertOrAssignVariables({ fx_custom_chars: map }, { type: scope });
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (cleanUnlockMode === 'story') {
+    try {
+      const chatVars = apiGetVariables({ type: 'chat' }) || {};
+      const notified = Array.isArray(chatVars.fx_notified_contacts) ? chatVars.fx_notified_contacts : null;
+      if (notified && notified.includes(charKey)) {
+        const statData = readMvuSnapshot().statData;
+        const contactVal = getMvuRoleEntry(statData?.['角色'], charKey, statData)?.['联系方式'];
+        const hasLogs = (getFeixunLogs()?.[charKey] || []).length > 0;
+        const isForced = Array.isArray(chatVars.fx_forced_unlocks) && chatVars.fx_forced_unlocks.includes(charKey);
+        if (contactVal !== true && !hasLogs && !isForced) {
+          await apiInsertOrAssignVariables(
+            { fx_notified_contacts: notified.filter((k) => k !== charKey) },
+            { type: 'chat' }
+          );
+        }
       }
     } catch { /* ignore */ }
   }

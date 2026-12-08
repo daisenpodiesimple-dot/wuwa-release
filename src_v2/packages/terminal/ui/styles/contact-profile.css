@@ -62,6 +62,12 @@
 
 /* 一体化名片头部：头像 + 名字/性别 + 签名 */
 .fx-prof-hero { display: flex; align-items: center; gap: 14px; padding-right: 24px; }
+.fx-prof-avatar-edit { position: relative; width: 58px; height: 58px; flex-shrink: 0; cursor: pointer; border-radius: 50%; }
+.fx-prof-avatar-cam {
+  position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #4a9eff; color: #fff; font-size: 10px; display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--fx-header-bg); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22); pointer-events: none;
+}
 .fx-prof-avatar {
   width: 58px; height: 58px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
   background: rgba(128, 138, 152, 0.12); border: 1px solid var(--fx-border);
@@ -121,11 +127,12 @@
 /* 自定义角色原位编辑控件 */
 .fx-prof-edit-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .fx-prof-field-row { display: flex; align-items: center; gap: 10px; }
-.fx-prof-field-row .fx-prof-label { width: 52px; flex-shrink: 0; }
+.fx-prof-field-row .fx-prof-label { width: 56px; flex-shrink: 0; }
 .fx-prof-seg {
   display: inline-flex; gap: 3px; padding: 3px; border-radius: 9px;
   background: rgba(128, 138, 152, 0.09); border: 1px solid var(--fx-border);
 }
+.fx-prof-seg.is-fill { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #fx-main-panel .fx-prof-seg button {
   padding: 4px 12px; margin: 0; border: none; border-radius: 6px;
   background: transparent; color: var(--fx-time); font-size: calc(12px * var(--fx-font-scale, 1));
@@ -133,6 +140,10 @@
   transition: background 0.16s ease, color 0.16s ease;
 }
 #fx-main-panel .fx-prof-seg button.on { background: #4a9eff; color: #fff; font-weight: 600; }
+#fx-main-panel input.fx-prof-nick-input {
+  flex: 1; min-width: 0; box-sizing: border-box; padding: 6px 10px; border-radius: 8px;
+  font-size: calc(13px * var(--fx-font-scale, 1)); outline: none;
+}
 #fx-main-panel textarea.fx-prof-sig-input {
   width: 100%; box-sizing: border-box; padding: 8px 11px; border-radius: 10px;
   font-size: calc(13px * var(--fx-font-scale, 1)); line-height: 1.5; resize: none; outline: none;

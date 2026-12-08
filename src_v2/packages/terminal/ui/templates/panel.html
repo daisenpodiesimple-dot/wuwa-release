@@ -188,6 +188,12 @@
       </select>
       <div class="fx-addchar-lbl">个性签名</div>
       <input type="text" id="fx-addchar-sig" class="fx-addchar-input" placeholder="一句话个性签名（可选）">
+      <div class="fx-addchar-lbl">初始解锁方式</div>
+      <div class="fx-addchar-seg" id="fx-addchar-unlock-seg" role="radiogroup" aria-label="初始解锁方式">
+        <button type="button" class="on" data-unlock-mode="always">开局直接解锁</button>
+        <button type="button" data-unlock-mode="story">正文交换后解锁</button>
+      </div>
+      <div class="fx-addchar-hint fx-addchar-unlock-hint" id="fx-addchar-unlock-hint">创建后立即可在飞讯中发起聊天</div>
       <div class="fx-addchar-tip">
         <i class="fa-solid fa-circle-info"></i>此自定义角色，请确保你已经在世界中，通过世界书或者其他方式注入了此自定义角色的资料，且可以通过其名字关键词触发。
       </div>

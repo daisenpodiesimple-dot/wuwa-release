@@ -194,3 +194,4 @@
   color: var(--fx-text);
   background: rgba(128, 138, 152, 0.16);
 }
+#fx-main-panel .fx-contact-item.fx-locked .fx-ci-more-btn { opacity: 0.86; }

@@ -18,6 +18,7 @@ import { buildFeixunScanInject, fxThinkingMode, getFeixunFrontPrompts } from './
 import { requestAi, stripThinkTags } from './services/ai-client.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
 import { enqueueTask } from './task-queue.js';
+import { getMvuRoleEntry } from './mvu-role-resolver.js';
 
 const AVAILABILITY_FORMAT_LOCK = `
 【后台状态核验格式锁定 - 绝对优先】
@@ -89,7 +90,7 @@ export function isCharPresentInMvu(charKey, statData = null) {
   if (!charKey || String(charKey).startsWith('group_')) return false;
   try {
     const sd = statData || apiGetVariables({ type: 'message', message_id: -1 })?.stat_data;
-    const role = sd?.['角色']?.[charKey];
+    const role = getMvuRoleEntry(sd?.['角色'], charKey, sd);
     if (!role || typeof role !== 'object') return false;
     return role['是否在场'] === true || String(role['是否在场']) === 'true';
   } catch {

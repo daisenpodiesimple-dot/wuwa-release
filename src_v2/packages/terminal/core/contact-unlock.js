@@ -13,6 +13,12 @@ import {
 import { uiState, uiHooks, withStoreLock } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getStoryWeight, readMvuSnapshot } from './services/mvu-bridge.js';
+import {
+  getMvuRoleEntry,
+  isRoverRoleToken,
+  resolveBuiltinRoverKeyFromMvu,
+  isCustomCharStoryUnlock,
+} from './mvu-role-resolver.js';
 
 const REGION_INFER_RULES = [
   ['华胥研究院', /华胥/],
@@ -68,13 +74,17 @@ export function isCharContactUnlocked(key, ctx) {
     statData,
   } = ctx || {};
 
-  const contactVal = mvuRoles?.[key]?.['联系方式'];
+  const roleEntry = getMvuRoleEntry(mvuRoles, key, statData);
+  const contactVal = roleEntry?.['联系方式'];
   const isForced = hasKeyInCollection(forcedUnlocks, key);
   const isCustom = hasKeyInCollection(customKeys, key);
   const logs = allLogs ? allLogs[key] : null;
   const hasLogs = Array.isArray(logs) && logs.length > 0;
+  const customEntry = data || FEIXUN_DB.characters?.[key];
+  const customNeedsStory = isCustom && isCustomCharStoryUnlock(key, customEntry);
 
-  if (contactVal === true || isForced || isCustom || hasLogs) return true;
+  if (contactVal === true || isForced || (isCustom && !customNeedsStory) || hasLogs) return true;
+  if (isCustom && customNeedsStory) return false;
   if (contactVal === false) return false;
   if (!isRoverPlayer) return false;
   if (plotWeight > (data?.plotWeight || 0)) return true;
@@ -86,6 +96,16 @@ export function isCharContactUnlocked(key, ctx) {
     if (isCompanionCompleted(compStat, data.companionKey)) return true;
   }
   return false;
+}
+
+function findCustomKeyByNickname(charName, cCustom, gCustom) {
+  for (const src of [cCustom, gCustom, FEIXUN_DB.characters]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v.nickname === 'string' && v.nickname.trim() === charName) return k;
+    }
+  }
+  return null;
 }
 
 /**
@@ -110,6 +130,16 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
       const playerName = String(getPlayerName() || '').trim();
       const cCustom = { ...(chatVars.fx_custom_chars || {}) };
       const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+      let cleanedAutoRover = false;
+      if (cCustom['漂泊者']?.autoFromMvu === true && !gCustom['漂泊者']) {
+        delete cCustom['漂泊者'];
+        if (FEIXUN_DB.characters['漂泊者']?.autoFromMvu === true) {
+          delete FEIXUN_DB.characters['漂泊者'];
+        }
+        cleanedAutoRover = true;
+      }
+
+      const mergedCustom = { ...gCustom, ...cCustom };
       const notifiedSet = new Set(hasBaseline ? chatVars.fx_notified_contacts : []);
       const allLogs = getFeixunLogs() || {};
       const forcedUnlocks = chatVars.fx_forced_unlocks || {};
@@ -125,7 +155,7 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
           isRoverPlayer,
           plotWeight,
           forcedUnlocks,
-          customKeys: cCustom,
+          customKeys: mergedCustom,
           allLogs,
           completedCompanions: statData?.['剧情']?.['已完成伴星'],
           statData,
@@ -133,16 +163,35 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
         for (const [k, data] of Object.entries(FEIXUN_DB.characters || {})) {
           if (isCharContactUnlocked(k, { ...unlockCtx, data })) notifiedSet.add(k);
         }
-        Object.keys(cCustom).forEach((k) => notifiedSet.add(k));
-        Object.keys(gCustom).forEach((k) => notifiedSet.add(k));
+        for (const [k, data] of Object.entries(mergedCustom)) {
+          if (isCharContactUnlocked(k, { ...unlockCtx, data: data || FEIXUN_DB.characters[k] })) {
+            notifiedSet.add(k);
+          }
+        }
       }
 
       for (const [rawKey, role] of Object.entries(roles)) {
         const charName = String(rawKey || '').trim();
         if (!charName || !role || typeof role !== 'object') continue;
-        if (charName === playerName || charName === '漂泊者（男）' || charName === '漂泊者（女）') continue;
+        if (charName === playerName) continue;
 
-        const isKnownChar = Boolean(FEIXUN_DB.characters[charName] || cCustom[charName] || gCustom[charName]);
+        if (isRoverRoleToken(charName)) {
+          const roverKey = resolveBuiltinRoverKeyFromMvu(charName, role, statData);
+          if (roverKey && role['联系方式'] === true && !notifiedSet.has(roverKey)) {
+            notifiedSet.add(roverKey);
+            if (hasBaseline && !silent) newlyNotified.push(roverKey);
+          }
+          continue;
+        }
+
+        const nickMatchedKey =
+          FEIXUN_DB.characters[charName] || cCustom[charName] || gCustom[charName]
+            ? charName
+            : findCustomKeyByNickname(charName, cCustom, gCustom);
+        const targetKey = nickMatchedKey || charName;
+        const isKnownChar = Boolean(
+          FEIXUN_DB.characters[targetKey] || cCustom[targetKey] || gCustom[targetKey]
+        );
         if (!isKnownChar) {
           if (role['是否在场'] !== true || role['联系方式'] !== true) continue;
           const rawGender = String(role['性别'] || '').trim();
@@ -170,31 +219,34 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
           continue;
         }
 
-        if (role['联系方式'] === true && !notifiedSet.has(charName)) {
-          notifiedSet.add(charName);
-          if (hasBaseline && !silent) newlyNotified.push(charName);
+        if (role['联系方式'] === true && !notifiedSet.has(targetKey)) {
+          notifiedSet.add(targetKey);
+          if (hasBaseline && !silent) newlyNotified.push(targetKey);
         }
       }
 
       const patch = {};
-      if (addedNpcNames.length > 0) patch.fx_custom_chars = cCustom;
+      if (addedNpcNames.length > 0 || cleanedAutoRover) patch.fx_custom_chars = cCustom;
       if (!hasBaseline || newlyNotified.length > 0 || addedNpcNames.length > 0) {
         patch.fx_notified_contacts = Array.from(notifiedSet);
       }
       if (Object.keys(patch).length > 0) {
         await apiInsertOrAssignVariables(patch, { type: 'chat' });
       }
-      if ((addedNpcNames.length > 0 || newlyNotified.length > 0) && !uiState.currentChatChar) {
+      if ((addedNpcNames.length > 0 || newlyNotified.length > 0 || cleanedAutoRover) && !uiState.currentChatChar) {
         uiHooks.buildContactList();
       }
       if (!silent && newlyNotified.length > 0 && typeof uiHooks.showBallNotify === 'function') {
         const latest = newlyNotified[newlyNotified.length - 1];
+        const latestLabel = latest.startsWith('漂泊者')
+          ? '漂泊者'
+          : FEIXUN_DB.characters[latest]?.nickname || latest;
         uiHooks.showBallNotify({
           kind: 'contact',
           title: '新增联系人',
           body: newlyNotified.length > 1
-            ? `已添加「${latest}」等 ${newlyNotified.length} 位联系人到飞讯`
-            : `已添加「${latest}」到飞讯`,
+            ? `已添加「${latestLabel}」等 ${newlyNotified.length} 位联系人到飞讯`
+            : `已添加「${latestLabel}」到飞讯`,
           targetType: 'chat',
           targetKey: latest,
         });

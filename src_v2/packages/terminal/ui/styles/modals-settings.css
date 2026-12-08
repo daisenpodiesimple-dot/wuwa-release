@@ -246,6 +246,10 @@
 #fx-addchar-avatar-preview { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: none; }
 .fx-addchar-hint { font-size: 10px; color: var(--fx-time); }
 .fx-addchar-input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--fx-border); background: var(--fx-input-field); color: var(--fx-text); font-size: 13px; }
+.fx-addchar-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 9px; background: var(--fx-input-bg); border: 1px solid var(--fx-border); box-sizing: border-box; }
+#fx-main-panel .fx-addchar-seg button { padding: 7px 10px; margin: 0; border: none; border-radius: 6px; background: transparent; color: var(--fx-time); font-size: 12.5px; font-family: inherit; cursor: pointer; outline: none; box-shadow: none; transition: background 0.16s ease, color 0.16s ease; }
+#fx-main-panel .fx-addchar-seg button.on { background: #4a9eff; color: #fff; font-weight: 600; }
+.fx-addchar-unlock-hint { margin-top: 5px; line-height: 1.5; }
 .fx-addchar-tip { font-size: 11px; color: var(--fx-time); margin: 18px 0 0; padding: 10px; border-radius: 8px; background: var(--fx-input-bg); line-height: 1.6; }
 .fx-addchar-tip i { color: #4a9eff; margin-right: 4px; }
 .fx-addchar-foot { flex-shrink: 0; display: flex; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--fx-border); }
