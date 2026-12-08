@@ -8,8 +8,26 @@ import { getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { getDisplayName } from '../core/time-quote.js';
 import { getCharRelationSnapshot } from '../core/relation-sync.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 
 let relToastTimer = null;
+const chipBumpTimers = new Set();
+
+export function clearChatRelBarTimers() {
+  if (relToastTimer) {
+    clearTimeout(relToastTimer);
+    relToastTimer = null;
+  }
+  for (const tid of chipBumpTimers) {
+    clearTimeout(tid);
+  }
+  chipBumpTimers.clear();
+  const p$ = getJQ();
+  if (p$) {
+    p$('#fx-rel-toast').removeClass('is-show');
+    p$('#fx-header-rel-bar .fx-rel-chip').removeClass('fx-rel-bump-up fx-rel-bump-down');
+  }
+}
 
 function buildToastHtml(charKey, delta, isRollback, cappedAxes) {
   const rows = [];
@@ -40,6 +58,7 @@ function buildToastHtml(charKey, delta, isRollback, cappedAxes) {
 }
 
 export function updateChatRelBarUI(charKey, delta = null, isRollback = false, cappedAxes = []) {
+  registerRuntimeResettable('terminal:chat-rel-bar', clearChatRelBarTimers);
   const p$ = getJQ();
   if (!p$) return;
   const $bar = p$('#fx-header-rel-bar');
@@ -72,7 +91,11 @@ export function updateChatRelBarUI(charKey, delta = null, isRollback = false, ca
       $chip.removeClass('fx-rel-bump-up fx-rel-bump-down');
       if ($chip[0]) void $chip[0].offsetWidth;
       $chip.addClass(cls);
-      setTimeout(() => $chip.removeClass(cls), 700);
+      const bumpTid = setTimeout(() => {
+        chipBumpTimers.delete(bumpTid);
+        $chip.removeClass(cls);
+      }, 700);
+      chipBumpTimers.add(bumpTid);
     }
   }
 

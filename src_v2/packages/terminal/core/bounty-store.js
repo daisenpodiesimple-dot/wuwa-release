@@ -4,9 +4,15 @@
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import { apiGetVariables, apiInsertOrAssignVariables } from './host-env.js';
-import { withStoreLock } from './state.js';
-import { getFxGlobalConfig, saveFxGlobalConfig } from './storage-config.js';
+import { apiInsertOrAssignVariables } from './host-env.js';
+import {
+  STORE_LOCK_DOMAINS,
+  createChatVarRepo,
+  patchGlobalConfigSlice,
+  withDomainLock,
+} from './services/store-kit.js';
+import { clampInt } from './services/text-id-kit.js';
+import { getFxGlobalConfig, normalizeFxGlobalConfig } from './storage-config.js';
 import { isPostludeModeActive } from './time-quote.js';
 
 const BOUNTY_STORE_KEY = 'fx_bounties';
@@ -27,13 +33,8 @@ export const DEFAULT_BOUNTY_CONFIG = Object.freeze({
   sync_depth: 4,
 });
 
-function clampInt(val, min, max, fallback) {
-  if (typeof val !== 'number' || Number.isNaN(val)) return fallback;
-  return Math.max(min, Math.min(max, Math.round(val)));
-}
-
-export function getBountyConfig() {
-  const g = getFxGlobalConfig()?.bounty || {};
+function normalizeBountyConfig(raw) {
+  const g = raw && typeof raw === 'object' ? raw : {};
   return {
     bounties_per_refresh: clampInt(g.bounties_per_refresh, 3, 5, DEFAULT_BOUNTY_CONFIG.bounties_per_refresh),
     max_active_bounties: clampInt(g.max_active_bounties, 1, 5, DEFAULT_BOUNTY_CONFIG.max_active_bounties),
@@ -50,30 +51,38 @@ export function getBountyConfig() {
   };
 }
 
-export async function saveBountyConfig(patch) {
-  const next = { ...getBountyConfig(), ...(patch || {}) };
-  const globalCfg = getFxGlobalConfig();
-  globalCfg.bounty = next;
-  await saveFxGlobalConfig(globalCfg);
-  return next;
+export function getBountyConfig() {
+  return normalizeBountyConfig(getFxGlobalConfig()?.bounty);
 }
 
+export async function saveBountyConfig(patch) {
+  let next = null;
+  await patchGlobalConfigSlice(
+    'bounty',
+    (cur) => {
+      next = normalizeBountyConfig({ ...(cur || {}), ...(patch || {}) });
+      return next;
+    },
+    { normalize: normalizeFxGlobalConfig }
+  );
+  return next || getBountyConfig();
+}
+
+const bountyAutoRepo = createChatVarRepo(BOUNTY_AUTO_STATE_KEY, () => ({ last_floor: 0 }), {
+  domain: STORE_LOCK_DOMAINS.BOUNTY,
+  normalize: (raw) => ({ last_floor: raw && typeof raw === 'object' ? Number(raw.last_floor) || 0 : 0 }),
+});
+
 export function getBountyAutoState() {
-  try {
-    const raw = apiGetVariables({ type: 'chat' })?.[BOUNTY_AUTO_STATE_KEY];
-    if (raw && typeof raw === 'object') return { last_floor: Number(raw.last_floor) || 0 };
-  } catch { /* ignore */ }
-  return { last_floor: 0 };
+  return bountyAutoRepo.read();
 }
 
 export async function saveBountyAutoState(patch) {
-  const next = { ...getBountyAutoState(), ...(patch || {}) };
-  await apiInsertOrAssignVariables({ [BOUNTY_AUTO_STATE_KEY]: next }, { type: 'chat' });
-  return next;
+  return bountyAutoRepo.mutate((cur) => ({ ...cur, ...(patch || {}) }));
 }
 
 export async function clearAllBounties() {
-  return withStoreLock(async () => {
+  return withDomainLock(STORE_LOCK_DOMAINS.BOUNTY, async () => {
     const clean = emptyBountyStore();
     await apiInsertOrAssignVariables(
       { [BOUNTY_STORE_KEY]: clean, [BOUNTY_AUTO_STATE_KEY]: { last_floor: 0 } },
@@ -93,21 +102,25 @@ export function emptyBountyStore() {
   };
 }
 
+function normalizeBountyStoreRead(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyBountyStore();
+  return {
+    items: Array.isArray(raw.items) ? raw.items : [],
+    notices: Array.isArray(raw.notices) ? raw.notices : [],
+    lastLocation: String(raw.lastLocation || ''),
+    lastRegionId: String(raw.lastRegionId || 'huanglong'),
+    lastOptionId: String(raw.lastOptionId || ''),
+    lastRefreshedAt: Number(raw.lastRefreshedAt) || 0,
+  };
+}
+
+const bountyStoreRepo = createChatVarRepo(BOUNTY_STORE_KEY, emptyBountyStore, {
+  domain: STORE_LOCK_DOMAINS.BOUNTY,
+  normalize: normalizeBountyStoreRead,
+});
+
 export function getBountyStore() {
-  try {
-    const raw = apiGetVariables({ type: 'chat' })?.[BOUNTY_STORE_KEY];
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      return {
-        items: Array.isArray(raw.items) ? raw.items : [],
-        notices: Array.isArray(raw.notices) ? raw.notices : [],
-        lastLocation: String(raw.lastLocation || ''),
-        lastRegionId: String(raw.lastRegionId || 'huanglong'),
-        lastOptionId: String(raw.lastOptionId || ''),
-        lastRefreshedAt: Number(raw.lastRefreshedAt) || 0,
-      };
-    }
-  } catch { /* ignore */ }
-  return emptyBountyStore();
+  return bountyStoreRepo.read();
 }
 
 export async function saveBountyStore(store) {
@@ -119,12 +132,12 @@ export async function saveBountyStore(store) {
     lastOptionId: String(store?.lastOptionId || ''),
     lastRefreshedAt: Number(store?.lastRefreshedAt) || Date.now(),
   };
-  await apiInsertOrAssignVariables({ [BOUNTY_STORE_KEY]: clean }, { type: 'chat' });
+  await bountyStoreRepo.write(clean);
   return clean;
 }
 
 export async function mutateBountyStore(mutator) {
-  return withStoreLock(async () => {
+  return withDomainLock(STORE_LOCK_DOMAINS.BOUNTY, async () => {
     const store = getBountyStore();
     const res = await mutator(store);
     await saveBountyStore(store);

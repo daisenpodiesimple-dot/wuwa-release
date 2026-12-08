@@ -262,3 +262,92 @@ export function getSendTextareaValue() {
   const el = doc ? doc.querySelector('#send_textarea') : null;
   return el && typeof el.value === 'string' ? el.value : '';
 }
+
+export function getCurrentDepth() {
+  try {
+    const fn = resolveHelperFn('getLastMessageId');
+    if (fn) {
+      const n = Number(fn());
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+    const msgs = getChatMessagesSafe(-1);
+    if (Array.isArray(msgs) && msgs[0] && typeof msgs[0].message_id === 'number') {
+      return Math.max(0, msgs[0].message_id);
+    }
+    const ctx = getContextSafe();
+    if (ctx && Array.isArray(ctx.chat) && ctx.chat.length > 0) {
+      return ctx.chat.length - 1;
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+export async function saveChatVar(key, value) {
+  try {
+    const updateFn = resolveHelperFn('updateVariablesWith');
+    if (updateFn) {
+      return await updateFn(
+        (v) => {
+          const next = v && typeof v === 'object' ? v : {};
+          setByPath(next, key, value);
+          return next;
+        },
+        { type: 'chat' }
+      );
+    }
+    const assignFn = resolveHelperFn('insertOrAssignVariables');
+    if (assignFn) return await assignFn({ [key]: value }, { type: 'chat' });
+    const replaceFn = resolveHelperFn('replaceVariables');
+    if (replaceFn) {
+      const cur = await getChatVars();
+      setByPath(cur, key, value);
+      return await replaceFn(cur, { type: 'chat' });
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export async function clearChatVar(key) {
+  try {
+    const updateFn = resolveHelperFn('updateVariablesWith');
+    if (updateFn) {
+      return await updateFn(
+        (v) => {
+          if (v && typeof v === 'object') unsetByPath(v, key);
+          return v;
+        },
+        { type: 'chat' }
+      );
+    }
+    const delFn = resolveHelperFn('deleteVariable');
+    if (delFn) return await delFn(key, { type: 'chat' });
+    const assignFn = resolveHelperFn('insertOrAssignVariables');
+    if (assignFn) return await assignFn({ [key]: null }, { type: 'chat' });
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function dispatchHostEvent(eventName, detail) {
+  const targets = [];
+  const hostWin = getHostWin();
+  if (hostWin) targets.push(hostWin);
+  if (typeof window !== 'undefined' && !targets.includes(window)) targets.push(window);
+  if (typeof globalThis !== 'undefined' && !targets.includes(globalThis)) targets.push(globalThis);
+  for (const target of targets) {
+    try {
+      const CustomEv =
+        target.CustomEvent || (typeof CustomEvent !== 'undefined' ? CustomEvent : null);
+      if (typeof target.dispatchEvent === 'function' && CustomEv) {
+        target.dispatchEvent(new CustomEv(eventName, { detail }));
+      }
+    } catch {
+      // ignore
+    }
+  }
+}

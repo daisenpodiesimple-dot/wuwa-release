@@ -5,6 +5,7 @@
 
 import { getHostWin } from './host-env.js';
 import { uiState } from './state.js';
+import { buildJsDelivrMirrors, fetchBlob } from './services/http-cache.js';
 import {
   fxBlobUrlMap,
   fxImgMemCache,
@@ -17,34 +18,42 @@ import {
 
 export function fxBuildEmojiMirrorUrls(origUrl) {
   const clean = String(origUrl || '').split('?')[0];
-  const m = clean.match(/^https?:\/\/[^/]+\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/);
-  if (!m) return [`${clean}?_r=${Date.now()}`];
-  const [, repo, branch, relPath] = m;
-  return [
-    `${clean}?_r=${Date.now()}`,
-    `https://fastly.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://gcore.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://raw.githubusercontent.com/${repo}/${branch}/${relPath}`,
-  ];
+  const mirrors = buildJsDelivrMirrors(clean);
+  if (mirrors.length === 0) return [`${clean}?_r=${Date.now()}`];
+  return [`${clean}?_r=${Date.now()}`, ...mirrors];
 }
 
 const fxLazyCachePending = new Set();
 export const fxLazyCacheQueue = [];
+const fxEmojiRetryTimers = new Set();
 let fxLazyCacheTimer = null;
+let fxLazyCacheIdleId = null;
 let fxLazyCacheRunning = false;
 
 function fxScheduleIdle(fn) {
   const hw = getHostWin();
   const ric = hw?.requestIdleCallback || globalThis.requestIdleCallback;
-  if (typeof ric === 'function') ric(fn, { timeout: 2500 });
-  else setTimeout(fn, 180);
+  if (typeof ric === 'function') {
+    fxLazyCacheIdleId = ric((deadline) => {
+      fxLazyCacheIdleId = null;
+      fn(deadline);
+    }, { timeout: 2500 });
+  } else {
+    fxLazyCacheTimer = setTimeout(() => {
+      fxLazyCacheTimer = null;
+      fn();
+    }, 180);
+  }
 }
 
 function fxPumpLazyEmojiCache() {
   if (fxLazyCacheRunning || fxLazyCacheQueue.length === 0 || uiState.disposed) return;
   fxLazyCacheRunning = true;
   fxScheduleIdle(async () => {
+    if (uiState.disposed) {
+      fxLazyCacheRunning = false;
+      return;
+    }
     const job = fxLazyCacheQueue.shift();
     if (!job) {
       fxLazyCacheRunning = false;
@@ -52,19 +61,25 @@ function fxPumpLazyEmojiCache() {
     }
     try {
       const cached = await fxGetCachedImage(job.origUrl);
+      if (uiState.disposed) return;
       if (cached) {
         if (!fxBlobUrlMap.has(job.origUrl)) {
           fxBlobUrlMap.set(job.origUrl, fxDataUrlToBlobUrl(cached));
         }
       } else {
-        const resp = await fetch(job.fetchUrl, { cache: 'force-cache' });
-        if (resp.ok) {
-          const dataUrl = await readBlobAsDataUrl(await resp.blob());
-          await fxPutCachedDataUrl(job.origUrl, dataUrl);
-          fxMemSet(job.origUrl, dataUrl);
-          if (!fxBlobUrlMap.has(job.origUrl)) {
-            fxBlobUrlMap.set(job.origUrl, fxDataUrlToBlobUrl(dataUrl));
-          }
+        const blob = await fetchBlob(job.fetchUrl, {
+          timeoutMs: 12000,
+          cache: 'force-cache',
+          mirrors: buildJsDelivrMirrors(job.origUrl),
+        });
+        if (uiState.disposed) return;
+        const dataUrl = await readBlobAsDataUrl(blob);
+        if (uiState.disposed) return;
+        await fxPutCachedDataUrl(job.origUrl, dataUrl);
+        if (uiState.disposed) return;
+        fxMemSet(job.origUrl, dataUrl);
+        if (!fxBlobUrlMap.has(job.origUrl)) {
+          fxBlobUrlMap.set(job.origUrl, fxDataUrlToBlobUrl(dataUrl));
         }
       }
     } catch {
@@ -131,10 +146,12 @@ export function fxEmojiImgErrorHandler(img) {
     img.dataset.fxRetry = String(retry + 1);
     const nextUrl = mirrors[retry];
     const delay = 450 + retry * 450 + Math.floor(Math.random() * 250);
-    setTimeout(() => {
-      if (!img.isConnected) return;
+    const timerId = setTimeout(() => {
+      fxEmojiRetryTimers.delete(timerId);
+      if (uiState.disposed || !img.isConnected) return;
       img.src = nextUrl;
     }, delay);
+    fxEmojiRetryTimers.add(timerId);
   } else {
     img.dataset.fxBroken = '1';
     img.classList.add('fx-emoji-broken');
@@ -157,4 +174,29 @@ export function fxEmojiManualRetry(img) {
   }
   img.src = `${orig.split('?')[0]}?_m=${Date.now()}`;
   return true;
+}
+
+/**
+ * 卸载清理表情懒缓存定时器与排队状态（供脚本 teardown 调用）
+ */
+export function disposeEmojiLoader() {
+  if (fxLazyCacheTimer) {
+    clearTimeout(fxLazyCacheTimer);
+    fxLazyCacheTimer = null;
+  }
+  if (fxLazyCacheIdleId !== null) {
+    const hw = getHostWin();
+    const cic = hw?.cancelIdleCallback || globalThis.cancelIdleCallback;
+    if (typeof cic === 'function') {
+      try { cic(fxLazyCacheIdleId); } catch { /* ignore */ }
+    }
+    fxLazyCacheIdleId = null;
+  }
+  for (const timerId of fxEmojiRetryTimers) {
+    clearTimeout(timerId);
+  }
+  fxEmojiRetryTimers.clear();
+  fxLazyCacheQueue.length = 0;
+  fxLazyCachePending.clear();
+  fxLazyCacheRunning = false;
 }

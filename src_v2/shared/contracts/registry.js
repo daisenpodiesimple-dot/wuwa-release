@@ -32,7 +32,7 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
   /** 状态栏 ↔ 剧情逻辑联动锁：标记用户主动切换了角色归属（牵绊/同伴），放行剧情逻辑的防误入拦截 */
   FX_USER_BOND_EDIT: '__fxUserBondEdit',
 
-  /** 剧情数据库向全局与楼层开场白暴露的章节目录只读命名空间 */
+  /** 剧情数据库向全局与楼层开场白暴露的章节/伴星目录只读命名空间（含 STORY_MAP 与 COMPANION_MAP） */
   WUWA_SHARED: 'WuWaShared',
 
   /** 剧情逻辑向状态栏与开场白暴露的 MVU 派生重算函数（同时作为热更新加载器 verifyToken） */
@@ -40,6 +40,9 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
 
   /** 世界书控制向开场白环境自检暴露的配置常量（同时作为热更新加载器 verifyToken） */
   SWITCHER_CONFIG: 'SWITCHER_CONFIG',
+
+  /** 世界书控制向漂泊行迹暴露的跨版本跳转临时梗概蓝灯联动桥 */
+  WUWA_WB_CTRL: 'WUWA_WB_CTRL',
 
   /** 终端（原飞讯）向宿主暴露的队列心跳只读状态 */
   FEIXUN_SHARED: 'FeixunShared',
@@ -55,6 +58,9 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
   CG_IMG_ON_LOAD: 'cgImgOnLoad',
   MATCH_CG_CHARACTER: 'matchCGCharacter',
   CG_CHARACTERS: '__CG_CHARACTERS__',
+
+  /** 独立状态栏脚本向宿主与预览容器暴露的就绪状态句柄（同时作为热更新加载器 verifyToken） */
+  WUWA_STATUS_BAR_READY: '__WUWA_STATUS_BAR_READY__',
 });
 
 export const ALLOWED_GLOBAL_KEY_SET = new Set(Object.values(ALLOWED_GLOBAL_KEYS));

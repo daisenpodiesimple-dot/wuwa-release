@@ -5,7 +5,6 @@
 
 import { FEIXUN_DB, FX_EMBEDDED_EMOJI_MAP } from '../data/feixun-db.js';
 import {
-  getJQ,
   notify,
   getPlayerName,
   apiGetVariables,
@@ -15,6 +14,7 @@ import { uiState, uiHooks } from './state.js';
 import { getFeixunGroups } from './storage-config.js';
 import { fxOrigEmojiUrls, fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentPlotWeight, getDisplayName } from './time-quote.js';
+import { fetchJson } from './services/http-cache.js';
 import {
   fxBuildEmojiMirrorUrls,
   fxLazyCacheQueue,
@@ -190,23 +190,12 @@ export async function fxSaveManualEmojiGroups(ids) {
 }
 
 export async function fxSyncEmojiMap(manual = false) {
-  const p$ = getJQ();
-  const $btn = manual && p$ ? p$('#fx-emoji-refresh-btn i') : null;
-  if ($btn && $btn.length) $btn.addClass('fa-spin');
+  if (manual) uiHooks.setEmojiRefreshSpinning?.(true);
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    let resp;
-    try {
-      resp = await fetch(`${FX_EMOJI_META_URL}?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: ctrl.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const data = await resp.json();
+    const data = await fetchJson(`${FX_EMOJI_META_URL}?t=${Date.now()}`, {
+      timeoutMs: 8000,
+      cache: 'no-store',
+    });
     if (!data || !Array.isArray(data.groups) || data.groups.length === 0) throw new Error('bad data');
     const changed =
       !fxEmojiMap ||
@@ -230,14 +219,14 @@ export async function fxSyncEmojiMap(manual = false) {
         ? `检测到表情包更新，已同步 ${oldV} → ${data.version || '-'}`
         : `表情包配置已自动更新：${oldV} → ${data.version || '-'}`
     );
-    if (p$ && p$('#fx-emoji-panel').is(':visible') && uiState.currentChatChar) {
+    if (uiHooks.isEmojiPanelVisible?.() && uiState.currentChatChar) {
       uiHooks.renderEmojiPanel(uiState.currentChatChar);
     }
   } catch (e) {
     console.warn('[终端] 远程表情包清单拉取失败，使用本地缓存/内嵌版', e.message || e);
     if (manual) notify('error', '无法连接表情包更新服务器，请稍后重试');
   } finally {
-    if ($btn && $btn.length) $btn.removeClass('fa-spin');
+    if (manual) uiHooks.setEmojiRefreshSpinning?.(false);
   }
 }
 

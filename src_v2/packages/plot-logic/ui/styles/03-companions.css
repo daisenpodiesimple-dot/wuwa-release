@@ -1,0 +1,245 @@
+/* ==========================================================================
+   03-companions.css — 伴星支线专属视图、进行中横幅与完成度切换卡片
+   ========================================================================== */
+
+.companions-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px clamp(14px, 3.2vw, 56px) 36px;
+}
+.companions-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.comp-active-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--gold-accent);
+  background: var(--bg-card);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+}
+.comp-active-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.comp-active-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.comp-active-meta strong {
+  font: 600 16px/1.35 var(--font-serif);
+  color: var(--text-gold);
+}
+.comp-active-meta span {
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.comp-active-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comp-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.comp-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.comp-filter-btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-mid);
+  background: var(--bg-chip);
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.comp-filter-btn[aria-pressed="true"] {
+  border-color: var(--gold-accent);
+  background: var(--bg-elevated);
+  color: var(--text-gold);
+  font-weight: 600;
+}
+.comp-tip-note {
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+
+.comp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.comp-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.comp-section-head h2 {
+  margin: 0;
+  font: 600 18px/1.35 var(--font-serif);
+  color: var(--text-gold);
+}
+.comp-section-head span {
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+
+.comp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+}
+.comp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-card);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.comp-card.is-new-unlock {
+  border-color: var(--gold-border);
+  box-shadow: 0 0 0 1px rgba(229, 196, 132, 0.16);
+}
+.comp-card.is-running {
+  border-color: var(--gold-strong);
+  box-shadow: 0 0 0 1px var(--gold-accent), 0 8px 24px rgba(229, 196, 132, 0.18);
+}
+
+.comp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.comp-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid var(--gold-border);
+  background: var(--bg-elevated);
+  display: grid;
+  place-items: center;
+  color: var(--text-gold);
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+.comp-title-col {
+  min-width: 0;
+  flex: 1;
+}
+.comp-char-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.comp-char-row strong {
+  font-size: 16px;
+  color: var(--text-main);
+}
+.comp-ver-tag {
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  color: var(--text-sub);
+}
+.comp-quest-title {
+  font: 600 15px/1.4 var(--font-serif);
+  color: var(--text-gold);
+  margin-top: 2px;
+}
+.comp-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.comp-badge {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-soft);
+  color: var(--text-sub);
+}
+.comp-badge.is-gold {
+  border-color: var(--gold-border);
+  color: var(--text-gold);
+  background: var(--bg-elevated);
+}
+.comp-badge.is-ok {
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+  background: var(--ok-bg);
+}
+
+.comp-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.comp-card-actions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+@media (max-width: 760px) {
+  .companions-view {
+    padding: 8px 12px max(28px, env(safe-area-inset-bottom));
+  }
+  .comp-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .comp-active-banner {
+    padding: 12px;
+  }
+  .comp-active-actions {
+    width: 100%;
+  }
+  .comp-active-actions button {
+    flex: 1 1 auto;
+  }
+}

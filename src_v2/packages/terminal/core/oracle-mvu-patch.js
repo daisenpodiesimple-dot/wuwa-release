@@ -5,18 +5,18 @@
 
 import {
   getMvuApi,
-  readLatestMvuData,
   applyHostStoryLogic,
   markUserNpcRoverEdit,
   markUserIdentityEdit,
 } from '../../../shared/contracts/mvu-keys.js';
 import {
   getHostWin,
-  apiGetVariables,
-  apiInsertOrAssignVariables,
   apiGetChatMessages,
   apiGetLastMessageId,
 } from './host-env.js';
+import { STORE_LOCK_DOMAINS, createChatVarRepo } from './services/store-kit.js';
+import { mutateMvu } from './services/mvu-bridge.js';
+import { createPrefixedId } from './services/text-id-kit.js';
 
 const ORACLE_UNDO_KEY = 'fx_oracle_undo_stack';
 const MAX_UNDO_STEPS = 3;
@@ -29,6 +29,8 @@ const READONLY_EXACT_PATHS = new Set([
   '/剧情/剧情权重',
   '/剧情/剧情显示',
   '/剧情/是否为后日谈',
+  '/剧情/已完成伴星',
+  '/剧情/当前伴星',
   '/玩家/_贝币账本',
 ]);
 
@@ -53,6 +55,7 @@ export function isReadonlyPatchPath(pathStr) {
   const p = String(pathStr || '').trim();
   if (!p || !p.startsWith('/')) return true;
   if (READONLY_EXACT_PATHS.has(p)) return true;
+  if (p.startsWith('/剧情/已完成伴星/')) return true;
   const segs = p.slice(1).split('/').map(decodePtrSegment);
   return segs.some((seg) => seg.startsWith('_'));
 }
@@ -168,25 +171,21 @@ function refreshHostMvuStatusBar(floorId) {
   } catch { /* ignore */ }
 }
 
-export function getOracleUndoStack() {
-  try {
-    const raw = apiGetVariables({ type: 'chat' })?.[ORACLE_UNDO_KEY];
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
-}
+const oracleUndoRepo = createChatVarRepo(ORACLE_UNDO_KEY, () => [], {
+  domain: STORE_LOCK_DOMAINS.ORACLE,
+  normalize: (raw) => (Array.isArray(raw) ? raw.slice(-MAX_UNDO_STEPS) : []),
+});
 
-async function saveOracleUndoStack(stack) {
-  await apiInsertOrAssignVariables({ [ORACLE_UNDO_KEY]: stack.slice(-MAX_UNDO_STEPS) }, { type: 'chat' });
+export function getOracleUndoStack() {
+  return oracleUndoRepo.read();
 }
 
 export async function clearOracleUndoStack() {
-  await apiInsertOrAssignVariables({ [ORACLE_UNDO_KEY]: [] }, { type: 'chat' });
+  await oracleUndoRepo.write([]);
 }
 
 /**
- * 走 MVU 原生管线应用补丁：Mvu.parseMessage -> calculateStoryLogic -> Mvu.replaceMvuData
+ * 走 MVU 原生管线应用补丁：Mvu.parseMessage -> calculateStoryLogic -> mutateMvu (Mvu.replaceMvuData)
  */
 export async function applyOracleJsonPatch(ops, summary = '', entryId = '') {
   const list = Array.isArray(ops) ? ops : [];
@@ -200,13 +199,6 @@ export async function applyOracleJsonPatch(ops, summary = '', entryId = '') {
   const pinBefore = captureLatestFloorPin();
   if (pinBefore.floorId < 0) throw new Error('当前没有可写入的聊天楼层');
 
-  const opts = { type: 'message', message_id: pinBefore.floorId };
-  const oldData = mvu.getMvuData(opts) || readLatestMvuData(-1);
-  if (!oldData || !oldData.stat_data) {
-    throw new Error('当前楼层未读取到 MVU 变量状态');
-  }
-
-  const snapshot = JSON.parse(JSON.stringify(oldData));
   const cleanOps = list.map(({ op, path, value, from }) => {
     const item = { op, path };
     if (op === 'move') item.from = from;
@@ -215,43 +207,66 @@ export async function applyOracleJsonPatch(ops, summary = '', entryId = '') {
   });
 
   const patchBlock = `<UpdateVariable>\n<JSONPatch>\n${JSON.stringify(cleanOps, null, 2)}\n</JSONPatch>\n</UpdateVariable>`;
-  const parsedData = await mvu.parseMessage(patchBlock, JSON.parse(JSON.stringify(oldData)));
-  if (!parsedData || !parsedData.stat_data) {
-    throw new Error('补丁未被 MVU 解析出有效结果，未写入');
-  }
-
   let touchedNpc = false;
   let touchedIdentity = false;
   for (const item of cleanOps) {
     if (/NPC漂泊者/i.test(item.path)) touchedNpc = true;
     if (/玩家\/身份与额外设定/.test(item.path)) touchedIdentity = true;
   }
-  if (touchedNpc) markUserNpcRoverEdit();
-  if (touchedIdentity) markUserIdentityEdit();
 
-  parsedData.stat_data = applyHostStoryLogic(parsedData.stat_data) || parsedData.stat_data;
+  let snapshot = null;
+  const mvuRes = await mutateMvu(
+    async (_statData, curData) => {
+      snapshot = JSON.parse(JSON.stringify(curData));
+      const parsedData = await mvu.parseMessage(patchBlock, JSON.parse(JSON.stringify(curData)));
+      if (!parsedData || !parsedData.stat_data) {
+        throw new Error('补丁未被 MVU 解析出有效结果，未写入');
+      }
 
-  if (stripDerivedForCmp(parsedData) === stripDerivedForCmp(snapshot)) {
+      if (touchedNpc) markUserNpcRoverEdit();
+      if (touchedIdentity) markUserIdentityEdit();
+      parsedData.stat_data = applyHostStoryLogic(parsedData.stat_data) || parsedData.stat_data;
+
+      if (stripDerivedForCmp(parsedData) === stripDerivedForCmp(snapshot)) {
+        return { commit: false, result: { unchanged: true } };
+      }
+
+      const pinAfter = captureLatestFloorPin();
+      if (pinAfter.floorId !== pinBefore.floorId || pinAfter.swipeId !== pinBefore.swipeId) {
+        throw new Error('应用期间楼层或页面已切换，已取消写入');
+      }
+
+      Object.keys(curData).forEach((k) => {
+        if (!(k in parsedData)) delete curData[k];
+      });
+      Object.assign(curData, parsedData);
+      return { unchanged: false };
+    },
+    { messageId: pinBefore.floorId, applyStoryLogic: false, emitUpdate: true, source: 'terminal' }
+  );
+
+  if (mvuRes.skipped && mvuRes.result?.unchanged) {
     return { applied: 0, unchanged: true, floorId: pinBefore.floorId };
   }
-
-  const pinAfter = captureLatestFloorPin();
-  if (pinAfter.floorId !== pinBefore.floorId || pinAfter.swipeId !== pinBefore.swipeId) {
-    throw new Error('应用期间楼层或页面已切换，已取消写入');
+  if (!mvuRes.ok) {
+    if (mvuRes.reason === 'missing_stat_data') {
+      throw new Error('当前楼层未读取到 MVU 变量状态');
+    }
+    throw (mvuRes.error instanceof Error ? mvuRes.error : new Error('MVU 变量写回失败'));
   }
 
-  await mvu.replaceMvuData(parsedData, opts);
-  const stack = getOracleUndoStack();
-  stack.push({
-    id: `undo_${Date.now().toString(36)}`,
-    entryId: String(entryId || ''),
-    floorId: pinBefore.floorId,
-    swipeId: pinBefore.swipeId,
-    ts: Date.now(),
-    summary: summary || `应用 ${cleanOps.length} 项修改`,
-    snapshot,
+  await oracleUndoRepo.mutate((stack) => {
+    stack.push({
+      id: createPrefixedId('undo'),
+      entryId: String(entryId || ''),
+      floorId: pinBefore.floorId,
+      swipeId: pinBefore.swipeId,
+      ts: Date.now(),
+      summary: summary || `应用 ${cleanOps.length} 项修改`,
+      snapshot,
+    });
+    return stack.slice(-MAX_UNDO_STEPS);
   });
-  await saveOracleUndoStack(stack);
   refreshHostMvuStatusBar(pinBefore.floorId);
 
   return { applied: cleanOps.length, unchanged: false, floorId: pinBefore.floorId };
@@ -278,9 +293,28 @@ export async function undoLastOraclePatch() {
     return { ok: false, reason: '未检测到 MVU 接口' };
   }
 
-  await mvu.replaceMvuData(top.snapshot, { type: 'message', message_id: top.floorId });
-  stack.pop();
-  await saveOracleUndoStack(stack);
+  const mvuRes = await mutateMvu(
+    (_statData, curData) => {
+      const snap = JSON.parse(JSON.stringify(top.snapshot));
+      Object.keys(curData).forEach((k) => {
+        if (!(k in snap)) delete curData[k];
+      });
+      Object.assign(curData, snap);
+      return true;
+    },
+    { messageId: top.floorId, applyStoryLogic: false, emitUpdate: true, source: 'terminal' }
+  );
+  if (!mvuRes.ok || mvuRes.skipped) {
+    return {
+      ok: false,
+      reason: mvuRes.reason === 'missing_stat_data' ? '当前楼层未读取到 MVU 变量状态' : '撤销变量写回失败',
+    };
+  }
+
+  const nextStack = await oracleUndoRepo.mutate((cur) => {
+    cur.pop();
+    return cur;
+  });
   refreshHostMvuStatusBar(top.floorId);
-  return { ok: true, summary: top.summary, entryId: top.entryId || '', remaining: stack.length };
+  return { ok: true, summary: top.summary, entryId: top.entryId || '', remaining: nextStack.length };
 }

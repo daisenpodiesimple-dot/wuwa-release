@@ -3,14 +3,18 @@
  * @description 剧情/梗概词条自动蓝灯 (autoBlue) 与手动常驻蓝灯 (manualBlue) 状态机同步
  */
 
-import { toast, updateWorldbookQueued } from './host-env.js';
+import { toast, updateWorldbookQueued, dispatchHostEvent } from './host-env.js';
 import {
   SWITCHER_STATE,
   runtimeState,
   uiHooks,
   saveAutoBlueUids,
+  saveTempJumpBlue,
+  isProtectedBlueUid,
+  createEmptyTempJumpBlue,
 } from './state.js';
-import { matchSimpTradMode, isAutoBlueKeywordHit } from './entry-scanner.js';
+import { matchSimpTradMode, isAutoBlueKeywordHit, extractSummaryVersion } from './entry-scanner.js';
+import { getTempJumpSummaryState, TEMP_SUMMARIES_CHANGED_EVENT } from './jump-summary-bridge.js';
 import { applyStrategyChanges } from './worldbook-ops.js';
 
 /**
@@ -25,7 +29,7 @@ export async function cleanupResidualAutoBlue(localData, roundWb = null) {
   const mode = SWITCHER_STATE.simpTradMode;
   const opsByBook = {};
   allItems.forEach((item) => {
-    if (runtimeState.manualBlueUids.includes(item.uid)) return;
+    if (isProtectedBlueUid(item.uid)) return;
     const strategy = item.strategy || {};
     if (strategy.type === 'constant') {
       if (!matchSimpTradMode(item.simpTrad, mode)) return;
@@ -59,7 +63,7 @@ export async function syncAutoBlueStrategies(localData, displayText) {
       (s) =>
         s.enabled &&
         matchSimpTradMode(s.simpTrad, mode) &&
-        !runtimeState.manualBlueUids.includes(s.uid) &&
+        !isProtectedBlueUid(s.uid) &&
         isAutoBlueKeywordHit(s, displayText)
     )
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
@@ -69,7 +73,7 @@ export async function syncAutoBlueStrategies(localData, displayText) {
       (s) =>
         s.enabled &&
         matchSimpTradMode(s.simpTrad, mode) &&
-        !runtimeState.manualBlueUids.includes(s.uid) &&
+        !isProtectedBlueUid(s.uid) &&
         isAutoBlueKeywordHit(s, displayText)
     )
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
@@ -82,7 +86,7 @@ export async function syncAutoBlueStrategies(localData, displayText) {
   const allItems = [...stories, ...summaries];
 
   allItems.forEach((item) => {
-    if (runtimeState.manualBlueUids.includes(item.uid)) return;
+    if (isProtectedBlueUid(item.uid)) return;
     const strategy = item.strategy || {};
     const isAutoBlueNow = runtimeState.autoBlueUids.includes(item.uid);
     let nextStrategy = null;
@@ -134,6 +138,32 @@ export async function toggleStrategy(bookName, uid) {
       runtimeState.autoBlueUids = runtimeState.autoBlueUids.filter((x) => x !== uid);
       if (!runtimeState.manualBlueUids.includes(uid)) {
         runtimeState.manualBlueUids.push(uid);
+      }
+      if (Array.isArray(runtimeState.tempJumpBlue?.uids) && runtimeState.tempJumpBlue.uids.includes(uid)) {
+        const nextUids = [];
+        const nextNames = [];
+        const nextVers = new Set();
+        runtimeState.tempJumpBlue.uids.forEach((u, idx) => {
+          if (u === uid) return;
+          nextUids.push(u);
+          const nm = runtimeState.tempJumpBlue.names?.[idx] || '';
+          if (nm) {
+            nextNames.push(nm);
+            const ver = extractSummaryVersion(nm);
+            if (ver) nextVers.add(ver);
+          }
+        });
+        runtimeState.tempJumpBlue =
+          nextUids.length > 0
+            ? {
+                ...runtimeState.tempJumpBlue,
+                uids: nextUids,
+                names: nextNames,
+                versions: [...nextVers],
+              }
+            : createEmptyTempJumpBlue();
+        await saveTempJumpBlue();
+        dispatchHostEvent(TEMP_SUMMARIES_CHANGED_EVENT, getTempJumpSummaryState());
       }
     } else {
       await updateWorldbookQueued(

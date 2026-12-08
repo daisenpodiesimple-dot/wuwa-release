@@ -1,32 +1,27 @@
 /**
  * @file forum-persona-ui.js
- * @description 索拉论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置）持久化前端控制器
+ * @description 索拉论坛「我的马甲」（昵称 + IP 属地自动识别/手动设置，基于 dialog / toast / avatar-media）
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { FORUM_IP_PRESETS, FORUM_RANDOM_NICKS } from '../data/forum-config.js';
 import { inferRegionFromPlace, getRegionParent } from '../data/char-regions.js';
-import { getJQ, notify } from '../core/host-env.js';
+import { getHostDoc, getJQ } from '../core/host-env.js';
 import { getCurrentWorldPlace } from '../core/time-quote.js';
 import { getForumPersonaStored, saveForumPersonaStored } from '../core/forum-store.js';
-import { openFxSheet, closeFxSheet, isFxSheetOpen } from './kit/overlay.js';
+import { openSheet, closeSheet } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
+import { hashAvatarColor } from './kit/avatar-media.js';
 
 const DIRECT_IPS = new Set([
   '今州', '玄方地界', '明庭', '梦州', '越州', '华胥研究院',
   '拉古那', '七丘', '拉海洛', '黑海岸',
 ]);
-const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
 
-function pickAvColor(name) {
-  let h = 0;
-  for (const ch of String(name || '匿')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AV_COLORS[h % AV_COLORS.length];
-}
+let personaStore = null;
+let draftAutoIp = true;
 
-/**
- * 读取玩家当前所在地变量并自动推断论坛 IP 属地：
- * 精确命中具体地名优先（乘霄山/黎乔利群岛/莉莉兰德/星炬学院/罗伊冰原/浮光林等），其次走 char-regions 推断
- */
+/** 读取玩家当前所在地变量并自动推断论坛 IP 属地 */
 export function detectAutoForumIp() {
   const worldPlace = String(getCurrentWorldPlace() || '').trim();
   if (!worldPlace) return { ip: '未知', worldPlace: '' };
@@ -55,13 +50,12 @@ export function getForumPersona() {
   return { nickname, ip, ipMode: isManual ? 'manual' : 'auto', autoIp, worldPlace };
 }
 
-/** 同步发帖弹窗顶部马甲条与详情页底部回复栏马甲徽章 */
 export function renderPersonaBars() {
   const p$ = getJQ();
   if (!p$) return;
   const info = getForumPersona();
   const initial = info.nickname.slice(0, 1) || '匿';
-  const color = pickAvColor(info.nickname);
+  const color = hashAvatarColor(info.nickname);
   const modeTag = info.ipMode === 'auto' ? '自动' : '自选';
 
   const $composeBar = p$('#fx-frm-compose-persona');
@@ -93,8 +87,7 @@ function renderPersonaSheetChips(selectedIp, isAuto) {
   const cur = String(selectedIp || '').trim();
   p$('#fx-frm-persona-ip-presets').html(
     FORUM_IP_PRESETS.map(
-      (ip) =>
-        `<button type="button" class="fx-frm-ip-chip${!isAuto && cur === ip ? ' is-active' : ''}" data-persona-ip="${escHtml(ip)}">${escHtml(ip)}</button>`
+      (ip) => `<button type="button" class="fx-frm-ip-chip${!isAuto && cur === ip ? ' is-active' : ''}" data-persona-ip="${escHtml(ip)}">${escHtml(ip)}</button>`
     ).join('')
   );
   p$('#fx-frm-persona-auto-btn').toggleClass('is-active', Boolean(isAuto));
@@ -104,88 +97,106 @@ export function openForumPersonaSheet() {
   const p$ = getJQ();
   if (!p$) return;
   const info = getForumPersona();
-  const isAuto = info.ipMode === 'auto';
+  draftAutoIp = info.ipMode === 'auto';
   p$('#fx-frm-persona-nick').val(info.nickname);
-  p$('#fx-frm-persona-ip').val(isAuto ? info.autoIp : info.ip);
+  p$('#fx-frm-persona-ip').val(draftAutoIp ? info.autoIp : info.ip);
   p$('#fx-frm-persona-auto-sub').text(
     info.worldPlace ? `当前地点：${info.worldPlace} → ${info.autoIp}` : `当前未检测到地点变量 → ${info.autoIp}`
   );
-  p$('#fx-frm-persona-sheet').data('draftAuto', isAuto);
-  openFxSheet('#fx-frm-persona-sheet');
-  renderPersonaSheetChips(isAuto ? '' : info.ip, isAuto);
+  openSheet('#fx-frm-persona-sheet', { nested: true, disposables: personaStore });
+  renderPersonaSheetChips(draftAutoIp ? '' : info.ip, draftAutoIp);
 }
 
 export function closeForumPersonaSheet() {
-  closeFxSheet('#fx-frm-persona-sheet');
+  closeSheet('#fx-frm-persona-sheet');
 }
 
 export function isForumPersonaSheetOpen() {
-  return isFxSheetOpen('#fx-frm-persona-sheet');
+  return Boolean(getHostDoc()?.getElementById('fx-frm-persona-sheet')?.classList?.contains('is-open'));
 }
 
-export function bindForumPersonaEvents() {
+export function bindForumPersonaEvents(disposables = null) {
   const p$ = getJQ();
-  if (!p$) return;
-  const $sheet = p$('#fx-frm-persona-sheet');
+  const doc = getHostDoc();
+  if (!p$ || !doc) return;
 
-  p$('#fx-frm-persona-rand-nick').on('click', () => {
-    const cur = String(p$('#fx-frm-persona-nick').val() || '').trim();
+  personaStore?.dispose?.();
+  const store = new DisposableStore();
+  personaStore = store;
+  if (disposables?.add) disposables.add(() => store.dispose());
+  store.add(() => { if (personaStore === store) personaStore = null; });
+
+  const onIdClick = (id, fn) => {
+    const el = doc.getElementById(id);
+    if (el) store.listen(el, 'click', fn);
+  };
+
+  onIdClick('fx-frm-persona-rand-nick', () => {
+    const nickEl = doc.getElementById('fx-frm-persona-nick');
+    const cur = String(nickEl?.value || '').trim();
     const pool = FORUM_RANDOM_NICKS.filter((n) => n !== cur);
     const next = pool[Math.floor(Math.random() * pool.length)] || FORUM_RANDOM_NICKS[0];
-    p$('#fx-frm-persona-nick').val(next);
+    if (nickEl) nickEl.value = next;
   });
 
-  p$('#fx-frm-persona-auto-btn').on('click', () => {
+  onIdClick('fx-frm-persona-auto-btn', () => {
     const { ip: autoIp, worldPlace } = detectAutoForumIp();
-    $sheet.data('draftAuto', true);
-    p$('#fx-frm-persona-ip').val(autoIp);
+    draftAutoIp = true;
+    const ipEl = doc.getElementById('fx-frm-persona-ip');
+    if (ipEl) ipEl.value = autoIp;
     p$('#fx-frm-persona-auto-sub').text(
       worldPlace ? `当前地点：${worldPlace} → ${autoIp}` : `当前未检测到地点变量 → ${autoIp}`
     );
     renderPersonaSheetChips('', true);
   });
 
-  p$('#fx-frm-persona-ip-presets').on('click', '[data-persona-ip]', function () {
-    const ip = String(p$(this).attr('data-persona-ip') || '').trim();
-    $sheet.data('draftAuto', false);
-    p$('#fx-frm-persona-ip').val(ip);
-    renderPersonaSheetChips(ip, false);
-  });
+  const presetsEl = doc.getElementById('fx-frm-persona-ip-presets');
+  if (presetsEl) {
+    store.listen(presetsEl, 'click', (ev) => {
+      const btn = asElement(ev.target)?.closest?.('[data-persona-ip]');
+      if (!btn) return;
+      const ip = String(btn.getAttribute('data-persona-ip') || '').trim();
+      draftAutoIp = false;
+      const ipEl = doc.getElementById('fx-frm-persona-ip');
+      if (ipEl) ipEl.value = ip;
+      renderPersonaSheetChips(ip, false);
+    });
+  }
 
-  p$('#fx-frm-persona-ip').on('input', function () {
-    const val = String(p$(this).val() || '').trim();
-    $sheet.data('draftAuto', false);
-    renderPersonaSheetChips(val, false);
-  });
+  const ipInputEl = doc.getElementById('fx-frm-persona-ip');
+  if (ipInputEl) {
+    store.listen(ipInputEl, 'input', () => {
+      draftAutoIp = false;
+      renderPersonaSheetChips(String(ipInputEl.value || '').trim(), false);
+    });
+  }
 
-  p$('#fx-frm-persona-save').on('click', async () => {
-    const nick = String(p$('#fx-frm-persona-nick').val() || '').trim();
-    const ipVal = String(p$('#fx-frm-persona-ip').val() || '').trim();
-    const isAuto = Boolean($sheet.data('draftAuto'));
+  onIdClick('fx-frm-persona-save', async () => {
+    const nickEl = doc.getElementById('fx-frm-persona-nick');
+    const nick = String(nickEl?.value || '').trim();
+    const ipVal = String(ipInputEl?.value || '').trim();
     if (!nick) {
-      notify('warning', '请填写匿名昵称');
-      p$('#fx-frm-persona-nick')[0]?.focus();
+      showToast('请填写匿名昵称', { type: 'warning' });
+      try { nickEl?.focus?.(); } catch { /* ignore */ }
       return;
     }
-    if (!isAuto && !ipVal) {
-      notify('warning', '请填写或选择 IP 属地');
-      p$('#fx-frm-persona-ip')[0]?.focus();
+    if (!draftAutoIp && !ipVal) {
+      showToast('请填写或选择 IP 属地', { type: 'warning' });
+      try { ipInputEl?.focus?.(); } catch { /* ignore */ }
       return;
     }
     await saveForumPersonaStored({
       nickname: nick,
-      ipMode: isAuto ? 'auto' : 'manual',
-      manualIp: isAuto ? '' : ipVal,
+      ipMode: draftAutoIp ? 'auto' : 'manual',
+      manualIp: draftAutoIp ? '' : ipVal,
     });
     renderPersonaBars();
     closeForumPersonaSheet();
-    notify('success', '马甲已保存');
+    showToast('马甲已保存', { type: 'success' });
   });
 
-  p$('#fx-frm-compose-persona, #fx-frm-reply-persona-btn').on('click', (e) => {
-    e.stopPropagation();
-    openForumPersonaSheet();
-  });
+  onIdClick('fx-frm-compose-persona', (e) => { e.stopPropagation(); openForumPersonaSheet(); });
+  onIdClick('fx-frm-reply-persona-btn', (e) => { e.stopPropagation(); openForumPersonaSheet(); });
 
   renderPersonaBars();
 }

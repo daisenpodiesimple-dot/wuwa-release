@@ -1,31 +1,61 @@
 /**
  * @file story-calculator.js
- * @description 核心剧情与角色派生计算引擎 `calculateStoryLogic`（MVU V2 二级结构版）
+ * @description 核心剧情与角色派生计算引擎 `calculateStoryLogic`（MVU V3 伴星解耦版）
  */
 
 import { publishCalculateStoryLogic } from '../../../shared/contracts/story-shared.js';
 import { isV1StatData, needsFullV1Migration } from '../../../shared/migration/v1-to-v2.js';
-import { computeNextStoryStep, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
+import {
+  computeNextStoryStep,
+  getCompanionMap,
+  getStoryDisplayString,
+  getStoryMap,
+} from '../data/story-db.js';
 import {
   buildAdvancedEventFields,
   buildJumpedEventFields,
-  buildRelationAttitude,
+  buildSceneJumpEventFields,
 } from '../data/attitude-prompts.js';
 import { cloneDeep, getCurrentDepth, toast } from './host-env.js';
+import {
+  buildReturnMainSnapshot,
+  ensureStoryDomains,
+  findCompanionStepByVersionPart,
+  initAndMigrateStoryState,
+  restoreMainlineFromReturnMain,
+  updateCharacterRelations,
+} from './story-state-v3.js';
 
-function ensureDomains(data) {
-  if (!data.世界 || typeof data.世界 !== 'object') data.世界 = {};
-  if (!data.玩家 || typeof data.玩家 !== 'object') data.玩家 = {};
-  if (!data.角色 || typeof data.角色 !== 'object') data.角色 = {};
-  if (!data.剧情 || typeof data.剧情 !== 'object') data.剧情 = {};
-  if (!data.剧情.主线进度 || typeof data.剧情.主线进度 !== 'object') data.剧情.主线进度 = {};
-  if (!data.剧情.事件 || typeof data.剧情.事件 !== 'object') data.剧情.事件 = {};
-  if (!data.剧情.分歧 || typeof data.剧情.分歧 !== 'object') data.剧情.分歧 = {};
-  if (!data.剧情.约定 || typeof data.剧情.约定 !== 'object') data.剧情.约定 = {};
+function resetMainlineProgressIfMissing(
+  data,
+  returnMain,
+  majorVerIdx,
+  partIdx,
+  isPostScript,
+  storyMap,
+  companionMap
+) {
+  if (
+    returnMain?.progress &&
+    typeof returnMain.progress === 'object' &&
+    Object.keys(returnMain.progress).length > 0
+  ) {
+    return;
+  }
+  const retDisp = getStoryDisplayString(
+    { majorVerIdx, partIdx, isPostScript, activeCompanion: null },
+    storyMap,
+    companionMap
+  );
+  data.剧情.主线进度 = {
+    已完成事件: '无',
+    已完成节点: '无',
+    ...buildAdvancedEventFields(retDisp),
+  };
 }
 
 /**
- * 根据 MVU `stat_data` 计算剧情进度、权重、三轴复合态度与伏笔形状兜底
+ * 根据 MVU `stat_data` 计算剧情进度、伴星状态、权重、三轴复合态度与伏笔形状兜底
  * 注意：函数名 `calculateStoryLogic` 为跨模块契约与热更新加载器 `verifyToken`，严禁改名。
  * @param {Record<string, any>} stat_data
  * @returns {Record<string, any>}
@@ -36,18 +66,9 @@ export function calculateStoryLogic(stat_data) {
     return stat_data;
   }
   const data = cloneDeep(stat_data);
-  ensureDomains(data);
+  ensureStoryDomains(data);
   const storyMap = getStoryMap();
-
-  let { majorVerIdx, partIdx, isPostScript, _anchorVer } = data._storyState || {
-    majorVerIdx: 0,
-    partIdx: 0,
-    isPostScript: false,
-  };
-  majorVerIdx = parseInt(majorVerIdx, 10);
-  if (!Number.isFinite(majorVerIdx) || majorVerIdx < 0) majorVerIdx = 0;
-  partIdx = parseInt(partIdx, 10);
-  if (!Number.isFinite(partIdx) || partIdx < 0) partIdx = 0;
+  const companionMap = getCompanionMap();
 
   // 过渡期过期清理：当前楼层超过触发楼层 + 1 时视为过渡结束
   const currentDepth = getCurrentDepth();
@@ -59,19 +80,19 @@ export function calculateStoryLogic(stat_data) {
     data._backupContext = null;
   }
 
-  // 版本号锚点校准（防止新插入历史版本导致索引错位）
-  if (_anchorVer && storyMap.length > 0) {
-    const currentObj = storyMap[majorVerIdx];
-    if (!currentObj || currentObj.version !== _anchorVer) {
-      const correctIdx = storyMap.findIndex((v) => v.version === _anchorVer);
-      if (correctIdx !== -1) {
-        majorVerIdx = correctIdx;
-      }
-    }
-  }
+  let {
+    majorVerIdx,
+    partIdx,
+    isPostScript,
+    anchorVer,
+    activeCompanion,
+    companionAutoUnlock,
+  } = initAndMigrateStoryState(data, storyMap, companionMap);
 
   const cmd = data.指令 || {};
   let storyJumped = false;
+  let jumpSceneLabel = '';
+  let jumpNextSceneLabel = '';
 
   // 1. 高潮计数重置
   if (cmd.重置高潮计数_角色名) {
@@ -83,41 +104,173 @@ export function calculateStoryLogic(stat_data) {
     }
   }
 
-  // 2. 跳转版本（支持 UI 精准索引选项与文本正则跳转）
-  if (cmd.跳转版本_选项) {
-    const targetMajor = cmd.跳转版本_选项.v;
-    const targetPart = cmd.跳转版本_选项.p;
-    const targetPS = cmd.跳转版本_选项.ps;
+  // 2. 伴星完成状态手动覆写 / 开启伴星 / 退出伴星
+  if (cmd.设置伴星完成 && cmd.设置伴星完成.character) {
+    const ch = String(cmd.设置伴星完成.character).trim();
+    if (ch) data.剧情.已完成伴星[ch] = Boolean(cmd.设置伴星完成.completed);
+  }
 
+  if (cmd.开启伴星 && cmd.开启伴星.character) {
+    const ch = String(cmd.开启伴星.character).trim();
+    const comp = companionMap.find((c) => c.character === ch);
+    if (comp) {
+      const returnMain =
+        activeCompanion?.returnMain ||
+        buildReturnMainSnapshot(
+          data,
+          majorVerIdx,
+          partIdx,
+          isPostScript,
+          storyMap[majorVerIdx]?.version || anchorVer
+        );
+      const maxStep = Math.max(0, (comp.steps?.length || 1) - 1);
+      const reqStep = parseInt(cmd.开启伴星.stepIdx, 10);
+      const stepIdx = Number.isFinite(reqStep) ? Math.max(0, Math.min(reqStep, maxStep)) : 0;
+      activeCompanion = { character: comp.character, sourceVer: comp.sourceVer, stepIdx, returnMain };
+      isPostScript = false;
+      storyJumped = true;
+      if (typeof cmd.开启伴星.sceneLabel === 'string') {
+        jumpSceneLabel = cmd.开启伴星.sceneLabel.trim();
+        jumpNextSceneLabel = typeof cmd.开启伴星.nextSceneLabel === 'string' ? cmd.开启伴星.nextSceneLabel.trim() : '';
+      }
+    }
+  } else if (cmd.退出伴星) {
+    if (activeCompanion) {
+      if (cmd.退出伴星?.markCompleted === true) {
+        data.剧情.已完成伴星[activeCompanion.character] = true;
+      }
+      const prevReturnMain = activeCompanion.returnMain;
+      ({ majorVerIdx, partIdx, isPostScript } = restoreMainlineFromReturnMain(
+        data,
+        prevReturnMain,
+        storyMap
+      ));
+      activeCompanion = null;
+      resetMainlineProgressIfMissing(
+        data,
+        prevReturnMain,
+        majorVerIdx,
+        partIdx,
+        isPostScript,
+        storyMap,
+        companionMap
+      );
+    }
+  } else if (cmd.跳转版本_选项) {
+    const opt = cmd.跳转版本_选项;
+    const targetMajor = opt.v ?? opt.majorVerIdx;
+    const targetPart = opt.p ?? opt.partIdx ?? 0;
+    const targetPS = opt.ps ?? opt.isPostScript ?? false;
     if (storyMap[targetMajor]) {
+      activeCompanion = null;
       majorVerIdx = targetMajor;
-      partIdx = targetPart;
+      const maxP = storyMap[targetMajor].parts.length;
+      partIdx = Math.max(0, Math.min(parseInt(targetPart, 10) || 0, maxP - 1));
       isPostScript = Boolean(targetPS);
       storyJumped = true;
+      if (typeof opt.sceneLabel === 'string') {
+        jumpSceneLabel = opt.sceneLabel.trim();
+        jumpNextSceneLabel = typeof opt.nextSceneLabel === 'string' ? opt.nextSceneLabel.trim() : '';
+      }
     }
   } else if (cmd.跳转版本) {
     const jumpInput = String(cmd.跳转版本).trim();
-    const jumpRegex = /v?(\d+\.\d+)(?:\s+Part\s+(\d+))?/i;
-    const match = jumpInput.match(jumpRegex);
+    const match = jumpInput.match(/v?(\d+\.\d+)(?:\s+Part\s+(\d+))?/i);
     if (match) {
       const targetVer = match[1];
       const targetPartNum = match[2] ? parseInt(match[2], 10) : 1;
       const targetIdx = storyMap.findIndex((ver) => ver.version === targetVer);
-      if (targetIdx !== -1) {
+      const matchedComp =
+        targetIdx === -1 || targetPartNum > storyMap[targetIdx].parts.length
+          ? findCompanionStepByVersionPart(companionMap, targetVer, targetPartNum)
+          : null;
+      if (matchedComp) {
+        const returnMain =
+          activeCompanion?.returnMain ||
+          buildReturnMainSnapshot(
+            data,
+            majorVerIdx,
+            partIdx,
+            isPostScript,
+            storyMap[majorVerIdx]?.version || anchorVer
+          );
+        activeCompanion = {
+          character: matchedComp.comp.character,
+          sourceVer: matchedComp.comp.sourceVer,
+          stepIdx: matchedComp.stepIdx,
+          returnMain,
+        };
+        isPostScript = false;
+        storyJumped = true;
+      } else if (targetIdx !== -1) {
+        activeCompanion = null;
         majorVerIdx = targetIdx;
-        const maxParts = storyMap[targetIdx].parts.length;
-        partIdx = Math.max(0, Math.min(targetPartNum - 1, maxParts - 1));
-
-        if (cmd.修改后日谈模式为 !== null && cmd.修改后日谈模式为 !== undefined) {
-          isPostScript = cmd.修改后日谈模式为 === true;
-        } else {
-          isPostScript = false;
-        }
+        partIdx = Math.max(0, Math.min(targetPartNum - 1, storyMap[targetIdx].parts.length - 1));
+        isPostScript =
+          cmd.修改后日谈模式为 !== null && cmd.修改后日谈模式为 !== undefined
+            ? cmd.修改后日谈模式为 === true
+            : false;
         storyJumped = true;
       }
     }
   } else if (cmd.修改后日谈模式为 !== null && cmd.修改后日谈模式为 !== undefined) {
-    isPostScript = cmd.修改后日谈模式为 === true;
+    if (!activeCompanion) {
+      isPostScript = cmd.修改后日谈模式为 === true;
+    }
+  } else if (cmd.推进剧情 === true) {
+    // 3. 推进剧情（伴星中推进伴星步/完结回主线；主线推进跳过伴星；与上方切换/跳转互斥）
+    const step = computeNextStoryStep(
+      {
+        majorVerIdx,
+        partIdx,
+        isPostScript,
+        activeCompanion,
+        _anchorVer: storyMap[majorVerIdx]?.version || anchorVer,
+      },
+      storyMap,
+      companionMap,
+      {
+        skipPostScript: Boolean(cmd.跳过后日谈),
+        completedCompanions: data.剧情.已完成伴星,
+      }
+    );
+    if (step.companionCompleted) {
+      data.剧情.已完成伴星[step.companionCompleted] = true;
+    }
+    if (step.returnedToMain) {
+      ({ majorVerIdx, partIdx, isPostScript } = restoreMainlineFromReturnMain(
+        data,
+        step.returnMain,
+        storyMap
+      ));
+      activeCompanion = null;
+      resetMainlineProgressIfMissing(
+        data,
+        step.returnMain,
+        majorVerIdx,
+        partIdx,
+        isPostScript,
+        storyMap,
+        companionMap
+      );
+    } else {
+      majorVerIdx = step.majorVerIdx;
+      partIdx = step.partIdx;
+      isPostScript = step.isPostScript;
+      activeCompanion = step.activeCompanion || null;
+      if (step.hitFinalEnd) {
+        toast('warning', '已是最终版本后日谈，无法继续推进。');
+      }
+      const prog = data.剧情.主线进度;
+      prog.已完成事件 = prog.当前事件 || '无';
+      prog.已完成节点 = prog.当前节点 || '无';
+      const newDisp = getStoryDisplayString(
+        { majorVerIdx, partIdx, isPostScript, activeCompanion },
+        storyMap,
+        companionMap
+      );
+      Object.assign(prog, buildAdvancedEventFields(newDisp));
+    }
   }
 
   // 跳转后同步重置主线事件节点，防止残留旧章节节点
@@ -125,86 +278,56 @@ export function calculateStoryLogic(stat_data) {
     const prog = data.剧情.主线进度;
     prog.已完成事件 = prog.当前事件 || '无';
     prog.已完成节点 = prog.当前节点 || '无';
-    const jumpedDisplayString = getStoryDisplayString(majorVerIdx, partIdx, isPostScript, storyMap);
-    Object.assign(prog, buildJumpedEventFields(jumpedDisplayString));
+    const jumpedDisplay = getStoryDisplayString(
+      { majorVerIdx, partIdx, isPostScript, activeCompanion },
+      storyMap,
+      companionMap
+    );
+    Object.assign(
+      prog,
+      jumpSceneLabel
+        ? buildSceneJumpEventFields(jumpedDisplay, jumpSceneLabel, jumpNextSceneLabel)
+        : buildJumpedEventFields(jumpedDisplay)
+    );
   }
 
-  // 3. 推进剧情
-  if (cmd.推进剧情 === true) {
-    const step = computeNextStoryStep(storyMap, majorVerIdx, partIdx, isPostScript);
-    majorVerIdx = step.majorVerIdx;
-    partIdx = step.partIdx;
-    isPostScript = step.isPostScript;
-    if (step.hitFinalEnd) {
-      toast('warning', '已是最终版本后日谈，无法继续推进。');
-    }
-
-    const prog = data.剧情.主线进度;
-    prog.已完成事件 = prog.当前事件 || '无';
-    prog.已完成节点 = prog.当前节点 || '无';
-    const newDisplayString = getStoryDisplayString(majorVerIdx, partIdx, isPostScript, storyMap);
-    Object.assign(prog, buildAdvancedEventFields(newDisplayString));
-  }
-
-  // 4. 计算章节显示与权重
-  const displayString = getStoryDisplayString(majorVerIdx, partIdx, isPostScript, storyMap);
+  // 4. 计算章节显示与权重（伴星进行中严格保持主线权重与主线索引不变，是否为后日谈必须为 false）
   if (storyMap.length > 0 && majorVerIdx >= storyMap.length) {
     majorVerIdx = storyMap.length - 1;
   }
   const currentVerObj = storyMap[majorVerIdx];
-  const currentAnchorVer = currentVerObj ? currentVerObj.version : '1.0';
+  const currentAnchorVer = currentVerObj ? currentVerObj.version : anchorVer || '1.0';
+  const effectivePS = activeCompanion ? false : Boolean(isPostScript);
+  const weightPS = activeCompanion
+    ? Boolean(activeCompanion.returnMain?.isPostScript)
+    : Boolean(isPostScript);
+  const displayString = getStoryDisplayString(
+    { majorVerIdx, partIdx, isPostScript: effectivePS, activeCompanion },
+    storyMap,
+    companionMap
+  );
+
   let weightValue = 0;
   if (currentVerObj) {
     const [major, minor] = currentVerObj.version.split('.').map((n) => parseInt(n, 10) || 0);
     const partVal = partIdx + 1;
     const baseWeight = major * 1000 + minor * 100;
-    weightValue = isPostScript ? baseWeight + 1 + partVal : baseWeight + partVal;
+    weightValue = weightPS ? baseWeight + 1 + partVal : baseWeight + partVal;
   }
 
-  // 5. 角色三轴复合态度派生（不再在 stat_data 内写入重复显示副本，交由世界书 EJS 实时投影）
-  Object.keys(data.角色).forEach((key) => {
-    const char = data.角色[key];
-    if (!char || typeof char !== 'object') return;
-    if (!char.对主角关系 || typeof char.对主角关系 !== 'object') {
-      char.对主角关系 = { 好感度: 20, 信任度: 20, 亲密度: 0, _对主角的态度: '', 关系定位: '陌生人', 对主角的称呼: '' };
-    }
-    const clampAxis = (v, fb) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : fb;
-    };
-    char.对主角关系.好感度 = clampAxis(char.对主角关系.好感度, 20);
-    char.对主角关系.信任度 = clampAxis(char.对主角关系.信任度, 20);
-    char.对主角关系.亲密度 = clampAxis(char.对主角关系.亲密度, 0);
-    if (char.性爱状态?.是否正在性爱 === true || String(char.性爱状态?.是否正在性爱).toLowerCase() === 'true') {
-      char.归属 = '牵绊';
-    } else if (char.归属 !== '牵绊' && char.归属 !== '同伴') {
-      const hasPrivObj = Boolean(char.私密资料 || char.性爱状态);
-      const hasRealSexRecord = Boolean(
-        char.私密资料?.已经历初夜 === true ||
-          char.私密资料?.是否经历初夜 === true ||
-          (Array.isArray(char.私密资料?.性爱日志) && char.私密资料.性爱日志.length > 0) ||
-          (char.私密资料?.性爱经验 && String(char.私密资料.性爱经验).trim() !== '无')
-      );
-      const isIntimateRel = /(?:恋人|暧昧|伴侣|配偶|夫妻|道侣|情人|爱人)/.test(String(char.对主角关系.关系定位 || ''));
-      if (char.性别 === '男' && !hasRealSexRecord && !isIntimateRel) {
-        char.归属 = '同伴';
-        delete char.性爱状态;
-        delete char.私密资料;
-      } else {
-        char.归属 = hasPrivObj ? '牵绊' : '同伴';
-      }
-    }
-    const isBond = char.归属 === '牵绊';
-    if (char.私密资料 && typeof char.私密资料 === 'object') {
-      if (char.私密资料.已经历初夜 === undefined && char.私密资料.是否经历初夜 !== undefined) {
-        char.私密资料.已经历初夜 = Boolean(char.私密资料.是否经历初夜);
-      }
-      delete char.私密资料.是否经历初夜;
-    }
-    char.对主角关系._对主角的态度 = buildRelationAttitude(char.对主角关系, isBond);
-  });
+  // 5. 角色三轴复合态度派生与归属分类
+  updateCharacterRelations(data);
 
-  data._storyState = { majorVerIdx, partIdx, isPostScript, _anchorVer: currentAnchorVer, _schemaVer: 2 };
+  data._storyState = {
+    majorVerIdx,
+    partIdx,
+    isPostScript: effectivePS,
+    _anchorVer: currentAnchorVer,
+    _schemaVer: 3,
+    ...(companionAutoUnlock !== undefined ? { _companionAutoUnlock: companionAutoUnlock } : {}),
+    _companionMigrated: true,
+    activeCompanion,
+  };
   data.指令 = {
     推进剧情: null,
     跳转版本: null,
@@ -213,13 +336,12 @@ export function calculateStoryLogic(stat_data) {
     重置高潮计数_角色名: null,
   };
 
-  data.剧情.是否为后日谈 = Boolean(isPostScript);
+  data.剧情.是否为后日谈 = effectivePS;
   data.剧情.剧情显示 = displayString;
   data.剧情.剧情权重 = weightValue;
-  // 顶层只读兼容镜像，保证 140+ 世界书 EJS 的 stat_data.剧情权重 无痛读取
   data.剧情权重 = weightValue;
+  data.剧情.当前伴星 = activeCompanion ? activeCompanion.character : null;
 
-  // 剧情触发器与伏笔数组形状兜底（保持数组对象结构）
   if (!Array.isArray(data.剧情.剧情触发器)) {
     data.剧情.剧情触发器 =
       data.剧情.剧情触发器 && typeof data.剧情.剧情触发器 === 'object'

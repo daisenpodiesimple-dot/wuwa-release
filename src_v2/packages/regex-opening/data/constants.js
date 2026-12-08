@@ -32,6 +32,7 @@ export const WW_THEME_LS_KEY = '~ww_theme';
 export const WW_GHOST_LS_KEY = '~ww_theme_ghost';
 export const WW_MUSIC_LS_KEY = '~ww_music';
 export const WW_AGREEMENT_LS_KEY = 'ww_agreement_accepted_v1';
+export const WW_AUTO_COMPANION_LS_KEY = 'ww_auto_unlock_companion_v1';
 
 /** 开场音乐 CDN 根路径与各主题配乐 */
 export const WW_MUSIC_BASE =

@@ -6,6 +6,10 @@
   --frm-ease-effects: cubic-bezier(0.25, 0.1, 0.25, 1);
   --frm-accent: #4a9eff;
   --frm-accent-soft: rgba(74, 158, 255, 0.12);
+  --frm-link: #576b95;
+  --frm-box-bg: #f3f4f6;
+  --frm-box-line: rgba(15, 23, 42, 0.06);
+  --frm-act-hover: rgba(87, 107, 149, 0.1);
   --frm-surface: #ffffff;
   --frm-surface-elev: rgba(255, 255, 255, 0.86);
   --frm-card-border: rgba(15, 23, 42, 0.055);
@@ -23,6 +27,10 @@
 }
 
 #fx-main-panel[data-theme="dark"] #fx-view-forum {
+  --frm-link: #7d90a9;
+  --frm-box-bg: #272c37;
+  --frm-box-line: rgba(255, 255, 255, 0.08);
+  --frm-act-hover: rgba(125, 144, 169, 0.16);
   --frm-surface: #222630;
   --frm-surface-elev: rgba(34, 38, 48, 0.86);
   --frm-card-border: rgba(255, 255, 255, 0.065);
@@ -84,69 +92,43 @@
 /* 论坛内回复通知胶囊 & 热议关键词栏 */
 .fx-frm-notif-wrap { display: none; justify-content: center; margin-bottom: 10px; }
 .fx-frm-notif-wrap.is-show { display: flex; }
-#fx-main-panel .fx-frm-notif-pill {
-  border: 1px solid var(--frm-card-border) !important; background: var(--frm-surface) !important;
-  color: var(--fx-text) !important; padding: 6px 13px !important; margin: 0 !important;
+#fx-main-panel .fx-frm-notif-pill:where(*, :hover, :active, :focus) {
+  border: 1px solid var(--frm-card-border); background: var(--frm-surface);
+  color: var(--fx-text); padding: 6px 13px; margin: 0;
   border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
   display: inline-flex; align-items: center; gap: 7px; box-shadow: var(--frm-card-shadow);
 }
 #fx-main-panel .fx-frm-notif-pill i:first-child { color: var(--frm-accent); }
 #fx-main-panel .fx-frm-notif-pill i:last-child { font-size: 10px; color: var(--fx-time); }
 
-.fx-frm-hot-bar {
-  display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 0 2px;
-}
+.fx-frm-hot-bar { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 0 2px; }
 .fx-frm-hot-lbl {
   flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--frm-accent);
   display: inline-flex; align-items: center; gap: 3px; height: 24px;
 }
-.fx-frm-hot-chips {
-  flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+#fx-view-forum .fx-frm-hot-bar .fx-chip-bar {
+  flex: 1; min-width: 0;
+  --fx-accent: var(--frm-accent); --fx-accent-soft: var(--frm-accent-soft);
+  --fx-surface: var(--frm-surface); --fx-border: var(--frm-card-border);
 }
-.fx-frm-hot-chips::-webkit-scrollbar { display: none; }
-.fx-frm-hot-bar.is-expanded .fx-frm-hot-chips {
-  flex-wrap: wrap; overflow-x: hidden; overflow-y: visible;
-}
-#fx-main-panel .fx-frm-hot-chip {
-  flex-shrink: 0; border: 1px solid var(--frm-card-border) !important;
-  background: var(--frm-surface) !important; color: var(--fx-text) !important;
-  padding: 3px 9px !important; margin: 0 !important; border-radius: 999px;
-  font-size: 11.5px; cursor: pointer; transition: border-color 0.16s ease, color 0.16s ease;
-}
-#fx-main-panel .fx-frm-hot-chip:hover { border-color: var(--frm-accent) !important; color: var(--frm-accent) !important; }
-#fx-main-panel .fx-frm-hot-expand-btn {
-  flex-shrink: 0; width: 24px; height: 24px; padding: 0 !important; margin: 0 !important;
-  border-radius: 999px; border: 1px solid var(--frm-card-border) !important;
-  background: var(--frm-surface) !important; color: var(--fx-time) !important;
-  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-}
-#fx-main-panel .fx-frm-hot-expand-btn:hover { color: var(--frm-accent) !important; border-color: var(--frm-accent) !important; }
-#fx-main-panel .fx-frm-hot-expand-btn svg { transition: transform 0.22s ease; }
-.fx-frm-hot-bar.is-expanded #fx-frm-hot-expand-btn,
-.fx-frm-hot-bar.is-expanded .fx-frm-hot-expand-btn {
-  background: var(--frm-accent-soft) !important; color: var(--frm-accent) !important; border-color: rgba(74, 158, 255, 0.35) !important;
-}
-.fx-frm-hot-bar.is-expanded .fx-frm-hot-expand-btn svg { transform: rotate(180deg); }
 
 /* 沉浸式透明悬浮顶栏（独立合成层防止移动端滚顶回弹时闪烁） */
 #fx-main-panel.fx-forum-immersive .fx-header {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 32;
-  background: transparent !important; border-bottom-color: transparent !important;
+  position: absolute; top: 0; left: 0; right: 0; z-index: var(--fx-z-header, 32);
+  background: transparent; border-bottom-color: transparent;
   transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden;
   transition: background-color 0.22s ease, border-color 0.22s ease;
 }
 #fx-main-panel.fx-forum-immersive.fx-forum-scrolled .fx-header,
 #fx-main-panel.fx-forum-immersive.fx-forum-in-detail .fx-header,
 #fx-main-panel.fx-forum-immersive.fx-has-global-status .fx-header {
-  background: var(--fx-header-bg) !important; border-bottom-color: var(--fx-hairline, rgba(0, 0, 0, 0.06)) !important;
+  background: var(--fx-header-bg); border-bottom-color: var(--fx-hairline, rgba(0, 0, 0, 0.06));
 }
 #fx-main-panel.fx-forum-immersive #fx-global-status {
-  position: absolute; top: calc(var(--fx-hdr-h, 66px) - 2px); left: 0; right: 0; z-index: 31;
+  position: absolute; top: calc(var(--fx-hdr-h, 66px) - 2px); left: 0; right: 0; z-index: var(--fx-z-tabs, 30);
   padding-top: 12px;
 }
-#fx-main-panel .fx-frm-hdr-btn { width: 32px !important; height: 32px !important; }
+#fx-main-panel .fx-hdr-icon-btn.fx-frm-hdr-btn { width: 32px; height: 32px; }
 
 /* 复用全局 #fx-emoji-panel：仅咕咕河豚纯净模式（隐藏搜索/刷新/底部Tab/收藏星标） */
 #fx-emoji-panel.is-simple-picker .fx-emoji-header-right,
@@ -161,7 +143,6 @@
 }
 
 @keyframes fxFrmCardIn { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-@keyframes fxFrmSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes fxFrmPulse { 0%, 100% { opacity: 0.65; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
 
 .fx-frm-list-screen {
@@ -238,10 +219,10 @@
 .fx-frm-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 999px; }
 
 /* 搜索栏：去除外层框线，保持与飞讯/图鉴完全一致的纯净胶囊输入框 */
-.fx-frm-search-bar { background: transparent !important; border-bottom: none !important; }
+#fx-main-panel .fx-top-search-bar.fx-frm-search-bar { background: transparent; border-bottom: none; }
 #fx-main-panel .fx-frm-search-bar .fx-top-search-input {
-  background-color: var(--frm-glass-strong) !important;
-  border-color: var(--frm-glass-border) !important;
+  background-color: var(--frm-glass-strong);
+  border-color: var(--frm-glass-border);
   backdrop-filter: blur(10px);
 }
 
@@ -250,9 +231,9 @@
 .fx-frm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .fx-frm-stage.is-hero .fx-frm-grid { display: none; }
 
-#fx-main-panel .fx-frm-grid-card {
-  appearance: none; border: none !important; background: transparent !important;
-  padding: 6px 2px 4px !important; margin: 0 !important; border-radius: 16px; cursor: pointer;
+#fx-main-panel .fx-frm-grid-card:where(*, :hover, :active, :focus) {
+  appearance: none; border: none; background: transparent;
+  padding: 6px 2px 4px; margin: 0; border-radius: 16px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--fx-text);
   transition: transform 0.22s var(--frm-ease-out);
 }
@@ -302,10 +283,10 @@
 
 /* 底部 4 个论坛胶囊等分自适应面板宽度，超长文字自动省略号不溢出 */
 .fx-frm-hero-dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-#fx-main-panel .fx-frm-dock-pill {
-  min-width: 0; width: 100%; border: 1px solid transparent !important; background: var(--frm-glass) !important;
-  color: var(--fx-text) !important; backdrop-filter: blur(10px);
-  padding: 5px 6px !important; margin: 0 !important; border-radius: 999px;
+#fx-main-panel .fx-frm-dock-pill:where(*, :hover, :active, :focus) {
+  min-width: 0; width: 100%; border: 1px solid transparent; background: var(--frm-glass);
+  color: var(--fx-text); backdrop-filter: blur(10px);
+  padding: 5px 6px; margin: 0; border-radius: 999px;
   font-size: calc(10.8px * var(--fx-font-scale, 1)); font-weight: 500; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; opacity: 0.84;
   transition: transform 0.16s var(--frm-ease-out), background 0.22s var(--frm-ease-effects), opacity 0.2s ease, border-color 0.2s ease;
@@ -315,8 +296,8 @@
 }
 #fx-main-panel .fx-frm-dock-pill:active { transform: scale(0.94); }
 #fx-main-panel .fx-frm-dock-pill.is-active {
-  background: var(--frm-glass-strong) !important; color: var(--frm-accent) !important;
-  font-weight: 700; opacity: 1; border-color: var(--frm-glass-border) !important; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+  background: var(--frm-glass-strong); color: var(--frm-accent);
+  font-weight: 700; opacity: 1; border-color: var(--frm-glass-border); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
 }
 .fx-frm-dock-ico { width: 15px; height: 15px; flex-shrink: 0; object-fit: contain; display: block; pointer-events: none; }
 
@@ -330,49 +311,10 @@
 #fx-main-panel[data-theme="dark"] .fx-frm-sheet { box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .fx-frm-feed { display: flex; flex-direction: column; gap: 10px; }
 
-/* ===== 公共右下角悬浮双球（匿名论坛 & 好友动态共享） ===== */
-.fx-fab-stack {
-  position: absolute; right: 15px; bottom: 18px; z-index: 22;
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
-}
-.fx-fab-stack.is-hidden { opacity: 0; pointer-events: none; transform: translate3d(0, 14px, 0) scale(0.9); }
-#fx-main-panel .fx-fab-mini {
-  width: 40px; height: 40px; padding: 0 !important; margin: 0 !important; border-radius: 50%;
-  border: 1px solid var(--fx-border) !important;
-  background: var(--fx-header-bg) !important; color: var(--fx-text) !important;
-  backdrop-filter: blur(12px); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-  transition: transform 0.16s cubic-bezier(0.23, 1, 0.32, 1), color 0.18s ease;
-}
-#fx-main-panel .fx-fab-mini:hover { transform: translateY(-2px); color: #4a9eff !important; }
-#fx-main-panel .fx-fab-mini:active { transform: scale(0.9); }
-#fx-main-panel .fx-fab-mini.is-spinning svg { animation: fxFrmSpin 0.72s linear infinite; }
-#fx-main-panel .fx-fab-mini.is-spin-once svg { animation: fxFrmSpin 0.56s cubic-bezier(0.23, 1, 0.32, 1); }
-
-#fx-main-panel .fx-fab-primary {
-  width: 48px; height: 48px; padding: 0 !important; margin: 0 !important; border-radius: 50%; border: none !important;
-  background: var(--fx-fab-grad, linear-gradient(135deg, #4b9eff 0%, #2f7ef2 100%)) !important;
-  color: #ffffff !important; box-shadow: var(--fx-fab-shadow, 0 8px 22px rgba(47, 126, 242, 0.34));
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-  transition: transform 0.18s cubic-bezier(0.22, 1.08, 0.36, 1), background 0.35s ease;
-}
-#fx-main-panel .fx-fab-primary:hover { transform: translateY(-2px) scale(1.03); }
-#fx-main-panel .fx-fab-primary:active { transform: scale(0.91); }
-
-/* ===== 动态与论坛共用：更多菜单勾选态 & 底部懒加载提示 ===== */
+/* 更多菜单勾选态 */
 #fx-main-panel .fx-popover-item .fx-pop-check {
-  margin-left: auto; font-size: 11px; color: #4a9eff; opacity: 0; transition: opacity 0.16s ease;
+  margin-left: auto; font-size: 11px; color: var(--fx-accent); opacity: 0; transition: opacity 0.16s ease;
 }
 #fx-main-panel .fx-popover-item.is-active,
-#fx-main-panel .fx-popover-item.is-active i:first-child { color: #4a9eff !important; }
+#fx-main-panel .fx-popover-item.is-active i:first-child { color: var(--fx-accent); }
 #fx-main-panel .fx-popover-item.is-active .fx-pop-check { opacity: 1; }
-.fx-feed-more-wrap { display: flex; justify-content: center; padding: 10px 0 18px; }
-#fx-main-panel .fx-feed-more-btn {
-  padding: 6px 14px !important; margin: 0 !important; border-radius: 999px;
-  border: 1px solid var(--fx-border) !important;
-  background: transparent !important; color: var(--fx-time) !important;
-  font-size: 11.5px; cursor: pointer; transition: color 0.16s ease, border-color 0.16s ease;
-}
-#fx-main-panel .fx-feed-more-btn:hover { color: #4a9eff !important; border-color: rgba(74, 158, 255, 0.45) !important; }
-.fx-feed-more-end { text-align: center; padding: 10px 0 18px; font-size: 11px; color: var(--fx-time); opacity: 0.72; }

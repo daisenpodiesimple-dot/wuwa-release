@@ -119,10 +119,19 @@ export function createImmersiveScrollController({
   };
 }
 
-/** 为指定滚动区域提供悬浮半透明覆盖式滚动条（不占内容宽度，可透出顶部全幅封面） */
-export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel }) {
+/**
+ * 为指定滚动区域提供悬浮半透明覆盖式滚动条（不占内容宽度，可透出顶部全幅封面）
+ * 返回兼容函数（同时挂载 `.refresh` 与 `.destroy` 句柄），支持传入 `disposables` 自动卸载监听与观察器
+ */
+export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel, disposables = null }) {
   let boundEl = null;
   let rafId = 0;
+  let cancelScheduledFrame = null;
+  let resizeObs = null;
+  let mutationObs = null;
+  let boundCleanups = [];
+  let activeDragCleanup = null;
+  let destroyed = false;
 
   const getEls = () => {
     const p$ = getJQ();
@@ -134,8 +143,40 @@ export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel
     };
   };
 
+  const cancelPendingRaf = () => {
+    if (!rafId) return;
+    try {
+      (cancelScheduledFrame || globalThis.cancelAnimationFrame || clearTimeout)(rafId);
+    } catch { /* ignore */ }
+    rafId = 0;
+    cancelScheduledFrame = null;
+  };
+
+  const cleanupBinding = () => {
+    cancelPendingRaf();
+    if (typeof activeDragCleanup === 'function') {
+      try { activeDragCleanup(); } catch { /* ignore */ }
+      activeDragCleanup = null;
+    }
+    if (resizeObs) {
+      try { resizeObs.disconnect(); } catch { /* ignore */ }
+      resizeObs = null;
+    }
+    if (mutationObs) {
+      try { mutationObs.disconnect(); } catch { /* ignore */ }
+      mutationObs = null;
+    }
+    while (boundCleanups.length > 0) {
+      const fn = boundCleanups.pop();
+      try { fn(); } catch { /* ignore */ }
+    }
+    boundEl = null;
+  };
+
   const renderThumb = () => {
     rafId = 0;
+    cancelScheduledFrame = null;
+    if (destroyed) return;
     const { scrollEl, trackEl, thumbEl } = getEls();
     if (!scrollEl || !trackEl || !thumbEl) return;
     const viewH = scrollEl.clientHeight;
@@ -156,37 +197,55 @@ export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel
   };
 
   const scheduleSync = () => {
+    if (destroyed || rafId) return;
     const doc = getHostDoc() || document;
     const win = doc.defaultView || window;
-    if (rafId) return;
-    rafId = (win.requestAnimationFrame || requestAnimationFrame)(renderThumb);
+    const raf = win.requestAnimationFrame || globalThis.requestAnimationFrame;
+    if (typeof raf === 'function') {
+      cancelScheduledFrame = win.cancelAnimationFrame || globalThis.cancelAnimationFrame;
+      rafId = raf(renderThumb);
+    } else {
+      cancelScheduledFrame = clearTimeout;
+      rafId = setTimeout(renderThumb, 16);
+    }
   };
 
   const ensureBound = () => {
+    if (destroyed) return;
     const { scrollEl, trackEl, thumbEl } = getEls();
-    if (!scrollEl || !trackEl || !thumbEl || boundEl === scrollEl) return;
+    if (!scrollEl || !trackEl || !thumbEl) {
+      if (boundEl && !boundEl.isConnected) cleanupBinding();
+      return;
+    }
+    if (boundEl === scrollEl) return;
+    if (boundEl) cleanupBinding();
+
     boundEl = scrollEl;
     const doc = getHostDoc() || document;
     const win = doc.defaultView || window;
 
     scrollEl.addEventListener('scroll', scheduleSync, { passive: true });
     scrollEl.addEventListener('load', scheduleSync, true);
+    boundCleanups.push(() => {
+      scrollEl.removeEventListener('scroll', scheduleSync, { passive: true });
+      scrollEl.removeEventListener('load', scheduleSync, true);
+    });
 
     const ResizeObs = win.ResizeObserver || globalThis.ResizeObserver;
     if (ResizeObs) {
-      const ro = new ResizeObs(scheduleSync);
-      ro.observe(scrollEl);
-      for (const child of scrollEl.children) ro.observe(child);
+      resizeObs = new ResizeObs(scheduleSync);
+      resizeObs.observe(scrollEl);
+      for (const child of scrollEl.children) resizeObs.observe(child);
     }
 
     const MutationObs = win.MutationObserver || globalThis.MutationObserver;
     if (MutationObs) {
-      const mo = new MutationObs(scheduleSync);
-      mo.observe(scrollEl, { childList: true, subtree: true });
+      mutationObs = new MutationObs(scheduleSync);
+      mutationObs.observe(scrollEl, { childList: true, subtree: true });
     }
 
-    thumbEl.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+    const onPointerDown = (e) => {
+      if (e.button !== 0 || destroyed) return;
       e.preventDefault();
       e.stopPropagation();
       const viewH = scrollEl.clientHeight;
@@ -207,24 +266,43 @@ export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel
         const deltaY = ev.clientY - startY;
         scrollEl.scrollTop = Math.min(maxScroll, Math.max(0, startTop + (deltaY / maxOffset) * maxScroll));
       };
-      const onUp = () => {
+      const finishDrag = () => {
         scrollEl.style.scrollBehavior = prevBehavior;
         trackEl.classList.remove('is-dragging');
         doc.removeEventListener('pointermove', onMove);
-        doc.removeEventListener('pointerup', onUp);
-        doc.removeEventListener('pointercancel', onUp);
+        doc.removeEventListener('pointerup', finishDrag);
+        doc.removeEventListener('pointercancel', finishDrag);
+        if (activeDragCleanup === finishDrag) activeDragCleanup = null;
       };
+      activeDragCleanup = finishDrag;
       doc.addEventListener('pointermove', onMove);
-      doc.addEventListener('pointerup', onUp);
-      doc.addEventListener('pointercancel', onUp);
-    });
+      doc.addEventListener('pointerup', finishDrag);
+      doc.addEventListener('pointercancel', finishDrag);
+    };
+
+    thumbEl.addEventListener('pointerdown', onPointerDown);
+    boundCleanups.push(() => thumbEl.removeEventListener('pointerdown', onPointerDown));
   };
 
-  return function sync(immediate = false) {
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    cleanupBinding();
+  }
+
+  function sync(immediate = false) {
+    if (destroyed) return;
     ensureBound();
     if (immediate) renderThumb();
     else scheduleSync();
-  };
+  }
+
+  sync.refresh = sync;
+  sync.destroy = destroy;
+  if (disposables && typeof disposables.add === 'function') {
+    disposables.add(destroy);
+  }
+  return sync;
 }
 
 /** 全局委托处理动态与论坛流中的破图表情点击重试 */

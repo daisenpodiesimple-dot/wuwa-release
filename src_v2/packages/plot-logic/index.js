@@ -12,6 +12,7 @@ import { exposeStoryDatabase, getStoryMap, syncStoryMapFromWorldbook } from './d
 import { exposeCalculateStoryLogic } from './core/story-calculator.js';
 import { clearStartupLegacyInjections } from './core/prompt-injections.js';
 import { getHostWin, getJQ, getMvuInstance, readPrimaryWorldbookEntries, toast } from './core/host-env.js';
+import { emitRuntimeEvent } from './core/runtime-events.js';
 import { protectMvuVariablesOnUpdate } from './core/mvu-guards.js';
 import {
   runHeartbeatTick,
@@ -19,11 +20,12 @@ import {
 } from './core/runtime-flow.js';
 import { runV1AutoMigration } from './core/v1-migration-flow.js';
 import {
-  createOrUpdateUI,
-  destroyStoryUI,
-  isStoryUiVisible,
-  toggleStoryConsolePanel,
-} from './ui/console-panel.js';
+  destroyPlotTrail,
+  isPlotTrailVisible,
+  openPlotTrail,
+  refreshPlotTrailUI,
+  togglePlotTrail,
+} from './ui/plot-trail-shell.js';
 
 const CONSOLE_BTN_NAME = '🎬 剧情控制台';
 
@@ -90,7 +92,7 @@ async function bootPlotLogicRuntime() {
       if ($ && hDoc) {
         $(hDoc).off('.wuwaOpeningJump');
       }
-      destroyStoryUI();
+      destroyPlotTrail();
     },
   };
 
@@ -115,8 +117,8 @@ async function bootPlotLogicRuntime() {
   }
 
   const flowHooks = {
-    onUiUpdate: createOrUpdateUI,
-    isUiVisible: isStoryUiVisible,
+    onUiUpdate: refreshPlotTrailUI,
+    isUiVisible: isPlotTrailVisible,
     isDisposed: () => disposed,
   };
 
@@ -191,6 +193,47 @@ async function bootPlotLogicRuntime() {
         // ignore
       }
     });
+
+    const onTempSummariesChanged = (ev) => {
+      if (disposed) return;
+      emitRuntimeEvent('temp-summaries-changed', { tempSummaries: ev?.detail || null });
+    };
+    hostWin.addEventListener('wuwa:wb-temp-summaries-changed', onTempSummariesChanged);
+    eventCleanups.push(() => {
+      try {
+        hostWin.removeEventListener('wuwa:wb-temp-summaries-changed', onTempSummariesChanged);
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  const eventTargets = Array.from(
+    new Set(
+      [hostWin, typeof window !== 'undefined' ? window : null].filter(
+        (t) => t && typeof t.addEventListener === 'function'
+      )
+    )
+  );
+  const onPlotOpen = (ev) => {
+    try {
+      ev?.preventDefault?.();
+    } catch {
+      // ignore
+    }
+    if (disposed) return;
+    const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
+    openPlotTrail(detail);
+  };
+  for (const target of eventTargets) {
+    target.addEventListener('wuwa:plot-open', onPlotOpen);
+    eventCleanups.push(() => {
+      try {
+        target.removeEventListener('wuwa:plot-open', onPlotOpen);
+      } catch {
+        // ignore
+      }
+    });
   }
 
   clearStartupLegacyInjections();
@@ -206,7 +249,7 @@ async function bootPlotLogicRuntime() {
       btnEvent,
       async () => {
         if (disposed) return;
-        await toggleStoryConsolePanel();
+        await togglePlotTrail();
       },
       eventCleanups
     );
@@ -241,7 +284,7 @@ async function bootPlotLogicRuntime() {
     });
   }
 
-  console.log('【WuWa 剧情控制台 v3.5.0-v2】已挂载 (V2 标准 ESM + 幂等防残留)');
+  console.log('【WuWa 剧情控制台 v4.0.0-v2.3】已挂载 (V2 标准 ESM + 幂等防残留)');
 }
 
 const jq = getJQ();

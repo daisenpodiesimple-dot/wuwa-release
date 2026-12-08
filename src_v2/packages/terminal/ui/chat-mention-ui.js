@@ -3,21 +3,27 @@
  * @description 群聊输入框智能 @ 提及触发、模糊筛选候选浮层、镜像蓝色高亮与退格整块删除
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore, asElement, escHtml } from '../../../shared/utils/dom.js';
 import { getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getJQ, getPlayerName } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { getFeixunGroups } from '../core/storage-config.js';
 import { getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
-import {
-  renderComposerMirror,
-  handleComposerTokenKeydown,
-} from './composer-tokens.js';
+import { renderAvatarHtml, bindAvatarFallback } from './kit/avatar-media.js';
+import { renderComposerMirror, handleComposerTokenKeydown } from './composer-tokens.js';
 
 const confirmedMentions = new Set();
 let activeTriggerStart = -1;
 let activeCandidates = [];
 let activeFocusIdx = 0;
+let mentionStore = null;
+
+function emitInputEvent(el) {
+  if (typeof el?.dispatchEvent === 'function') {
+    el.dispatchEvent(typeof Event === 'function' ? new Event('input', { bubbles: true }) : { type: 'input', bubbles: true });
+  }
+}
 
 function getCurrentGroupCandidates(query) {
   const ck = uiState.currentChatChar;
@@ -130,7 +136,13 @@ function renderMentionPopup() {
     .map((it, idx) => {
       const avHtml = it.isAll
         ? '<span class="fx-mention-av is-all"><i class="fa-solid fa-users"></i></span>'
-        : `<img class="fx-mention-av" src="${escHtml(it.avatar)}" alt="">`;
+        : renderAvatarHtml({
+            src: it.avatar,
+            name: it.name,
+            fallbackChar: it.name.slice(0, 1),
+            imgClass: 'fx-mention-av',
+            fallbackClass: 'fx-mention-av fx-avatar-fallback',
+          });
       const cls = idx === activeFocusIdx ? 'fx-mention-item is-active' : 'fx-mention-item';
       return (
         `<button type="button" class="${cls}" data-mention-idx="${idx}">` +
@@ -186,7 +198,7 @@ export function insertMentionToken(name, replaceTrigger = true) {
   }
 
   closeMentionPopup();
-  p$(inputEl).trigger('input');
+  emitInputEvent(inputEl);
   try { inputEl.focus(); } catch { /* ignore */ }
 }
 
@@ -255,10 +267,7 @@ export function handleMentionKeydown(e, inputEl) {
 
   if (inputEl && (e.key === 'Backspace' || e.key === 'Delete')) {
     const val = String(inputEl.value || '');
-    const p$ = getJQ();
-    return handleComposerTokenKeydown(e, inputEl, getActiveMentionNames(val), () => {
-      if (p$) p$(inputEl).trigger('input');
-    });
+    return handleComposerTokenKeydown(e, inputEl, getActiveMentionNames(val), () => emitInputEvent(inputEl));
   }
   return false;
 }
@@ -266,27 +275,48 @@ export function handleMentionKeydown(e, inputEl) {
 /**
  * 绑定群聊智能 @ 提及事件（输入、滚屏同步、浮层点选）
  */
-export function bindChatMentionEvents() {
+export function bindChatMentionEvents(disposables = null) {
   const p$ = getJQ();
   if (!p$) return;
-  const $input = p$('#fx-input');
+  mentionStore?.dispose();
+  const store = new DisposableStore();
+  mentionStore = store;
+  registerRuntimeResettable('terminal:chat-mention:session', () => {
+    resetMentionState();
+  }, { scope: 'chat_changed' });
+  registerRuntimeResettable('terminal:chat-mention', () => {
+    mentionStore?.dispose();
+    mentionStore = null;
+  }, { scope: 'teardown' });
+  if (disposables?.add) disposables.add(() => store.dispose());
 
-  $input
-    .on('input', function () {
+  const inputEl = p$('#fx-input')[0];
+  const panelEl = p$('#fx-mention-panel')[0];
+  if (inputEl) {
+    store.listen(inputEl, 'input', () => {
       syncMentionHighlight();
-      updateMentionTriggerFromCaret(this);
-    })
-    .on('scroll', () => syncMentionMirrorScroll())
-    .on('click keyup', function (ev) {
-      if (ev.type === 'keyup' && ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(ev.key)) return;
-      updateMentionTriggerFromCaret(this);
+      updateMentionTriggerFromCaret(inputEl);
     });
+    store.listen(inputEl, 'scroll', () => syncMentionMirrorScroll(), { passive: true });
+    store.listen(inputEl, 'click', () => updateMentionTriggerFromCaret(inputEl));
+    store.listen(inputEl, 'keyup', (ev) => {
+      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(ev.key)) return;
+      updateMentionTriggerFromCaret(inputEl);
+    });
+  }
 
-  p$('#fx-mention-panel').on('mousedown click', '.fx-mention-item', function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    const idx = parseInt(p$(this).attr('data-mention-idx'), 10);
-    const picked = activeCandidates[idx];
-    if (picked) insertMentionToken(picked.name, true);
-  });
+  if (panelEl) {
+    bindAvatarFallback(panelEl, { disposables: store });
+    const pickItem = (e) => {
+      const item = asElement(e.target)?.closest('.fx-mention-item');
+      if (!item) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = parseInt(item.getAttribute('data-mention-idx') || '', 10);
+      const picked = activeCandidates[idx];
+      if (picked) insertMentionToken(picked.name, true);
+    };
+    store.listen(panelEl, 'mousedown', pickItem);
+    store.listen(panelEl, 'click', pickItem);
+  }
 }

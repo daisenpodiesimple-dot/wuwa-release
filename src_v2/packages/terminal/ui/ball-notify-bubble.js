@@ -3,13 +3,15 @@
  * @description 终端悬浮球侧边气泡通知（默认出左、左空间不足出右，适配昼夜模式，统一承载消息/联系人/动态/委托/论坛/红包提醒）
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getHostWin, getJQ } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 
 const BUBBLE_ID = 'fx-ball-notify';
 let activeState = null;
 let autoHideTimer = null;
+let bubbleStore = null;
 
 function clearAutoTimer() {
   if (autoHideTimer) {
@@ -56,6 +58,19 @@ export function dismissBallNotify(rpId = null) {
   }
 }
 
+export function disposeBallNotify() {
+  clearAutoTimer();
+  activeState = null;
+  if (bubbleStore) {
+    bubbleStore.dispose();
+    bubbleStore = null;
+  }
+  const $ball = uiState.floatingBall;
+  if ($ball && $ball.length) {
+    $ball.find(`#${BUBBLE_ID}`).remove();
+  }
+}
+
 function scheduleAutoDismiss(ms) {
   clearAutoTimer();
   const wait = Math.max(2500, Number(ms) || 8500);
@@ -77,8 +92,12 @@ function getKindIconHtml(kind) {
 function ensureBubbleEl($ball) {
   const p$ = getJQ();
   if (!p$ || !$ball || !$ball.length) return null;
+  registerRuntimeResettable('terminal:ball-notify', disposeBallNotify);
   let $bub = $ball.find(`#${BUBBLE_ID}`);
   if ($bub.length) return $bub;
+
+  bubbleStore?.dispose();
+  bubbleStore = new DisposableStore();
 
   $bub = p$(
     `<div id="${BUBBLE_ID}" class="fx-ball-notify side-l" role="button" tabindex="0">` +
@@ -87,22 +106,26 @@ function ensureBubbleEl($ball) {
         '<div class="fx-bn-title"></div>' +
         '<div class="fx-bn-body"></div>' +
       '</div>' +
-      '<span class="fx-bn-pill" style="display:none;">去抢</span>' +
+      '<span class="fx-bn-pill is-hidden">去抢</span>' +
       '<button type="button" class="fx-bn-close" aria-label="关闭">&times;</button>' +
     '</div>'
   );
 
-  $bub.on('mousedown touchstart', (e) => e.stopPropagation());
-  $bub.on('mouseenter', () => clearAutoTimer());
-  $bub.on('mouseleave', () => {
+  const bubEl = $bub[0];
+  const closeEl = $bub.find('.fx-bn-close')[0];
+  const stopBubble = (e) => e.stopPropagation();
+  bubbleStore.listen(bubEl, 'mousedown', stopBubble);
+  bubbleStore.listen(bubEl, 'touchstart', stopBubble);
+  bubbleStore.listen(bubEl, 'mouseenter', () => clearAutoTimer());
+  bubbleStore.listen(bubEl, 'mouseleave', () => {
     if (activeState) scheduleAutoDismiss(activeState.durationMs || 8500);
   });
-  $bub.find('.fx-bn-close').on('click', (e) => {
+  bubbleStore.listen(closeEl, 'click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     dismissBallNotify();
   });
-  $bub.on('click', (e) => {
+  bubbleStore.listen(bubEl, 'click', (e) => {
     e.preventDefault();
     e.stopPropagation();
     const cur = activeState;
@@ -159,7 +182,7 @@ export function showBallNotify(opts = {}) {
   $bub.find('.fx-bn-ico').html(getKindIconHtml(kind));
   $bub.find('.fx-bn-title').html(escHtml(safeTitle));
   $bub.find('.fx-bn-body').html(escHtml(safeBody)).toggle(Boolean(safeBody));
-  $bub.find('.fx-bn-pill').toggle(kind === 'redpacket');
+  $bub.find('.fx-bn-pill').toggleClass('is-hidden', kind !== 'redpacket');
 
   $bub.addClass('is-show');
   placeBallNotifyBubble();

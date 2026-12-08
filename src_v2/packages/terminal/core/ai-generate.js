@@ -1,6 +1,6 @@
 /**
  * @file ai-generate.js
- * @description 飞讯四模式思维链识别、世界书 [Pro] 词条 EJS 渲染、扫描补偿注入与 generateRaw 重试引擎
+ * @description 飞讯四模式思维链识别、世界书 [Pro] 词条检索、扫描补偿注入与通用提示词装配
  */
 
 import {
@@ -10,32 +10,17 @@ import {
   FEIXUN_OUTPUT_FORMAT_GEMINI, FEIXUN_OUTPUT_FORMAT_GLM,
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
 } from '../data/ai-prompts-data.js';
-import {
-  buildShieldCommentBlock,
-  isJbEnhanceEnabled,
-  shieldGenerateConfig,
-  unmaskShieldedOutput,
-} from './prompt-shield.js';
-import {
-  getHostWin, notify, generateUUID, resolveApiFn, apiGetChatMessages, apiGetLastMessageId,
-} from './host-env.js';
-import { sharedQueue } from './state.js';
-import {
-  createCancelledError,
-  isCancelledError,
-  isGenerationCancelled,
-  isTaskCancelled,
-} from './generation-stop.js';
+import { buildShieldCommentBlock, isJbEnhanceEnabled } from './prompt-shield.js';
+import { getHostWin, notify, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
+import { loadProEntriesBatch } from './services/worldbook-ejs.js';
+import { invokeGenerateRaw, requestAi, stripThinkTags } from './services/ai-client.js';
 import {
-  getDisplayName,
-  fxFormatQuoteForPrompt,
-  fxWashEmojiTags,
-  buildFeixunUserIdentityBlock,
+  getDisplayName, fxFormatQuoteForPrompt, fxWashEmojiTags, buildFeixunUserIdentityBlock,
 } from './time-quote.js';
 import { formatRedPacketContextLine, isRedPacketClaimNotice } from './redpacket-reaction.js';
 
-export { buildFeixunUserIdentityBlock };
+export { buildFeixunUserIdentityBlock, stripThinkTags };
 
 export function fxCurrentTavernModel() {
   try {
@@ -99,10 +84,7 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
   const body = enableRel
     ? FEIXUN_COT_BODY.replace('【问题10】综合调节:', `${FEIXUN_COT_REL_STEP}\n【问题10】综合调节:`)
     : FEIXUN_COT_BODY;
-  const full =
-    mode === 'skip'
-      ? body + FEIXUN_COT_TAIL_SKIP
-      : body + FEIXUN_COT_TAIL_AUTO;
+  const full = mode === 'skip' ? body + FEIXUN_COT_TAIL_SKIP : body + FEIXUN_COT_TAIL_AUTO;
   try {
     if (getFxGlobalConfig().think_enhance !== false) return full;
     return full.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, '');
@@ -123,9 +105,7 @@ export function fxThinkingMessages() {
       { role: 'system', content: WAVE_NATIVE_THINKING_DETOUR },
     ];
   }
-  if (mode === 'glm') {
-    return [{ role: 'system', content: FEIXUN_OUTPUT_FORMAT_GLM }];
-  }
+  if (mode === 'glm') return [{ role: 'system', content: FEIXUN_OUTPUT_FORMAT_GLM }];
   if (mode === 'deepseek') {
     return [
       { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE },
@@ -168,92 +148,18 @@ export function buildFeixunScanInject() {
       });
       break;
     }
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
   return injects;
-}
-
-export function stripThinkTags(text) {
-  return String(text || '')
-    .replace(/<[a-zA-Z]*think[a-zA-Z]*>[\s\S]*?<\/[a-zA-Z]*think[a-zA-Z]*>/gi, '')
-    .replace(/[\s\S]*<\/[a-zA-Z]*think[a-zA-Z]*>/gi, '')
-    .replace(/<\/?[a-zA-Z]*think[a-zA-Z]*>/gi, '')
-    .replace(/<!--\s*begin_of_Subtext_think\s*-->[\s\S]*?<!--\s*end_of_Subtext_think\s*-->/gi, '')
-    .replace(/<!--\s*begin_of_Subtext_think\s*-->/gi, '')
-    .replace(/<!--\s*end_of_Subtext_think\s*-->/gi, '')
-    .replace(/###\s*正文/gi, '')
-    .replace(/我即浪潮，这就来看看。/g, '')
-    .replace(/我即浪潮，开始本轮构思。/g, '')
-    .replace(/我即浪潮，开始简短核对。/g, '')
-    .replace(/浪潮推理中：/g, '')
-    .replace(/守护者收到，这就来看看。/g, '')
-    .replace(/守护者推理中：/g, '')
-    .replace(/<CoT>[\s\S]*?<\/CoT>/gi, '')
-    .replace(/<\/?CoT>/gi, '')
-    .replace(/好的，我将进行符合需求的创作：/g, '')
-    .replace(/Responding budget exceeded\./gi, '')
-    .trim();
 }
 
 export async function getFeixunProEntry(charKey) {
   try {
-    if (!charKey || charKey.startsWith('group_')) return '';
-    const displayName = getDisplayName(charKey);
-    const hw = getHostWin();
-    const th = hw?.TavernHelper || globalThis.TavernHelper;
-    if (!th || typeof th.getCharLorebooks !== 'function') return '';
-
-    const charLorebooks = await th.getCharLorebooks({ type: 'all' });
-    const bookNames = [];
-    if (charLorebooks?.primary) bookNames.push(charLorebooks.primary);
-    if (Array.isArray(charLorebooks?.additional)) bookNames.push(...charLorebooks.additional);
-    if (bookNames.length === 0) return '';
-
-    const entries = [];
-    for (const bookName of bookNames) {
-      try {
-        const bookEntries = await th.getLorebookEntries(bookName);
-        if (Array.isArray(bookEntries)) entries.push(...bookEntries);
-      } catch {
-        // ignore
-      }
-    }
-    if (entries.length === 0) return '';
-
-    const rawKey = String(charKey || '').trim();
-    const matchNames = displayName && displayName !== rawKey ? [displayName, rawKey] : [displayName || rawKey];
-
-    let proEntry = entries.find((e) => {
-      const comment = String(e.comment || e.name || '');
-      return /\[Pro\]/i.test(comment) && matchNames.some((n) => n && comment.includes(n));
+    if (!charKey || String(charKey).startsWith('group_')) return '';
+    const batch = await loadProEntriesBatch([charKey], {
+      limit: 1,
+      displayNameResolver: getDisplayName,
     });
-
-    if (!proEntry) {
-      const keywordMatches = entries.filter((e) => {
-        const keys = Array.isArray(e.key) ? e.key : Array.isArray(e.keys) ? e.keys : [];
-        const keyText = keys.join(' ') + ' ' + String(e.comment || '');
-        return matchNames.some((n) => n && keyText.includes(n));
-      });
-      if (keywordMatches.length > 0) {
-        proEntry = keywordMatches.find((e) => /\[Pro\]/i.test(String(e.comment || e.name || '')));
-      }
-    }
-    if (!proEntry || !proEntry.content) return '';
-
-    if (hw?.EjsTemplate && typeof hw.EjsTemplate.evalTemplate === 'function') {
-      const ejsContext = await hw.EjsTemplate.prepareContext();
-      if (hw.Mvu && hw.Mvu.getMvuData) {
-        try {
-          const mvuObj = hw.Mvu.getMvuData({ type: 'message', message_id: 'latest' });
-          if (mvuObj && mvuObj.stat_data) ejsContext.mvu = mvuObj.stat_data;
-        } catch {
-          // ignore
-        }
-      }
-      return await hw.EjsTemplate.evalTemplate(proEntry.content, ejsContext);
-    }
-    return proEntry.content;
+    return batch.contents?.[0] || '';
   } catch (e) {
     console.warn('[终端] PRO词条读取失败，跳过', e);
     return '';
@@ -261,34 +167,7 @@ export async function getFeixunProEntry(charKey) {
 }
 
 export async function callFeixunGenerateRaw(generateConfig) {
-  const cfg = generateConfig && typeof generateConfig === 'object' ? { ...generateConfig } : {};
-  if (!cfg.generation_id) cfg.generation_id = generateUUID();
-  const genId = String(cfg.generation_id);
-  if (isGenerationCancelled(genId)) throw createCancelledError();
-  if (!(sharedQueue.inFlightGenIds instanceof Set)) sharedQueue.inFlightGenIds = new Set();
-  sharedQueue.inFlightGenIds.add(genId);
-  const { config: shieldedCfg, release } = shieldGenerateConfig(cfg);
-  try {
-    let result;
-    const directGenRaw = typeof generateRaw === 'function' ? generateRaw : null;
-    const genFn = directGenRaw || resolveApiFn('generateRaw');
-    if (genFn) {
-      result = await genFn(shieldedCfg);
-    } else {
-      const st = globalThis.SillyTavern || getHostWin()?.SillyTavern;
-      const context = st && typeof st.getContext === 'function' ? st.getContext() : null;
-      if (context && typeof context.generateRaw === 'function') {
-        result = await context.generateRaw(shieldedCfg);
-      } else {
-        throw new Error('generateRaw is not available');
-      }
-    }
-    if (isGenerationCancelled(genId)) throw createCancelledError();
-    return typeof result === 'string' ? unmaskShieldedOutput(result) : result;
-  } finally {
-    release();
-    sharedQueue.inFlightGenIds.delete(genId);
-  }
+  return await invokeGenerateRaw(generateConfig);
 }
 
 export function buildCustomApiOption() {
@@ -310,6 +189,45 @@ export function shouldStreamCustomApi() {
   return Boolean(c && c.enabled && c.apiurl && c.should_stream === true);
 }
 
+export async function buildFeixunChatConfig({
+  prompt,
+  taskId,
+  charKey,
+  cotMode = 'auto',
+  emojiBlockText = '',
+  enableRel = false,
+  maxChatHistory = 20,
+} = {}) {
+  const proEntryText = await getFeixunProEntry(charKey);
+  return {
+    generation_id: taskId,
+    should_silence: true,
+    should_stream: shouldStreamCustomApi(),
+    custom_api: buildCustomApiOption(),
+    user_input: prompt,
+    max_chat_history: maxChatHistory,
+    injects: buildFeixunScanInject(),
+    ordered_prompts: [
+      ...getFeixunFrontPrompts(),
+      'world_info_before',
+      'persona_description',
+      'char_description',
+      'char_personality',
+      'scenario',
+      'world_info_after',
+      'dialogue_examples',
+      ...(proEntryText ? [{ role: 'system', content: proEntryText }] : []),
+      'chat_history',
+      { role: 'user', content: buildFeixunFormatLock(enableRel) },
+      { role: 'system', content: FEIXUN_RULE_PROMPT },
+      ...(emojiBlockText ? [{ role: 'system', content: emojiBlockText }] : []),
+      { role: 'system', content: buildFeixunCotPrompt(cotMode, enableRel) },
+      'user_input',
+      ...fxThinkingMessages(),
+    ],
+  };
+}
+
 export async function safeGenerate(
   prompt,
   displayName,
@@ -319,69 +237,20 @@ export async function safeGenerate(
   emojiBlockText = '',
   enableRel = false
 ) {
-  let aiResponse = '';
-  let retryCount = 0;
-  const maxRetries = 3;
-  while (retryCount < maxRetries && !isTaskCancelled(taskId)) {
-    try {
-      const proEntryText = await getFeixunProEntry(charKey);
-      if (isTaskCancelled(taskId)) return '';
-      const generateConfig = {
-        generation_id: taskId,
-        should_silence: true,
-        should_stream: shouldStreamCustomApi(),
-        custom_api: buildCustomApiOption(),
-        user_input: prompt,
-        max_chat_history: 20,
-        injects: buildFeixunScanInject(),
-        ordered_prompts: [
-          ...getFeixunFrontPrompts(),
-          'world_info_before',
-          'persona_description',
-          'char_description',
-          'char_personality',
-          'scenario',
-          'world_info_after',
-          'dialogue_examples',
-          ...(proEntryText ? [{ role: 'system', content: proEntryText }] : []),
-          'chat_history',
-          { role: 'user', content: buildFeixunFormatLock(enableRel) },
-          { role: 'system', content: FEIXUN_RULE_PROMPT },
-          ...(emojiBlockText ? [{ role: 'system', content: emojiBlockText }] : []),
-          { role: 'system', content: buildFeixunCotPrompt(cotMode, enableRel) },
-          'user_input',
-          ...fxThinkingMessages(),
-        ],
-      };
-
-      aiResponse = await callFeixunGenerateRaw(generateConfig);
-      if (isTaskCancelled(taskId)) return '';
-      const rawText = typeof aiResponse === 'string' ? aiResponse : '';
-      const visibleText = stripThinkTags(rawText).trim();
-      if (
-        !rawText.trim() ||
-        !visibleText ||
-        rawText.includes('[请求失败:') ||
-        rawText.includes('[Request Failed') || rawText.includes('[API 错误]') || rawText.includes('OpenAI endpoint failed')
-      ) {
-        throw new Error(visibleText.slice(0, 180) || 'API soft failure or empty response');
-      }
-      aiResponse = rawText;
-      break;
-    } catch (innerE) {
-      if (isTaskCancelled(taskId) || isCancelledError(innerE)) return '';
-      retryCount++;
-      if (retryCount < maxRetries) {
-        console.warn(`[终端] 生成失败，准备重试 (${retryCount}/${maxRetries})`, innerE);
-        notify('warning', `空回 or 激情PVP，正在重试 (${retryCount}/${maxRetries})`);
-        await new Promise((r) => setTimeout(r, 2000));
-      } else {
-        notify('error', 'PVP打输了（悲），已中止生成任务。也有可能插头有问题，自己检查一下');
-        throw innerE;
-      }
-    }
-  }
-  return aiResponse;
+  const res = await requestAi({
+    taskId,
+    buildConfig: () => buildFeixunChatConfig({ prompt, taskId, charKey, cotMode, emojiBlockText, enableRel }),
+    maxRetries: 3,
+    retryDelayMs: 2000,
+    onRetry: ({ attempt, maxRetries, error }) => {
+      console.warn(`[终端] 生成失败，准备重试 (${attempt}/${maxRetries})`, error);
+      notify('warning', `生成遇到异常，正在重试 (${attempt}/${maxRetries})`);
+    },
+    onExhausted: () => {
+      notify('error', '生成多次失败，已中止本次回复，请检查接口设置');
+    },
+  });
+  return res.cancelled ? '' : res.rawText;
 }
 
 export function buildFeixunContext(charKey, logs, batchIds) {
@@ -424,6 +293,7 @@ export function buildFeixunContext(charKey, logs, batchIds) {
   } else {
     contextStr += '【近期通讯记录】\n无\n';
   }
+
   if (!String(charKey || '').startsWith('group_')) {
     const pendingTx = (logs || []).filter(
       (m) => m?.type === 'transfer' && m.transfer?.fromUser && m.transfer.status === 'pending'

@@ -8,6 +8,8 @@ import { getPlayerName } from '../core/host-env.js';
 import { getDisplayName, fxWashEmojiTags } from '../core/time-quote.js';
 import { MOMENTS_PLAYER_TOKEN, getMomentsConfig } from '../core/moments-store.js';
 import { buildParticipantRelationSummary } from '../core/moments-planner.js';
+import { clampInt } from '../core/services/text-id-kit.js';
+import { extractJsonObject as extractAiJsonObject } from '../core/services/ai-client.js';
 
 const PERSPECTIVE_LIMITED_BLOCK = (() => {
   const m = FEIXUN_RULE_PROMPT.match(/<perspective_limited>[\s\S]*?<\/perspective_limited>/);
@@ -174,69 +176,13 @@ export function buildMomentsUserInput(
   return `${userIdentityBlock}${taskLine}\n\n${JSON.stringify(data, null, 2)}`;
 }
 
-function tryParseJsonCandidate(str) {
-  if (!str) return null;
+function parseMomentsJsonObject(raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
   try {
-    return JSON.parse(str);
+    const obj = extractAiJsonObject(raw, { throwOnError: true });
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
   } catch {
-    try {
-      const repaired = str.replace(/,\s*([}\]])/g, '$1');
-      return JSON.parse(repaired);
-    } catch {
-      return null;
-    }
-  }
-}
-
-function extractBalancedJsonObjects(text) {
-  const candidates = [];
-  let inStr = false;
-  let escaped = false;
-  let depth = 0;
-  let start = -1;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inStr) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') { inStr = true; continue; }
-    if (ch === '{') {
-      if (depth === 0) start = i;
-      depth++;
-    } else if (ch === '}') {
-      depth--;
-      if (depth === 0 && start >= 0) {
-        candidates.push(text.slice(start, i + 1));
-        start = -1;
-      } else if (depth < 0) {
-        depth = 0;
-      }
-    }
-  }
-  return candidates;
-}
-
-function extractJsonObject(raw) {
-  let s = String(raw || '').trim();
-  const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced) s = fenced[1].trim();
-  const direct = tryParseJsonCandidate(s);
-  if (direct && typeof direct === 'object') return direct;
-
-  const blocks = extractBalancedJsonObjects(s);
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const parsed = tryParseJsonCandidate(blocks[i]);
-    if (parsed && typeof parsed === 'object') return parsed;
-  }
-
-  const first = s.indexOf('{');
-  const last = s.lastIndexOf('}');
-  if (first >= 0 && last > first) {
-    const fallback = tryParseJsonCandidate(s.slice(first, last + 1));
-    if (fallback && typeof fallback === 'object') return fallback;
+    // 统一收拢为动态领域错误提示
   }
   throw new Error('模型未返回可读取的动态数据，请重试');
 }
@@ -263,10 +209,7 @@ function resolveReplyTarget(rawReplyTo, lookup, playerName) {
 }
 
 export function parseMomentsAiResponse(cleanedText, plan, opts = {}) {
-  const obj = extractJsonObject(cleanedText);
-  if (!obj || typeof obj !== 'object') {
-    throw new Error('模型返回的动态格式异常，请重试');
-  }
+  const obj = parseMomentsJsonObject(cleanedText);
   const playerName = getPlayerName() || '漂泊者';
   const allowedPool = Array.isArray(opts.participants) && opts.participants.length > 0
     ? opts.participants
@@ -315,7 +258,7 @@ export function parseMomentsAiResponse(cleanedText, plan, opts = {}) {
   if (!Array.isArray(obj.posts)) {
     throw new Error('模型返回的动态格式不完整，请重试');
   }
-  const maxPosts = Math.max(1, Math.min(5, Number(opts.maxPosts) || getMomentsConfig().posts_per_refresh));
+  const maxPosts = clampInt(opts.maxPosts, 1, 5, getMomentsConfig().posts_per_refresh);
   const posterLookup =
     Array.isArray(opts.allowedPostAuthors) && opts.allowedPostAuthors.length > 0
       ? buildAuthorLookup(opts.allowedPostAuthors)
@@ -335,7 +278,7 @@ export function parseMomentsAiResponse(cleanedText, plan, opts = {}) {
     const rawMinAgo = Number(item.minutesAgo ?? item.minutes_ago);
     posts.push({
       author,
-      minutesAgo: Number.isFinite(rawMinAgo) && rawMinAgo >= 0 ? Math.min(2880, Math.round(rawMinAgo)) : null,
+      minutesAgo: Number.isFinite(rawMinAgo) && rawMinAgo >= 0 ? clampInt(Math.round(rawMinAgo), 0, 2880, 0) : null,
       text,
       scene: cleanStr(item.scene, 120),
       place: cleanStr(item.place, 80),

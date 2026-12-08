@@ -1,0 +1,245 @@
+/* ==========================================================================
+   先约电台 Design Tokens、Scoped Reset、唯一顶栏接入与面板转场
+   严格作用域在 #fx-main-panel #fx-view-radio / .dynamic-island / #islandBackdrop
+   ========================================================================== */
+
+#fx-main-panel #fx-view-radio,
+#fx-main-panel #dynamicIsland,
+#fx-main-panel #islandBackdrop {
+  --font-sans: inherit;
+  --am-accent: #fa2d48;
+  --am-accent-hover: #ff4761;
+  --am-accent-soft: rgba(250, 45, 72, 0.12);
+  --am-bg: var(--fx-radio-bg, var(--fx-bg, #f5f6fa));
+  --am-bg-elevated: var(--fx-list-item-bg, #ffffff);
+  --am-surface: var(--fx-header-bg, #ffffff);
+  --am-text: var(--fx-text, #333333);
+  --am-text-secondary: var(--fx-time, #718096);
+  --am-text-tertiary: var(--fx-time, #a0aec0);
+  --am-divider: var(--fx-hairline, rgba(0, 0, 0, 0.06));
+  --am-border: var(--fx-border, rgba(200, 200, 200, 0.55));
+  --am-hover: var(--fx-list-item-hover, #f0f4ff);
+  --album-accent: #fa2d48;
+  --album-accent-rgb: 250, 45, 72;
+  --phone-radius: var(--fx-radius-panel, 16px);
+  --spring-snappy: cubic-bezier(0.32, 1.18, 0.36, 1);
+  --spring-island: var(--fx-ease-spring, cubic-bezier(0.22, 1.12, 0.32, 1));
+  --spring-smooth: var(--fx-ease-soft, cubic-bezier(0.22, 1, 0.36, 1));
+  --ease-ios: cubic-bezier(0.25, 0.1, 0.25, 1);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#fx-main-panel[data-theme="dark"] #fx-view-radio {
+  --am-bg: var(--fx-radio-bg, var(--fx-bg, #1e2026));
+  --am-bg-elevated: var(--fx-list-item-bg, #262c36);
+  --am-surface: var(--fx-header-bg, #16181d);
+  --am-text: var(--fx-text, #e2e8f0);
+  --am-text-secondary: var(--fx-time, #94a3b8);
+  --am-text-tertiary: var(--fx-time, #718096);
+  --am-divider: var(--fx-hairline, rgba(255, 255, 255, 0.07));
+  --am-border: var(--fx-border, rgba(255, 255, 255, 0.1));
+  --am-hover: var(--fx-list-item-hover, #323a48);
+}
+
+#fx-main-panel #fx-view-radio *,
+#fx-main-panel #fx-view-radio *::before,
+#fx-main-panel #fx-view-radio *::after,
+#fx-main-panel .dynamic-island *,
+#fx-main-panel .dynamic-island *::before,
+#fx-main-panel .dynamic-island *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#fx-main-panel #fx-view-radio button,
+#fx-main-panel #fx-view-radio input,
+.dynamic-island button {
+  font-family: inherit;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+#fx-main-panel #fx-view-radio button:focus,
+#fx-main-panel #fx-view-radio button:focus-visible,
+.dynamic-island button:focus,
+.dynamic-island button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+#fx-main-panel #fx-view-radio img,
+#fx-main-panel .dynamic-island img {
+  display: block;
+  max-width: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+#fx-main-panel #fx-view-radio #searchInput { cursor: text; user-select: text; -webkit-user-select: text; }
+
+#fx-main-panel #fx-view-radio .now-playing-sheet,
+#fx-main-panel #dynamicIsland {
+  --am-apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", sans-serif;
+  font-family: var(--am-apple-font);
+}
+
+#fx-main-panel #fx-view-radio .ios-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+#fx-main-panel #fx-view-radio .ios-scroll::-webkit-scrollbar { display: none; }
+
+/* Marquee */
+#fx-main-panel .marquee-host { position: relative; display: block; }
+#fx-main-panel .marquee-host.is-marquee {
+  padding-left: 8px;
+  margin-left: -8px;
+  text-overflow: clip !important;
+  mask-image: linear-gradient(to right, transparent 0%, #000 8px, #000 calc(100% - 12px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8px, #000 calc(100% - 12px), transparent 100%);
+}
+#fx-main-panel .marquee-track {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  animation: appleMarquee var(--marquee-dur, 10s) linear infinite;
+}
+#fx-main-panel .marquee-item { display: inline-block; flex-shrink: 0; }
+#fx-main-panel .marquee-gap { display: inline-block; width: 44px; flex-shrink: 0; }
+@keyframes appleMarquee {
+  0%, 14% { transform: translateX(0); }
+  86%, 100% { transform: translateX(var(--marquee-dist, -120px)); }
+}
+
+/* Tactile Bloom & Spinner */
+#fx-main-panel .ctrl-bloom { position: relative; overflow: visible; }
+#fx-main-panel .ctrl-bloom::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.68);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.14) 65%, transparent 100%);
+}
+#fx-main-panel .ctrl-bloom.glass-bloom::after { animation: ctrlGlassBloom 0.36s var(--spring-smooth) forwards; }
+@keyframes ctrlGlassBloom {
+  0% { opacity: 0.9; transform: scale(0.7); }
+  45% { opacity: 0.65; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+#fx-main-panel .btn-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
+  animation: iosBtnSpin 0.75s linear infinite;
+  display: block;
+}
+#fx-main-panel .mini-btn .btn-spinner { width: 16px; height: 16px; border-color: rgba(128, 128, 140, 0.3); border-top-color: var(--am-accent); }
+@keyframes iosBtnSpin { to { transform: rotate(360deg); } }
+
+/* #fx-view-radio：常态接入 .fx-header 与 #fx-global-status 下方文档流；仅退场滑出与全屏播放页浮起 */
+#fx-main-panel #fx-view-radio {
+  position: static;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--am-bg);
+  visibility: hidden;
+  pointer-events: none;
+}
+#fx-main-panel #fx-view-radio.active { visibility: visible; pointer-events: auto; }
+#fx-main-panel #fx-view-radio:not(.active):not(.is-exiting),
+#fx-main-panel .fx-view.active ~ #fx-view-radio.active:not(.is-exiting) { display: none !important; }
+#fx-main-panel #fx-view-radio:not(.active),
+#fx-main-panel #fx-view-radio:not(.active) * { visibility: hidden !important; pointer-events: none !important; }
+#fx-main-panel #fx-view-radio.fx-anim-slide-in,
+#fx-main-panel #fx-view-radio.fx-anim-slide-back,
+#fx-main-panel #fx-view-radio.fx-anim-fade-up { animation: none; }
+#fx-main-panel #fx-view-radio.is-exiting {
+  position: absolute;
+  top: var(--fx-radio-top, var(--fx-hdr-h, 68px));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--fx-z-radio-view, 50);
+  overflow: hidden;
+  border-bottom-left-radius: var(--phone-radius);
+  border-bottom-right-radius: var(--phone-radius);
+}
+#fx-main-panel #fx-view-radio.is-exiting,
+#fx-main-panel #fx-view-radio.is-exiting * { pointer-events: none !important; }
+#fx-main-panel #fx-view-radio:not(.active) * { animation-play-state: paused !important; }
+
+/* 复用终端原生页面转场曲线（不给 #appleMusicApp 留存 transform，保障 #nowPlayingSheet 可全屏覆盖 .fx-header） */
+@keyframes fxRadioLaunchSlide {
+  0% { opacity: 0.16; transform: translate3d(24px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fxRadioLaunchIsland {
+  0% { opacity: 0.24; transform: translate3d(0, -12px, 0) scale(0.94); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fxRadioExitSlide {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(28px, 0, 0); }
+}
+@keyframes fxRadioExitIsland {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.94); }
+}
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .am-views,
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .am-bottom-nav,
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .mini-player {
+  animation: fxRadioLaunchSlide 0.32s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-island > .am-views,
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-island > .am-bottom-nav,
+#fx-main-panel #fx-view-radio .apple-music-app.launch-from-island > .mini-player {
+  animation: fxRadioLaunchIsland 0.28s var(--spring-smooth);
+}
+#fx-main-panel #fx-view-radio .apple-music-app.exiting-to-island { animation: fxRadioExitIsland 0.24s var(--spring-smooth) forwards; }
+#fx-main-panel #fx-view-radio.fx-radio-exit-back .apple-music-app.exiting-to-island { animation: fxRadioExitSlide 0.24s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards; }
+
+/* 发现页电台入口胶囊 */
+.fx-me-ico.is-rose { color: #fa2d48; }
+.fx-discover-radio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 158px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(250, 45, 72, 0.1);
+  color: #fa2d48;
+  font-size: 11px;
+  font-weight: 600;
+}
+.fx-discover-radio-pill.is-idle { background: rgba(128, 138, 152, 0.12); color: var(--fx-time); font-weight: 500; }
+.fx-discover-radio-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-mini-bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+.fx-mini-bars span { width: 2px; border-radius: 1px; background: currentColor; animation: fxMiniEq 0.9s ease-in-out infinite alternate; }
+.fx-mini-bars span:nth-child(1) { height: 4px; animation-delay: 0s; }
+.fx-mini-bars span:nth-child(2) { height: 9px; animation-delay: 0.22s; }
+.fx-mini-bars span:nth-child(3) { height: 6px; animation-delay: 0.44s; }
+.fx-discover-radio-pill.is-paused .fx-mini-bars span,
+#fx-view-discover:not(.active) .fx-mini-bars span { animation-play-state: paused; }
+.fx-discover-radio-pill.is-paused .fx-mini-bars span { height: 4px; }
+@keyframes fxMiniEq { 0% { height: 3px; } 100% { height: 10px; } }

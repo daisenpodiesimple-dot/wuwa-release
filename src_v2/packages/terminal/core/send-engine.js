@@ -24,16 +24,11 @@ import {
   getDisplayName,
   fxResolveSignature,
 } from './time-quote.js';
+import { buildEmojiPromptLine, shuffleArray } from './services/text-id-kit.js';
 import { extractMentions } from './group-assets-bridge.js';
 import { enqueueTask } from './task-queue.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
 import { isCharUnavailableToday, emitLocalAutoReply } from './availability-store.js';
-
-function getEmojiListText() {
-  return Object.keys(FEIXUN_DB.emojis)
-    .map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`)
-    .join('、');
-}
 
 export function fxGetQuietPending(charKey) {
   if (!charKey) return [];
@@ -63,29 +58,10 @@ export function fxPurgeQuietPending(charKey, removedGlobalIds) {
 }
 
 function buildUserLogEntry(part, curLogs, userName, gameTime) {
-  if (part && typeof part === 'object') {
-    const content = String(part.content || '').trim();
-    if (!content) return null;
-    const entry = {
-      msgId: getNextMsgId(curLogs),
-      globalMsgId: generateUUID(),
-      timestamp: Date.now(),
-      gameTime,
-      isUser: true,
-      senderName: userName,
-      content,
-      type: part.type || 'text',
-      isInjected: false,
-      injectedFloorId: null,
-    };
-    if (part.photo) entry.photo = { ...part.photo };
-    if (part.location) entry.location = { ...part.location };
-    if (part.replyTo && part.replyTo.msgId) entry.replyTo = { ...part.replyTo };
-    return entry;
-  }
-  const content = String(part || '').trim();
+  const isObj = Boolean(part && typeof part === 'object');
+  const content = String(isObj ? part.content || '' : part || '').trim();
   if (!content) return null;
-  return {
+  const entry = {
     msgId: getNextMsgId(curLogs),
     globalMsgId: generateUUID(),
     timestamp: Date.now(),
@@ -93,10 +69,31 @@ function buildUserLogEntry(part, curLogs, userName, gameTime) {
     isUser: true,
     senderName: userName,
     content,
-    type: 'text',
+    type: (isObj && part.type) || 'text',
     isInjected: false,
     injectedFloorId: null,
   };
+  if (isObj && part.photo) entry.photo = { ...part.photo };
+  if (isObj && part.location) entry.location = { ...part.location };
+  if (isObj && part.replyTo?.msgId) entry.replyTo = { ...part.replyTo };
+  return entry;
+}
+
+function enqueuePrivateReplyTask({ charKey, userName, gameTime, config, batchIds }) {
+  enqueueTask({
+    type: 'private',
+    charKey,
+    payload: {
+      charKey,
+      userName,
+      gameTime,
+      displayName: getDisplayName(charKey),
+      charSignature: fxResolveSignature(charKey) || '无',
+      msgCount: calcMsgCount(config, false),
+      emojiListText: buildEmojiPromptLine(FEIXUN_DB.emojis, fxNormalizeEmojiName),
+      batchIds,
+    },
+  });
 }
 
 export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
@@ -129,15 +126,13 @@ function buildGroupReplyQueue(combinedText, group, config, isDice = false) {
   if (actualMax <= 0) return [];
   const randomCount = Math.floor(Math.random() * actualMax) + 1;
   if (isDice) {
-    return [...allMembers].sort(() => Math.random() - 0.5).slice(0, randomCount);
+    return shuffleArray(allMembers).slice(0, randomCount);
   }
   let replyQueue = extractMentions(combinedText, allMembers);
   const neededExtra = randomCount - replyQueue.length;
   if (neededExtra > 0) {
     const remaining = allMembers.filter((m) => !replyQueue.includes(m));
-    replyQueue = replyQueue.concat(
-      [...remaining].sort(() => Math.random() - 0.5).slice(0, neededExtra)
-    );
+    replyQueue = replyQueue.concat(shuffleArray(remaining).slice(0, neededExtra));
   }
   return replyQueue;
 }
@@ -150,7 +145,7 @@ function dispatchGroupTasks(groupId, group, replyQueue, gameTime, config, batchI
     return;
   }
   const hasSpoken = [getPlayerName()];
-  const emojiListText = getEmojiListText();
+  const emojiListText = buildEmojiPromptLine(FEIXUN_DB.emojis, fxNormalizeEmojiName);
   replyQueue.forEach((speaker) => {
     hasSpoken.push(speaker);
     enqueueTask({
@@ -187,19 +182,12 @@ export async function handleTriggerQuietReplies(chatKey) {
       await emitLocalAutoReply(chatKey);
       return;
     }
-    enqueueTask({
-      type: 'private',
+    enqueuePrivateReplyTask({
       charKey: chatKey,
-      payload: {
-        charKey: chatKey,
-        userName: getPlayerName(),
-        gameTime,
-        displayName: getDisplayName(chatKey),
-        charSignature: fxResolveSignature(chatKey) || '无',
-        msgCount: calcMsgCount(config, false),
-        emojiListText: getEmojiListText(),
-        batchIds,
-      },
+      userName: getPlayerName(),
+      gameTime,
+      config,
+      batchIds,
     });
   }
 }
@@ -230,20 +218,12 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
   }
   ensureMvuContactTrue(charKey).catch(() => {});
 
-  const config = getFxGlobalConfig();
-  enqueueTask({
-    type: 'private',
+  enqueuePrivateReplyTask({
     charKey,
-    payload: {
-      charKey,
-      userName,
-      gameTime,
-      displayName: getDisplayName(charKey),
-      charSignature: fxResolveSignature(charKey) || '无',
-      msgCount: calcMsgCount(config, false),
-      emojiListText: getEmojiListText(),
-      batchIds: [...quietBatchIds, entry.globalMsgId],
-    },
+    userName,
+    gameTime,
+    config: getFxGlobalConfig(),
+    batchIds: [...quietBatchIds, entry.globalMsgId],
   });
 }
 
@@ -316,14 +296,6 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
   if (entries.length === 0) return;
   fxAppendLogsOptimistic(chatKey, entries);
   uiHooks.renderChatMessages(chatKey, true, entries.length);
-  if (!chatKey.startsWith('group_')) {
-    if (isCharUnavailableToday(chatKey)) {
-      await emitLocalAutoReply(chatKey);
-      return;
-    }
-    ensureMvuContactTrue(chatKey).catch(() => {});
-  }
-
   if (chatKey.startsWith('group_')) {
     const group = await sanitizeGroup(chatKey);
     const joinedParts = partTexts.join('\n');
@@ -335,19 +307,13 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
       await emitLocalAutoReply(chatKey);
       return;
     }
-    enqueueTask({
-      type: 'private',
+    ensureMvuContactTrue(chatKey).catch(() => {});
+    enqueuePrivateReplyTask({
       charKey: chatKey,
-      payload: {
-        charKey: chatKey,
-        userName,
-        gameTime,
-        displayName: getDisplayName(chatKey),
-        charSignature: fxResolveSignature(chatKey) || '无',
-        msgCount: calcMsgCount(config, false),
-        emojiListText: getEmojiListText(),
-        batchIds,
-      },
+      userName,
+      gameTime,
+      config,
+      batchIds,
     });
   }
 }

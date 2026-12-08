@@ -1,0 +1,292 @@
+/**
+ * @file cdn-image.js
+ * @description 静态图片多 CDN 镜像回退、递增退避重试、8s 超时保护与背景图预加载工具
+ */
+
+import { getHostWindow } from '../bridge/host.js';
+import { asElement, isImgElement } from './dom.js';
+
+export const CDN_MIRRORS = [
+  { name: 'testingcf', build: (p) => `https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
+  { name: 'fastly', build: (p) => `https://fastly.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
+  { name: 'cdn', build: (p) => `https://cdn.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
+  { name: 'gcore', build: (p) => `https://gcore.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
+  { name: 'raw', build: (p) => `https://raw.githubusercontent.com/daisenpodiesimple-dot/wuwa-release/main/${p}` },
+];
+
+const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_BACKOFF_BASE_MS = 350;
+const BROKEN_SIM_PREFIX = 'data:image/webp;base64,BROKEN';
+const bgUrlCache = new Map();
+const bgInflight = new Map();
+let bgCacheEpoch = 0;
+const imgTrackers = new WeakMap();
+const isBrokenSimUrl = (url) => typeof url === 'string' && url.startsWith(BROKEN_SIM_PREFIX);
+
+function readFlag(name) {
+  if (typeof globalThis !== 'undefined' && globalThis[name] !== undefined) return globalThis[name];
+  try { return getHostWindow()?.[name]; } catch { return undefined; }
+}
+function isMirrorBroken(idx, name) {
+  const sim = readFlag('__WUWA_SIMULATE_BROKEN_CDN__');
+  if (!sim) return false;
+  if (sim === true || sim === 'all' || sim === Infinity) return true;
+  if (typeof sim === 'number') return idx < sim;
+  if (typeof sim === 'string') { const n = Number(sim.trim()); return sim.trim() !== '' && Number.isFinite(n) ? idx < n : sim.trim() === name; }
+  if (Array.isArray(sim)) return sim.includes(idx) || sim.includes(name);
+  if (typeof sim === 'object') return Boolean(sim.all || sim.broken === true || (Number.isFinite(sim.failCount) && idx < sim.failCount) || sim.mirrors?.includes(name) || sim.mirrors?.includes(idx));
+  return false;
+}
+
+function normalizeRelPath(input) {
+  const raw = String(input || '').trim();
+  if (!raw || /^(?:data:|blob:)/i.test(raw)) return raw;
+  const m = raw.match(/^https?:\/\/(?:[^/]+\/gh\/daisenpodiesimple-dot\/wuwa-release@[^/]+|raw\.githubusercontent\.com\/daisenpodiesimple-dot\/wuwa-release\/[^/]+)\/(.+?)(?:\?.*)?$/i);
+  if (m) return m[1].replace(/^\/+/, '');
+  return /^https?:\/\//i.test(raw) ? raw : raw.replace(/^(?:\.\/|\/)+/, '');
+}
+function appendCacheBust(url, cacheBust) {
+  const token = cacheBust && !/^(?:data:|blob:)/i.test(url) ? String(cacheBust).trim() : '';
+  if (!token) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}${token.includes('=') ? token : `_r=${encodeURIComponent(token)}`}`;
+}
+/** 解析静态资源最终 URL（支持本地相对路径覆写与 5 级 CDN 镜像索引） */
+export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
+  const norm = normalizeRelPath(relPath);
+  if (!norm) return '';
+  if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return appendCacheBust(norm, cacheBust);
+  const idx = Math.max(0, Math.min(CDN_MIRRORS.length - 1, Number(mirrorIdx) || 0));
+  if (isMirrorBroken(idx, CDN_MIRRORS[idx].name)) return `${BROKEN_SIM_PREFIX}#${idx}_${cacheBust || 0}`;
+  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
+  if (typeof overrideBase === 'string' && overrideBase.trim()) {
+    const base = overrideBase.trim().replace(/\/+$/, '');
+    return appendCacheBust(base === '.' ? `./${norm}` : `${base}/${norm}`, cacheBust);
+  }
+  return appendCacheBust(CDN_MIRRORS[idx].build(norm), cacheBust);
+}
+/** 构建资源的完整镜像回退 URL 列表 */
+export function buildAssetFallbackChain(relPath) {
+  const norm = normalizeRelPath(relPath);
+  if (!norm) return [];
+  if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return [norm];
+  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
+  if (typeof overrideBase === 'string' && overrideBase.trim() && !readFlag('__WUWA_SIMULATE_BROKEN_CDN__')) return [resolveAssetUrl(norm, 0)];
+  return CDN_MIRRORS.map((_, idx) => resolveAssetUrl(norm, idx));
+}
+function getImageRelPath(imgEl) {
+  const explicit = imgEl.getAttribute('data-asset-path') || imgEl.dataset?.assetPath;
+  if (explicit) return explicit;
+  const orig = imgEl.dataset?.origSrc || imgEl.getAttribute('src') || '';
+  if (!orig || isBrokenSimUrl(orig)) return '';
+  const rel = normalizeRelPath(orig);
+  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
+  if (typeof overrideBase === 'string' && overrideBase.trim()) {
+    const base = overrideBase.trim().replace(/\/+$/, '') + '/';
+    if (rel.startsWith(base)) return rel.slice(base.length);
+  }
+  return rel;
+}
+function clearImgTimers(imgEl) {
+  const rec = imgTrackers.get(imgEl);
+  if (!rec) return;
+  if (rec.retryTimer) { clearTimeout(rec.retryTimer); rec.retryTimer = null; }
+  if (rec.timeoutTimer) { clearTimeout(rec.timeoutTimer); rec.timeoutTimer = null; }
+}
+function ensureTracker(imgEl, guard = null) {
+  let rec = imgTrackers.get(imgEl);
+  if (!rec) { rec = { guard, retryTimer: null, timeoutTimer: null, internalSrc: '' }; imgTrackers.set(imgEl, rec); }
+  else if (guard && !rec.guard) rec.guard = guard;
+  return rec;
+}
+function setImgState(imgEl, state, guard) {
+  if (imgEl.dataset) imgEl.dataset.imgState = state;
+  imgEl.classList?.toggle('is-img-broken', state === 'broken');
+  guard?.onStateChange?.(imgEl, state);
+}
+
+function startWatchdog(imgEl, guard) {
+  const rec = ensureTracker(imgEl, guard);
+  if (rec.timeoutTimer) clearTimeout(rec.timeoutTimer);
+  if (!guard || guard.disposed) return;
+  rec.timeoutTimer = setTimeout(() => {
+    rec.timeoutTimer = null;
+    if (!guard.disposed && imgEl.isConnected && imgEl.dataset?.imgState === 'loading') advanceImageMirror(imgEl, guard);
+  }, guard.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+}
+
+function applyMirrorUrl(imgEl, relPath, idx, guard) {
+  startWatchdog(imgEl, guard);
+  const nextUrl = resolveAssetUrl(relPath, idx, String(Date.now()));
+  ensureTracker(imgEl, guard).internalSrc = nextUrl;
+  imgEl.src = nextUrl;
+}
+
+function advanceImageMirror(imgEl, guard) {
+  clearImgTimers(imgEl);
+  const relPath = getImageRelPath(imgEl);
+  if (!relPath) { setImgState(imgEl, 'broken', guard); return; }
+  if (!imgEl.dataset.assetPath && !/^(?:data:|blob:)/i.test(relPath)) imgEl.dataset.assetPath = relPath;
+  const nextIdx = (parseInt(imgEl.dataset?.imgMirror || '0', 10) || 0) + 1;
+  if (nextIdx >= buildAssetFallbackChain(relPath).length) { setImgState(imgEl, 'broken', guard); return; }
+  imgEl.dataset.imgMirror = String(nextIdx);
+  setImgState(imgEl, 'loading', guard);
+  const delayMs = Math.min(3000, (guard?.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS) * nextIdx);
+  ensureTracker(imgEl, guard).retryTimer = setTimeout(() => {
+    const rec = imgTrackers.get(imgEl);
+    if (rec) rec.retryTimer = null;
+    if (!guard?.disposed && imgEl.isConnected) applyMirrorUrl(imgEl, relPath, nextIdx, guard);
+  }, delayMs);
+}
+
+/** 强制从主镜像重新加载单张图片 */
+export function retrySingleImage(imgEl) {
+  if (!isImgElement(imgEl)) return false;
+  const relPath = getImageRelPath(imgEl);
+  if (!relPath) return false;
+  const guard = imgTrackers.get(imgEl)?.guard || null;
+  clearImgTimers(imgEl);
+  imgEl.dataset.imgMirror = '0';
+  if (!imgEl.dataset.assetPath && !/^(?:data:|blob:)/i.test(relPath)) imgEl.dataset.assetPath = relPath;
+  setImgState(imgEl, 'loading', guard);
+  applyMirrorUrl(imgEl, relPath, 0, guard);
+  return true;
+}
+
+/** 批量重加载容器内所有已裂或失败的 <img> 元素 */
+export function retryAllBrokenImages(rootEl) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return 0;
+  let count = 0;
+  for (const img of rootEl.querySelectorAll('img')) {
+    if (!isImgElement(img)) continue;
+    const broken = img.dataset?.imgState === 'broken' || img.classList?.contains('is-img-broken') ||
+      (img.complete && img.naturalWidth === 0 && Boolean(img.getAttribute('src')));
+    if (broken && retrySingleImage(img)) count++;
+  }
+  return count;
+}
+
+/** 在根容器（含 ShadowRoot）挂载捕获阶段图片容错守卫与点击重试委托（零内联事件） */
+export function attachImageRetryGuard(rootEl, disposables, options = {}) {
+  if (!rootEl || !disposables) return null;
+  const guard = {
+    disposed: false,
+    timeoutMs: Number.isFinite(options.timeoutMs) ? options.timeoutMs : DEFAULT_TIMEOUT_MS,
+    backoffBaseMs: Number.isFinite(options.backoffBaseMs) ? options.backoffBaseMs : DEFAULT_BACKOFF_BASE_MS,
+    onStateChange: typeof options.onStateChange === 'function' ? options.onStateChange : null,
+  };
+  const activeImgs = new Set();
+  const inspectImg = (img) => {
+    if (!isImgElement(img)) return;
+    activeImgs.add(img);
+    const rec = ensureTracker(img, guard);
+    const srcAttr = img.getAttribute('src') || '';
+    if (!srcAttr && !img.getAttribute('data-asset-path')) return;
+    if (!img.dataset.origSrc && srcAttr && !isBrokenSimUrl(srcAttr)) img.dataset.origSrc = srcAttr;
+    if (img.complete) {
+      if (img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); setImgState(img, 'loaded', guard); }
+      else if (img.dataset?.imgState !== 'broken' && !rec.retryTimer) advanceImageMirror(img, guard);
+    } else if (img.dataset?.imgState !== 'loading' || (!rec.timeoutTimer && !rec.retryTimer)) {
+      setImgState(img, 'loading', guard); startWatchdog(img, guard);
+    }
+  };
+  disposables.listen(rootEl, 'load', (e) => {
+    if (!isImgElement(e.target)) return;
+    activeImgs.add(e.target); clearImgTimers(e.target);
+    isBrokenSimUrl(e.target.src) ? advanceImageMirror(e.target, guard) : setImgState(e.target, 'loaded', guard);
+  }, true);
+  disposables.listen(rootEl, 'error', (e) => { if (isImgElement(e.target)) { activeImgs.add(e.target); advanceImageMirror(e.target, guard); } }, true);
+  disposables.listen(rootEl, 'click', (e) => {
+    const trigger = asElement(e.target)?.closest?.('[data-action="retry-img"]');
+    if (!trigger) return;
+    if (isImgElement(trigger)) { retrySingleImage(trigger); return; }
+    const targetPath = trigger.getAttribute('data-retry-path');
+    if (targetPath) { rootEl.querySelectorAll('img').forEach((img) => { if (isImgElement(img) && getImageRelPath(img) === targetPath) retrySingleImage(img); }); return; }
+    const sibling = (trigger.closest('[data-img-box], .folio-hero, .cast-face, figure, .img-wrap') || trigger.parentElement)?.querySelector?.('img');
+    isImgElement(sibling) ? retrySingleImage(sibling) : retryAllBrokenImages(rootEl);
+  });
+  const ObserverCtor = getHostWindow()?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+  if (ObserverCtor) {
+    const observer = new ObserverCtor((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && isImgElement(r.target)) {
+          if ((r.target.getAttribute('src') || '') === imgTrackers.get(r.target)?.internalSrc) continue;
+          clearImgTimers(r.target);
+          if (r.target.dataset) { r.target.dataset.imgMirror = '0'; delete r.target.dataset.imgState; }
+          inspectImg(r.target);
+        } else if (r.type === 'childList') {
+          r.addedNodes.forEach((n) => { const el = asElement(n); if (el) (isImgElement(el) ? inspectImg(el) : el.querySelectorAll?.('img').forEach(inspectImg)); });
+        }
+      }
+    });
+    observer.observe(rootEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-asset-path'] });
+    disposables.add(() => observer.disconnect());
+  }
+  rootEl.querySelectorAll?.('img').forEach(inspectImg);
+  disposables.add(() => { guard.disposed = true; activeImgs.forEach(clearImgTimers); activeImgs.clear(); });
+  return guard;
+}
+
+function probeBgCandidate(url, timeoutMs, options) {
+  if (isBrokenSimUrl(url)) return Promise.reject(new Error('simulated_broken'));
+  const fetchImpl = typeof options.fetchFn === 'function' ? options.fetchFn : null;
+  const ImgCtor = !fetchImpl ? (getHostWindow()?.Image || (typeof Image !== 'undefined' ? Image : null)) : null;
+  const ctrl = !ImgCtor && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  return new Promise((resolve, reject) => {
+    if (options.signal?.aborted) { reject(new Error('Aborted')); return; }
+    let settled = false;
+    const done = (ok, err) => {
+      if (settled) return; settled = true; clearTimeout(timer);
+      options.signal?.removeEventListener?.('abort', onAbort);
+      ok ? resolve(url) : reject(err || new Error('probe_failed'));
+    };
+    const onAbort = () => { ctrl?.abort(); done(false, new Error('Aborted')); };
+    const timer = setTimeout(() => { ctrl?.abort(); done(false, new Error('timeout')); }, timeoutMs);
+    options.signal?.addEventListener?.('abort', onAbort, { once: true });
+    if (ImgCtor) {
+      const img = new ImgCtor();
+      img.addEventListener('load', () => done(img.naturalWidth > 0, new Error('empty_image')), { once: true });
+      img.addEventListener('error', () => done(false, new Error('img_error')), { once: true });
+      img.decoding = 'async'; img.src = url;
+      return;
+    }
+    const f = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!f) { done(true); return; }
+    Promise.resolve(f(url, ctrl ? { signal: ctrl.signal } : {}))
+      .then((res) => done(Boolean(res && res.ok !== false), new Error(`http_${res?.status || 0}`)))
+      .catch((err) => done(false, err));
+  });
+}
+
+/** 预校验并加载可靠的背景图 URL（支持 5 级 CDN 回退、8s 超时与内存缓存） */
+export async function loadReliableBgUrl(relPath, options = {}) {
+  const norm = normalizeRelPath(relPath);
+  if (!norm || /^(?:data:|blob:)/i.test(norm)) return norm;
+  const hasSim = Boolean(readFlag('__WUWA_SIMULATE_BROKEN_CDN__'));
+  if (!options.forceRefresh && !hasSim && bgUrlCache.has(norm)) return bgUrlCache.get(norm);
+  const dedupeKey = hasSim || options.forceRefresh || options.signal ? '' : norm;
+  if (dedupeKey && bgInflight.has(dedupeKey)) return bgInflight.get(dedupeKey);
+  const epoch = bgCacheEpoch;
+  const task = (async () => {
+    const chain = buildAssetFallbackChain(norm), timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS, backoffMs = options.backoffBaseMs ?? 250;
+    for (let i = 0; i < chain.length; i++) {
+      if (options.signal?.aborted) return '';
+      if (i > 0 && backoffMs > 0) {
+        const ok = await new Promise((res) => { const onAb = () => { clearTimeout(t); res(false); }; const t = setTimeout(() => { options.signal?.removeEventListener?.('abort', onAb); res(true); }, Math.min(2500, backoffMs * i)); options.signal?.addEventListener?.('abort', onAb, { once: true }); });
+        if (!ok) return '';
+      }
+      if (!chain[i] || isBrokenSimUrl(chain[i])) continue;
+      try {
+        const working = await probeBgCandidate(chain[i], timeoutMs, options);
+        if (epoch === bgCacheEpoch && !hasSim && working) bgUrlCache.set(norm, working);
+        return working;
+      } catch { /* try next mirror */ }
+    }
+    return '';
+  })();
+  if (!dedupeKey) return task;
+  bgInflight.set(dedupeKey, task);
+  try { return await task; } finally { if (bgInflight.get(dedupeKey) === task) bgInflight.delete(dedupeKey); }
+}
+
+/** 清空背景图 URL 内存缓存 */
+export function clearBgUrlCache() { bgCacheEpoch += 1; bgUrlCache.clear(); bgInflight.clear(); }

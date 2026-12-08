@@ -11,6 +11,7 @@
   "allowLargeDataFiles": [
     "data/feixun-db.js",
     "data/ai-prompts-data.js",
-    "data/cg-embedded-map.js"
+    "data/cg-embedded-map.js",
+    "data/radio-curated-catalog.js"
   ]
 }

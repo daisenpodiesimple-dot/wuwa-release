@@ -5,20 +5,27 @@
 
 import { FEIXUN_DB, FX_YY_NEW_AVATAR } from '../data/feixun-db.js';
 import { TERMINAL_ICONS } from '../data/terminal-icons.js';
-import { getIndexedDB, getJQ } from './host-env.js';
 import { uiState, uiHooks } from './state.js';
+import { openIdbStore, TERMINAL_IDB_STORES } from './services/idb-kit.js';
+import {
+  buildJsDelivrMirrors,
+  createManagedBlobUrlPool,
+  fetchBlob,
+} from './services/http-cache.js';
 
-export const FX_IMG_DB_NAME = 'feixunImgCacheDB';
-export const FX_IMG_STORE = 'images';
+export const FX_IMG_DB_NAME = TERMINAL_IDB_STORES.FEIXUN_IMAGES.dbName;
+export const FX_IMG_STORE = TERMINAL_IDB_STORES.FEIXUN_IMAGES.storeName;
 const FX_IMG_MEM_LIMIT = 30;
 
-let fxImgDB = null;
+const fxImgStore = openIdbStore(TERMINAL_IDB_STORES.FEIXUN_IMAGES);
+const fxBlobPool = createManagedBlobUrlPool();
+
 let fxImgCacheReady = false;
 let fxImgPreloading = null;
 let fxImgPreloadTail = Promise.resolve();
 
 export const fxImgMemCache = new Map();
-export const fxBlobUrlMap = new Map();
+export const fxBlobUrlMap = fxBlobPool.map;
 export const fxOrigAvatarUrls = {};
 export const fxOrigEmojiUrls = {};
 export let fxAllImageUrls = [];
@@ -50,45 +57,18 @@ export function snapshotOrigUrls() {
 snapshotOrigUrls();
 
 export function openFxImgDB() {
-  return new Promise((resolve, reject) => {
-    const idb = getIndexedDB();
-    if (!idb) {
-      reject(new Error('no IndexedDB'));
-      return;
-    }
-    const req = idb.open(FX_IMG_DB_NAME, 1);
-    req.addEventListener('upgradeneeded', (e) => {
-      const db = /** @type {IDBOpenDBRequest} */ (e.target).result;
-      if (!db.objectStoreNames.contains(FX_IMG_STORE)) {
-        db.createObjectStore(FX_IMG_STORE);
-      }
-    });
-    req.addEventListener('success', (e) => {
-      fxImgDB = /** @type {IDBOpenDBRequest} */ (e.target).result;
-      resolve(fxImgDB);
-    });
-    req.addEventListener('error', () => reject(req.error));
-  });
+  return fxImgStore.open();
 }
 
 export async function fxGetCachedImage(url) {
   try {
     if (fxImgMemCache.has(url)) return fxImgMemCache.get(url);
-    if (!fxImgDB) await openFxImgDB();
-    return await new Promise((resolve) => {
-      const tx = fxImgDB.transaction([FX_IMG_STORE], 'readonly');
-      const req = tx.objectStore(FX_IMG_STORE).get(url);
-      req.addEventListener('success', () => {
-        const v = req.result;
-        if (typeof v === 'string') {
-          fxMemSet(url, v);
-          resolve(v);
-        } else {
-          resolve(null);
-        }
-      });
-      req.addEventListener('error', () => resolve(null));
-    });
+    const v = await fxImgStore.get(url);
+    if (typeof v === 'string') {
+      fxMemSet(url, v);
+      return v;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -104,40 +84,24 @@ export function readBlobAsDataUrl(blob) {
 }
 
 export async function fxPutCachedDataUrl(url, dataUrl) {
-  if (!fxImgDB) await openFxImgDB();
-  await new Promise((resolve, reject) => {
-    const tx = fxImgDB.transaction([FX_IMG_STORE], 'readwrite');
-    tx.objectStore(FX_IMG_STORE).put(dataUrl, url);
-    tx.addEventListener('complete', () => resolve());
-    tx.addEventListener('error', () => reject(tx.error));
-  });
+  await fxImgStore.put(url, dataUrl);
 }
 
 export async function fxFetchAndCacheImage(url) {
   const cached = await fxGetCachedImage(url);
   if (cached) return cached;
   try {
-    const resp = await fetch(url, { cache: 'reload' });
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const blob = await resp.blob();
+    const blob = await fetchBlob(url, {
+      timeoutMs: 12000,
+      cache: 'reload',
+      mirrors: buildJsDelivrMirrors(url),
+    });
     const dataUrl = await readBlobAsDataUrl(blob);
     await fxPutCachedDataUrl(url, dataUrl);
     fxMemSet(url, dataUrl);
     return dataUrl;
   } catch {
     return url;
-  }
-}
-
-function fxRevokeBlobUrl(url) {
-  try {
-    const b = fxBlobUrlMap.get(url);
-    if (b) {
-      URL.revokeObjectURL(b);
-      fxBlobUrlMap.delete(url);
-    }
-  } catch {
-    // ignore
   }
 }
 
@@ -157,36 +121,43 @@ export function fxDataUrlToBlobUrl(dataUrl) {
   }
 }
 
+function applyCachedBlobUrl(url, dataUrl) {
+  const existing = fxBlobPool.get(url);
+  if (existing && existing.startsWith('blob:')) return existing;
+  const blobUrl = fxDataUrlToBlobUrl(dataUrl);
+  if (blobUrl && blobUrl.startsWith('blob:')) {
+    fxBlobPool.track(url, blobUrl);
+  }
+  return blobUrl;
+}
+
+function restoreOrigDbUrls() {
+  for (const [k, url] of Object.entries(fxOrigAvatarUrls)) {
+    if (FEIXUN_DB.characters[k]) FEIXUN_DB.characters[k].avatar = url;
+  }
+  for (const [k, url] of Object.entries(fxOrigEmojiUrls)) {
+    FEIXUN_DB.emojis[k] = url;
+  }
+}
+
 export function fxApplyCacheToDB() {
   for (const [k, url] of Object.entries(fxOrigAvatarUrls)) {
     const b = fxImgMemCache.get(url);
     if (b && b !== url && FEIXUN_DB.characters[k]) {
-      fxRevokeBlobUrl(url);
-      FEIXUN_DB.characters[k].avatar = fxDataUrlToBlobUrl(b);
+      FEIXUN_DB.characters[k].avatar = applyCachedBlobUrl(url, b);
     }
   }
   for (const [k, url] of Object.entries(fxOrigEmojiUrls)) {
     const b = fxImgMemCache.get(url);
     if (b && b !== url) {
-      fxRevokeBlobUrl(url);
-      FEIXUN_DB.emojis[k] = fxDataUrlToBlobUrl(b);
+      FEIXUN_DB.emojis[k] = applyCachedBlobUrl(url, b);
     }
   }
 }
 
 async function fxBatchReadCache() {
   try {
-    if (!fxImgDB) await openFxImgDB();
-    const batch = await new Promise((resolve, reject) => {
-      const tx = fxImgDB.transaction([FX_IMG_STORE], 'readonly');
-      const store = tx.objectStore(FX_IMG_STORE);
-      const vReq = store.getAll();
-      const kReq = store.getAllKeys();
-      tx.addEventListener('complete', () =>
-        resolve({ keys: kReq.result || [], values: vReq.result || [] })
-      );
-      tx.addEventListener('error', () => reject(tx.error));
-    });
+    const batch = await fxImgStore.getAllEntries();
     const map = new Map();
     batch.keys.forEach((k, i) => {
       const v = batch.values[i];
@@ -200,10 +171,9 @@ async function fxBatchReadCache() {
 }
 
 async function fxCacheAllImages(onProgress, preBatch) {
-  try {
-    if (!fxImgDB) await openFxImgDB();
-  } catch (e) {
-    console.warn('[终端] 图片缓存DB初始化失败', e);
+  const db = await fxImgStore.open();
+  if (!db) {
+    console.warn('[终端] 图片缓存DB初始化失败');
     fxApplyCacheToDB();
     fxImgCacheReady = true;
     return;
@@ -226,32 +196,23 @@ async function fxCacheAllImages(onProgress, preBatch) {
 
 export async function fxClearImageCache() {
   try {
-    if (!fxImgDB) await openFxImgDB();
-    if (fxImgDB) {
-      await new Promise((resolve) => {
-        const tx = fxImgDB.transaction([FX_IMG_STORE], 'readwrite');
-        tx.objectStore(FX_IMG_STORE).clear();
-        tx.addEventListener('complete', () => resolve());
-        tx.addEventListener('error', () => resolve());
-      });
-    }
+    await fxImgStore.clear();
   } catch {
     // ignore
   }
   fxImgMemCache.clear();
-  try {
-    for (const b of fxBlobUrlMap.values()) URL.revokeObjectURL(b);
-    fxBlobUrlMap.clear();
-  } catch {
-    // ignore
-  }
+  fxBlobPool.revokeAll();
   fxImgCacheReady = false;
-  for (const [k, url] of Object.entries(fxOrigAvatarUrls)) {
-    if (FEIXUN_DB.characters[k]) FEIXUN_DB.characters[k].avatar = url;
-  }
-  for (const [k, url] of Object.entries(fxOrigEmojiUrls)) {
-    FEIXUN_DB.emojis[k] = url;
-  }
+  restoreOrigDbUrls();
+}
+
+export function disposeImageCache() {
+  fxBlobPool.revokeAll();
+  fxImgMemCache.clear();
+  fxImgCacheReady = false;
+  fxImgPreloading = null;
+  restoreOrigDbUrls();
+  void fxImgStore.close().catch(() => {});
 }
 
 export function fxPreloadImages(force = false) {
@@ -264,30 +225,27 @@ export function fxPreloadImages(force = false) {
       return;
     }
     const batch = await fxBatchReadCache();
-    const p$ = getJQ();
-    if (batch.missed.length === 0 || !p$ || !p$('#fx-img-progress').length) {
+    const hasProgress = Boolean(batch.missed.length > 0 && uiHooks.hasImgProgressUI?.());
+    if (!hasProgress) {
       await fxCacheAllImages(null, batch);
       if (!uiState.currentChatChar) uiHooks.applyLiveAvatarSrc();
       return;
     }
-    const $prog = p$('#fx-img-progress');
-    const $bar = p$('#fx-img-progress-bar');
-    const $cnt = p$('#fx-img-progress-count');
-    const $label = p$('#fx-img-progress-label');
-    $prog.css('display', 'flex');
-    $bar.css('width', '0%');
-    $label.text('正在下载图片资源');
-    $cnt.text('0/' + batch.missed.length);
+    uiHooks.setImgProgressState?.({
+      visible: true,
+      done: 0,
+      total: batch.missed.length,
+      label: '正在下载图片资源',
+    });
     try {
       await fxCacheAllImages((done, total) => {
-        $bar.css('width', (done / total) * 100 + '%');
-        $cnt.text(done + '/' + total);
+        uiHooks.setImgProgressState?.({ visible: true, done, total });
       }, batch);
       if (!uiState.currentChatChar) uiHooks.buildContactList();
     } catch (e) {
       console.warn('[终端] 图片预加载出错', e);
     }
-    $prog.css('display', 'none');
+    uiHooks.setImgProgressState?.({ visible: false });
   })();
   fxImgPreloading = run;
   fxImgPreloadTail = run.catch(() => {});

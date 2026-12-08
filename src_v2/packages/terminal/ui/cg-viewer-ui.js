@@ -1,40 +1,44 @@
 /**
  * @file cg-viewer-ui.js
- * @description 全屏高清 CG 查看器 DOM 构建、序列切换、滚轮/手势/双指捏合与快捷键控制
+ * @description 全屏高清 CG 查看器 DOM 构建、overlay-stack 统一接管、滚轮/手势/双指捏合与快捷键控制
  */
 
-import { asElement } from '../../../shared/utils/dom.js';
-import { getHostDoc, notify } from '../core/host-env.js';
+import { asElement, DisposableStore } from '../../../shared/utils/dom.js';
+import { getHostDoc, getHostWin, notify } from '../core/host-env.js';
+import { uiHooks } from '../core/state.js';
+import { cgState, getCgCached, fetchAndCacheCg, cacheCgBlobData, imgUrl, parseSrc, readCheatUnlock } from '../core/cg-store.js';
+import { getDefaultOverlayStack, pushOverlay, closeOverlay, bindOverlayStackEscape } from './kit/overlay-stack.js';
+import { showToast } from './kit/toast.js';
 import {
-  cgState,
-  getCgCached,
-  fetchAndCacheCg,
-  cacheCgBlobData,
-  imgUrl,
-  parseSrc,
-  readCheatUnlock,
-} from '../core/cg-store.js';
-import {
-  viewerTransformState,
-  revokeViewerBlob,
-  abortViewerFetch,
-  cgViewerBuildList,
-  cgViewerCur,
-  cgViewerResetZoom,
-  cgViewerSetZoom,
-  cgViewerZoomAt,
-  cgViewerPan,
-  cgLoadImgWithProgress,
-  cgViewerPreloadNeighbors,
+  viewerTransformState, revokeViewerBlob, abortViewerFetch, cgViewerBuildList, cgViewerCur,
+  cgViewerResetZoom, cgViewerSetZoom, cgViewerZoomAt, cgViewerPan, cgLoadImgWithProgress, cgViewerPreloadNeighbors,
 } from './cg-viewer-loader.js';
 
 let cgViewerList = [];
 let cgViewerPos = 0;
-const viewerDocCleanups = [];
-const imgOutcomeHooks = {
-  handleDone: null,
-  handleFail: null,
-};
+let domDisposables = null;
+const gestureState = { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null };
+const imgOutcomeHooks = { handleDone: null, handleFail: null };
+
+function resetGestureState() {
+  Object.assign(gestureState, { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null });
+}
+
+function cleanupViewerSession(overlay) {
+  resetGestureState();
+  cgViewerResetZoom();
+  if (overlay) overlay._cgSeq = (overlay._cgSeq || 0) + 1;
+  abortViewerFetch();
+  getHostDoc()?.getElementById('cg-v-loading')?.classList.remove('show');
+  revokeViewerBlob();
+}
+
+function closeCgViewer(reason = 'close-btn') {
+  if (closeOverlay('cg-viewer', { reason })) return;
+  const overlay = getHostDoc()?.getElementById('cg-viewer');
+  if (overlay) overlay.classList.remove('open');
+  cleanupViewerSession(overlay);
+}
 
 async function cgViewerShowPos() {
   const doc = getHostDoc();
@@ -62,23 +66,19 @@ async function cgViewerShowPos() {
   const loading = doc.getElementById('cg-v-loading');
   const spinner = /** @type {HTMLElement | null} */ (loading?.querySelector('.cg-v-spinner'));
   const loadText = loading?.querySelector('.cg-v-loading-text');
-
   imgOutcomeHooks.handleDone = null;
   imgOutcomeHooks.handleFail = null;
 
   if (cached) {
     revokeViewerBlob();
-    if (loading) loading.classList.remove('show');
+    loading?.classList.remove('show');
     img.src = cached;
   } else {
     if (loading) {
       try {
         const r = img.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
-          loading.style.left = `${r.left}px`;
-          loading.style.top = `${r.top}px`;
-          loading.style.width = `${r.width}px`;
-          loading.style.height = `${r.height}px`;
+          Object.assign(loading.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
         }
       } catch { /* ignore */ }
       loading.classList.add('show');
@@ -95,7 +95,7 @@ async function cgViewerShowPos() {
         if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ } }
         return;
       }
-      if (loading) loading.classList.remove('show');
+      loading?.classList.remove('show');
       if (blobUrl && blob) {
         revokeViewerBlob();
         viewerTransformState.blobUrl = blobUrl;
@@ -148,59 +148,28 @@ function cgViewerJumpScene(dir) {
   }
 }
 
-function closeCgViewer(overlay) {
-  overlay.classList.remove('open');
-  cgViewerResetZoom();
-  overlay._cgSeq = (overlay._cgSeq || 0) + 1;
-  abortViewerFetch();
-  getHostDoc()?.getElementById('cg-v-loading')?.classList.remove('show');
-  revokeViewerBlob();
-}
+function bindViewerDomListeners(overlay, img) {
+  if (domDisposables) domDisposables.dispose();
+  domDisposables = new DisposableStore();
+  const s = domDisposables;
 
-function ensureCgViewerDom() {
-  const doc = getHostDoc();
-  if (!doc || !doc.body) return null;
-  let overlay = doc.getElementById('cg-viewer');
-  if (overlay) return overlay;
-
-  overlay = doc.createElement('div');
-  overlay.id = 'cg-viewer';
-  overlay.innerHTML =
-    '<img id="cg-viewer-img" alt=""><div id="cg-v-scene-name"></div><div class="cg-v-nav">' +
-    '<button type="button" id="cg-v-scene-prev" title="上一场景"><i class="fa-solid fa-angles-left"></i></button>' +
-    '<button type="button" id="cg-v-zoom-out" class="cg-v-zoom-btn" title="缩小"><i class="fa-solid fa-magnifying-glass-minus"></i></button>' +
-    '<button type="button" id="cg-v-prev" title="上一张"><i class="fa-solid fa-chevron-left"></i></button>' +
-    '<span id="cg-v-idx">1/2</span>' +
-    '<button type="button" id="cg-v-next" title="下一张"><i class="fa-solid fa-chevron-right"></i></button>' +
-    '<button type="button" id="cg-v-zoom-in" class="cg-v-zoom-btn" title="放大"><i class="fa-solid fa-magnifying-glass-plus"></i></button>' +
-    '<button type="button" id="cg-v-zoom-reset" class="cg-v-zoom-btn" title="还原缩放"><i class="fa-solid fa-rotate"></i></button>' +
-    '<button type="button" id="cg-v-scene-next" title="下一场景"><i class="fa-solid fa-angles-right"></i></button>' +
-    '</div><div id="cg-v-loading"><div class="cg-v-loading-mask"></div><div class="cg-v-loading-pill"><span class="cg-v-spinner"></span><span class="cg-v-loading-text">加载中…</span></div></div>' +
-    '<button type="button" id="cg-v-close"><i class="fa-solid fa-xmark"></i></button>';
-  doc.body.appendChild(overlay);
-
-  const img = /** @type {HTMLImageElement} */ (doc.getElementById('cg-viewer-img'));
-  img.addEventListener('load', () => { if (imgOutcomeHooks.handleDone) imgOutcomeHooks.handleDone(); });
-  img.addEventListener('error', () => { if (imgOutcomeHooks.handleFail) imgOutcomeHooks.handleFail(); });
-  overlay.addEventListener('click', (e) => {
+  s.listen(img, 'load', () => imgOutcomeHooks.handleDone?.());
+  s.listen(img, 'error', () => imgOutcomeHooks.handleFail?.());
+  s.delegateActions(overlay, 'click', {
+    close: (e) => { e.stopPropagation(); closeCgViewer('close-btn'); },
+    prev: () => cgViewerStep(-1),
+    next: () => cgViewerStep(1),
+    'scene-prev': () => cgViewerJumpScene(-1),
+    'scene-next': () => cgViewerJumpScene(1),
+    'zoom-in': () => cgViewerSetZoom(viewerTransformState.zoom + 0.5),
+    'zoom-out': () => cgViewerSetZoom(viewerTransformState.zoom - 0.5),
+    'zoom-reset': () => cgViewerResetZoom(),
+  });
+  s.listen(overlay, 'click', (e) => {
     const t = asElement(e.target);
-    if (e.target === overlay || t === overlay || (t && t.closest('#cg-v-close'))) {
-      closeCgViewer(overlay);
-    }
+    if (e.target === overlay || t === overlay) closeCgViewer('backdrop');
   });
-  doc.getElementById('cg-v-close')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeCgViewer(overlay);
-  });
-  doc.getElementById('cg-v-prev')?.addEventListener('click', () => cgViewerStep(-1));
-  doc.getElementById('cg-v-next')?.addEventListener('click', () => cgViewerStep(1));
-  doc.getElementById('cg-v-scene-prev')?.addEventListener('click', () => cgViewerJumpScene(-1));
-  doc.getElementById('cg-v-scene-next')?.addEventListener('click', () => cgViewerJumpScene(1));
-  doc.getElementById('cg-v-zoom-in')?.addEventListener('click', () => cgViewerSetZoom(viewerTransformState.zoom + 0.5));
-  doc.getElementById('cg-v-zoom-out')?.addEventListener('click', () => cgViewerSetZoom(viewerTransformState.zoom - 0.5));
-  doc.getElementById('cg-v-zoom-reset')?.addEventListener('click', () => cgViewerResetZoom());
-
-  overlay.addEventListener('wheel', (e) => {
+  s.listen(overlay, 'wheel', (e) => {
     if (!overlay.classList.contains('open')) return;
     e.preventDefault();
     const now = Date.now();
@@ -209,113 +178,170 @@ function ensureCgViewerDom() {
     cgViewerStep(e.deltaY > 0 ? 1 : -1);
   }, { passive: false });
 
-  let tStart = null;
-  let tPrev = null;
-  let pinch = null;
-  let multiTouch = false;
-  overlay.addEventListener('touchstart', (e) => {
+  s.listen(overlay, 'touchstart', (e) => {
     if (!overlay.classList.contains('open')) return;
     const ts = e.touches;
     if (ts.length >= 2) {
-      multiTouch = true;
-      const dx = ts[0].clientX - ts[1].clientX;
-      const dy = ts[0].clientY - ts[1].clientY;
-      pinch = { startDist: Math.max(Math.sqrt(dx * dx + dy * dy), 1), startZoom: viewerTransformState.zoom };
-      tStart = null; tPrev = null;
-      return;
+      gestureState.multiTouch = true;
+      const dist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+      gestureState.pinch = { startDist: Math.max(dist, 1), startZoom: viewerTransformState.zoom };
+      gestureState.tStart = null;
+      gestureState.tPrev = null;
+    } else if (ts[0]) {
+      gestureState.tStart = { x: ts[0].clientX, y: ts[0].clientY };
+      gestureState.tPrev = { x: ts[0].clientX, y: ts[0].clientY };
     }
-    if (ts[0]) { tStart = { x: ts[0].clientX, y: ts[0].clientY }; tPrev = { x: ts[0].clientX, y: ts[0].clientY }; }
   }, { passive: true });
 
-  overlay.addEventListener('touchmove', (e) => {
+  s.listen(overlay, 'touchmove', (e) => {
     if (!overlay.classList.contains('open')) return;
     const ts = e.touches;
-    if (ts.length >= 2 && pinch) {
+    if (ts.length >= 2 && gestureState.pinch) {
       e.preventDefault();
-      const dx = ts[0].clientX - ts[1].clientX;
-      const dy = ts[0].clientY - ts[1].clientY;
-      const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
-      cgViewerZoomAt(pinch.startZoom * (dist / pinch.startDist), (ts[0].clientX + ts[1].clientX) / 2, (ts[0].clientY + ts[1].clientY) / 2);
+      const dist = Math.max(Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY), 1);
+      cgViewerZoomAt(gestureState.pinch.startZoom * (dist / gestureState.pinch.startDist), (ts[0].clientX + ts[1].clientX) / 2, (ts[0].clientY + ts[1].clientY) / 2);
       return;
     }
-    if (ts[0] && tStart) {
-      if (viewerTransformState.zoom > 1) { e.preventDefault(); cgViewerPan(ts[0].clientX - tPrev.x, ts[0].clientY - tPrev.y); }
-      tPrev = { x: ts[0].clientX, y: ts[0].clientY };
+    if (ts[0] && gestureState.tStart && gestureState.tPrev) {
+      if (viewerTransformState.zoom > 1) {
+        e.preventDefault();
+        cgViewerPan(ts[0].clientX - gestureState.tPrev.x, ts[0].clientY - gestureState.tPrev.y);
+      }
+      gestureState.tPrev = { x: ts[0].clientX, y: ts[0].clientY };
     }
   }, { passive: false });
 
-  overlay.addEventListener('touchend', (e) => {
+  s.listen(overlay, 'touchend', (e) => {
     if (!overlay.classList.contains('open')) return;
     const ts = e.touches;
-    if (multiTouch) {
-      if (ts.length === 1) { tStart = { x: ts[0].clientX, y: ts[0].clientY }; tPrev = { x: ts[0].clientX, y: ts[0].clientY }; }
-      else { tStart = null; tPrev = null; }
-      pinch = null;
-      if (ts.length === 0) multiTouch = false;
+    if (gestureState.multiTouch) {
+      gestureState.tStart = ts.length === 1 ? { x: ts[0].clientX, y: ts[0].clientY } : null;
+      gestureState.tPrev = ts.length === 1 ? { x: ts[0].clientX, y: ts[0].clientY } : null;
+      gestureState.pinch = null;
+      if (ts.length === 0) gestureState.multiTouch = false;
       return;
     }
     const t = e.changedTouches[0];
-    if (t && viewerTransformState.zoom <= 1 && tStart) {
-      const dx = t.clientX - tStart.x;
-      const dy = t.clientY - tStart.y;
+    if (t && viewerTransformState.zoom <= 1 && gestureState.tStart) {
+      const dx = t.clientX - gestureState.tStart.x;
+      const dy = t.clientY - gestureState.tStart.y;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) cgViewerStep(dx < 0 ? 1 : -1);
     }
-    tStart = null; tPrev = null;
+    gestureState.tStart = null;
+    gestureState.tPrev = null;
   }, { passive: true });
 
-  let mDrag = null;
-  img.addEventListener('mousedown', (e) => {
+  s.listen(overlay, 'touchcancel', resetGestureState, { passive: true });
+  s.listen(img, 'mousedown', (e) => {
     if (!overlay.classList.contains('open') || viewerTransformState.zoom <= 1) return;
     e.preventDefault();
-    mDrag = { x: e.clientX, y: e.clientY };
+    gestureState.mDrag = { x: e.clientX, y: e.clientY };
     img.style.cursor = 'grabbing';
   });
-  const handleMouseMove = (e) => { if (!mDrag) return; cgViewerPan(e.clientX - mDrag.x, e.clientY - mDrag.y); mDrag.x = e.clientX; mDrag.y = e.clientY; };
-  const handleMouseUp = () => { if (!mDrag) return; mDrag = null; img.style.cursor = viewerTransformState.zoom > 1 ? 'grab' : 'zoom-in'; };
-  const handleKeyDown = (e) => {
-    if (!overlay.classList.contains('open')) return;
-    const tg = e.target && /** @type {HTMLElement} */ (e.target).tagName;
-    if (tg === 'INPUT' || tg === 'TEXTAREA' || (e.target && /** @type {HTMLElement} */ (e.target).isContentEditable)) return;
-    if (e.key === 'ArrowLeft') { e.preventDefault(); cgViewerStep(-1); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); cgViewerStep(1); }
-    else if (e.key === 'Escape') closeCgViewer(overlay);
-  };
-  doc.addEventListener('mousemove', handleMouseMove);
-  doc.addEventListener('mouseup', handleMouseUp);
-  doc.addEventListener('keydown', handleKeyDown);
-  viewerDocCleanups.push(() => {
-    doc.removeEventListener('mousemove', handleMouseMove);
-    doc.removeEventListener('mouseup', handleMouseUp);
-    doc.removeEventListener('keydown', handleKeyDown);
-  });
-
-  img.addEventListener('dblclick', (e) => {
+  s.listen(img, 'dblclick', (e) => {
     if (!overlay.classList.contains('open')) return;
     e.preventDefault();
     cgViewerSetZoom(viewerTransformState.zoom > 1 ? 1 : 2.5);
   });
+}
+
+function ensureCgViewerDom() {
+  const doc = getHostDoc();
+  if (!doc || !doc.body) return null;
+  let overlay = doc.getElementById('cg-viewer');
+  if (overlay) {
+    if (!domDisposables || domDisposables._disposed) {
+      const existingImg = /** @type {HTMLImageElement | null} */ (doc.getElementById('cg-viewer-img'));
+      if (existingImg) bindViewerDomListeners(overlay, existingImg);
+    }
+    return overlay;
+  }
+
+  overlay = doc.createElement('div');
+  overlay.id = 'cg-viewer';
+  overlay.innerHTML =
+    '<img id="cg-viewer-img" alt=""><div id="cg-v-scene-name"></div><div class="cg-v-nav">' +
+    '<button type="button" id="cg-v-scene-prev" data-action="scene-prev" title="上一场景"><i class="fa-solid fa-angles-left"></i></button>' +
+    '<button type="button" id="cg-v-zoom-out" data-action="zoom-out" class="cg-v-zoom-btn" title="缩小"><i class="fa-solid fa-magnifying-glass-minus"></i></button>' +
+    '<button type="button" id="cg-v-prev" data-action="prev" title="上一张"><i class="fa-solid fa-chevron-left"></i></button>' +
+    '<span id="cg-v-idx">1/2</span>' +
+    '<button type="button" id="cg-v-next" data-action="next" title="下一张"><i class="fa-solid fa-chevron-right"></i></button>' +
+    '<button type="button" id="cg-v-zoom-in" data-action="zoom-in" class="cg-v-zoom-btn" title="放大"><i class="fa-solid fa-magnifying-glass-plus"></i></button>' +
+    '<button type="button" id="cg-v-zoom-reset" data-action="zoom-reset" class="cg-v-zoom-btn" title="还原缩放"><i class="fa-solid fa-rotate"></i></button>' +
+    '<button type="button" id="cg-v-scene-next" data-action="scene-next" title="下一场景"><i class="fa-solid fa-angles-right"></i></button>' +
+    '</div><div id="cg-v-loading"><div class="cg-v-loading-mask"></div><div class="cg-v-loading-pill"><span class="cg-v-spinner"></span><span class="cg-v-loading-text">加载中…</span></div></div>' +
+    '<button type="button" id="cg-v-close" data-action="close" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>';
+  doc.body.appendChild(overlay);
+  bindViewerDomListeners(overlay, /** @type {HTMLImageElement} */ (doc.getElementById('cg-viewer-img')));
   return overlay;
 }
 
 export function showCgViewer(src) {
+  const doc = getHostDoc();
   const overlay = ensureCgViewerDom();
-  if (!overlay) return;
+  if (!doc || !overlay) return;
   const info = parseSrc(src);
   if (!info) return;
   try { cgState.cheatUnlock = readCheatUnlock(); } catch { /* ignore */ }
   cgViewerList = cgViewerBuildList(info);
-  if (!cgViewerList.length) { notify('info', '当前角色没有已解锁的场景'); return; }
+  if (!cgViewerList.length) {
+    if (uiHooks.isPanelVisible?.()) showToast('当前角色没有已解锁的场景', { type: 'info' });
+    else notify('info', '当前角色没有已解锁的场景');
+    return;
+  }
+
   overlay.dataset.info = JSON.stringify(info);
   const pos = cgViewerList.findIndex((x) => x.场景 === info.场景 && x.编号 === info.编号);
   cgViewerPos = pos < 0 ? 0 : pos;
+  resetGestureState();
   cgViewerResetZoom();
+
+  const img = /** @type {HTMLImageElement | null} */ (doc.getElementById('cg-viewer-img'));
+  const sessionStore = new DisposableStore();
+  sessionStore.listen(doc, 'mousemove', (e) => {
+    if (!gestureState.mDrag) return;
+    cgViewerPan(e.clientX - gestureState.mDrag.x, e.clientY - gestureState.mDrag.y);
+    gestureState.mDrag.x = e.clientX;
+    gestureState.mDrag.y = e.clientY;
+  });
+  const endDrag = () => {
+    if (!gestureState.mDrag) return;
+    gestureState.mDrag = null;
+    if (img) img.style.cursor = viewerTransformState.zoom > 1 ? 'grab' : 'zoom-in';
+  };
+  sessionStore.listen(doc, 'mouseup', endDrag);
+  const hw = getHostWin();
+  if (hw && hw !== doc && typeof hw.addEventListener === 'function') sessionStore.listen(hw, 'blur', endDrag);
+  sessionStore.listen(doc, 'keydown', (e) => {
+    if (!overlay.classList.contains('open') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const targetEl = asElement(e.target);
+    const tg = targetEl?.tagName;
+    if (tg === 'INPUT' || tg === 'TEXTAREA' || targetEl?.isContentEditable) return;
+    e.preventDefault();
+    cgViewerStep(e.key === 'ArrowLeft' ? -1 : 1);
+  });
+  bindOverlayStackEscape(sessionStore, {
+    doc,
+    isActive: () => overlay.classList.contains('open') && getDefaultOverlayStack().getTop()?.id === 'cg-viewer',
+  });
+
+  pushOverlay({
+    id: 'cg-viewer',
+    el: overlay,
+    kind: 'lightbox',
+    layer: 'host-viewer',
+    openClass: 'open',
+    removeOnClose: false,
+    lockScrollEl: doc.body,
+    disposables: sessionStore,
+    onClose: () => cleanupViewerSession(overlay),
+  });
   cgViewerShowPos();
-  overlay.classList.add('open');
 }
 
 export function destroyCgViewer() {
-  abortViewerFetch();
-  revokeViewerBlob();
-  while (viewerDocCleanups.length) { try { viewerDocCleanups.pop()(); } catch { /* ignore */ } }
+  closeOverlay('cg-viewer', { immediate: true, restoreFocus: false });
+  cleanupViewerSession(getHostDoc()?.getElementById('cg-viewer'));
+  if (domDisposables) { domDisposables.dispose(); domDisposables = null; }
   try { getHostDoc()?.getElementById('cg-viewer')?.remove(); } catch { /* ignore */ }
 }

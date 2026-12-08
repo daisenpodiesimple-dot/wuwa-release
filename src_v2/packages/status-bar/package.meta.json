@@ -1,0 +1,13 @@
+{
+  "name": "status_bar",
+  "displayName": "浪潮状态栏",
+  "kind": "script",
+  "enabled": true,
+  "version": "2.1.0",
+  "entry": "index.js",
+  "verifyToken": "__WUWA_STATUS_BAR_READY__",
+  "localCardScriptFile": "状态栏.js",
+  "allowLargeDataFiles": [
+    "data/portraits.js"
+  ]
+}

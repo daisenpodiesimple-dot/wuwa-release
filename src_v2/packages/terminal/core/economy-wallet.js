@@ -3,78 +3,49 @@
  * @description 贝币原子读写、MVU 只读账本 `_贝币账本` 滚动维护、本地完整流水与二倍均值真随机红包分账
  */
 
-import {
-  DEFAULT_SHELL_CREDITS,
-  MAX_MVU_LEDGER_ENTRIES,
-  clampShellCredits,
-  resolvePlayerShellCredits,
-  formatShellCredits,
-} from '../../../shared/contracts/economy-constants.js';
-import {
-  getHostWin,
-  apiGetVariables,
-  apiInsertOrAssignVariables,
-  generateUUID,
-} from './host-env.js';
-import { uiHooks, withStoreLock } from './state.js';
+import { clampShellCredits, DEFAULT_SHELL_CREDITS, formatShellCredits, MAX_MVU_LEDGER_ENTRIES, resolvePlayerShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { apiGetVariables, apiInsertOrAssignVariables, generateUUID, getHostWin } from './host-env.js';
+import { sharedQueue, uiHooks, uiState } from './state.js';
 import { getCurrentGameTime } from './time-quote.js';
+import { STORE_LOCK_DOMAINS, withDomainLock } from './services/store-kit.js';
+import { emitMvuUpdated, mutateMvu, readMvuSnapshot } from './services/mvu-bridge.js';
+import { formatSolarisCompactTime } from './services/time-kit.js';
+import { shuffleArray } from './services/text-id-kit.js';
 
 const WALLET_LEDGER_KEY = 'fx_wallet_ledger';
 
-function getMvuApi() {
+let boundMvuListenerHost = null;
+
+/** 监听来自状态栏等非终端侧的 MVU 更新事件，刷新钱包与顶栏状态 */
+export function ensureTerminalMvuUpdatedListener() {
   const hw = getHostWin();
-  return hw?.Mvu || globalThis.Mvu || null;
+  if (!hw || typeof hw.addEventListener !== 'function' || boundMvuListenerHost === hw) return;
+  try { sharedQueue._mvuUpdatedCleanup?.(); } catch { /* ignore */ }
+  const onMvuUpdated = (ev) => {
+    if (uiState.disposed || ev?.detail?.source === 'terminal') return;
+    try {
+      uiHooks.refreshWalletBalanceUI?.();
+      uiHooks.updateCurrentTimeBarUI?.();
+      if (uiState.currentChatChar) uiHooks.updateChatRelBarUI?.(uiState.currentChatChar);
+    } catch { /* ignore */ }
+  };
+  hw.addEventListener('wuwa:mvu-updated', onMvuUpdated);
+  boundMvuListenerHost = hw;
+  sharedQueue._mvuUpdatedCleanup = () => { try { hw.removeEventListener?.('wuwa:mvu-updated', onMvuUpdated); } catch { /* ignore */ } };
 }
+ensureTerminalMvuUpdatedListener();
 
-function readLatestMvu() {
-  try {
-    const mvu = getMvuApi();
-    if (mvu && typeof mvu.getMvuData === 'function') {
-      const data = mvu.getMvuData({ type: 'message', message_id: -1 });
-      if (data?.stat_data) return { mvu, data };
-    }
-  } catch { /* ignore */ }
-  try {
-    const raw = apiGetVariables({ type: 'message', message_id: -1 });
-    if (raw?.stat_data) return { mvu: null, data: raw };
-  } catch { /* ignore */ }
-  return { mvu: null, data: null };
-}
-
-async function writeLatestMvu(mvu, mvuData) {
-  if (!mvuData?.stat_data) return false;
-  try {
-    const hw = getHostWin();
-    const calcFn =
-      (hw && typeof hw.calculateStoryLogic === 'function' && hw.calculateStoryLogic) ||
-      (typeof globalThis.calculateStoryLogic === 'function' && globalThis.calculateStoryLogic) ||
-      null;
-    if (calcFn) {
-      mvuData.stat_data = calcFn(mvuData.stat_data) || mvuData.stat_data;
-    }
-  } catch { /* ignore */ }
-  try {
-    if (mvu && typeof mvu.replaceMvuData === 'function') {
-      await mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
-      return true;
-    }
-  } catch { /* fallback below */ }
-  try {
-    await apiInsertOrAssignVariables({ stat_data: mvuData.stat_data }, { type: 'message', message_id: -1 });
-    return true;
-  } catch {
-    return false;
-  }
+/** 终端成功写回 MVU 后向宿主派发同步事件，通知状态栏即时重绘 */
+export function emitTerminalMvuUpdated(statData) {
+  emitMvuUpdated(statData, 'terminal');
 }
 
 export function getPlayerBalance() {
-  const { data } = readLatestMvu();
-  return resolvePlayerShellCredits(data?.stat_data);
+  return resolvePlayerShellCredits(readMvuSnapshot().statData);
 }
 
 export function getPlayerDebts() {
-  const { data } = readLatestMvu();
-  const d = data?.stat_data?.['玩家']?.['债务'];
+  const d = readMvuSnapshot().statData?.['玩家']?.['债务'];
   return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
 }
 
@@ -84,13 +55,6 @@ export function getWalletLedger() {
     if (Array.isArray(raw)) return raw;
   } catch { /* ignore */ }
   return [];
-}
-
-function formatCompactLedgerTime(gameTime) {
-  const s = String(gameTime || getCurrentGameTime() || '').trim();
-  const m = s.match(/(\d+月\d+日).*?(\d{1,2}:\d{2})/);
-  if (m) return `${m[1]} ${m[2]}`;
-  return s.slice(0, 18) || '近期';
 }
 
 /**
@@ -111,40 +75,52 @@ export async function applyWalletTransaction({
   const rawAmt = Math.round(Number(delta) || 0);
   if (!rawAmt) return { ok: false, reason: '金额无效', balance: getPlayerBalance() };
 
-  return withStoreLock(async () => {
-    const { mvu, data } = readLatestMvu();
-    if (!data?.stat_data) {
+  return withDomainLock(STORE_LOCK_DOMAINS.WALLET, async () => {
+    let prevCur = DEFAULT_SHELL_CREDITS;
+    let settledAmt = rawAmt;
+    let nextBal = DEFAULT_SHELL_CREDITS;
+    let gameTime = '';
+    let ledgerEntryText = '';
+
+    const mvuRes = await mutateMvu((statData) => {
+      if (!statData['玩家'] || typeof statData['玩家'] !== 'object') {
+        statData['玩家'] = {};
+      }
+      const player = statData['玩家'];
+      const cur = resolvePlayerShellCredits(statData);
+      prevCur = cur;
+      let amt = rawAmt;
+      let next = cur + amt;
+      if (next < 0) {
+        if (!allowClamp) return { commit: false, result: { ok: false, reason: '贝币余额不足', balance: cur } };
+        if (cur === 0) return { commit: false, result: { ok: true, balance: 0, prevBalance: 0 } };
+        amt = -cur;
+        next = 0;
+      }
+
+      gameTime = getCurrentGameTime();
+      const shortT = formatSolarisCompactTime(gameTime);
+      const signStr = amt > 0 ? `+${formatShellCredits(amt)}` : `-${formatShellCredits(Math.abs(amt))}`;
+      ledgerEntryText =
+        mvuLine ||
+        `[${shortT}] ${String(summary || '终端结算').trim()} | ${signStr}贝币 | 终端已结算`;
+
+      player['贝币'] = clampShellCredits(next, 0);
+      const prevMvuLedger = Array.isArray(player['_贝币账本']) ? player['_贝币账本'].slice() : [];
+      prevMvuLedger.push(ledgerEntryText);
+      player['_贝币账本'] = prevMvuLedger.slice(-MAX_MVU_LEDGER_ENTRIES);
+
+      settledAmt = amt;
+      nextBal = player['贝币'];
+      return true;
+    });
+
+    if (mvuRes.reason === 'missing_stat_data') {
       return { ok: false, reason: '未读取到存档状态', balance: DEFAULT_SHELL_CREDITS };
     }
-    if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
-      data.stat_data['玩家'] = {};
-    }
-    const player = data.stat_data['玩家'];
-    const cur = resolvePlayerShellCredits(data.stat_data);
-    let amt = rawAmt;
-    let next = cur + amt;
-    if (next < 0) {
-      if (!allowClamp) return { ok: false, reason: '贝币余额不足', balance: cur };
-      if (cur === 0) return { ok: true, balance: 0, prevBalance: 0 };
-      amt = -cur;
-      next = 0;
-    }
-
-    const gameTime = getCurrentGameTime();
-    const shortT = formatCompactLedgerTime(gameTime);
-    const signStr = amt > 0 ? `+${formatShellCredits(amt)}` : `-${formatShellCredits(Math.abs(amt))}`;
-    const ledgerEntryText =
-      mvuLine ||
-      `[${shortT}] ${String(summary || '终端结算').trim()} | ${signStr}贝币 | 终端已结算`;
-
-    player['贝币'] = clampShellCredits(next, 0);
-    const prevMvuLedger = Array.isArray(player['_贝币账本']) ? player['_贝币账本'].slice() : [];
-    prevMvuLedger.push(ledgerEntryText);
-    player['_贝币账本'] = prevMvuLedger.slice(-MAX_MVU_LEDGER_ENTRIES);
-
-    const saved = await writeLatestMvu(mvu, data);
-    if (!saved) {
-      return { ok: false, reason: '余额写回失败', balance: cur };
+    if (mvuRes.skipped) return mvuRes.result;
+    if (!mvuRes.ok) {
+      return { ok: false, reason: '余额写回失败', balance: prevCur };
     }
 
     try {
@@ -153,21 +129,18 @@ export async function applyWalletTransaction({
         id: generateUUID(),
         time: gameTime,
         ts: Date.now(),
-        delta: amt,
-        balanceAfter: player['贝币'],
+        delta: settledAmt,
+        balanceAfter: nextBal,
         summary: String(summary || '终端结算').trim(),
         category,
         counterpart: String(counterpart || '').trim(),
         refId: String(refId || '').trim(),
       });
-      await apiInsertOrAssignVariables(
-        { [WALLET_LEDGER_KEY]: localList },
-        { type: 'chat' }
-      );
+      await apiInsertOrAssignVariables({ [WALLET_LEDGER_KEY]: localList }, { type: 'chat' });
     } catch { /* ignore */ }
 
     try { uiHooks.refreshWalletBalanceUI?.(); } catch { /* ignore */ }
-    return { ok: true, balance: player['贝币'], prevBalance: cur, mvuLine: ledgerEntryText };
+    return { ok: true, balance: nextBal, prevBalance: prevCur, mvuLine: ledgerEntryText };
   });
 }
 
@@ -186,30 +159,32 @@ function resolveRoleKeysEntry(rolesObj, roleKeys = []) {
 export async function syncTransferGiftRecord({ roleKeys = [], op = 'add', giftKey = '', giftValue = '' }) {
   const cleanKey = String(giftKey || '').trim();
   if (!cleanKey) return false;
-  return withStoreLock(async () => {
-    const { mvu, data } = readLatestMvu();
-    const role = resolveRoleKeysEntry(data?.stat_data?.['角色'], roleKeys);
-    if (!role) return false;
+  return withDomainLock(STORE_LOCK_DOMAINS.WALLET, async () => {
+    const mvuRes = await mutateMvu((statData) => {
+      const role = resolveRoleKeysEntry(statData['角色'], roleKeys);
+      if (!role) return false;
 
-    if (op === 'remove') {
-      const gifts = role['收到赠礼'];
-      if (!gifts || typeof gifts !== 'object' || !(cleanKey in gifts)) return false;
-      delete gifts[cleanKey];
-      if (Object.keys(gifts).length === 0) delete role['收到赠礼'];
-      return writeLatestMvu(mvu, data);
-    }
+      if (op === 'remove') {
+        const gifts = role['收到赠礼'];
+        if (!gifts || typeof gifts !== 'object' || !(cleanKey in gifts)) return false;
+        delete gifts[cleanKey];
+        if (Object.keys(gifts).length === 0) delete role['收到赠礼'];
+        return true;
+      }
 
-    if (!role['收到赠礼'] || typeof role['收到赠礼'] !== 'object' || Array.isArray(role['收到赠礼'])) {
-      role['收到赠礼'] = {};
-    }
-    let finalKey = cleanKey;
-    let idx = 2;
-    while (finalKey in role['收到赠礼'] && role['收到赠礼'][finalKey] !== giftValue) {
-      finalKey = `${cleanKey}_${idx++}`;
-    }
-    role['收到赠礼'][finalKey] = String(giftValue || '').trim();
-    const ok = await writeLatestMvu(mvu, data);
-    return ok ? finalKey : false;
+      if (!role['收到赠礼'] || typeof role['收到赠礼'] !== 'object' || Array.isArray(role['收到赠礼'])) {
+        role['收到赠礼'] = {};
+      }
+      let finalKey = cleanKey;
+      let idx = 2;
+      while (finalKey in role['收到赠礼'] && role['收到赠礼'][finalKey] !== giftValue) {
+        finalKey = `${cleanKey}_${idx++}`;
+      }
+      role['收到赠礼'][finalKey] = String(giftValue || '').trim();
+      return finalKey;
+    });
+    if (!mvuRes.ok || mvuRes.skipped) return false;
+    return op === 'remove' ? true : mvuRes.result;
   });
 }
 
@@ -231,15 +206,16 @@ export async function rollbackAndEraseLedgerEntries({
     return { ok: true, balance: getPlayerBalance() };
   }
 
-  return withStoreLock(async () => {
-    const { mvu, data } = readLatestMvu();
+  return withDomainLock(STORE_LOCK_DOMAINS.WALLET, async () => {
+    let prevBal = DEFAULT_SHELL_CREDITS;
     let finalBal = DEFAULT_SHELL_CREDITS;
-    if (data?.stat_data) {
-      if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
-        data.stat_data['玩家'] = {};
+    const mvuRes = await mutateMvu((statData) => {
+      if (!statData['玩家'] || typeof statData['玩家'] !== 'object') {
+        statData['玩家'] = {};
       }
-      const player = data.stat_data['玩家'];
-      const cur = resolvePlayerShellCredits(data.stat_data);
+      const player = statData['玩家'];
+      const cur = resolvePlayerShellCredits(statData);
+      prevBal = cur;
       let mvuDirty = false;
 
       if (rawAmt !== 0) {
@@ -260,7 +236,7 @@ export async function rollbackAndEraseLedgerEntries({
         }
       }
 
-      const rolesObj = data.stat_data['角色'];
+      const rolesObj = statData['角色'];
       gifts.forEach(({ roleKeys = [], giftKey }) => {
         const role = resolveRoleKeysEntry(rolesObj, roleKeys);
         const curGifts = role?.['收到赠礼'];
@@ -271,7 +247,15 @@ export async function rollbackAndEraseLedgerEntries({
         }
       });
 
-      if (mvuDirty) await writeLatestMvu(mvu, data);
+      return mvuDirty ? true : false;
+    });
+
+    if (!mvuRes?.ok) {
+      return {
+        ok: false,
+        reason: mvuRes?.reason === 'missing_stat_data' ? '未读取到存档状态' : (mvuRes?.reason || '回滚写回失败'),
+        balance: mvuRes?.reason === 'missing_stat_data' ? DEFAULT_SHELL_CREDITS : prevBal,
+      };
     }
 
     if (refSet.size > 0) {
@@ -304,48 +288,47 @@ export async function grantBountyBonusItems(bonusItems = [], { detailed = false 
   const wrap = (ok, granted = []) => (detailed ? { ok, granted } : granted);
   const list = Array.isArray(bonusItems) ? bonusItems.filter((x) => x && x.name) : [];
   if (list.length === 0) return wrap(true, []);
-  return withStoreLock(async () => {
-    const { mvu, data } = readLatestMvu();
-    if (!data?.stat_data) return wrap(false, []);
-    if (!data.stat_data['玩家'] || typeof data.stat_data['玩家'] !== 'object') {
-      data.stat_data['玩家'] = {};
-    }
-    const player = data.stat_data['玩家'];
-    const granted = [];
-    for (const item of list) {
-      const safeName = sanitizeMvuDictKey(item.name);
-      if (!safeName) continue;
-      if (item.target === 'asset') {
-        if (!player['资产'] || typeof player['资产'] !== 'object' || Array.isArray(player['资产'])) {
-          player['资产'] = {};
-        }
-        if (!(safeName in player['资产'])) {
-          player['资产'][safeName] = String(item.desc || '委托酬谢资产').trim().slice(0, 40);
-          granted.push(safeName);
-        }
-      } else {
-        if (!player['物品栏'] || typeof player['物品栏'] !== 'object' || Array.isArray(player['物品栏'])) {
-          player['物品栏'] = {};
-        }
-        const qty = Math.max(1, Math.round(Number(item.qty) || 1));
-        const prev = player['物品栏'][safeName];
-        if (prev && typeof prev === 'object') {
-          prev['数量'] = Math.max(1, Math.round(Number(prev['数量']) || 0) + qty);
-        } else {
-          player['物品栏'][safeName] = {
-            数量: qty,
-            描述: String(item.desc || '委托附赠品').trim().slice(0, 40),
-            类型: String(item.category || '杂物').trim() || '杂物',
-          };
-        }
-        granted.push(qty > 1 ? `${safeName}×${qty}` : safeName);
+  return withDomainLock(STORE_LOCK_DOMAINS.WALLET, async () => {
+    const mvuRes = await mutateMvu((statData) => {
+      if (!statData['玩家'] || typeof statData['玩家'] !== 'object') {
+        statData['玩家'] = {};
       }
-    }
-    if (granted.length > 0) {
-      const saved = await writeLatestMvu(mvu, data);
-      if (!saved) return wrap(false, []);
-    }
-    return wrap(true, granted);
+      const player = statData['玩家'];
+      const granted = [];
+      for (const item of list) {
+        const safeName = sanitizeMvuDictKey(item.name);
+        if (!safeName) continue;
+        if (item.target === 'asset') {
+          if (!player['资产'] || typeof player['资产'] !== 'object' || Array.isArray(player['资产'])) {
+            player['资产'] = {};
+          }
+          if (!(safeName in player['资产'])) {
+            player['资产'][safeName] = String(item.desc || '委托酬谢资产').trim().slice(0, 40);
+            granted.push(safeName);
+          }
+        } else {
+          if (!player['物品栏'] || typeof player['物品栏'] !== 'object' || Array.isArray(player['物品栏'])) {
+            player['物品栏'] = {};
+          }
+          const qty = Math.max(1, Math.round(Number(item.qty) || 1));
+          const prev = player['物品栏'][safeName];
+          if (prev && typeof prev === 'object') {
+            prev['数量'] = Math.max(1, Math.round(Number(prev['数量']) || 0) + qty);
+          } else {
+            player['物品栏'][safeName] = {
+              数量: qty,
+              描述: String(item.desc || '委托附赠品').trim().slice(0, 40),
+              类型: String(item.category || '杂物').trim() || '杂物',
+            };
+          }
+          granted.push(qty > 1 ? `${safeName}×${qty}` : safeName);
+        }
+      }
+      return granted.length > 0 ? granted : false;
+    });
+    if (mvuRes.skipped) return wrap(true, []);
+    if (!mvuRes.ok) return wrap(false, []);
+    return wrap(true, mvuRes.result || []);
   });
 }
 
@@ -379,9 +362,5 @@ export function splitRedPacketAmounts(total, count, mode = 'lucky') {
   }
   out.push(Math.max(1, remainAmount));
   // 打乱顺序，避免末尾份额特征明显
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
+  return shuffleArray(out, { inPlace: true });
 }

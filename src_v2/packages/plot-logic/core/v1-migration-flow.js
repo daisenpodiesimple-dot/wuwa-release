@@ -16,7 +16,8 @@ import {
 } from './host-env.js';
 import { calculateStoryLogic } from './story-calculator.js';
 import { syncInjections } from './prompt-injections.js';
-import { plotRuntimeState } from './manual-actions.js';
+import { plotRuntimeState, syncPlotRuntimeFlags } from './manual-actions.js';
+import { emitRuntimeEvent } from './runtime-events.js';
 
 let isMigrating = false;
 let lastErrorAt = 0;
@@ -84,7 +85,9 @@ export async function runV1AutoMigration(hooks = {}, options = {}) {
 
     await replaceMvuMessage(freshMvuData, -1);
     syncInjections(processedStat);
+    syncPlotRuntimeFlags(processedStat, 'V1 存档自动迁移');
     hooks.onUiUpdate?.(processedStat);
+    emitRuntimeEvent('state-updated', { statData: processedStat, actionLabel: 'V1 存档自动迁移' });
     notifyStatusBarMigrated(processedStat);
 
     console.log(

@@ -1,0 +1,157 @@
+/**
+ * @file companion.js
+ * @description 伴星任务元数据契约与纯函数计算工具（共享于 plot-logic / regex-opening / terminal）
+ */
+
+export const COMPANION_TITLE_RE = /^(.+?)伴星[-—–：:\s]+(.+)$/;
+
+export const BUILTIN_COMPANIONS = [
+  { character: '吟霖', title: '此际我独行', sourceVer: '1.0', unlockAtVer: '1.0' },
+  { character: '长离', title: '离火弈长生', sourceVer: '1.1', unlockAtVer: '1.1' },
+  { character: '折枝', title: '自问丹青', sourceVer: '1.2', unlockAtVer: '1.2' },
+  { character: '安可', title: '小小羊咩大冒险', sourceVer: '1.3', unlockAtVer: '1.3' },
+  { character: '椿', title: '小径分叉的星海', sourceVer: '1.4', unlockAtVer: '1.3' },
+  { character: '珂莱塔', title: '如果在雨夜，一个家族', sourceVer: '2.0', unlockAtVer: '2.0' },
+  { character: '洛可可', title: '今夜星光灿烂', sourceVer: '2.0', unlockAtVer: '2.0' },
+  { character: '坎特蕾拉', title: '幽夜幻梦', sourceVer: '2.2', unlockAtVer: '2.2' },
+  { character: '赞妮', title: '夜行的焰光', sourceVer: '2.3', unlockAtVer: '2.3' },
+];
+
+function parseVersionTuple(ver) {
+  const cleaned = String(ver ?? '').trim().replace(/^v/i, '');
+  const m = cleaned.match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  if (!m) return [0, 0, 0];
+  return [
+    parseInt(m[1], 10) || 0,
+    parseInt(m[2] || '0', 10) || 0,
+    parseInt(m[3] || '0', 10) || 0,
+  ];
+}
+
+function toSmartBool(val) {
+  if (val === true || val === 1) return true;
+  if (typeof val === 'string') {
+    const lower = val.toLowerCase().trim();
+    return lower === 'true' || lower === 'yes' || lower === '1';
+  }
+  return false;
+}
+
+/**
+ * 比较两个版本号字符串（支持 '1.0' / 'v2.3' / '9.0'）
+ * @param {string} a
+ * @param {string} b
+ * @returns {-1 | 0 | 1}
+ */
+export function compareVersionStr(a, b) {
+  const pa = parseVersionTuple(a);
+  const pb = parseVersionTuple(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va < vb) return -1;
+    if (va > vb) return 1;
+  }
+  return 0;
+}
+
+/**
+ * 判断指定角色的伴星任务是否已完成
+ * @param {Record<string, any> | null | undefined} statData
+ * @param {string} character
+ * @returns {boolean}
+ */
+export function isCompanionCompleted(statData, character) {
+  const key = String(character || '').trim();
+  if (!key || !statData || typeof statData !== 'object') return false;
+  const completedMap = statData.剧情?.已完成伴星 || statData.已完成伴星;
+  if (!completedMap || typeof completedMap !== 'object') return false;
+  return toSmartBool(completedMap[key]);
+}
+
+/**
+ * 计算目标版本之前（严格小于 targetVersion）应自动解锁完成的伴星映射
+ * @param {string} targetVersion
+ * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
+ * @returns {Record<string, boolean>}
+ */
+export function computeAutoCompletedCompanions(targetVersion, companionList = BUILTIN_COMPANIONS) {
+  const target = String(targetVersion || '').trim();
+  if (!target) return {};
+  const list = Array.isArray(companionList) && companionList.length > 0
+    ? companionList
+    : BUILTIN_COMPANIONS;
+  const out = {};
+  for (const item of list) {
+    const ch = String(item?.character || '').trim();
+    const srcVer = String(item?.sourceVer || item?.version || '').trim();
+    if (!ch || !srcVer) continue;
+    if (compareVersionStr(srcVer, target) < 0) {
+      out[ch] = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * 获取在指定版本结束/进入后日谈时新解锁且尚未完成的伴星列表
+ * @param {string} versionStr
+ * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
+ * @param {Record<string, any>} [completedMap={}]
+ * @returns {Array<Record<string, any>>}
+ */
+export function getCompanionsUnlockedAtVersion(
+  versionStr,
+  companionList = BUILTIN_COMPANIONS,
+  completedMap = {}
+) {
+  const ver = String(versionStr || '').trim();
+  if (!ver) return [];
+  const list = Array.isArray(companionList) && companionList.length > 0
+    ? companionList
+    : BUILTIN_COMPANIONS;
+  const done = completedMap && typeof completedMap === 'object' ? completedMap : {};
+  return list.filter((item) => {
+    const ch = String(item?.character || '').trim();
+    const unlockVer = String(item?.unlockAtVer || item?.sourceVer || '').trim();
+    if (!ch || !unlockVer) return false;
+    return compareVersionStr(unlockVer, ver) === 0 && !toSmartBool(done[ch]);
+  });
+}
+
+/**
+ * 汇总全部伴星的解锁与完成状态列表
+ * @param {string} currentVersionStr
+ * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
+ * @param {Record<string, any>} [completedMap={}]
+ * @returns {Array<Record<string, any>>}
+ */
+export function getCompanionStatusList(
+  currentVersionStr,
+  companionList = BUILTIN_COMPANIONS,
+  completedMap = {}
+) {
+  const ver = String(currentVersionStr || '').trim();
+  const list = Array.isArray(companionList) && companionList.length > 0
+    ? companionList
+    : BUILTIN_COMPANIONS;
+  const done = completedMap && typeof completedMap === 'object' ? completedMap : {};
+  return list.map((item) => {
+    const ch = String(item?.character || '').trim();
+    const sourceVer = String(item?.sourceVer || item?.unlockAtVer || '1.0').trim();
+    const unlockAtVer = String(item?.unlockAtVer || sourceVer).trim();
+    const completed = Boolean(ch && toSmartBool(done[ch]));
+    const unlocked = completed || (ver ? compareVersionStr(unlockAtVer, ver) <= 0 : false);
+    const isNewThisVersion = Boolean(ver && !completed && compareVersionStr(unlockAtVer, ver) === 0);
+    return {
+      ...item,
+      character: ch,
+      sourceVer,
+      unlockAtVer,
+      completed,
+      unlocked,
+      isNewThisVersion,
+    };
+  });
+}

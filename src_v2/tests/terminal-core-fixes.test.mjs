@@ -139,7 +139,7 @@ beforeEach(() => {
     showBallNotify: () => {}, renderChatMessages: () => {}, buildContactList: () => {},
     updateFloatingBallBadge: () => {}, updateChatRelBarUI: () => {}, restoreDraftFromMessages: () => {},
     updateSendButtonIcon: () => {}, renderBountyView: () => {}, updateDiscoverBadge: () => {},
-    renderCheckpointsMonitor: () => {}, isPanelVisible: () => false,
+    renderCheckpointsMonitor: () => {}, isPanelVisible: () => false, confirmDialog: undefined,
   });
 });
 
@@ -468,8 +468,12 @@ test('send-delete: fxEditMessage awaits cleanup/rollback before resolving, notif
   };
   mockEnv.mvuData.stat_data['角色']['秧秧']['对主角关系']['好感度'] = 51;
 
+  // 未注册 uiHooks.confirmDialog 时，破坏性撤回操作安全中止
+  await fxEditMessage('秧秧', 'No.001');
+  assert.equal(mockEnv.chatVars.feixun_logs['秧秧'].length, 2);
+
   let confirmCalls = 0;
-  globalThis.confirm = () => { confirmCalls++; return true; };
+  uiHooks.confirmDialog = async () => { confirmCalls++; return true; };
 
   const p1 = fxEditMessage('秧秧', 'No.001');
   const p2 = fxEditMessage('秧秧', 'No.001');

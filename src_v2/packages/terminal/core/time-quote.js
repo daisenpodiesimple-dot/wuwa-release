@@ -12,7 +12,6 @@ import {
   getPlayerName,
   apiGetVariables,
   apiGetLastMessageId,
-  apiInsertOrAssignVariables,
 } from './host-env.js';
 import { uiHooks } from './state.js';
 import {
@@ -22,10 +21,18 @@ import {
   getFxUserProfile,
 } from './storage-config.js';
 import { fxImgMemCache } from './image-cache.js';
-
-const FX_TIME_REGEX = /^(?:新历|第)\d+年\s*\d+月\d+日/;
-const FX_MONTH_DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const FX_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+import {
+  validateSolarisTime,
+  parseSolarisTime,
+  formatSolarisShortTime,
+  shiftGameTimeMinutes,
+  shouldShowTimeDivider,
+} from './services/time-kit.js';
+import {
+  getStoryWeight,
+  mutateMvu,
+  readMvuSnapshot,
+} from './services/mvu-bridge.js';
 
 export function isPostludeModeActive() {
   try {
@@ -47,8 +54,8 @@ export function isPostludeModeActive() {
 
 export function getCurrentGameTime() {
   try {
-    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    const t = mvuData?.stat_data?.['世界']?.['当前时间'] || mvuData?.stat_data?.['当前时间'];
+    const stat = readMvuSnapshot().statData;
+    const t = stat?.['世界']?.['当前时间'] || stat?.['当前时间'];
     if (t) return t;
   } catch {
     // ignore
@@ -89,115 +96,27 @@ export function getCurrentWorldPlace() {
   }
 }
 
-export function fxValidateTime(timeStr) {
-  return typeof timeStr === 'string' && FX_TIME_REGEX.test(timeStr.trim());
-}
+export const fxValidateTime = validateSolarisTime;
+export const fxParseGameTime = parseSolarisTime;
+export const fxFormatShortGameTime = formatSolarisShortTime;
+export const shiftGameTime = shiftGameTimeMinutes;
+export const fxShouldShowTimeDivider = shouldShowTimeDivider;
 
-export function fxParseGameTime(timeStr) {
-  if (!fxValidateTime(timeStr)) return null;
-  const s = timeStr.trim();
-  const m = s.match(
-    /^(新历|第)(\d+)年\s*(\d+)月(\d+)日(?:\s*(?:周|星期)([一二三四五六日天]))?(?:\s*(\d{1,2}):(\d{2}))?/
-  );
-  if (!m) return null;
-  const rawEra = m[1];
-  const rawYear = parseInt(m[2], 10);
-  const era = rawEra === '第' ? '新历' : rawEra;
-  const year = rawEra === '第' ? 623 + rawYear : rawYear;
-  const month = parseInt(m[3], 10);
-  const day = parseInt(m[4], 10);
-  const weekday = m[5] || '';
-  const hasClock = m[6] !== undefined && m[7] !== undefined;
-  const hour = hasClock ? parseInt(m[6], 10) : 0;
-  const minute = hasClock ? parseInt(m[7], 10) : 0;
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
-    return null;
+async function persistWorldCurrentTime(nextTime) {
+  try {
+    await mutateMvu(
+      (statData) => {
+        if (!statData['世界'] || typeof statData['世界'] !== 'object') {
+          statData['世界'] = {};
+        }
+        statData['世界']['当前时间'] = nextTime;
+      },
+      { applyStoryLogic: true, emitUpdate: true, source: 'terminal' }
+    );
+  } catch {
+    // ignore
   }
-  let dayOfYear = day;
-  for (let i = 1; i < month; i++) dayOfYear += FX_MONTH_DAYS[i];
-  const totalDays = (year - 1) * 365 + dayOfYear;
-  const totalMinutes = totalDays * 1440 + hour * 60 + minute;
-  const hhmm = hasClock
-    ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-    : '';
-  return {
-    era,
-    year,
-    month,
-    day,
-    weekday,
-    hasClock,
-    hour,
-    minute,
-    hhmm,
-    totalDays,
-    totalMinutes,
-    raw: s,
-  };
-}
-
-export function fxFormatShortGameTime(parsed, nowParsed) {
-  if (!parsed) return '';
-  const clockPart = parsed.hhmm ? ` ${parsed.hhmm}` : '';
-  if (nowParsed) {
-    const diffDays = nowParsed.totalDays - parsed.totalDays;
-    if (diffDays === 0) return parsed.hhmm || `${parsed.month}月${parsed.day}日`;
-    if (diffDays >= 1 && diffDays <= 6) return `${diffDays}天前${clockPart}`;
-    if (parsed.year === nowParsed.year && diffDays > 6) {
-      return `${parsed.month}月${parsed.day}日${clockPart}`;
-    }
-  }
-  return `${parsed.era || '新历'}${parsed.year}年 ${parsed.month}月${parsed.day}日${clockPart}`;
-}
-
-export function shiftGameTime(baseTimeStr, deltaMinutes) {
-  if (!deltaMinutes) return baseTimeStr;
-  const p = fxParseGameTime(baseTimeStr);
-  if (!p) return baseTimeStr;
-  const baseYear = 2000 + (p.year % 400);
-  const orig = new Date(baseYear, p.month - 1, p.day, p.hour, p.minute);
-  const d = new Date(orig.getTime() + deltaMinutes * 60000);
-  const dayDelta = Math.round(
-    (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
-      Date.UTC(orig.getFullYear(), orig.getMonth(), orig.getDate())) /
-      86400000
-  );
-  const outYear = p.year + (d.getFullYear() - baseYear);
-  const origWdMatch = String(baseTimeStr || '').match(/周[日一二三四五六]/);
-  const origWdIdx = origWdMatch ? FX_WEEKDAYS.indexOf(origWdMatch[0]) : -1;
-  const wd =
-    origWdIdx >= 0
-      ? FX_WEEKDAYS[((origWdIdx + dayDelta) % 7 + 7) % 7]
-      : FX_WEEKDAYS[d.getDay()] || '';
-  const eraPrefix = String(baseTimeStr || '').trim().startsWith('第') ? '第' : '新历';
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${eraPrefix}${outYear}年 ${d.getMonth() + 1}月${d.getDate()}日 ${wd} ${hh}:${mm}`;
-}
-
-export function fxShouldShowTimeDivider(
-  lastShownParsed,
-  prevParsed,
-  curParsed,
-  msgsSinceDivider
-) {
-  if (!curParsed) return false;
-  if (!lastShownParsed || !prevParsed) return true;
-  if (
-    lastShownParsed.totalDays !== curParsed.totalDays ||
-    prevParsed.totalDays !== curParsed.totalDays
-  ) {
-    return true;
-  }
-  if (!prevParsed.hasClock || !curParsed.hasClock || !lastShownParsed.hasClock) {
-    return prevParsed.raw !== curParsed.raw;
-  }
-  const stepDiff = Math.abs(curParsed.totalMinutes - prevParsed.totalMinutes);
-  if (stepDiff >= 3) return true;
-  const anchorDiff = Math.abs(curParsed.totalMinutes - lastShownParsed.totalMinutes);
-  if (anchorDiff >= 5 && msgsSinceDivider >= 3) return true;
-  if (msgsSinceDivider >= 16) return true;
-  return false;
+  uiHooks.updateCurrentTimeBarUI();
 }
 
 export function fxFindLastValidTime(charKey, beforeIndex) {
@@ -221,19 +140,7 @@ export async function fxResolveAiExtractedTime(aiResponse, charKey) {
     }
     const nextTime = fxValidateTime(baseTime) ? shiftGameTime(baseTime, deltaMin) : baseTime;
     if (fxValidateTime(nextTime)) {
-      try {
-        const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-        if (mvuData?.stat_data) {
-          if (!mvuData.stat_data['世界'] || typeof mvuData.stat_data['世界'] !== 'object') {
-            mvuData.stat_data['世界'] = {};
-          }
-          mvuData.stat_data['世界']['当前时间'] = nextTime;
-          await apiInsertOrAssignVariables(mvuData, { type: 'message', message_id: -1 });
-        }
-      } catch {
-        // ignore
-      }
-      uiHooks.updateCurrentTimeBarUI();
+      await persistWorldCurrentTime(nextTime);
       return nextTime;
     }
   }
@@ -246,19 +153,7 @@ export async function fxResolveAiExtractedTime(aiResponse, charKey) {
   const rawExtracted = lastTimeMatch[1].trim();
   const rawValid = fxValidateTime(rawExtracted);
   if (rawValid && rawExtracted.length <= 50) {
-    try {
-      const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-      if (mvuData?.stat_data) {
-        if (!mvuData.stat_data['世界'] || typeof mvuData.stat_data['世界'] !== 'object') {
-          mvuData.stat_data['世界'] = {};
-        }
-        mvuData.stat_data['世界']['当前时间'] = rawExtracted;
-        await apiInsertOrAssignVariables(mvuData, { type: 'message', message_id: -1 });
-      }
-    } catch {
-      // ignore
-    }
-    uiHooks.updateCurrentTimeBarUI();
+    await persistWorldCurrentTime(rawExtracted);
     return rawExtracted;
   }
   if (getFxGlobalConfig().auto_fix_time) {
@@ -313,16 +208,7 @@ export function fxParseAiQuotePrefix(rawText, visibleLogs) {
 }
 
 export function getCurrentPlotWeight() {
-  try {
-    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    const w = mvuData?.stat_data?.['剧情']?.['剧情权重'] ?? mvuData?.stat_data?.['剧情权重'];
-    if (w !== undefined) {
-      return Number(w);
-    }
-  } catch {
-    // ignore
-  }
-  return 0;
+  return getStoryWeight(readMvuSnapshot().statData);
 }
 
 export function fxResolveAvatar(charKey) {

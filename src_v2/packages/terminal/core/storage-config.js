@@ -14,6 +14,12 @@ import {
   apiInsertOrAssignVariables,
 } from './host-env.js';
 import { sharedQueue, withStoreLock } from './state.js';
+import {
+  STORE_LOCK_DOMAINS,
+  withDomainLock,
+  patchGlobalConfig,
+  patchGlobalConfigSlice,
+} from './services/store-kit.js';
 
 export function getFeixunLogs() {
   const stored = apiGetVariables({ type: 'chat' })?.feixun_logs || {};
@@ -89,9 +95,7 @@ export function fxPurgePendingLogs(charKey, removedMsgIdSet) {
   );
 }
 
-export function getFeixunGroups() {
-  return apiGetVariables({ type: 'chat' })?.fx_groups || {};
-}
+export function getFeixunGroups() { return apiGetVariables({ type: 'chat' })?.fx_groups || {}; }
 
 export async function saveFeixunGroups(groupsDict) {
   await apiInsertOrAssignVariables({ fx_groups: groupsDict }, { type: 'chat' });
@@ -117,28 +121,18 @@ export async function sanitizeGroup(groupId) {
   return g;
 }
 
-export function getUnreadCounts() {
-  return apiGetVariables({ type: 'chat' })?.fx_unread || {};
-}
+export function getUnreadCounts() { return apiGetVariables({ type: 'chat' })?.fx_unread || {}; }
 
 export async function saveUnreadCounts(dict) {
   await apiInsertOrAssignVariables({ fx_unread: dict }, { type: 'chat' });
 }
 
 export function fxEncodeKey(key) {
-  try {
-    return btoa(unescape(encodeURIComponent(key || '')));
-  } catch {
-    return '';
-  }
+  try { return btoa(unescape(encodeURIComponent(key || ''))); } catch { return ''; }
 }
 
 export function fxDecodeKey(encoded) {
-  try {
-    return decodeURIComponent(escape(atob(encoded || '')));
-  } catch {
-    return '';
-  }
+  try { return decodeURIComponent(escape(atob(encoded || ''))); } catch { return ''; }
 }
 
 export function createDefaultGlobalConfig() {
@@ -200,79 +194,97 @@ export function createDefaultGlobalConfig() {
   };
 }
 
+function clampRound(val, lo, hi, fb) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return fb;
+  return Math.max(lo, Math.min(hi, Math.round(val)));
+}
+
+/**
+ * 补全并夹紧 `fx_global_config` 各字段默认值（原地兼容旧配置并保证关键字段存在）
+ * @param {Record<string, any>} config
+ * @returns {Record<string, any>}
+ */
+export function normalizeFxGlobalConfig(config) {
+  if (!config || typeof config !== 'object') return createDefaultGlobalConfig();
+  if (typeof config.hide_injected_text === 'undefined') config.hide_injected_text = false;
+  if (typeof config.private_msg_count_max === 'undefined') config.private_msg_count_max = 2;
+  if (typeof config.group_msg_count_max === 'undefined') config.group_msg_count_max = 2;
+  if (typeof config.msg_count_min === 'undefined') config.msg_count_min = 1;
+  if (config.msg_count_min > config.private_msg_count_max) config.msg_count_min = config.private_msg_count_max;
+  if (config.msg_count_min > config.group_msg_count_max) config.msg_count_min = config.group_msg_count_max;
+  if (typeof config.group_responder_max === 'undefined') config.group_responder_max = 2;
+  if (typeof config.inject_mode === 'undefined') config.inject_mode = 'chat';
+  if (typeof config.fx_custom_api === 'undefined') {
+    config.fx_custom_api = createDefaultGlobalConfig().fx_custom_api;
+  }
+  if (typeof config.fx_custom_api_presets === 'undefined') config.fx_custom_api_presets = {};
+  if (config.fx_custom_api) {
+    if (typeof config.fx_custom_api.thinking_mode === 'undefined') config.fx_custom_api.thinking_mode = 'gemini';
+    if (typeof config.fx_custom_api.thinking_mode_auto === 'undefined') config.fx_custom_api.thinking_mode_auto = true;
+    if (typeof config.fx_custom_api.should_stream === 'undefined') config.fx_custom_api.should_stream = false;
+    delete config.fx_custom_api.deepseek_boost;
+    delete config.fx_custom_api.gemini_flash_stall;
+  }
+  for (const [k, def] of [
+    ['proactive_notify', true],
+    ['think_enhance', true],
+    ['jb_enhance', true],
+    ['auto_fix_time', false],
+    ['allow_rel_change', true],
+  ]) {
+    if (typeof config[k] !== 'boolean') config[k] = def;
+  }
+  if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
+  if (typeof config.moments !== 'object' || config.moments === null) {
+    config.moments = createDefaultGlobalConfig().moments;
+  }
+  if (typeof config.mainline_linkage !== 'object' || config.mainline_linkage === null) {
+    config.mainline_linkage = { enabled: true, allow_ai_trigger: true, inline_card: true };
+  } else {
+    for (const k of ['enabled', 'allow_ai_trigger', 'inline_card']) {
+      if (typeof config.mainline_linkage[k] !== 'boolean') config.mainline_linkage[k] = true;
+    }
+  }
+  if (typeof config.inject_depth !== 'number') config.inject_depth = 4;
+  for (const [k, lo, hi, fb] of [
+    ['panel_opacity', 50, 100, 100],
+    ['ui_font_size', 11, 20, 13],
+    ['panel_height_vh', 55, 100, 90],
+    ['terminal_icon_angle', -180, 180, 0],
+    ['terminal_ball_size', 30, 100, 52],
+  ]) {
+    config[k] = clampRound(config[k], lo, hi, fb);
+  }
+  config.hide_backdrop = Boolean(config.hide_backdrop);
+  config.terminal_icon = resolveTerminalIconItem(config.terminal_icon).id;
+  config.terminal_ball_no_bg = Boolean(config.terminal_ball_no_bg);
+  return config;
+}
+
 export function getFxGlobalConfig() {
   try {
     const config = apiGetVariables({ type: 'global' })?.fx_global_config;
-    if (config && typeof config === 'object') {
-      if (typeof config.hide_injected_text === 'undefined') config.hide_injected_text = false;
-      if (typeof config.private_msg_count_max === 'undefined') config.private_msg_count_max = 2;
-      if (typeof config.group_msg_count_max === 'undefined') config.group_msg_count_max = 2;
-      if (typeof config.msg_count_min === 'undefined') config.msg_count_min = 1;
-      if (config.msg_count_min > config.private_msg_count_max) config.msg_count_min = config.private_msg_count_max;
-      if (config.msg_count_min > config.group_msg_count_max) config.msg_count_min = config.group_msg_count_max;
-      if (typeof config.group_responder_max === 'undefined') config.group_responder_max = 2;
-      if (typeof config.inject_mode === 'undefined') config.inject_mode = 'chat';
-      if (typeof config.fx_custom_api === 'undefined') {
-        config.fx_custom_api = createDefaultGlobalConfig().fx_custom_api;
-      }
-      if (typeof config.fx_custom_api_presets === 'undefined') config.fx_custom_api_presets = {};
-      if (config.fx_custom_api && typeof config.fx_custom_api.thinking_mode === 'undefined') {
-        config.fx_custom_api.thinking_mode = 'gemini';
-      }
-      if (config.fx_custom_api && typeof config.fx_custom_api.thinking_mode_auto === 'undefined') {
-        config.fx_custom_api.thinking_mode_auto = true;
-      }
-      if (config.fx_custom_api && typeof config.fx_custom_api.should_stream === 'undefined') {
-        config.fx_custom_api.should_stream = false;
-      }
-      if (config.fx_custom_api) {
-        delete config.fx_custom_api.deepseek_boost;
-        delete config.fx_custom_api.gemini_flash_stall;
-      }
-      if (typeof config.proactive_notify !== 'boolean') config.proactive_notify = true;
-      if (typeof config.think_enhance !== 'boolean') config.think_enhance = true;
-      if (typeof config.jb_enhance !== 'boolean') config.jb_enhance = true;
-      if (typeof config.auto_fix_time !== 'boolean') config.auto_fix_time = false;
-      if (typeof config.allow_rel_change !== 'boolean') config.allow_rel_change = true;
-      if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
-      if (typeof config.moments !== 'object' || config.moments === null) {
-        config.moments = createDefaultGlobalConfig().moments;
-      }
-      if (typeof config.mainline_linkage !== 'object' || config.mainline_linkage === null) {
-        config.mainline_linkage = { enabled: true, allow_ai_trigger: true, inline_card: true };
-      } else {
-        if (typeof config.mainline_linkage.enabled !== 'boolean') config.mainline_linkage.enabled = true;
-        if (typeof config.mainline_linkage.allow_ai_trigger !== 'boolean') config.mainline_linkage.allow_ai_trigger = true;
-        if (typeof config.mainline_linkage.inline_card !== 'boolean') config.mainline_linkage.inline_card = true;
-      }
-      if (typeof config.inject_depth !== 'number') config.inject_depth = 4;
-      if (typeof config.panel_opacity !== 'number' || Number.isNaN(config.panel_opacity)) config.panel_opacity = 100;
-      config.panel_opacity = Math.max(50, Math.min(100, Math.round(config.panel_opacity)));
-      if (typeof config.ui_font_size !== 'number' || Number.isNaN(config.ui_font_size)) config.ui_font_size = 13;
-      config.ui_font_size = Math.max(11, Math.min(20, Math.round(config.ui_font_size)));
-      if (typeof config.panel_height_vh !== 'number' || Number.isNaN(config.panel_height_vh)) config.panel_height_vh = 90;
-      config.panel_height_vh = Math.max(55, Math.min(100, Math.round(config.panel_height_vh)));
-      config.hide_backdrop = Boolean(config.hide_backdrop);
-      config.terminal_icon = resolveTerminalIconItem(config.terminal_icon).id;
-      if (typeof config.terminal_icon_angle !== 'number' || Number.isNaN(config.terminal_icon_angle)) {
-        config.terminal_icon_angle = 0;
-      }
-      config.terminal_icon_angle = Math.max(-180, Math.min(180, Math.round(config.terminal_icon_angle)));
-      if (typeof config.terminal_ball_size !== 'number' || Number.isNaN(config.terminal_ball_size)) {
-        config.terminal_ball_size = 52;
-      }
-      config.terminal_ball_size = Math.max(30, Math.min(100, Math.round(config.terminal_ball_size)));
-      config.terminal_ball_no_bg = Boolean(config.terminal_ball_no_bg);
-      return config;
-    }
-  } catch {
-    // ignore
-  }
+    if (config && typeof config === 'object') return normalizeFxGlobalConfig(config);
+  } catch { /* ignore */ }
   return createDefaultGlobalConfig();
 }
 
 export async function saveFxGlobalConfig(config) {
-  await apiInsertOrAssignVariables({ fx_global_config: config }, { type: 'global' });
+  return withDomainLock(STORE_LOCK_DOMAINS.GLOBAL_CONFIG, async () => {
+    const normalized = normalizeFxGlobalConfig(
+      config && typeof config === 'object' ? { ...config } : createDefaultGlobalConfig()
+    );
+    await apiInsertOrAssignVariables({ fx_global_config: normalized }, { type: 'global' });
+    return normalized;
+  });
+}
+
+export async function patchFxGlobalConfig(mutator) {
+  return patchGlobalConfig(mutator, { normalize: normalizeFxGlobalConfig });
+}
+
+export async function patchFxGlobalConfigSlice(sliceKey, updater) {
+  return patchGlobalConfigSlice(sliceKey, updater, { normalize: normalizeFxGlobalConfig });
 }
 
 export function calcMsgCount(config, isGroup) {
@@ -292,9 +304,7 @@ export function buildMsgCountLimit(count, seq) {
   return `${seq}. 本次任务你一共只能输出 ${count} 条消息：你的整个回复中，<sms></sms> 标签必须恰好出现 ${count} 对（一条消息严格对应一对标签）。`;
 }
 
-export function getFxSummaries() {
-  return apiGetVariables({ type: 'chat' })?.fx_summaries || {};
-}
+export function getFxSummaries() { return apiGetVariables({ type: 'chat' })?.fx_summaries || {}; }
 
 export async function saveFxSummaries(summariesDict) {
   await apiInsertOrAssignVariables({ fx_summaries: summariesDict }, { type: 'chat' });
@@ -306,8 +316,7 @@ export function getFxCheckpoints() {
 }
 
 export async function saveFxCheckpoints(list) {
-  const clean = Array.isArray(list) ? list : [];
-  await apiInsertOrAssignVariables({ fx_checkpoints: clean }, { type: 'chat' });
+  await apiInsertOrAssignVariables({ fx_checkpoints: Array.isArray(list) ? list : [] }, { type: 'chat' });
 }
 
 export function getFxFiredKeys() {
@@ -316,8 +325,7 @@ export function getFxFiredKeys() {
 }
 
 export async function saveFxFiredKeys(list) {
-  const clean = Array.isArray(list) ? list.slice(-120) : [];
-  await apiInsertOrAssignVariables({ fx_fired_calls: clean }, { type: 'chat' });
+  await apiInsertOrAssignVariables({ fx_fired_calls: Array.isArray(list) ? list.slice(-120) : [] }, { type: 'chat' });
 }
 
 export function getFxUserProfile() {

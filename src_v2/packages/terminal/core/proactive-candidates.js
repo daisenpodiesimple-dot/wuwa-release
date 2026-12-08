@@ -5,18 +5,18 @@
 
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
-  getHostWin,
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from './host-env.js';
 import { uiState } from './state.js';
 import {
-  getFxGlobalConfig,
-  saveFxGlobalConfig,
   getFeixunLogs,
+  patchFxGlobalConfigSlice,
 } from './storage-config.js';
 import { isCharUnavailableToday } from './availability-store.js';
-import { fxParseGameTime } from './time-quote.js';
+import { parseSolarisTime } from './services/time-kit.js';
+import { mutateMvu, readMvuSnapshot } from './services/mvu-bridge.js';
+import { clampInt, shuffleArray } from './services/text-id-kit.js';
 
 export function getProactiveConfig() {
   let g = null;
@@ -37,10 +37,8 @@ export function getProactiveConfig() {
   if (typeof g.affinity_threshold !== 'number') g.affinity_threshold = 50;
   if (typeof g.suppress_streak !== 'boolean') g.suppress_streak = true;
   if (typeof g.quiet_hours_enabled !== 'boolean') g.quiet_hours_enabled = true;
-  if (typeof g.quiet_start !== 'number' || Number.isNaN(g.quiet_start)) g.quiet_start = 0;
-  if (typeof g.quiet_end !== 'number' || Number.isNaN(g.quiet_end)) g.quiet_end = 8;
-  g.quiet_start = Math.max(0, Math.min(23, Math.floor(g.quiet_start)));
-  g.quiet_end = Math.max(0, Math.min(24, Math.floor(g.quiet_end)));
+  g.quiet_start = clampInt(g.quiet_start, 0, 23, 0);
+  g.quiet_end = clampInt(g.quiet_end, 0, 24, 8);
 
   let st = null;
   try {
@@ -70,12 +68,10 @@ export async function saveProactiveConfig(s) {
       affinity_weight: s.affinity_weight,
       suppress_streak: s.suppress_streak,
       quiet_hours_enabled: s.quiet_hours_enabled !== false,
-      quiet_start: Math.max(0, Math.min(23, Math.floor(Number(s.quiet_start) || 0))),
-      quiet_end: Math.max(0, Math.min(24, Math.floor(Number.isFinite(Number(s.quiet_end)) ? Number(s.quiet_end) : 8))),
+      quiet_start: clampInt(s.quiet_start, 0, 23, 0),
+      quiet_end: clampInt(s.quiet_end, 0, 24, 8),
     };
-    const globalCfg = getFxGlobalConfig();
-    globalCfg.proactive = gCfg;
-    await saveFxGlobalConfig(globalCfg);
+    await patchFxGlobalConfigSlice('proactive', () => gCfg);
 
     const st = {
       last_floor: s.last_floor,
@@ -91,12 +87,11 @@ export async function saveProactiveConfig(s) {
 
 export function isInProactiveQuietHours(config, gameTimeStr) {
   if (!config || config.quiet_hours_enabled === false) return false;
-  const parsed = fxParseGameTime(gameTimeStr);
+  const parsed = parseSolarisTime(gameTimeStr);
   if (!parsed || !parsed.hasClock) return false;
   const h = parsed.hour;
-  const start = Math.max(0, Math.min(23, Math.floor(Number(config.quiet_start) || 0)));
-  const rawEnd = Number.isFinite(Number(config.quiet_end)) ? Math.floor(Number(config.quiet_end)) : 8;
-  const end = Math.max(0, Math.min(24, rawEnd));
+  const start = clampInt(config.quiet_start, 0, 23, 0);
+  const end = clampInt(config.quiet_end, 0, 24, 8);
   if (start === 0 && end === 24) return true;
   const endMod = end % 24;
   if (start === endMod) return false;
@@ -104,13 +99,7 @@ export function isInProactiveQuietHours(config, gameTimeStr) {
 }
 
 export function getFemaleCharMap() {
-  try {
-    const mvuData = apiGetVariables({ type: 'message', message_id: -1 });
-    if (mvuData?.stat_data?.['角色']) return mvuData.stat_data['角色'];
-  } catch {
-    // ignore
-  }
-  return {};
+  return readMvuSnapshot().statData?.['角色'] || {};
 }
 
 export function isFeixunCharValid(name) {
@@ -147,7 +136,7 @@ export function getCharAffinity(name) {
 
 export function buildProactiveCandidates(config) {
   uiState.proactiveSkippedByAffinity = 0;
-  const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
+  const mvuStat = readMvuSnapshot().statData || {};
   const roles = mvuStat['角色'] || {};
   const whitelist = config.whitelist || [];
   const blacklist = config.blacklist || [];
@@ -186,81 +175,45 @@ export function buildProactiveCandidates(config) {
   });
 }
 
-function readLatestMvuForContact() {
-  try {
-    const hw = getHostWin();
-    const mvu = hw?.Mvu || globalThis.Mvu || null;
-    if (mvu && typeof mvu.getMvuData === 'function') {
-      const data = mvu.getMvuData({ type: 'message', message_id: -1 });
-      if (data?.stat_data) return { mvu, data };
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const raw = apiGetVariables({ type: 'message', message_id: -1 });
-    if (raw?.stat_data) return { mvu: null, data: raw };
-  } catch {
-    // ignore
-  }
-  return { mvu: null, data: null };
-}
-
-async function persistMvuContactUpdate(mvu, mvuData) {
-  try {
-    if (mvu && typeof mvu.replaceMvuData === 'function') {
-      await mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
-      return true;
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    await apiInsertOrAssignVariables({ stat_data: mvuData.stat_data }, { type: 'message', message_id: -1 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function ensureMvuContactTrue(charKeys) {
   const list = (Array.isArray(charKeys) ? charKeys : [charKeys]).filter(
     (k) => k && !String(k).startsWith('group_')
   );
   if (list.length === 0) return false;
-  const { mvu, data } = readLatestMvuForContact();
-  const roles = data?.stat_data?.['角色'];
-  if (!roles || typeof roles !== 'object') return false;
-  let changed = false;
-  for (const key of list) {
-    if (roles[key] && typeof roles[key] === 'object' && roles[key]['联系方式'] !== true) {
-      roles[key]['联系方式'] = true;
-      changed = true;
+  const res = await mutateMvu((statData) => {
+    const roles = statData['角色'];
+    if (!roles || typeof roles !== 'object') return false;
+    let changed = false;
+    for (const key of list) {
+      if (roles[key] && typeof roles[key] === 'object' && roles[key]['联系方式'] !== true) {
+        roles[key]['联系方式'] = true;
+        changed = true;
+      }
     }
-  }
-  if (!changed) return false;
-  return persistMvuContactUpdate(mvu, data);
+    return changed ? true : false;
+  });
+  return Boolean(res.ok && res.committed);
 }
 
 export async function syncChattedContactsForRover() {
-  const { mvu, data } = readLatestMvuForContact();
-  const sd = data?.stat_data;
-  if (!sd || sd['玩家']?.['是否是漂泊者'] === false) return false;
-  const roles = sd['角色'];
-  if (!roles || typeof roles !== 'object') return false;
   const logs = getFeixunLogs() || {};
-  let changed = false;
-  for (const key of Object.keys(roles)) {
-    const role = roles[key];
-    if (!role || typeof role !== 'object' || role['联系方式'] === true) continue;
-    const arr = logs[key];
-    if (Array.isArray(arr) && arr.length > 0) {
-      role['联系方式'] = true;
-      changed = true;
+  const res = await mutateMvu((statData) => {
+    if (statData['玩家']?.['是否是漂泊者'] === false) return false;
+    const roles = statData['角色'];
+    if (!roles || typeof roles !== 'object') return false;
+    let changed = false;
+    for (const key of Object.keys(roles)) {
+      const role = roles[key];
+      if (!role || typeof role !== 'object' || role['联系方式'] === true) continue;
+      const arr = logs[key];
+      if (Array.isArray(arr) && arr.length > 0) {
+        role['联系方式'] = true;
+        changed = true;
+      }
     }
-  }
-  if (!changed) return false;
-  return persistMvuContactUpdate(mvu, data);
+    return changed ? true : false;
+  });
+  return Boolean(res.ok && res.committed);
 }
 
 export function pickProactiveChar(candidates, config) {
@@ -278,7 +231,7 @@ export function pickProactiveChar(candidates, config) {
   }
 
   if (!config.affinity_weight) {
-    return effective[Math.floor(Math.random() * effective.length)];
+    return shuffleArray(effective)[0];
   }
 
   const weights = effective.map((name) => Math.max(getCharAffinity(name).value, 1));

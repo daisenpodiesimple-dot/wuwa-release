@@ -4,16 +4,14 @@
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
+import { BUILTIN_COMPANIONS, computeAutoCompletedCompanions } from '../../../shared/contracts/companion.js';
 import { ATTR_OPTIONS, FACTION_OPTIONS } from '../data/constants.js';
-import { toast } from '../core/host-api.js';
+import { toast, ST_WIN } from '../core/host-api.js';
 import {
-  state,
-  isRoverMode,
-  customCharMode,
-  formSkipped,
-  combatVisible,
-  v,
+  state, isRoverMode, customCharMode, formSkipped, combatVisible,
+  syncAutoCompanionPreference, isAutoCompanionEnabled, v,
 } from '../core/state.js';
+import { getActiveStoryMap, getActiveCompanionList, resolveLatestStoryVersion } from '../core/companion-init.js';
 
 /**
  * 主口号宽度自适应：实测渲染宽度，装不下时等比缩小字号，永不溢出不换行
@@ -126,6 +124,7 @@ export function goToPage(n, { applyProfile, renderSummary }) {
   }
   updateStepper();
   updateFooter();
+  updateCompanionSwitchNote();
   renderSummary();
   $('#ww-app')[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -249,6 +248,7 @@ export function updateModeCards() {
   $('#combat-section').toggle(combatVisible());
   renderFGenderRow();
   updateStepper();
+  updateCompanionSwitchNote();
 }
 
 export function renderAttrRows() {
@@ -327,9 +327,167 @@ export function setFactionVal(val) {
   }
 }
 
+export function renderStoryVersionOptions(storyMap, preferredVal) {
+  const $ = window.jQuery;
+  const $verSelect = $('#ww-story-version');
+  if (!$verSelect.length) return;
+  const list = Array.isArray(storyMap) && storyMap.length > 0 ? storyMap : getActiveStoryMap();
+
+  const validValues = [];
+  const optionsHtml = [];
+  list.forEach((verObj, majorIdx) => {
+    const parts = Array.isArray(verObj?.parts) ? verObj.parts : [];
+    if (parts.length === 0) return;
+    parts.forEach((partItem, partIdx) => {
+      const title =
+        typeof partItem === 'string'
+          ? partItem
+          : String(partItem?.title || partItem?.rawTitle || '');
+      if (!title) return;
+      const val = `${majorIdx},${partIdx}`;
+      validValues.push(val);
+      optionsHtml.push(
+        `<option value="${escHtml(val)}">v${escHtml(verObj.version)} Part ${partIdx + 1}: ${escHtml(title)}</option>`
+      );
+    });
+  });
+
+  if (optionsHtml.length === 0) {
+    $verSelect.html('<option value="">正在读取全局剧情数据...</option>');
+    updateCompanionSwitchNote();
+    return;
+  }
+
+  const prevVal =
+    preferredVal !== undefined ? String(preferredVal || '') : String($verSelect.val() || '');
+  $verSelect.html(optionsHtml.join(''));
+
+  if (prevVal && validValues.includes(prevVal)) {
+    $verSelect.val(prevVal);
+  } else if (prevVal && /^\d+,\d+$/.test(prevVal)) {
+    const [mRaw, pRaw] = prevVal.split(',').map((x) => parseInt(x, 10));
+    const safeM = Math.max(0, Math.min(list.length - 1, Number.isFinite(mRaw) ? mRaw : 0));
+    const partsLen = Array.isArray(list[safeM]?.parts) ? list[safeM].parts.length : 1;
+    const safeP = Math.max(0, Math.min(Math.max(0, partsLen - 1), Number.isFinite(pRaw) ? pRaw : 0));
+    const fallbackVal = `${safeM},${safeP}`;
+    $verSelect.val(validValues.includes(fallbackVal) ? fallbackVal : validValues[0]);
+  } else {
+    $verSelect.val(validValues[0]);
+  }
+  updateCompanionSwitchNote();
+}
+
+export function normalizeStoryStageSelect(preferredStage) {
+  const $ = window.jQuery;
+  const $stage = $('#ww-story-stage');
+  if (!$stage.length) return;
+  const allowed = ['发生前', '进行中', '后日谈'];
+  const cur = String($stage.val() || '');
+  const next = preferredStage && allowed.includes(preferredStage)
+    ? preferredStage
+    : allowed.includes(cur)
+      ? cur
+      : '发生前';
+  $stage.val(next);
+}
+
+function readFormCtrl(id, prop) {
+  const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+  if (el && prop in el && el[prop] !== undefined) return el[prop];
+  const $ = typeof window !== 'undefined' ? window.jQuery : null;
+  return $ ? (prop === 'checked' ? $('#' + id).is(':checked') : $('#' + id).val()) : undefined;
+}
+
+/** 计算 P3 伴星开关下方实时解锁清单文案（与 submitOpening 落盘口径一致） */
+export function buildCompanionSwitchNote(opts = {}) {
+  const autoUnlock = Boolean(opts.autoUnlock ?? isAutoCompanionEnabled());
+  if (!autoUnlock) return '已关闭，所有伴星记忆需在游玩对应伴星任务后解锁。';
+
+  const isStoryMode = Boolean(opts.isStoryMode ?? readFormCtrl('ww-is-story-mode', 'checked'));
+  const storyMap = Array.isArray(opts.storyMap) ? opts.storyMap : getActiveStoryMap();
+  const verVal = String(opts.storyVersionVal ?? readFormCtrl('ww-story-version', 'value') ?? '').trim();
+
+  let targetVer = '';
+  if (isStoryMode) {
+    const m = verVal.match(/^(\d+)\s*,\s*(\d+)$/);
+    if (m) targetVer = String(storyMap[parseInt(m[1], 10)]?.version || '');
+  }
+  const cleanVer = String(targetVer || resolveLatestStoryVersion(storyMap)).replace(/^v/i, '');
+  const compList = Array.isArray(opts.companionList) ? opts.companionList : getActiveCompanionList();
+  const companions = Array.isArray(compList) && compList.length > 0 ? compList : BUILTIN_COMPANIONS;
+  const names = Object.keys(computeAutoCompletedCompanions(cleanVer, companions));
+
+  if (names.length === 0) return '当前为起始版本，暂无前置伴星记忆可附带。';
+  const scope = isStoryMode ? `当前所选版本（v${cleanVer}）` : `最新剧情版本（v${cleanVer}）`;
+  return `${scope}前共 ${names.length} 位伴星将自动附带记忆：${names.join('、')}`;
+}
+
+/** 刷新 #companion-switch-note 实时解锁清单提示 */
+export function updateCompanionSwitchNote() {
+  const text = buildCompanionSwitchNote();
+  const noteEl = typeof document !== 'undefined' ? document.getElementById('companion-switch-note') : null;
+  if (noteEl && noteEl.textContent !== text) noteEl.textContent = text;
+  return text;
+}
+
 export function syncStoryModeToggle() {
   const $ = window.jQuery;
   const checked = $('#ww-is-story-mode').is(':checked');
+  if (checked) {
+    const curVerVal = String($('#ww-story-version').val() || '');
+    if (!curVerVal) renderStoryVersionOptions();
+    normalizeStoryStageSelect();
+  }
   wwExpand('story-anim-box', checked);
   $('#story-switch-note').toggle(!checked);
+  updateCompanionSwitchNote();
+}
+
+export function bindStoryControls(disposables, onSummaryUpdate) {
+  disposables.listen(document.getElementById('ww-is-story-mode'), 'change', () => {
+    syncStoryModeToggle();
+    onSummaryUpdate?.();
+  });
+  disposables.listen(document.getElementById('ww-auto-unlock-companion'), 'change', (e) => {
+    state.autoCompanionUserTouched = true;
+    const checked = Boolean(/** @type {HTMLInputElement} */ (e.target).checked);
+    syncAutoCompanionPreference(checked);
+    updateCompanionSwitchNote();
+    onSummaryUpdate?.();
+  });
+  disposables.listen(document.getElementById('ww-story-version'), 'change', () => {
+    updateCompanionSwitchNote();
+    onSummaryUpdate?.();
+  });
+  disposables.listen(document.getElementById('ww-story-stage'), 'change', () => {
+    onSummaryUpdate?.();
+  });
+  disposables.listen(document.getElementById('ww-app'), 'change', (e) => {
+    if (/** @type {HTMLElement | null} */ (e.target)?.id === 'ww-preset-auto-companion') {
+      updateCompanionSwitchNote();
+    }
+  });
+  const refreshStoryMapOnSync = () => {
+    try {
+      const nextMap = ST_WIN?.WuWaShared?.STORY_MAP || globalThis?.WuWaShared?.STORY_MAP;
+      if (Array.isArray(nextMap) && nextMap.length > 0) {
+        state.cachedStoryMap = nextMap;
+        renderStoryVersionOptions(nextMap);
+        onSummaryUpdate?.();
+      } else {
+        updateCompanionSwitchNote();
+      }
+    } catch {
+      // ignore
+    }
+  };
+  disposables.listen(window, 'wuwa:worldbook-synced', refreshStoryMapOnSync);
+  if (ST_WIN && ST_WIN !== window) {
+    try {
+      disposables.listen(ST_WIN, 'wuwa:worldbook-synced', refreshStoryMapOnSync);
+    } catch {
+      // ignore cross-origin
+    }
+  }
+  updateCompanionSwitchNote();
 }

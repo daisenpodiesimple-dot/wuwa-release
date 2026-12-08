@@ -4,6 +4,18 @@
  */
 
 import { DEFAULT_SHELL_CREDITS, clampShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { WW_AUTO_COMPANION_LS_KEY } from '../data/constants.js';
+
+export function readStoredAutoCompanion() {
+  try {
+    const raw = localStorage.getItem(WW_AUTO_COMPANION_LS_KEY);
+    if (raw === 'false') return false;
+    if (raw === 'true') return true;
+  } catch {
+    // ignore
+  }
+  return true;
+}
 
 export const state = {
   page: 0,
@@ -16,6 +28,9 @@ export const state = {
   /** 开局初始贝币（默认 50,000） */
   initCredits: DEFAULT_SHELL_CREDITS,
   initCreditsCustom: false,
+  /** 开局自动附带当前版本前已完成伴星记忆（默认开启） */
+  autoUnlockCompanion: readStoredAutoCompanion(),
+  autoCompanionUserTouched: false,
   /** @type {Array<{ 属性: string, 能力: string }>} */
   attrs: [],
   /** 漂泊者模式下用户对 NPC 开关的手动选择记忆 */
@@ -98,6 +113,35 @@ export function resolveInitCredits() {
     return raw ? clampShellCredits(raw, DEFAULT_SHELL_CREDITS) : DEFAULT_SHELL_CREDITS;
   }
   return clampShellCredits(state.initCredits, DEFAULT_SHELL_CREDITS);
+}
+
+export function syncAutoCompanionPreference(enabled, { persist = true } = {}) {
+  const next = Boolean(enabled);
+  state.autoUnlockCompanion = next;
+  if (persist) {
+    try {
+      localStorage.setItem(WW_AUTO_COMPANION_LS_KEY, next ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof document !== 'undefined') {
+    ['ww-auto-unlock-companion', 'ww-preset-auto-companion'].forEach((id) => {
+      const el = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+      if (el) el.checked = next;
+    });
+  }
+  return next;
+}
+
+export function isAutoCompanionEnabled() {
+  if (typeof document !== 'undefined') {
+    const el = /** @type {HTMLInputElement | null} */ (
+      document.getElementById('ww-auto-unlock-companion')
+    );
+    if (el) return Boolean(el.checked);
+  }
+  return Boolean(state.autoUnlockCompanion);
 }
 
 export function emitOpeningEvent(eventName) {

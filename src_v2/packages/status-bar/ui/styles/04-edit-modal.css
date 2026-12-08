@@ -1,0 +1,297 @@
+/* ==========================================================================
+   04-edit-modal.css — iOS 毛玻璃风格变量编辑弹窗与确认弹窗（Top Layer）
+   兼容夜间黑金 / 日间瓷白与 6 套页签色系，单层模糊预算，360px 零横向溢出
+   ========================================================================== */
+
+dialog.ww-modal-dialog,
+.ww-modal-dialog {
+  --ww-m-bg: linear-gradient(165deg, rgba(28, 39, 50, 0.80) 0%, rgba(15, 23, 32, 0.88) 100%);
+  --ww-m-solid: #18232d;
+  --ww-m-rim: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --ww-m-shadow: 0 24px 64px rgba(3, 8, 14, 0.58), 0 4px 16px rgba(3, 8, 14, 0.30);
+  --ww-m-border: rgba(222, 200, 155, 0.24);
+  --ww-m-foot-bg: rgba(16, 25, 34, 0.86);
+  --ww-m-field-bg: rgba(9, 15, 22, 0.46);
+  --ww-m-field-bd: rgba(178, 194, 204, 0.18);
+  --ww-m-seg-bg: rgba(8, 14, 20, 0.54);
+  --ww-m-seg-active: rgba(255, 255, 255, 0.14);
+  --ww-m-chip-bg: rgba(255, 255, 255, 0.065);
+  --ww-m-btn-bg: rgba(255, 255, 255, 0.08);
+  --ww-m-primary-bg: linear-gradient(135deg, var(--ww-gold-bright, #f4e5c3) 0%, var(--ww-gold, #dec89b) 100%);
+  --ww-m-primary-fg: #141d26;
+  --ww-m-danger-fg: #fda4af;
+  --ww-m-danger-bg: rgba(225, 29, 72, 0.18);
+  --ww-m-danger-bd: rgba(251, 113, 133, 0.42);
+  --ww-m-scrim: rgba(6, 11, 18, 0.56);
+  --ww-m-tick: rgba(255, 255, 255, 0.28);
+  --ww-m-pos-bg: rgba(16, 185, 129, 0.11); --ww-m-pos-bd: rgba(52, 211, 153, 0.30); --ww-m-pos-fg: #a7f3d0;
+  --ww-m-neg-bg: rgba(244, 63, 94, 0.11); --ww-m-neg-bd: rgba(251, 113, 133, 0.30); --ww-m-neg-fg: #fecdd3;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 16px; border: 0; background: transparent; overflow: hidden; z-index: 4100;
+  color: var(--text-main, #f3efe4); font-size: 13px; line-height: 1.45; box-sizing: border-box;
+  font-family: "SF Pro", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans", var(--ww-sans, "Noto Sans SC", sans-serif);
+  text-shadow: none !important;
+}
+
+:host(.light-mode) .ww-modal-dialog,
+.sb-root.light-mode .ww-modal-dialog,
+.ww-modal-dialog.is-light {
+  --ww-m-bg: linear-gradient(165deg, rgba(252, 250, 246, 0.86) 0%, rgba(242, 237, 227, 0.90) 100%);
+  --ww-m-solid: #f6f2e9;
+  --ww-m-rim: inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+  --ww-m-shadow: 0 22px 52px rgba(32, 24, 12, 0.18), 0 4px 14px rgba(32, 24, 12, 0.08);
+  --ww-m-border: rgba(124, 94, 44, 0.22);
+  --ww-m-foot-bg: rgba(247, 243, 235, 0.92);
+  --ww-m-field-bg: rgba(255, 255, 255, 0.78);
+  --ww-m-field-bd: rgba(31, 41, 51, 0.14);
+  --ww-m-seg-bg: rgba(31, 41, 51, 0.075);
+  --ww-m-seg-active: #ffffff;
+  --ww-m-chip-bg: rgba(31, 41, 51, 0.06);
+  --ww-m-btn-bg: rgba(31, 41, 51, 0.065);
+  --ww-m-primary-bg: linear-gradient(135deg, #8b6a34 0%, #7c5e2c 100%);
+  --ww-m-primary-fg: #ffffff;
+  --ww-m-danger-fg: #be123c;
+  --ww-m-danger-bg: rgba(225, 29, 72, 0.10);
+  --ww-m-danger-bd: rgba(225, 29, 72, 0.34);
+  --ww-m-scrim: rgba(20, 26, 34, 0.34);
+  --ww-m-tick: rgba(31, 41, 51, 0.22);
+  --ww-m-pos-bg: rgba(16, 185, 129, 0.10); --ww-m-pos-bd: rgba(5, 150, 105, 0.26); --ww-m-pos-fg: #047857;
+  --ww-m-neg-bg: rgba(225, 29, 72, 0.08); --ww-m-neg-bd: rgba(225, 29, 72, 0.24); --ww-m-neg-fg: #be123c;
+}
+
+.ww-modal-dialog *, .ww-modal-dialog *::before, .ww-modal-dialog *::after { box-sizing: border-box; text-shadow: none !important; }
+dialog.ww-modal-dialog:not([open]):not(.open) { display: none !important; }
+dialog.ww-modal-dialog[open], dialog.ww-modal-dialog.open:not([open]) { display: flex; align-items: center; justify-content: center; }
+
+dialog.ww-modal-dialog::backdrop { background: rgba(6, 11, 18, 0); transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+dialog.ww-modal-dialog.is-open::backdrop { background: rgba(6, 11, 18, 0.56); }
+dialog.ww-modal-dialog.is-closing::backdrop, dialog.ww-modal-dialog.open:not([open]).is-closing { transition-duration: 160ms; }
+:host(.light-mode) dialog.ww-modal-dialog.is-open::backdrop,
+.sb-root.light-mode dialog.ww-modal-dialog.is-open::backdrop,
+dialog.ww-modal-dialog.is-light.is-open::backdrop { background: rgba(20, 26, 34, 0.34); }
+dialog.ww-modal-dialog.open:not([open]) { background: transparent; transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+dialog.ww-modal-dialog.open:not([open]).is-open { background: var(--ww-m-scrim); }
+
+/* === 弹窗主体卡片（单层毛玻璃 + 1px 顶部高光内描边 + 丝滑进出场动画）=== */
+.ww-modal-card {
+  width: min(456px, 100%); max-width: 100%; max-height: min(86dvh, 660px);
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; outline: none;
+  border: 1px solid var(--ww-m-border); background: var(--ww-m-bg);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--ww-m-rim), var(--ww-m-shadow); color: var(--text-main, #f3efe4);
+  opacity: 0; transform: translateY(10px) scale(0.96);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@supports not (backdrop-filter: blur(1px)) { .ww-modal-card { background: var(--ww-m-solid); } }
+.sb-root .ww-modal-card:focus-visible, .ww-modal-card:focus-visible { outline: none !important; }
+.ww-modal-dialog.is-confirm .ww-modal-card { width: min(376px, 100%); }
+.ww-modal-dialog.is-open .ww-modal-card { opacity: 1; transform: translateY(0) scale(1); }
+.ww-modal-dialog.is-closing .ww-modal-card {
+  opacity: 0; transform: translateY(6px) scale(0.97);
+  transition-duration: 160ms; transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.ww-modal-head {
+  flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 15px 16px 11px; border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+}
+.ww-modal-head-text { flex: 1 1 auto; min-width: 0; }
+.ww-modal-title { margin: 0; font-size: 15.5px; font-weight: 600; line-height: 1.35; color: var(--text-main, #f3efe4); }
+.ww-modal-subtitle { margin: 3px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-sub, #a9bac2); overflow-wrap: anywhere; }
+.ww-modal-close {
+  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 999px; cursor: pointer; font-size: 13px; line-height: 1;
+  border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.12)); background: var(--ww-m-btn-bg); color: var(--text-sub);
+  display: inline-flex; align-items: center; justify-content: center; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.ww-modal-close:hover { color: var(--text-main); border-color: var(--ww-gold, #dec89b); background: var(--overlay-mid); }
+
+.ww-modal-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px;
+}
+.ww-modal-msg { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-body-2, #d2dde2); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* === 表单字段、输入控件与胶囊操作 === */
+.ww-modal-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ww-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.ww-field-label { font-size: 12px; font-weight: 500; color: var(--text-body-2, #d2dde2); }
+.ww-field-live {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; flex: 0 0 auto; white-space: nowrap;
+  font-size: 11px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums;
+  color: var(--slider-accent, var(--accent-bright, #bae6fd));
+  background: color-mix(in srgb, var(--slider-accent, var(--accent-color, #5bc8f5)) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--slider-accent, var(--accent-color, #5bc8f5)) 32%, transparent);
+}
+.ww-field-live[hidden] { display: none; }
+:host(.light-mode) .ww-field-live, .sb-root.light-mode .ww-field-live, .ww-modal-dialog.is-light .ww-field-live {
+  color: color-mix(in srgb, var(--slider-accent, var(--accent-color, #0369a1)) 62%, #0f172a);
+}
+.ww-field-req { color: var(--ww-combat-fg, #fda4af); margin-left: 2px; }
+.ww-field-hint { font-size: 11px; color: var(--text-sub, #a9bac2); line-height: 1.4; }
+.ww-field-error { display: none; font-size: 11.5px; color: var(--ww-m-danger-fg); font-weight: 500; }
+.ww-modal-field.has-error .ww-field-error { display: block; }
+.ww-modal-field.has-error .ww-modal-input, .ww-modal-field.has-error .ww-modal-select { border-color: var(--ww-m-danger-bd); }
+
+.ww-modal-input, .ww-modal-select {
+  width: 100%; min-width: 0; min-height: 36px; padding: 7px 11px; border-radius: 10px; outline: none;
+  border: 1px solid var(--ww-m-field-bd); background: var(--ww-m-field-bg); color: var(--text-main, #f3efe4);
+  font-family: inherit; font-size: 13px; line-height: 1.45; transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.ww-modal-input:focus, .ww-modal-select:focus {
+  border-color: var(--accent-color, #5bc8f5);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color, #5bc8f5) 20%, transparent);
+}
+textarea.ww-modal-input { min-height: 74px; resize: vertical; }
+input[type="number"].ww-modal-input { font-variant-numeric: tabular-nums; }
+.ww-modal-select option { background: var(--glass-bg, #16202a); color: var(--text-main, #f3efe4); }
+
+.ww-input-unit-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ww-input-unit-wrap .ww-modal-input { flex: 1 1 auto; }
+.ww-input-unit { flex: 0 0 auto; font-size: 11.5px; color: var(--text-sub); padding: 0 2px; white-space: nowrap; }
+
+.ww-chip-group, .ww-delta-group { display: flex; flex-wrap: wrap; gap: 5px; }
+.ww-chip-btn {
+  min-height: 28px; padding: 4px 9px; border-radius: 999px; cursor: pointer; font-family: inherit;
+  border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.14)); background: var(--ww-m-chip-bg);
+  color: var(--text-body-2, #d2dde2); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.2;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 90ms ease;
+}
+.ww-chip-btn:hover { border-color: var(--ww-gold, #dec89b); color: var(--text-main); background: var(--overlay-mid); }
+.ww-chip-btn[data-delta-sign="pos"] { background: var(--ww-m-pos-bg); border-color: var(--ww-m-pos-bd); color: var(--ww-m-pos-fg); }
+.ww-chip-btn[data-delta-sign="pos"]:hover { background: color-mix(in srgb, var(--ww-m-pos-fg) 18%, transparent); border-color: var(--ww-m-pos-fg); color: var(--ww-m-pos-fg); }
+.ww-chip-btn[data-delta-sign="neg"] { background: var(--ww-m-neg-bg); border-color: var(--ww-m-neg-bd); color: var(--ww-m-neg-fg); }
+.ww-chip-btn[data-delta-sign="neg"]:hover { background: color-mix(in srgb, var(--ww-m-neg-fg) 18%, transparent); border-color: var(--ww-m-neg-fg); color: var(--ww-m-neg-fg); }
+.ww-chip-btn:active { transform: scale(0.97); }
+.ww-chip-btn.is-active {
+  background: var(--accent-dim, rgba(91, 200, 245, 0.16)); border-color: var(--accent-color, #5bc8f5);
+  color: var(--accent-bright, #bae6fd); font-weight: 600;
+}
+:host(.light-mode) .ww-chip-btn.is-active,
+.sb-root.light-mode .ww-chip-btn.is-active,
+.ww-modal-dialog.is-light .ww-chip-btn.is-active { color: var(--accent-color, #0369a1); }
+
+/* === 滑块 + 同步数字框 === */
+.ww-range-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ww-range-track-box { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; height: 24px; }
+.ww-range-ticks { position: absolute; left: 10px; right: 10px; top: 50%; height: 12px; transform: translateY(-50%); pointer-events: none; z-index: 1; }
+.ww-range-tick { position: absolute; top: 0; width: 2px; height: 12px; border-radius: 999px; transform: translateX(-50%); background: var(--ww-m-tick); }
+.ww-range-slider {
+  position: relative; z-index: 2; width: 100%; min-width: 0; height: 6px; margin: 0; border-radius: 999px; outline: none;
+  appearance: none; -webkit-appearance: none; pointer-events: auto; cursor: pointer;
+  background: linear-gradient(to right, var(--slider-accent, var(--accent-color, #5bc8f5)) 0%, var(--slider-accent, var(--accent-color, #5bc8f5)) var(--range-pct, 50%), var(--ww-m-seg-bg) var(--range-pct, 50%), var(--ww-m-seg-bg) 100%);
+}
+.ww-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #ffffff;
+  border: 2px solid var(--slider-accent, var(--accent-color, #5bc8f5)); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  pointer-events: auto; cursor: grab; transition: transform 140ms ease;
+}
+.ww-range-slider::-webkit-slider-thumb:active { transform: scale(1.1); cursor: grabbing; }
+.ww-range-slider::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%; background: #ffffff;
+  border: 2px solid var(--slider-accent, var(--accent-color, #5bc8f5)); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28); pointer-events: auto; cursor: grab;
+}
+.ww-range-num-box { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.ww-range-num { width: 70px; min-height: 32px; padding: 4px 6px; text-align: center; }
+.ww-range-num:focus { border-color: var(--slider-accent, var(--accent-color, #5bc8f5)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--slider-accent, var(--accent-color, #5bc8f5)) 20%, transparent); }
+
+/* === iOS 分段控件与开关 === */
+.ww-seg-control {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px;
+  border-radius: 10px; background: var(--ww-m-seg-bg); border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+}
+.ww-seg-btn {
+  min-width: 0; min-height: 31px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-sub); font-family: inherit; font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease, box-shadow 180ms ease;
+}
+.ww-seg-btn.is-active { background: var(--ww-m-seg-active); color: var(--text-main); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
+
+.ww-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px;
+  border-radius: 11px; border: 1px solid var(--ww-m-field-bd); background: var(--ww-m-field-bg); cursor: pointer;
+}
+.ww-toggle-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ww-toggle-title { font-size: 13px; font-weight: 500; color: var(--text-main); }
+.ww-toggle-ctrl { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.ww-toggle-state { font-size: 11.5px; color: var(--text-sub); }
+.ww-switch {
+  position: relative; width: 44px; height: 26px; padding: 0; border-radius: 999px; flex: 0 0 auto; cursor: pointer;
+  border: 1px solid var(--border-mid, rgba(255, 255, 255, 0.22)); background: var(--ww-m-seg-bg);
+  transition: background 200ms ease, border-color 200ms ease;
+}
+.ww-switch-thumb {
+  position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ww-switch.is-on { background: var(--accent-color, #5bc8f5); border-color: var(--accent-color, #5bc8f5); }
+.ww-switch.is-on .ww-switch-thumb { transform: translateX(18px); }
+
+/* === 标签列表（tags）与键值列表（kv-list）=== */
+.ww-tags-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
+.ww-tags-empty { font-size: 12px; color: var(--text-muted); padding: 3px 0; }
+.ww-tag-pill {
+  display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px;
+  border: 1px solid var(--border-mid, rgba(255, 255, 255, 0.18)); background: var(--ww-m-chip-bg); overflow: hidden;
+}
+.ww-tag-text {
+  max-width: 210px; padding: 4px 6px 4px 10px; border: 0; background: transparent; color: var(--text-main);
+  font-family: inherit; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.ww-tag-del, .ww-kv-del {
+  width: 26px; height: 26px; border: 0; background: transparent; color: var(--text-sub); font-size: 14px;
+  line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.ww-tag-del:hover, .ww-kv-del:hover { color: var(--ww-m-danger-fg); }
+.ww-tag-inline-input {
+  width: 120px; min-width: 64px; padding: 3px 10px; border: 0; background: transparent;
+  color: var(--text-main); font-family: inherit; font-size: 12px; outline: none;
+}
+.ww-tag-add-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ww-tag-add-row .ww-modal-input { flex: 1 1 auto; min-height: 33px; padding: 5px 10px; }
+.ww-modal-mini-btn {
+  flex: 0 0 auto; min-height: 33px; padding: 0 12px; border-radius: 9px; font-family: inherit; font-size: 12px;
+  font-weight: 500; cursor: pointer; white-space: nowrap; color: var(--text-main);
+  border: 1px solid var(--border-mid, rgba(255, 255, 255, 0.18)); background: var(--ww-m-btn-bg);
+}
+.ww-modal-mini-btn:hover { border-color: var(--ww-gold, #dec89b); background: var(--overlay-mid); }
+.ww-kv-rows { display: flex; flex-direction: column; gap: 6px; }
+.ww-kv-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 30px; gap: 6px; align-items: center; }
+.ww-kv-row .ww-modal-input { min-height: 33px; padding: 5px 9px; font-size: 12.5px; }
+.ww-kv-del { width: 30px; height: 33px; border-radius: 8px; border: 1px solid var(--border-soft); background: var(--ww-m-btn-bg); }
+.ww-kv-add-btn { align-self: flex-start; min-height: 30px; padding: 0 11px; border-style: dashed; }
+
+/* === 吸底按钮区与移动端抽屉适配 === */
+.ww-modal-foot {
+  flex: 0 0 auto; position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 11px 16px; background: var(--ww-m-foot-bg); border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.08));
+}
+.ww-modal-foot-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ww-modal-btn {
+  min-height: 36px; padding: 0 16px; border-radius: 10px; font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; border: 1px solid var(--border-mid, rgba(255, 255, 255, 0.16));
+  background: var(--ww-m-btn-bg); color: var(--text-main);
+  transition: transform 90ms ease, opacity 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+.ww-modal-btn:active { transform: scale(0.97); }
+.ww-modal-btn.is-primary { background: var(--ww-m-primary-bg); border-color: transparent; color: var(--ww-m-primary-fg); }
+.ww-modal-btn.is-danger, .ww-modal-btn.is-danger-ghost { background: var(--ww-m-danger-bg); border-color: var(--ww-m-danger-bd); color: var(--ww-m-danger-fg); }
+
+@media (max-width: 560px) {
+  dialog.ww-modal-dialog, .ww-modal-dialog { padding: 12px 0 0; }
+  dialog.ww-modal-dialog[open], dialog.ww-modal-dialog.open:not([open]) { align-items: flex-end; }
+  .ww-modal-card, .ww-modal-dialog.is-confirm .ww-modal-card {
+    position: relative; width: 100%; max-height: 88dvh; border-radius: 18px 18px 0 0;
+    border-left: 0; border-right: 0; border-bottom: 0; transform: translateY(22px);
+  }
+  .ww-modal-head { padding: 14px 16px 11px; }
+  .ww-chip-group { gap: 4px; }
+  .ww-chip-btn { padding: 4px 7.5px; }
+  .ww-modal-dialog.is-closing .ww-modal-card { transform: translateY(18px); }
+  .ww-modal-foot { padding: 11px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.ww-modal-dialog::backdrop, dialog.ww-modal-dialog.open:not([open]),
+  .ww-modal-card, .ww-switch, .ww-switch-thumb { transition-duration: 0.01ms !important; }
+}

@@ -4,43 +4,56 @@
  */
 
 import {
-  getHostWin,
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from './host-env.js';
 import { getFxGlobalConfig } from './storage-config.js';
-import { getCurrentGameTime, fxParseGameTime } from './time-quote.js';
+import { getCurrentGameTime } from './time-quote.js';
+import { mutateMvu, readMvuSnapshot } from './services/mvu-bridge.js';
+import { withDomainLock } from './services/store-kit.js';
+import { getSolarisDayKey } from './services/time-kit.js';
+import { clampInt } from './services/text-id-kit.js';
 
 export const REL_DELTA_MIN = -5;
 export const REL_DELTA_MAX = 1;
 export const REL_DAILY_POS_CAP = 3;
 
 const REL_QUOTA_VAR_KEY = 'fx_rel_daily_quota';
+const REL_QUOTA_LOCK_DOMAIN = 'rel_quota';
 const REL_AXIS_LABELS = { fav: '好感度', trust: '信任度', intimacy: '亲密度' };
-
-function clampInt(val, min, max) {
-  const n = Math.trunc(Number(val));
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(min, Math.min(max, n));
-}
 
 function clampStat(val) {
   const n = Math.round(Number(val));
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(100, n));
+  return Number.isFinite(n) ? clampInt(n, 0, 100, 0) : 0;
+}
+
+function readRelAxes(rel) {
+  return {
+    fav: clampStat(rel['好感度'] ?? 20),
+    trust: clampStat(rel['信任度'] ?? 20),
+    intimacy: clampStat(rel['亲密度'] ?? 0),
+  };
+}
+
+function writeRelAxes(rel, vals) {
+  rel['好感度'] = vals.fav;
+  rel['信任度'] = vals.trust;
+  rel['亲密度'] = vals.intimacy;
+}
+
+function normalizeNonNegAxes(rec) {
+  return {
+    fav: Math.max(0, Math.trunc(Number(rec?.fav) || 0)),
+    trust: Math.max(0, Math.trunc(Number(rec?.trust) || 0)),
+    intimacy: Math.max(0, Math.trunc(Number(rec?.intimacy) || 0)),
+  };
 }
 
 /**
  * 仅按游戏内日期生成每日额度锚点（与正文推进楼层彻底无关）
  */
 export function resolveGameDayKey(gameTimeStr) {
-  const raw = String(gameTimeStr || getCurrentGameTime() || '').trim();
-  const parsed = fxParseGameTime(raw);
-  if (parsed) {
-    return `${parsed.era || '新历'}${parsed.year}-${parsed.month}-${parsed.day}`;
-  }
-  const head = raw.split(/\s+/)[0];
-  return head || 'default_day';
+  return getSolarisDayKey(gameTimeStr, getCurrentGameTime());
 }
 
 export function isFeixunRelSyncEnabled() {
@@ -51,81 +64,18 @@ export function isFeixunRelSyncEnabled() {
   }
 }
 
-function getMvuApi() {
-  const hw = getHostWin();
-  return hw?.Mvu || globalThis.Mvu || null;
-}
-
-function readLatestMvuData() {
-  try {
-    const mvu = getMvuApi();
-    if (mvu && typeof mvu.getMvuData === 'function') {
-      const data = mvu.getMvuData({ type: 'message', message_id: -1 });
-      if (data && data.stat_data) return data;
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const raw = apiGetVariables({ type: 'message', message_id: -1 });
-    if (raw && raw.stat_data) return raw;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-async function writeLatestMvuData(mvuData) {
-  if (!mvuData || !mvuData.stat_data) return false;
-  try {
-    const hw = getHostWin();
-    const calcFn =
-      (hw && typeof hw.calculateStoryLogic === 'function' && hw.calculateStoryLogic) ||
-      (typeof globalThis.calculateStoryLogic === 'function' && globalThis.calculateStoryLogic) ||
-      null;
-    if (calcFn) {
-      mvuData.stat_data = calcFn(mvuData.stat_data) || mvuData.stat_data;
-    }
-  } catch (e) {
-    console.warn('[终端] 重算角色态度失败（不影响数值写回）:', e);
-  }
-
-  try {
-    const mvu = getMvuApi();
-    if (mvu && typeof mvu.replaceMvuData === 'function') {
-      await mvu.replaceMvuData(mvuData, { type: 'message', message_id: -1 });
-      return true;
-    }
-  } catch (e) {
-    console.warn('[终端] Mvu.replaceMvuData 失败，尝试回退写入:', e);
-  }
-
-  try {
-    await apiInsertOrAssignVariables(
-      { stat_data: mvuData.stat_data },
-      { type: 'message', message_id: -1 }
-    );
-    return true;
-  } catch (e) {
-    console.error('[终端] MVU 三轴关系写回失败:', e);
-    return false;
-  }
-}
-
 /**
  * 读取已建档角色的三轴关系快照；未建档返回 null
  */
 export function getCharRelationSnapshot(charKey) {
   if (!charKey || String(charKey).startsWith('group_')) return null;
-  const mvuData = readLatestMvuData();
-  const role = mvuData?.stat_data?.['角色']?.[charKey];
+  const { statData } = readMvuSnapshot();
+  const role = statData?.['角色']?.[charKey];
   if (!role || typeof role !== 'object') return null;
   const rel = role['对主角关系'];
   if (!rel || typeof rel !== 'object') return null;
   return {
-    fav: clampStat(rel['好感度'] ?? 20),
-    trust: clampStat(rel['信任度'] ?? 20),
-    intimacy: clampStat(rel['亲密度'] ?? 0),
+    ...readRelAxes(rel),
     attitude: String(rel['_对主角的态度'] || '').trim(),
     relationTag: String(rel['关系定位'] || '').trim(),
   };
@@ -136,9 +86,9 @@ export function getCharRelationSnapshot(charKey) {
  */
 export function buildFeixunRelationContext(charKey, displayName, userName) {
   const snap = getCharRelationSnapshot(charKey);
-  const mvuData = readLatestMvuData();
-  const role = mvuData?.stat_data?.['角色']?.[charKey];
-  const playerTokens = mvuData?.stat_data?.['玩家']?.['信物'];
+  const { statData } = readMvuSnapshot();
+  const role = statData?.['角色']?.[charKey];
+  const playerTokens = statData?.['玩家']?.['信物'];
   let block = '';
   if (snap) {
     block += `\n【${displayName}对${userName}的当前关系】好感度: ${snap.fav} | 信任度: ${snap.trust} | 亲密度: ${snap.intimacy}`;
@@ -226,11 +176,7 @@ async function saveDailyQuotaMap(map) {
 
 function readUsedPosToday(rec, dayKey) {
   if (!rec || rec.dayKey !== dayKey) return { fav: 0, trust: 0, intimacy: 0 };
-  return {
-    fav: Math.max(0, Math.trunc(Number(rec.fav) || 0)),
-    trust: Math.max(0, Math.trunc(Number(rec.trust) || 0)),
-    intimacy: Math.max(0, Math.trunc(Number(rec.intimacy) || 0)),
-  };
+  return normalizeNonNegAxes(rec);
 }
 
 /**
@@ -246,11 +192,7 @@ export function computeActualRelationDelta(before, rawDelta, usedPosToday = null
   const reqTrust = clampInt(rawDelta?.trust ?? 0, REL_DELTA_MIN, REL_DELTA_MAX);
   const reqIntimacy = clampInt(rawDelta?.intimacy ?? 0, REL_DELTA_MIN, REL_DELTA_MAX);
 
-  const usedMap = {
-    fav: Math.max(0, Math.trunc(Number(usedPosToday?.fav) || 0)),
-    trust: Math.max(0, Math.trunc(Number(usedPosToday?.trust) || 0)),
-    intimacy: Math.max(0, Math.trunc(Number(usedPosToday?.intimacy) || 0)),
-  };
+  const usedMap = normalizeNonNegAxes(usedPosToday);
   const cappedAxes = [];
 
   const resolveAxis = (axis, curVal, req) => {
@@ -275,16 +217,12 @@ export function computeActualRelationDelta(before, rawDelta, usedPosToday = null
   const rFav = resolveAxis('fav', bFav, reqFav);
   const rTrust = resolveAxis('trust', bTrust, reqTrust);
   const rIntimacy = resolveAxis('intimacy', bIntimacy, reqIntimacy);
-
   const actualDelta = { fav: rFav.actual, trust: rTrust.actual, intimacy: rIntimacy.actual };
-  const usedAfter = { fav: rFav.usedAfter, trust: rTrust.usedAfter, intimacy: rIntimacy.usedAfter };
-  const hasPosConsumed = actualDelta.fav > 0 || actualDelta.trust > 0 || actualDelta.intimacy > 0;
-
   return {
     actualDelta,
     after: { fav: rFav.after, trust: rTrust.after, intimacy: rIntimacy.after },
-    usedAfter,
-    hasPosConsumed,
+    usedAfter: { fav: rFav.usedAfter, trust: rTrust.usedAfter, intimacy: rIntimacy.usedAfter },
+    hasPosConsumed: actualDelta.fav > 0 || actualDelta.trust > 0 || actualDelta.intimacy > 0,
     cappedAxes,
     hasChange: actualDelta.fav !== 0 || actualDelta.trust !== 0 || actualDelta.intimacy !== 0,
   };
@@ -297,46 +235,37 @@ export async function applyFeixunRelationDelta(charKey, rawDelta, gameTimeStr) {
   if (!charKey || String(charKey).startsWith('group_') || !rawDelta) return null;
   if (!isFeixunRelSyncEnabled()) return null;
 
-  const mvuData = readLatestMvuData();
-  const rel = mvuData?.stat_data?.['角色']?.[charKey]?.['对主角关系'];
-  if (!rel || typeof rel !== 'object') return null;
+  return withDomainLock(REL_QUOTA_LOCK_DOMAIN, async () => {
+    const dayKey = resolveGameDayKey(gameTimeStr);
+    const quotaMap = getDailyQuotaMap();
+    const usedPosToday = readUsedPosToday(quotaMap[charKey], dayKey);
+    let calc = null;
 
-  const dayKey = resolveGameDayKey(gameTimeStr);
-  const quotaMap = getDailyQuotaMap();
-  const usedPosToday = readUsedPosToday(quotaMap[charKey], dayKey);
+    const mvuRes = await mutateMvu((statData) => {
+      const rel = statData?.['角色']?.[charKey]?.['对主角关系'];
+      if (!rel || typeof rel !== 'object') return { commit: false, result: null };
+      calc = computeActualRelationDelta(readRelAxes(rel), rawDelta, usedPosToday);
+      if (!calc.hasChange) {
+        return {
+          commit: false,
+          result: calc.cappedAxes.length > 0 ? { delta: null, cappedAxes: calc.cappedAxes } : null,
+        };
+      }
+      writeRelAxes(rel, calc.after);
+      return true;
+    });
 
-  const before = {
-    fav: clampStat(rel['好感度'] ?? 20),
-    trust: clampStat(rel['信任度'] ?? 20),
-    intimacy: clampStat(rel['亲密度'] ?? 0),
-  };
-
-  const calc = computeActualRelationDelta(before, rawDelta, usedPosToday);
-  if (!calc.hasChange) {
-    return calc.cappedAxes.length > 0 ? { delta: null, cappedAxes: calc.cappedAxes } : null;
-  }
-
-  rel['好感度'] = calc.after.fav;
-  rel['信任度'] = calc.after.trust;
-  rel['亲密度'] = calc.after.intimacy;
-
-  const ok = await writeLatestMvuData(mvuData);
-  if (!ok) return null;
-
-  if (calc.hasPosConsumed) {
-    quotaMap[charKey] = { dayKey, ...calc.usedAfter };
-    await saveDailyQuotaMap(quotaMap);
-  }
-
-  return {
-    delta: {
-      fav: calc.actualDelta.fav,
-      trust: calc.actualDelta.trust,
-      intimacy: calc.actualDelta.intimacy,
-      dayKey,
-    },
-    cappedAxes: calc.cappedAxes,
-  };
+    if (mvuRes.skipped) return mvuRes.result;
+    if (!mvuRes.ok || !calc) return null;
+    if (calc.hasPosConsumed) {
+      quotaMap[charKey] = { dayKey, ...calc.usedAfter };
+      await saveDailyQuotaMap(quotaMap);
+    }
+    return {
+      delta: { ...calc.actualDelta, dayKey },
+      cappedAxes: calc.cappedAxes,
+    };
+  });
 }
 
 /**
@@ -398,47 +327,46 @@ export async function rollbackFeixunRelationDeltas(charKey, removedMessages) {
   const sum = summarizeMessagesRelDeltas(removedMessages);
   if (!sum.hasChange) return null;
 
-  const mvuData = readLatestMvuData();
-  const rel = mvuData?.stat_data?.['角色']?.[charKey]?.['对主角关系'];
-  if (!rel || typeof rel !== 'object') return null;
+  return withDomainLock(REL_QUOTA_LOCK_DOMAIN, async () => {
+    let rollbackActual = null;
+    const mvuRes = await mutateMvu((statData) => {
+      const rel = statData?.['角色']?.[charKey]?.['对主角关系'];
+      if (!rel || typeof rel !== 'object') return false;
 
-  const bFav = clampStat(rel['好感度'] ?? 20);
-  const bTrust = clampStat(rel['信任度'] ?? 20);
-  const bIntimacy = clampStat(rel['亲密度'] ?? 0);
+      const before = readRelAxes(rel);
+      const after = {
+        fav: clampStat(before.fav - sum.fav),
+        trust: clampStat(before.trust - sum.trust),
+        intimacy: clampStat(before.intimacy - sum.intimacy),
+      };
+      rollbackActual = {
+        fav: after.fav - before.fav,
+        trust: after.trust - before.trust,
+        intimacy: after.intimacy - before.intimacy,
+      };
+      writeRelAxes(rel, after);
+      return true;
+    });
 
-  const aFav = clampStat(bFav - sum.fav);
-  const aTrust = clampStat(bTrust - sum.trust);
-  const aIntimacy = clampStat(bIntimacy - sum.intimacy);
+    if (!mvuRes.ok || mvuRes.skipped || !rollbackActual) return null;
 
-  const rollbackActual = {
-    fav: aFav - bFav,
-    trust: aTrust - bTrust,
-    intimacy: aIntimacy - bIntimacy,
-  };
+    // 退还当日对应维度的已用正向额度
+    const quotaMap = getDailyQuotaMap();
+    const curRec = quotaMap[charKey];
+    const dayRefund = curRec?.dayKey ? sum.posByDay[curRec.dayKey] : null;
+    if (curRec && dayRefund) {
+      const curUsed = readUsedPosToday(curRec, curRec.dayKey);
+      quotaMap[charKey] = {
+        dayKey: curRec.dayKey,
+        fav: Math.max(0, curUsed.fav - (dayRefund.fav || 0)),
+        trust: Math.max(0, curUsed.trust - (dayRefund.trust || 0)),
+        intimacy: Math.max(0, curUsed.intimacy - (dayRefund.intimacy || 0)),
+      };
+      await saveDailyQuotaMap(quotaMap);
+    }
 
-  rel['好感度'] = aFav;
-  rel['信任度'] = aTrust;
-  rel['亲密度'] = aIntimacy;
-
-  const ok = await writeLatestMvuData(mvuData);
-  if (!ok) return null;
-
-  // 退还当日对应维度的已用正向额度
-  const quotaMap = getDailyQuotaMap();
-  const curRec = quotaMap[charKey];
-  const dayRefund = curRec?.dayKey ? sum.posByDay[curRec.dayKey] : null;
-  if (curRec && dayRefund) {
-    const curUsed = readUsedPosToday(curRec, curRec.dayKey);
-    quotaMap[charKey] = {
-      dayKey: curRec.dayKey,
-      fav: Math.max(0, curUsed.fav - (dayRefund.fav || 0)),
-      trust: Math.max(0, curUsed.trust - (dayRefund.trust || 0)),
-      intimacy: Math.max(0, curUsed.intimacy - (dayRefund.intimacy || 0)),
-    };
-    await saveDailyQuotaMap(quotaMap);
-  }
-
-  return rollbackActual.fav !== 0 || rollbackActual.trust !== 0 || rollbackActual.intimacy !== 0
-    ? rollbackActual
-    : null;
+    return rollbackActual.fav !== 0 || rollbackActual.trust !== 0 || rollbackActual.intimacy !== 0
+      ? rollbackActual
+      : null;
+  });
 }

@@ -3,92 +3,49 @@
  * @description 物理楼层统合安全注入、批量楼层重写、隐藏切换与脏标记自净引擎
  */
 
-import {
-  notify,
-  getPlayerName,
-  apiGetChatMessages,
-  apiSetChatMessages,
-  apiCreateChatMessages,
-} from './host-env.js';
+import { notify, getPlayerName, apiGetChatMessages, apiSetChatMessages, apiCreateChatMessages } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
-import {
-  getFeixunLogs,
-  saveFeixunLogs,
-  getFeixunGroups,
-  getFxGlobalConfig,
-} from './storage-config.js';
-import {
-  fxWashEmojiTags,
-  getDisplayName,
-  fxFormatQuoteForPrompt,
-} from './time-quote.js';
-import {
-  extractMentions,
-  generateGroupAvatar,
-  registerTerminalFeixunAssets,
-} from './group-assets-bridge.js';
+import { getFeixunLogs, saveFeixunLogs, getFeixunGroups, getFxGlobalConfig } from './storage-config.js';
+import { fxWashEmojiTags, getDisplayName, fxFormatQuoteForPrompt } from './time-quote.js';
+import { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets } from './group-assets-bridge.js';
 import { formatRelDeltaText } from './relation-sync.js';
 import { formatRedPacketDetailSuffix, isRedPacketClaimNotice } from './redpacket-reaction.js';
-import {
-  fxIsOwnedFeixunFloor,
-  extractFloorRecordsMap,
-  mergeAdjacentFeixunFloors,
-} from './physical-floor-merge.js';
+import { fxIsOwnedFeixunFloor, extractFloorRecordsMap, mergeAdjacentFeixunFloors } from './physical-floor-merge.js';
 
 export { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets, fxIsOwnedFeixunFloor };
 
+const DIRTY_FX_FIELDS = ['is_consolidated', 'fx_owner_floor_id', 'fx_records_map', 'fx_char', 'fx_records'];
+
 export async function cleanDirtyFeixunData(fromSync = false) {
   try {
-    if (sharedQueue.maskedCharKey) return;
-    if (!fromSync && sharedQueue.isSyncing) return;
+    if (sharedQueue.maskedCharKey || (!fromSync && sharedQueue.isSyncing)) return;
+    const lastMsg = apiGetChatMessages(-1)?.[0];
+    if (!lastMsg || lastMsg.message_id === 0 || !lastMsg.data?.is_feixun_record) return;
+    if (lastMsg.role === 'system') return;
 
-    const msgs = apiGetChatMessages(-1);
-    if (!msgs || msgs.length === 0) return;
-    const lastMsg = msgs[0];
-    if (!lastMsg || lastMsg.message_id === 0) return;
-
-    if (lastMsg.data && lastMsg.data.is_feixun_record) {
-      if (lastMsg.role === 'system') return;
-
-      if (lastMsg.role === 'user') {
-        const ownerId = lastMsg.data.fx_owner_floor_id;
-        if (typeof ownerId === 'number') {
-          if (ownerId === lastMsg.message_id) return;
-          if (lastMsg.message_id < ownerId) {
-            lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
-            await apiSetChatMessages(
-              [{ message_id: lastMsg.message_id, data: lastMsg.data }],
-              { refresh: 'none' }
-            );
-            return;
-          }
-        } else {
-          const txt = String(lastMsg.message || '').trim();
-          if (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录')) {
-            lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
-            await apiSetChatMessages(
-              [{ message_id: lastMsg.message_id, data: lastMsg.data }],
-              { refresh: 'none' }
-            );
-            return;
-          }
+    if (lastMsg.role === 'user') {
+      const ownerId = lastMsg.data.fx_owner_floor_id;
+      if (typeof ownerId === 'number') {
+        if (ownerId === lastMsg.message_id) return;
+        if (lastMsg.message_id < ownerId) {
+          lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
+          await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+          return;
+        }
+      } else {
+        const txt = String(lastMsg.message || '').trim();
+        if (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录')) {
+          lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
+          await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+          return;
         }
       }
-
-      lastMsg.data.is_feixun_record = false;
-      delete lastMsg.data.is_consolidated;
-      delete lastMsg.data.fx_owner_floor_id;
-      delete lastMsg.data.fx_records_map;
-      delete lastMsg.data.fx_char;
-      delete lastMsg.data.fx_records;
-      await apiSetChatMessages(
-        [{ message_id: lastMsg.message_id, data: lastMsg.data }],
-        { refresh: 'none' }
-      );
     }
-  } catch {
-    // ignore
-  }
+
+    lastMsg.data.is_feixun_record = false;
+    DIRTY_FX_FIELDS.forEach((k) => delete lastMsg.data[k]);
+    await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+  } catch { /* ignore */ }
 }
 
 export function formatConsolidatedRecordsText(recordsMap) {
@@ -103,23 +60,18 @@ export function formatConsolidatedRecordsText(recordsMap) {
     if (!records || records.length === 0) return;
 
     const isGroup = charKey.startsWith('group_');
-    let header = '';
+    let header = `[私聊|${getDisplayName(charKey)}]`;
     if (isGroup) {
       const groupInfo = getFeixunGroups()[charKey];
-      const gName = groupInfo && groupInfo.name ? groupInfo.name : '未知群聊';
-      const members =
-        groupInfo && Array.isArray(groupInfo.members) && groupInfo.members.length > 0
-          ? `|成员:${groupInfo.members.map((m) => getDisplayName(m)).join(',')}`
-          : '';
+      const gName = groupInfo?.name || '未知群聊';
+      const members = Array.isArray(groupInfo?.members) && groupInfo.members.length > 0
+        ? `|成员:${groupInfo.members.map((m) => getDisplayName(m)).join(',')}`
+        : '';
       header = `[群聊|${gName}${members}]`;
-    } else {
-      header = `[私聊|${getDisplayName(charKey)}]`;
     }
 
     const liveByGlobalId = new Map();
-    (getFeixunLogs()?.[charKey] || []).forEach((m) => {
-      if (m && m.globalMsgId) liveByGlobalId.set(m.globalMsgId, m);
-    });
+    (getFeixunLogs()?.[charKey] || []).forEach((m) => { if (m?.globalMsgId) liveByGlobalId.set(m.globalMsgId, m); });
 
     const lines = [header];
     records.forEach((r) => {
@@ -129,19 +81,17 @@ export function formatConsolidatedRecordsText(recordsMap) {
       const body = fxWashEmojiTags(live.content);
       if (r.type === 'poke') {
         lines.push(`[${t}] 系统: ${body}`);
-      } else {
-        const sender = r.isUser ? userName : getDisplayName(r.senderName);
-        lines.push(`[${t}] ${sender}${fxFormatQuoteForPrompt(r.replyTo)}: ${body}`);
-        if (live.type === 'redpacket' && live.redpacket) {
-          const rpDetail = formatRedPacketDetailSuffix(live, charKey);
-          if (rpDetail) lines.push(`[${t}] 系统: ${rpDetail}`);
-        }
-        if (!r.isUser && r.relDelta) {
-          const deltaTxt = formatRelDeltaText(r.relDelta);
-          if (deltaTxt) {
-            lines.push(`[${t}] 系统: 【关系变动已结算】${sender} ${deltaTxt}`);
-          }
-        }
+        return;
+      }
+      const sender = r.isUser ? userName : getDisplayName(r.senderName);
+      lines.push(`[${t}] ${sender}${fxFormatQuoteForPrompt(r.replyTo)}: ${body}`);
+      if (live.type === 'redpacket' && live.redpacket) {
+        const rpDetail = formatRedPacketDetailSuffix(live, charKey);
+        if (rpDetail) lines.push(`[${t}] 系统: ${rpDetail}`);
+      }
+      if (!r.isUser && r.relDelta) {
+        const deltaTxt = formatRelDeltaText(r.relDelta);
+        if (deltaTxt) lines.push(`[${t}] 系统: 【关系变动已结算】${sender} ${deltaTxt}`);
       }
     });
 
@@ -186,30 +136,21 @@ export async function syncAllPendingFeixunRecords() {
         const lastId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
         const startId = Math.max(1, lastId - 20);
         if (lastId >= 1) {
-          const msgs = apiGetChatMessages(`${startId}-${lastId}`, allOpts) || [];
           const needsUpdate = [];
-          msgs.forEach((msg) => {
-            if (fxIsOwnedFeixunFloor(msg) && msg.data.is_consolidated) {
-              const expectedText = isHide
-                ? ''
-                : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-              if ((msg.message || '') !== expectedText) {
-                needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
-              }
+          (apiGetChatMessages(`${startId}-${lastId}`, allOpts) || []).forEach((msg) => {
+            if (!fxIsOwnedFeixunFloor(msg) || !msg.data.is_consolidated) return;
+            const expectedText = isHide ? '' : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
+            if ((msg.message || '') !== expectedText) {
+              needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
             }
           });
-          if (needsUpdate.length > 0) {
-            await apiSetChatMessages(needsUpdate, { refresh: 'affected' });
-          }
+          if (needsUpdate.length > 0) await apiSetChatMessages(needsUpdate, { refresh: 'affected' });
         }
-      } catch {
-        // ignore
-      }
+      } catch { /* ignore */ }
       return;
     }
 
-    const allMsgs = apiGetChatMessages(-1, allOpts) || [];
-    const lastMsg = allMsgs.length > 0 ? allMsgs[0] : null;
+    const lastMsg = apiGetChatMessages(-1, allOpts)?.[0] || null;
     const isHide = getFxGlobalConfig().hide_injected_text;
 
     if (lastMsg && fxIsOwnedFeixunFloor(lastMsg) && lastMsg.data.is_consolidated) {
@@ -217,18 +158,12 @@ export async function syncAllPendingFeixunRecords() {
       Object.keys(pendingMap).forEach((key) => {
         if (!currentMap[key]) currentMap[key] = [];
         currentMap[key] = [...currentMap[key], ...pendingMap[key]];
-        pendingMap[key].forEach((m) => {
-          m.isInjected = true;
-          m.injectedFloorId = lastMsg.message_id;
-        });
+        pendingMap[key].forEach((m) => { m.isInjected = true; m.injectedFloorId = lastMsg.message_id; });
       });
       lastMsg.data.fx_records_map = currentMap;
       lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
       const newText = isHide ? '' : formatConsolidatedRecordsText(currentMap);
-      await apiSetChatMessages(
-        [{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }],
-        { refresh: 'affected' }
-      );
+      await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }], { refresh: 'affected' });
     } else {
       const expectedFloorId = (lastMsg ? lastMsg.message_id : 0) + 1;
       const newData = {
@@ -238,24 +173,18 @@ export async function syncAllPendingFeixunRecords() {
         fx_records_map: JSON.parse(JSON.stringify(pendingMap)),
       };
       const newText = isHide ? '' : formatConsolidatedRecordsText(newData.fx_records_map);
-      await apiCreateChatMessages([{ role: 'user', message: newText, data: newData }], {
-        insert_before: 'end',
-      });
+      await apiCreateChatMessages([{ role: 'user', message: newText, data: newData }], { insert_before: 'end' });
 
       const lastNewId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
       const startNewId = Math.max(1, lastNewId - 20);
-      const createdMsg =
-        lastNewId >= 1
-          ? (apiGetChatMessages(`${startNewId}-${lastNewId}`, allOpts) || [])
-              .reverse()
-              .find((m) => fxIsOwnedFeixunFloor(m) && m.data.is_consolidated)
-          : null;
+      const createdMsg = lastNewId >= 1
+        ? (apiGetChatMessages(`${startNewId}-${lastNewId}`, allOpts) || [])
+            .reverse()
+            .find((m) => fxIsOwnedFeixunFloor(m) && m.data.is_consolidated)
+        : null;
       if (createdMsg && createdMsg.data.fx_owner_floor_id !== createdMsg.message_id) {
         createdMsg.data.fx_owner_floor_id = createdMsg.message_id;
-        await apiSetChatMessages(
-          [{ message_id: createdMsg.message_id, data: createdMsg.data }],
-          { refresh: 'none' }
-        );
+        await apiSetChatMessages([{ message_id: createdMsg.message_id, data: createdMsg.data }], { refresh: 'none' });
       }
       Object.keys(pendingMap).forEach((key) => {
         pendingMap[key].forEach((m) => {
@@ -268,10 +197,7 @@ export async function syncAllPendingFeixunRecords() {
 
     const markPlan = {};
     Object.keys(pendingMap).forEach((key) => {
-      markPlan[key] = pendingMap[key].map((m) => ({
-        globalMsgId: m.globalMsgId,
-        injectedFloorId: m.injectedFloorId,
-      }));
+      markPlan[key] = pendingMap[key].map((m) => ({ globalMsgId: m.globalMsgId, injectedFloorId: m.injectedFloorId }));
     });
     await withStoreLock(async () => {
       const freshLogs = getFeixunLogs();
@@ -280,10 +206,7 @@ export async function syncAllPendingFeixunRecords() {
         if (!arr) return;
         markPlan[key].forEach((plan) => {
           const msg = arr.find((m) => m.globalMsgId === plan.globalMsgId);
-          if (msg) {
-            msg.isInjected = true;
-            msg.injectedFloorId = plan.injectedFloorId;
-          }
+          if (msg) { msg.isInjected = true; msg.injectedFloorId = plan.injectedFloorId; }
         });
       });
       await saveFeixunLogs(freshLogs);
@@ -307,16 +230,9 @@ export async function deletePhysicalFeixunMessages(charKey, msgs) {
   try {
     const floors = new Map();
     for (const m of msgs) {
-      if (
-        m.isInjected &&
-        m.injectedFloorId &&
-        m.injectedFloorId !== -999 &&
-        !floors.has(m.injectedFloorId)
-      ) {
+      if (m.isInjected && m.injectedFloorId && m.injectedFloorId !== -999 && !floors.has(m.injectedFloorId)) {
         const checkMsgs = apiGetChatMessages(m.injectedFloorId);
-        if (checkMsgs && checkMsgs.length > 0 && fxIsOwnedFeixunFloor(checkMsgs[0])) {
-          floors.set(m.injectedFloorId, checkMsgs[0]);
-        }
+        if (checkMsgs?.length > 0 && fxIsOwnedFeixunFloor(checkMsgs[0])) floors.set(m.injectedFloorId, checkMsgs[0]);
       }
     }
     const lastId = apiGetChatMessages(-1)?.[0]?.message_id || 0;
@@ -324,16 +240,11 @@ export async function deletePhysicalFeixunMessages(charKey, msgs) {
     const recentMsgs = lastId >= 1 ? apiGetChatMessages(`${startId}-${lastId}`) || [] : [];
     for (const floor of recentMsgs.reverse()) {
       if (floors.has(floor.message_id) || !fxIsOwnedFeixunFloor(floor)) continue;
-      if (floor.data.is_consolidated) {
-        if ((floor.data.fx_records_map?.[charKey] || []).some((r) => idSet.has(r.globalMsgId))) {
-          floors.set(floor.message_id, floor);
-        }
-      } else if (
-        floor.data.fx_char === charKey &&
-        (floor.data.fx_records || []).some((r) => idSet.has(r.globalMsgId))
-      ) {
-        floors.set(floor.message_id, floor);
-      }
+      const hitConsolidated = floor.data.is_consolidated &&
+        (floor.data.fx_records_map?.[charKey] || []).some((r) => idSet.has(r.globalMsgId));
+      const hitSingle = !floor.data.is_consolidated && floor.data.fx_char === charKey &&
+        (floor.data.fx_records || []).some((r) => idSet.has(r.globalMsgId));
+      if (hitConsolidated || hitSingle) floors.set(floor.message_id, floor);
     }
 
     const isHide = getFxGlobalConfig().hide_injected_text;
@@ -349,13 +260,8 @@ export async function deletePhysicalFeixunMessages(charKey, msgs) {
       floor.data.fx_records_map = currentMap;
       delete floor.data.fx_char;
       delete floor.data.fx_records;
-      const newText = isHide || Object.keys(currentMap).length === 0
-        ? ''
-        : formatConsolidatedRecordsText(currentMap);
-      await apiSetChatMessages(
-        [{ message_id: floor.message_id, data: floor.data, message: newText }],
-        { refresh: 'affected' }
-      );
+      const newText = isHide || Object.keys(currentMap).length === 0 ? '' : formatConsolidatedRecordsText(currentMap);
+      await apiSetChatMessages([{ message_id: floor.message_id, data: floor.data, message: newText }], { refresh: 'affected' });
     }
   } catch (e) {
     console.error('[终端] 批量物理楼层抹除失败', e);
@@ -364,12 +270,7 @@ export async function deletePhysicalFeixunMessages(charKey, msgs) {
 
 export async function toggleHideInjectedText(isHide) {
   try {
-    const msgs =
-      apiGetChatMessages('1-{{lastMessageId}}', {
-        role: 'all',
-        hide_state: 'all',
-        include_swipes: false,
-      }) || [];
+    const msgs = apiGetChatMessages('1-{{lastMessageId}}', { role: 'all', hide_state: 'all', include_swipes: false }) || [];
     const updatedMsgs = [];
     msgs.forEach((msg) => {
       if (!fxIsOwnedFeixunFloor(msg)) return;

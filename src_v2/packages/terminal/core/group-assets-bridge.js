@@ -13,11 +13,10 @@ import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import {
   getHostWin,
   getHostDoc,
-  safeLocalStorage,
   getPlayerName,
-  apiGetVariables,
-  apiInsertOrAssignVariables,
 } from './host-env.js';
+import { createGlobalVarRepo, readStorageJson, writeStorageJson } from './services/store-kit.js';
+import { shuffleArray } from './services/text-id-kit.js';
 import { getFeixunGroups, getFxUserProfile } from './storage-config.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from './image-cache.js';
 import { fxResolveEmojiRenderSrc } from './emoji-loader.js';
@@ -44,9 +43,9 @@ export function extractMentions(text, groupMembers) {
   const uniqueNamed = [...new Set(mentions)];
   if (mentionAll) {
     const player = getPlayerName();
-    const rest = (groupMembers || [])
-      .filter((m) => m !== player && !uniqueNamed.includes(m))
-      .sort(() => Math.random() - 0.5);
+    const rest = shuffleArray(
+      (groupMembers || []).filter((m) => m !== player && !uniqueNamed.includes(m))
+    );
     return uniqueNamed.concat(rest);
   }
   return uniqueNamed;
@@ -115,44 +114,29 @@ export async function generateGroupAvatar(memberKeys) {
   return canvas.toDataURL('image/png');
 }
 
-function fxReadPhonePrefs() {
+const phonePrefsRepo = createGlobalVarRepo(FX_PHONE_PREFS_LS_KEY, null, { clone: false });
+
+function normalizePhonePrefs(raw) {
   const prefs = { theme: 'dark', defaultCollapsed: false };
-  try {
-    const gv = apiGetVariables({ type: 'global' })?.[FX_PHONE_PREFS_LS_KEY];
-    if (gv && typeof gv === 'object') {
-      if (gv.theme === 'light' || gv.theme === 'dark') prefs.theme = gv.theme;
-      if (typeof gv.defaultCollapsed === 'boolean') prefs.defaultCollapsed = gv.defaultCollapsed;
-      return prefs;
-    }
-  } catch {
-    // ignore
-  }
-  try {
-    const ls = safeLocalStorage()?.getItem(FX_PHONE_PREFS_LS_KEY);
-    if (ls) {
-      const parsed = JSON.parse(ls);
-      if (parsed.theme === 'light' || parsed.theme === 'dark') prefs.theme = parsed.theme;
-      if (typeof parsed.defaultCollapsed === 'boolean') {
-        prefs.defaultCollapsed = parsed.defaultCollapsed;
-      }
-    }
-  } catch {
-    // ignore
+  if (raw && typeof raw === 'object') {
+    if (raw.theme === 'light' || raw.theme === 'dark') prefs.theme = raw.theme;
+    if (typeof raw.defaultCollapsed === 'boolean') prefs.defaultCollapsed = raw.defaultCollapsed;
   }
   return prefs;
 }
 
+function fxReadPhonePrefs() {
+  const gv = phonePrefsRepo.read();
+  if (gv && typeof gv === 'object') return normalizePhonePrefs(gv);
+  const ls = readStorageJson(FX_PHONE_PREFS_LS_KEY, null);
+  return normalizePhonePrefs(ls);
+}
+
 async function fxWritePhonePrefs(patch) {
-  const next = { ...fxReadPhonePrefs(), ...(patch || {}) };
-  next.theme = next.theme === 'light' ? 'light' : 'dark';
-  next.defaultCollapsed = Boolean(next.defaultCollapsed);
+  const next = normalizePhonePrefs({ ...fxReadPhonePrefs(), ...(patch || {}) });
+  writeStorageJson(FX_PHONE_PREFS_LS_KEY, next);
   try {
-    safeLocalStorage()?.setItem(FX_PHONE_PREFS_LS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-  try {
-    await apiInsertOrAssignVariables({ [FX_PHONE_PREFS_LS_KEY]: next }, { type: 'global' });
+    await phonePrefsRepo.write(next);
   } catch {
     // ignore
   }

@@ -1,5 +1,8 @@
 # `regex-status-bar`（[状态栏]MVU浪潮状态栏）— 功能契约、行号映射与等价重构验收清单
 
+> **迁移状态（2026-12-07）**：完整状态栏脚本、UI 与样式已正式迁移至独立酒馆助手脚本包 **`src_v2/packages/status-bar/`**（`status_bar`）。
+> 本正则包现已瘦身为**极简占位清理正则**：移除全部 153.8 KB 正则内嵌 HTML/CSS/JS，设置 `wrapMarkdownHtmlFence: false` 并去除 `styleEntry`/`entry`，仅输出空替换内容以隐藏 MVU 自动追加的 `<StatusPlaceHolderImpl/>` 标记（保留 `managedId: "0f33cb9a-3ae9-4c82-8e70-76d63c872058"` 与 `preserveUserDisabled: true`）。下方原 Phase 1 契约文档留作历史归档与单元测试参考。
+
 > **重构阶段状态**：`Phase 1 等价重构已完成并经酒馆真机实测验收通过（206.3 KB → 153.8 KB）`
 > **对应正式版基准文件**：`WorldInfoWriter/备份_V2重构前全卡基线_2026-11-30/WuWa Solaris-3 MVU Edition_源文件全集/正则/[状态栏]MVU浪潮状态栏.txt`（及 `tavern_sync/.../正则/[状态栏]MVU浪潮状态栏.txt`，3574 行，206.3 KB）
 > **对应正则配置基准**：`index.yaml`（id: `0f33cb9a-3ae9-4c82-8e70-76d63c872058`，查找表达式 `<StatusPlaceHolderImpl\/>`，来源：AI输出 `placement: [2]`，仅格式显示 `markdownOnly: true`，最大深度 `2`）

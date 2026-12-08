@@ -1,50 +1,30 @@
 /**
  * @file forum-guess-ui.js
- * @description 索拉论坛「乱入角色马甲竞猜」标准弹窗（复用 createDynamicModal 与 .fx-member-search-box）、呼吸小问号与身份揭示胶囊渲染
+ * @description 索拉论坛「乱入角色马甲竞猜」弹窗（基于 dialog / list-widgets / avatar-media）、呼吸问号与揭示胶囊
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import { getCharRegions } from '../data/char-regions.js';
-import { getJQ, notify } from '../core/host-env.js';
+import { getJQ } from '../core/host-env.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
 import { getDisplayName, getCurrentPlotWeight } from '../core/time-quote.js';
 import { getUnlockedMomentFriends } from '../core/moments-planner.js';
 import {
-  getForumStore,
-  makeForumMaskKey,
-  getForumGameDayKey,
-  revealForumMask,
-  recordForumGuessFail,
+  getForumStore, makeForumMaskKey, getForumGameDayKey, revealForumMask, recordForumGuessFail,
 } from '../core/forum-store.js';
-import { createDynamicModal, closeFxModal } from './kit/overlay.js';
+import { openModal, closeModal } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
+import { renderCharPicker, bindCharPickerSearch } from './kit/list-widgets.js';
+import { hashAvatarColor, bindAvatarFallback } from './kit/avatar-media.js';
 import { openCharTagsModal } from './char-tags-modal.js';
 import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 
-const AV_COLORS = ['#4f81bd', '#c87d46', '#5e9678', '#7d68b8', '#b86277', '#3f8a9c', '#9c7a44'];
-
-function hashColor(name) {
-  let h = 0;
-  for (const ch of String(name || '匿')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AV_COLORS[h % AV_COLORS.length];
-}
-
 let activeGuessCtx = null;
 
-/**
- * 渲染匿名头像（保留原圆头像，符合条件的已加好友乱入者在右下角挂呼吸小问号）
- * 以及猜对后的真实身份揭示胶囊（独立展示在昵称旁，点击跳转飞讯）
- */
 export function buildForumMaskParts({
-  postId,
-  author,
-  authorRoleKey,
-  clueText = '',
-  isSub = false,
-  unlockedSet,
-  revealedMasks = {},
-  guessCooldowns = {},
-  todayKey = '',
+  postId, author, authorRoleKey, clueText = '', isSub = false,
+  unlockedSet, revealedMasks = {}, guessCooldowns = {}, todayKey = '',
 }) {
   const safeAuthor = String(author || '匿');
   const maskKey = makeForumMaskKey(postId, safeAuthor);
@@ -67,7 +47,7 @@ export function buildForumMaskParts({
 
   const avatarHtml =
     `<span class="${wrapCls}">` +
-      `<span class="${avCls}" style="background:${hashColor(safeAuthor)}">${escHtml(safeAuthor.slice(0, 1))}</span>` +
+      `<span class="${avCls}" style="background:${hashAvatarColor(safeAuthor)}">${escHtml(safeAuthor.slice(0, 1))}</span>` +
       qHtml +
     `</span>`;
 
@@ -88,60 +68,42 @@ export function buildForumMaskParts({
   return { avatarHtml, revealChipHtml };
 }
 
-function renderGuessFriendList(query = '') {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $list = p$('#fx-frm-guess-list');
-  if (!$list.length) return;
-  const q = String(query || '').trim().toLowerCase();
+function buildGuessPickerHtml() {
   const pw = getCurrentPlotWeight();
   const friends = getUnlockedMomentFriends({ genderFilter: 'all' });
-
-  const filtered = friends.filter((k) => {
-    if (!q) return true;
-    const disp = getDisplayName(k).toLowerCase();
-    const regs = getCharRegions(k, pw).join(' ').toLowerCase();
-    return k.toLowerCase().includes(q) || disp.includes(q) || regs.includes(q);
-  });
-
-  if (filtered.length === 0) {
-    $list.html('<div class="fx-member-search-empty">没有匹配的好友</div>');
-    return;
-  }
-
-  const html = filtered.map((k) => {
+  const items = friends.map((k) => {
     const disp = getDisplayName(k);
     const rawAv = FEIXUN_DB.characters?.[k]?.avatar || '';
-    const reg = getCharRegions(k, pw).slice(0, 2).join(' · ') || '索拉里斯';
-    const avHtml = rawAv
-      ? `<img class="fx-frm-guess-av" src="${escHtml(fxResolveEmojiRenderSrc(rawAv))}" data-orig-src="${escHtml(rawAv)}" alt="${escHtml(disp)}">`
-      : `<span class="fx-frm-anon-av" style="background:${hashColor(disp)}">${escHtml(disp.slice(0, 1))}</span>`;
-    return (
-      `<button type="button" class="fx-frm-guess-item" data-guess-pick="${escHtml(k)}">` +
-        avHtml +
-        `<div class="fx-frm-guess-meta">` +
-          `<div class="fx-frm-guess-name">${escHtml(disp)}</div>` +
-          `<div class="fx-frm-guess-reg">${escHtml(reg)}</div>` +
-        `</div>` +
-        `<span class="fx-frm-guess-go">选 TA</span>` +
-      `</button>`
-    );
-  }).join('');
-
-  $list.html(html);
-  $list[0].querySelectorAll('img[data-orig-src]').forEach((img) => bindEmojiImgEvents(img));
+    const regs = getCharRegions(k, pw);
+    return {
+      key: k,
+      name: disp,
+      avatar: rawAv ? fxResolveEmojiRenderSrc(rawAv) : '',
+      subText: regs.slice(0, 2).join(' · ') || '索拉里斯',
+      searchText: `${k} ${regs.join(' ')}`,
+    };
+  });
+  return renderCharPicker({
+    items,
+    mode: 'single',
+    itemAction: 'pick-guess-char',
+    searchId: 'fx-frm-guess-search',
+    clearId: 'fx-frm-guess-search-clear',
+    listId: 'fx-frm-guess-list',
+    searchPlaceholder: '搜索好友姓名或地区...',
+    emptyText: '没有匹配的好友',
+  });
 }
 
 export function openForumGuessModal({ postId, author, roleKey, clueText = '', onUpdated = null }) {
-  const p$ = getJQ();
-  if (!p$ || !postId || !author || !roleKey) return;
+  if (!postId || !author || !roleKey) return;
   const store = getForumStore();
   const maskKey = makeForumMaskKey(postId, author);
   if (store.revealedMasks?.[maskKey]) return;
 
   const todayKey = getForumGameDayKey();
   if (store.guessCooldowns?.[maskKey] === todayKey) {
-    notify('info', '今天已经猜过一次了，明天再来试试吧');
+    showToast('今天已经猜过一次了，明天再来试试吧', { type: 'info' });
     return;
   }
 
@@ -150,52 +112,40 @@ export function openForumGuessModal({ postId, author, roleKey, clueText = '', on
   const bodyHtml =
     `<div class="fx-set-sec">` +
       `<div class="fx-set-cap" style="margin-top:0;">${escHtml(clue)}</div>` +
-      `<div class="fx-set-card" style="padding: 8px 8px 6px;">` +
-        `<div class="fx-member-search-box">` +
-          `<i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>` +
-          `<input type="text" id="fx-frm-guess-search" class="fx-member-search-input" placeholder="搜索好友姓名或地区...">` +
-          `<span class="fx-member-search-clear" id="fx-frm-guess-search-clear" style="display:none;">✕</span>` +
-        `</div>` +
-        `<div class="fx-set-list fx-frm-guess-list" id="fx-frm-guess-list"></div>` +
-      `</div>` +
+      `<div class="fx-set-card" style="padding:8px 8px 6px;">${buildGuessPickerHtml()}</div>` +
     `</div>`;
 
-  const $modal = createDynamicModal({
+  const modalStore = new DisposableStore();
+  const modal = openModal({
     id: 'fx-frm-guess-modal',
     title: '猜猜这是谁的马甲',
     bodyHtml,
+    disposables: modalStore,
     onClose: () => { activeGuessCtx = null; },
   });
-  if (!$modal) return;
+  if (!modal?.el) { modalStore.dispose(); return; }
 
-  renderGuessFriendList('');
+  modal.el.querySelectorAll('img[data-orig-src]').forEach((img) => bindEmojiImgEvents(img));
+  bindAvatarFallback(modal.el, { disposables: modalStore });
+  bindCharPickerSearch({ rootEl: modal.el, emptyText: '没有匹配的好友', disposables: modalStore });
 
-  const $search = $modal.find('#fx-frm-guess-search');
-  const $clear = $modal.find('#fx-frm-guess-search-clear');
-  $search.on('input', function () {
-    const val = String(p$(this).val() || '');
-    $clear.css('display', val ? 'inline' : 'none');
-    renderGuessFriendList(val);
-  });
-  $clear.on('click', () => {
-    $search.val('').trigger('input').trigger('focus');
-  });
-  $modal.find('#fx-frm-guess-list').on('click', '[data-guess-pick]', async function () {
-    if (!activeGuessCtx) return;
-    const pickedKey = String(p$(this).attr('data-guess-pick') || '');
+  modalStore.listen(modal.el, 'click', async (ev) => {
+    const pickBtn = asElement(ev.target)?.closest?.('[data-action="pick-guess-char"]');
+    if (!pickBtn || !activeGuessCtx) return;
+    const pickedKey = String(pickBtn.getAttribute('data-char-key') || '');
     const ctx = activeGuessCtx;
     activeGuessCtx = null;
-    closeFxModal($modal, { remove: true });
+    closeModal('fx-frm-guess-modal', { remove: true });
     if (!pickedKey) return;
 
     if (pickedKey === ctx.roleKey) {
       await revealForumMask(ctx.postId, ctx.author, ctx.roleKey);
-      notify('success', `猜对了！这位匿名网友正是 ${getDisplayName(ctx.roleKey)}`);
+      showToast(`猜对了！这位匿名网友正是 ${getDisplayName(ctx.roleKey)}`, { type: 'success' });
     } else {
       await recordForumGuessFail(ctx.postId, ctx.author);
-      notify('warning', '好像不是这位，今天已猜过一次，明天再来试试吧');
+      showToast('好像不是这位，今天已猜过一次，明天再来试试吧', { type: 'warning' });
     }
-    if (typeof ctx.onUpdated === 'function') ctx.onUpdated();
+    ctx.onUpdated?.();
   });
 }
 

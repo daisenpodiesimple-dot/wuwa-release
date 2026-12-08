@@ -133,7 +133,7 @@ export function buildChatRedPacketCardHtml(meta, msgId) {
 }
 
 /**
- * 渲染聊天区照片卡片（直接复用好友动态的 .fx-mom-scene-photo / .fx-mom-photo-box 视觉体系）
+ * 渲染聊天区照片卡片（直接复用公共 .fx-scene-photo / .fx-photo-box 视觉体系）
  * @param {{ desc: string, place: string, imageId: string }} meta
  * @param {string} msgId
  * @returns {string}
@@ -145,14 +145,14 @@ export function buildChatPhotoCardHtml(meta, msgId) {
 
   if (imageId) {
     const placeBadge = place
-      ? `<span class="fx-mom-photo-place-badge"><i class="fa-solid fa-location-dot"></i><span>${escHtml(place)}</span></span>`
+      ? `<span class="fx-photo-place-badge"><i class="fa-solid fa-location-dot"></i><span>${escHtml(place)}</span></span>`
       : '';
     const capHtml = desc
-      ? `<div class="fx-mom-photo-cap-overlay">${escHtml(desc)}</div>`
+      ? `<div class="fx-photo-cap-overlay">${escHtml(desc)}</div>`
       : '';
     return (
-      `<div class="fx-mom-photo-box fx-chat-photo-real">` +
-        `<img class="fx-mom-photo-img" data-chat-media-id="${escHtml(imageId)}" src="" alt="照片">` +
+      `<div class="fx-photo-box fx-chat-photo-real">` +
+        `<img class="fx-photo-img" data-chat-media-id="${escHtml(imageId)}" src="" alt="照片">` +
         placeBadge +
         capHtml +
       `</div>`
@@ -163,11 +163,11 @@ export function buildChatPhotoCardHtml(meta, msgId) {
   const badgeText = place || '照片';
   const badgeIcon = place ? 'fa-location-dot' : 'fa-camera';
   return (
-    `<div class="fx-mom-scene-photo fx-chat-scene-photo" style="${styleVar}">` +
-      `<div class="fx-mom-scene-blur"></div>` +
-      `<div class="fx-mom-scene-scrim"></div>` +
-      `<span class="fx-mom-scene-badge"><i class="fa-solid ${badgeIcon}"></i><span>${escHtml(badgeText)}</span></span>` +
-      `<div class="fx-mom-scene-text">${escHtml(desc)}</div>` +
+    `<div class="fx-scene-photo fx-chat-scene-photo" style="${styleVar}">` +
+      `<div class="fx-scene-blur"></div>` +
+      `<div class="fx-scene-scrim"></div>` +
+      `<span class="fx-scene-badge"><i class="fa-solid ${badgeIcon}"></i><span>${escHtml(badgeText)}</span></span>` +
+      `<div class="fx-scene-text">${escHtml(desc)}</div>` +
     `</div>`
   );
 }

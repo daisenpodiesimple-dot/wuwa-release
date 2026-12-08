@@ -3,31 +3,15 @@
  * @description 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器
  */
 
-import {
-  FEIXUN_GEMINI_FLASH_STALL_SUMMARY,
-  FEIXUN_SUMMARY_THINK_RULES,
-} from '../data/ai-prompts-data.js';
+import { FEIXUN_GEMINI_FLASH_STALL_SUMMARY, FEIXUN_SUMMARY_THINK_RULES } from '../data/ai-prompts-data.js';
 import { notify, generateUUID, getPlayerName } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
 import {
-  getFxGlobalConfig,
-  getFeixunLogs,
-  saveFeixunLogs,
-  getFxSummaries,
-  saveFxSummaries,
+  getFxGlobalConfig, getFeixunLogs, saveFeixunLogs, getFxSummaries, saveFxSummaries,
 } from './storage-config.js';
-import {
-  getDisplayName,
-  fxFormatQuoteForPrompt,
-  fxWashEmojiTags,
-} from './time-quote.js';
-import {
-  getFeixunFrontPrompts,
-  fxThinkingMode,
-  callFeixunGenerateRaw,
-  buildCustomApiOption,
-  shouldStreamCustomApi,
-} from './ai-generate.js';
+import { getDisplayName, fxFormatQuoteForPrompt, fxWashEmojiTags } from './time-quote.js';
+import { requestAi } from './services/ai-client.js';
+import { getFeixunFrontPrompts, fxThinkingMode } from './ai-generate.js';
 
 export async function checkAndEnqueueSummaries() {
   let healed = 0;
@@ -36,9 +20,7 @@ export async function checkAndEnqueueSummaries() {
     const allSummaries = getFxSummaries();
     Object.keys(allLogs).forEach((charKey) => {
       const coveredSet = new Set();
-      (allSummaries[charKey] || []).forEach((s) =>
-        (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id))
-      );
+      (allSummaries[charKey] || []).forEach((s) => (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id)));
       (allLogs[charKey] || []).forEach((m) => {
         if (m.isSummarized && !coveredSet.has(m.globalMsgId)) {
           m.isSummarized = false;
@@ -60,33 +42,24 @@ export async function checkAndEnqueueSummaries() {
   let hasNewTasks = false;
 
   const queuedIds = new Set();
-  sharedQueue.summaryQueue.forEach((task) => {
-    task.chunk.forEach((m) => queuedIds.add(m.globalMsgId));
-  });
+  sharedQueue.summaryQueue.forEach((task) => task.chunk.forEach((m) => queuedIds.add(m.globalMsgId)));
 
   Object.keys(allLogs).forEach((charKey) => {
     const logs = (allLogs[charKey] || []).filter((m) => m && m.type !== 'proactive_error');
     if (!logs || logs.length === 0) return;
 
     const coveredSet = new Set();
-    (allSummaries[charKey] || []).forEach((s) =>
-      (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id))
-    );
+    (allSummaries[charKey] || []).forEach((s) => (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id)));
 
-    const excludeCount = cfg.exclude_summary_count;
-    const summarizableLimit = Math.max(0, logs.length - excludeCount);
-    const summarizableLogs = logs.slice(0, summarizableLimit);
-
-    const unsummarized = summarizableLogs.filter(
-      (m) =>
-        !m.isSummarized && !coveredSet.has(m.globalMsgId) && !queuedIds.has(m.globalMsgId)
-    );
+    const summarizableLimit = Math.max(0, logs.length - cfg.exclude_summary_count);
+    const unsummarized = logs
+      .slice(0, summarizableLimit)
+      .filter((m) => !m.isSummarized && !coveredSet.has(m.globalMsgId) && !queuedIds.has(m.globalMsgId));
     const chunkSize = cfg.summary_chunk_size;
     if (chunkSize > 0 && unsummarized.length >= chunkSize) {
       const chunkCount = Math.floor(unsummarized.length / chunkSize);
       for (let i = 0; i < chunkCount; i++) {
-        const chunk = unsummarized.slice(i * chunkSize, (i + 1) * chunkSize);
-        sharedQueue.summaryQueue.push({ charKey, chunk });
+        sharedQueue.summaryQueue.push({ charKey, chunk: unsummarized.slice(i * chunkSize, (i + 1) * chunkSize) });
         hasNewTasks = true;
       }
     }
@@ -95,6 +68,23 @@ export async function checkAndEnqueueSummaries() {
   if (hasNewTasks && !sharedQueue.isSummaryRunning) {
     startSummaryProcessor();
   }
+}
+
+function cleanAndValidateSummaryText(rawText) {
+  let text = String(rawText || '').trim();
+  text = text.replace(/<\/?content[^>]*>/gi, '').trim();
+  text = text.replace(/无欲无求[，,、]?约定第一[。.!！]?/g, '').trim();
+  text = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').trim();
+  text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  text = text.replace(/<[^>]+>/gi, '').trim();
+  text = text.replace(/Responding budget exceeded\./gi, '').trim();
+  text = text.replace(/^(摘要[：:]|总结[：:]|概括[：:])/i, '').trim();
+  text = text.replace(/^["「『]|["」』]$/g, '').trim();
+  text = text.replace(/^\d+\.\s*/g, '').trim();
+  if (!text || text.includes('\\"') || text.includes('*') || text.length > 200) {
+    return { ok: false, error: '摘要内容格式无效或超出长度限制' };
+  }
+  return { ok: true, parsed: text };
 }
 
 export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
@@ -120,104 +110,69 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
       : { role: 'assistant', content: '<think>\n我即浪潮，即将直接输出<content>部分\n</think>\n<content>' },
   ];
 
-  let retryCount = 0;
-  const maxRetries = 3;
-  let finalSummary = '';
-  let success = false;
-
-  while (retryCount < maxRetries && !isCancelled()) {
-    try {
-      let aiResponse = '';
-      try {
-        aiResponse = await callFeixunGenerateRaw({
-          generation_id: `fx_sum_${generateUUID()}`,
-          should_silence: true,
-          should_stream: shouldStreamCustomApi(),
-          ordered_prompts: messages,
-          custom_api: buildCustomApiOption(),
-        });
-      } catch (apiErr) {
-        if (String(apiErr?.message || '').includes('not available')) {
-          notify('error', '未检测到 generateRaw API，记忆归档失败，已中止。');
-          return { ok: false, fatal: true };
-        }
-        throw apiErr;
-      }
-
-      if (isCancelled()) return { ok: false, cancelled: true };
-
-      if (aiResponse && aiResponse.trim()) {
-        let text = aiResponse.trim();
-        text = text.replace(/<\/?content[^>]*>/gi, '').trim();
-        text = text.replace(/无欲无求[，,、]?约定第一[。.!！]?/g, '').trim();
-        text = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').trim();
-        text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-        text = text.replace(/<[^>]+>/gi, '').trim();
-        text = text.replace(/Responding budget exceeded\./gi, '').trim();
-        text = text.replace(/^(摘要[：:]|总结[：:]|概括[：:])/i, '').trim();
-        text = text.replace(/^["「『]|["」』]$/g, '').trim();
-        text = text.replace(/^\d+\.\s*/g, '').trim();
-
-        if (text.includes('\\"') || text.includes('*') || text.length > 200 || text === '') {
-          retryCount++;
-          if (retryCount < maxRetries && !isCancelled()) {
-            await new Promise((r) => setTimeout(r, 4000));
-          }
-          continue;
-        }
-        finalSummary = text;
-        success = true;
-        break;
-      } else {
-        retryCount++;
-        if (retryCount < maxRetries && !isCancelled()) {
-          await new Promise((r) => setTimeout(r, 4000));
-        }
-      }
-    } catch (e) {
-      console.error(`[终端] 归档任务异常 (重试 ${retryCount + 1}/${maxRetries}):`, e);
-      retryCount++;
-      if (retryCount < maxRetries && !isCancelled()) {
-        await new Promise((r) => setTimeout(r, 4000));
-      }
+  const cancelledFn = typeof isCancelled === 'function' ? isCancelled : () => false;
+  let res;
+  try {
+    res = await requestAi({
+      generationId: `fx_sum_${generateUUID()}`,
+      orderedPrompts: messages,
+      maxRetries: 3,
+      retryDelayMs: 4000,
+      checkTaskActive: false,
+      shouldAbort: cancelledFn,
+      isFatalError: (err) => String(err?.message || '').includes('not available'),
+      validate: (_visibleText, rawText) => cleanAndValidateSummaryText(rawText),
+      onRetry: ({ attempt, maxRetries, error }) => {
+        console.error(`[终端] 归档任务异常 (重试 ${attempt}/${maxRetries}):`, error);
+      },
+    });
+  } catch (err) {
+    if (String(err?.message || '').includes('not available')) {
+      notify('error', '未检测到 generateRaw API，记忆归档失败，已中止。');
+      return { ok: false, fatal: true };
     }
+    if (!cancelledFn()) {
+      notify('warning', `归档 ${getDisplayName(charKey)} 失败，已跳过`);
+    }
+    return { ok: false };
   }
 
-  if (success && finalSummary && !isCancelled()) {
-    try {
-      const chunkGlobalIds = chunk.map((m) => m.globalMsgId);
-      await withStoreLock(async () => {
-        const allSummaries = getFxSummaries();
-        if (!allSummaries[charKey]) allSummaries[charKey] = [];
-        allSummaries[charKey].push({
-          summaryId: generateUUID(),
-          startTime: chunk[0].gameTime || '未知',
-          endTime: chunk[chunk.length - 1].gameTime || '未知',
-          startMsgId: chunk[0].msgId,
-          endMsgId: chunk[chunk.length - 1].msgId,
-          content: finalSummary,
-          coveredMsgIds: chunkGlobalIds,
-        });
-        await saveFxSummaries(allSummaries);
+  if (res.cancelled || cancelledFn()) return { ok: false, cancelled: true };
 
-        const allLogs = getFeixunLogs();
-        (allLogs[charKey] || []).forEach((m) => {
-          if (chunkGlobalIds.includes(m.globalMsgId)) m.isSummarized = true;
-        });
-        await saveFeixunLogs(allLogs);
-      });
-      notify('success', `记忆归档完成（${getDisplayName(charKey)}）`);
-      return { ok: true, doneIds: chunkGlobalIds };
-    } catch (saveErr) {
-      console.error('[终端] 归档保存失败:', saveErr);
-      return { ok: false };
-    }
-  }
-
-  if (!success && !isCancelled()) {
+  const finalSummary = res.parsedJson || res.visibleText;
+  if (!finalSummary) {
     notify('warning', `归档 ${getDisplayName(charKey)} 失败，已跳过`);
+    return { ok: false };
   }
-  return { ok: false };
+
+  try {
+    const chunkGlobalIds = chunk.map((m) => m.globalMsgId);
+    await withStoreLock(async () => {
+      const allSummaries = getFxSummaries();
+      if (!allSummaries[charKey]) allSummaries[charKey] = [];
+      allSummaries[charKey].push({
+        summaryId: generateUUID(),
+        startTime: chunk[0].gameTime || '未知',
+        endTime: chunk[chunk.length - 1].gameTime || '未知',
+        startMsgId: chunk[0].msgId,
+        endMsgId: chunk[chunk.length - 1].msgId,
+        content: finalSummary,
+        coveredMsgIds: chunkGlobalIds,
+      });
+      await saveFxSummaries(allSummaries);
+
+      const allLogs = getFeixunLogs();
+      (allLogs[charKey] || []).forEach((m) => {
+        if (chunkGlobalIds.includes(m.globalMsgId)) m.isSummarized = true;
+      });
+      await saveFeixunLogs(allLogs);
+    });
+    notify('success', `记忆归档完成（${getDisplayName(charKey)}）`);
+    return { ok: true, doneIds: chunkGlobalIds };
+  } catch (saveErr) {
+    console.error('[终端] 归档保存失败:', saveErr);
+    return { ok: false };
+  }
 }
 
 export async function fxRunInlineSummariesIfNeeded(charKey, batchIds) {
@@ -232,12 +187,9 @@ export async function fxRunInlineSummariesIfNeeded(charKey, batchIds) {
   while (sharedQueue.isQueueRunning) {
     const logs = (getFeixunLogs()[charKey] || []).filter((m) => m && m.type !== 'proactive_error');
     if (logs.length === 0) break;
-    const effectiveLogs =
-      batchSet.size > 0 ? logs.filter((m) => !batchSet.has(m.globalMsgId)) : logs;
+    const effectiveLogs = batchSet.size > 0 ? logs.filter((m) => !batchSet.has(m.globalMsgId)) : logs;
     const coveredSet = new Set();
-    (getFxSummaries()[charKey] || []).forEach((s) =>
-      (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id))
-    );
+    (getFxSummaries()[charKey] || []).forEach((s) => (s.coveredMsgIds || []).forEach((id) => coveredSet.add(id)));
     const summarizableLimit = Math.max(0, effectiveLogs.length - excludeCount);
     const unsummarized = effectiveLogs
       .slice(0, summarizableLimit)

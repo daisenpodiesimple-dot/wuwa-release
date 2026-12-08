@@ -152,16 +152,34 @@ export function buildWuwaMvuSchema(z) {
       ? z.looseObject.bind(z)
       : (shape) => z.object(shape).passthrough();
 
+  const ReturnMainSchema = createRootObject({
+    majorVerIdx: z.number().prefault(0),
+    partIdx: z.coerce.number().prefault(0),
+    isPostScript: smartBoolean.prefault(false),
+    _anchorVer: z.string().optional(),
+    progress: createRootObject({}).nullable().optional(),
+    longTermGoal: z.string().optional(),
+    termCond: z.string().optional(),
+  });
+
+  const ActiveCompanionSchema = createRootObject({
+    character: z.string(),
+    sourceVer: z.string(),
+    stepIdx: z.coerce.number().prefault(0),
+    returnMain: ReturnMainSchema.optional(),
+  });
+
   const RootSchema = createRootObject({
-    _storyState: z
-      .object({
-        majorVerIdx: z.number().prefault(0),
-        partIdx: z.coerce.number().prefault(0),
-        isPostScript: smartBoolean.prefault(false),
-        _anchorVer: z.string().optional(),
-        _schemaVer: z.number().prefault(2),
-      })
-      .prefault({ majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 }),
+    _storyState: createRootObject({
+      majorVerIdx: z.number().prefault(0),
+      partIdx: z.coerce.number().prefault(0),
+      isPostScript: smartBoolean.prefault(false),
+      _anchorVer: z.string().optional(),
+      _schemaVer: z.number().prefault(2),
+      _companionAutoUnlock: smartBoolean.optional(),
+      _companionMigrated: smartBoolean.optional(),
+      activeCompanion: ActiveCompanionSchema.nullable().optional().prefault(null),
+    }).prefault({ majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 }),
 
     指令: z
       .object({
@@ -241,6 +259,8 @@ export function buildWuwaMvuSchema(z) {
         剧情显示: z.string().readonly().prefault('初始化中...'),
         剧情权重: z.number().readonly().prefault(0),
         是否为后日谈: smartBoolean.readonly().prefault(false),
+        已完成伴星: z.record(z.string(), smartBoolean).readonly().prefault({}),
+        当前伴星: z.string().nullable().readonly().prefault(null),
         战斗状态: z.string().prefault('非战斗'),
         当前长期目标: z.string().optional(),
         章节终止条件: z.string().optional(),

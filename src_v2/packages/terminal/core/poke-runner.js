@@ -3,40 +3,33 @@
  * @description 飞讯双击头像「戳一戳」发起与 AI 反戳任务处理器
  */
 
+import { generateUUID, getPlayerName, getNextMsgId, notify } from './host-env.js';
+import { sharedQueue, uiState, uiHooks, withStoreLock } from './state.js';
+import { getFeixunLogs, saveFeixunLogs } from './storage-config.js';
+import { getCurrentGameTime, fxResolveAiExtractedTime, getDisplayName } from './time-quote.js';
+import { requestAi, stripThinkTags } from './services/ai-client.js';
+import { registerTaskHandler } from './services/task-runner.js';
 import {
-  generateUUID,
-  getPlayerName,
-  getNextMsgId,
-  notify,
-} from './host-env.js';
-import {
-  sharedQueue,
-  uiState,
-  uiHooks,
-  withStoreLock,
-} from './state.js';
-import {
-  getFeixunLogs,
-  saveFeixunLogs,
-} from './storage-config.js';
-import {
-  getCurrentGameTime,
-  fxResolveAiExtractedTime,
-  getDisplayName,
-} from './time-quote.js';
-import {
-  stripThinkTags,
-  buildFeixunUserIdentityBlock,
-  safeGenerate,
-  buildFeixunContext,
-  getAntiMechPrompt,
+  buildFeixunChatConfig, buildFeixunUserIdentityBlock, buildFeixunContext, getAntiMechPrompt,
 } from './ai-generate.js';
 import { enqueueTask } from './task-queue.js';
-import {
-  isCharUnavailableToday,
-  markCharUnavailableToday,
-  emitLocalAutoReply,
-} from './availability-store.js';
+import { isCharUnavailableToday, markCharUnavailableToday, emitLocalAutoReply } from './availability-store.js';
+
+async function appendPokeLogEntry(charKey, entry) {
+  await withStoreLock(async () => {
+    const allLogs = getFeixunLogs();
+    if (!allLogs[charKey]) allLogs[charKey] = [];
+    allLogs[charKey].push({
+      msgId: getNextMsgId(allLogs[charKey]),
+      globalMsgId: generateUUID(),
+      timestamp: Date.now(),
+      isInjected: false,
+      injectedFloorId: null,
+      ...entry,
+    });
+    await saveFeixunLogs(allLogs);
+  });
+}
 
 export async function processPokeTask(task) {
   const { charKey, targetName, userName, gameTime } = task.payload;
@@ -69,29 +62,32 @@ ${getAntiMechPrompt()}
 直接输出你的回复。`;
 
   try {
-    let aiResponse = await safeGenerate(prompt, targetName, task.taskId, targetName, 'auto');
-    if (sharedQueue.activeTaskId !== task.taskId) return;
-    aiResponse = stripThinkTags(aiResponse);
+    const res = await requestAi({
+      taskId: task.taskId,
+      buildConfig: () => buildFeixunChatConfig({ prompt, taskId: task.taskId, charKey: targetName, cotMode: 'auto' }),
+      maxRetries: 3,
+      retryDelayMs: 2000,
+      onRetry: ({ attempt, maxRetries, error }) => {
+        console.warn(`[终端] 戳一戳生成失败，准备重试 (${attempt}/${maxRetries})`, error);
+        notify('warning', `生成遇到异常，正在重试 (${attempt}/${maxRetries})`);
+      },
+      onExhausted: () => {
+        notify('error', '生成多次失败，已中止本次回复，请检查接口设置');
+      },
+    });
+    if (res.cancelled || sharedQueue.activeTaskId !== task.taskId) return;
+
+    let aiResponse = stripThinkTags(res.rawText);
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);
 
     if (aiResponse.includes('{{poke}}')) {
       aiResponse = aiResponse.replace(/\{\{poke\}\}/gi, '');
-      await withStoreLock(async () => {
-        const allLogs = getFeixunLogs();
-        if (!allLogs[charKey]) allLogs[charKey] = [];
-        allLogs[charKey].push({
-          msgId: getNextMsgId(allLogs[charKey]),
-          globalMsgId: generateUUID(),
-          timestamp: Date.now(),
-          gameTime: msgGameTime,
-          isUser: false,
-          senderName: targetName,
-          content: `${getDisplayName(targetName)} 戳了戳 你`,
-          type: 'poke',
-          isInjected: false,
-          injectedFloorId: null,
-        });
-        await saveFeixunLogs(allLogs);
+      await appendPokeLogEntry(charKey, {
+        gameTime: msgGameTime,
+        isUser: false,
+        senderName: targetName,
+        content: `${getDisplayName(targetName)} 戳了戳 你`,
+        type: 'poke',
       });
       if (uiState.currentChatChar === charKey) {
         uiHooks.renderChatMessages(charKey, true);
@@ -116,22 +112,12 @@ ${getAntiMechPrompt()}
           source: 'poke_autoreply',
         }).catch(() => {});
       }
-      await withStoreLock(async () => {
-        const allLogs = getFeixunLogs();
-        if (!allLogs[charKey]) allLogs[charKey] = [];
-        allLogs[charKey].push({
-          msgId: getNextMsgId(allLogs[charKey]),
-          globalMsgId: generateUUID(),
-          timestamp: Date.now(),
-          gameTime: msgGameTime,
-          isUser: false,
-          senderName: targetName,
-          content: finalText,
-          type: 'text',
-          isInjected: false,
-          injectedFloorId: null,
-        });
-        await saveFeixunLogs(allLogs);
+      await appendPokeLogEntry(charKey, {
+        gameTime: msgGameTime,
+        isUser: false,
+        senderName: targetName,
+        content: finalText,
+        type: 'text',
       });
     }
   } catch (err) {
@@ -142,22 +128,12 @@ ${getAntiMechPrompt()}
 export async function handlePokeAction(charKey, targetName) {
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
-  await withStoreLock(async () => {
-    const allLogs = getFeixunLogs();
-    if (!allLogs[charKey]) allLogs[charKey] = [];
-    allLogs[charKey].push({
-      msgId: getNextMsgId(allLogs[charKey]),
-      globalMsgId: generateUUID(),
-      timestamp: Date.now(),
-      gameTime,
-      isUser: true,
-      senderName: userName,
-      content: `${userName} 戳了戳 ${getDisplayName(targetName)}`,
-      type: 'poke',
-      isInjected: false,
-      injectedFloorId: null,
-    });
-    await saveFeixunLogs(allLogs);
+  await appendPokeLogEntry(charKey, {
+    gameTime,
+    isUser: true,
+    senderName: userName,
+    content: `${userName} 戳了戳 ${getDisplayName(targetName)}`,
+    type: 'poke',
   });
 
   if (uiState.currentChatChar === charKey) {
@@ -166,11 +142,8 @@ export async function handlePokeAction(charKey, targetName) {
   }
 
   if (isCharUnavailableToday(targetName)) {
-    if (String(charKey).startsWith('group_')) {
-      notify('info', `${getDisplayName(targetName)} 当前无法接收飞讯`);
-    } else {
-      await emitLocalAutoReply(targetName);
-    }
+    if (String(charKey).startsWith('group_')) notify('info', `${getDisplayName(targetName)} 当前无法接收飞讯`);
+    else await emitLocalAutoReply(targetName);
     return;
   }
 
@@ -180,3 +153,14 @@ export async function handlePokeAction(charKey, targetName) {
     payload: { charKey, targetName, userName, gameTime },
   });
 }
+
+export function registerPokeTaskHandler() {
+  registerTaskHandler('poke', {
+    isChatTask: true,
+    groupInterruptible: true,
+    getLabel: (task) => `${getDisplayName(task.payload?.targetName)} 正在输入...`,
+    run: (task) => processPokeTask(task),
+  });
+}
+
+registerPokeTaskHandler();

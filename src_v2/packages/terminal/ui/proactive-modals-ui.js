@@ -3,25 +3,12 @@
  * @description 飞讯主动消息状态监视器、开关联动与黑白名单管理弹窗
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
-import { FEIXUN_DB } from '../data/feixun-db.js';
-import {
-  getJQ,
-  notify,
-  apiGetVariables,
-} from '../core/host-env.js';
+import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
+import { getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
-import {
-  getFxGlobalConfig,
-  saveFxGlobalConfig,
-} from '../core/storage-config.js';
-import {
-  getCurrentPlotWeight,
-  getCurrentGameTime,
-  getRoverStatus,
-  getDisplayName,
-} from '../core/time-quote.js';
-import { isCharContactUnlocked, getLogsSnapshot } from '../core/contact-unlock.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
+import { getFxGlobalConfig, saveFxGlobalConfig } from '../core/storage-config.js';
+import { getCurrentGameTime, getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
 import {
   getProactiveConfig,
   saveProactiveConfig,
@@ -33,7 +20,12 @@ import {
   triggerProactiveOnce,
   isInProactiveQuietHours,
 } from '../core/proactive-engine.js';
-import { openFxModal, closeFxModal } from './drag-tabs-helper.js';
+import { openModal, closeModal } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
+import { bindAvatarFallback } from './kit/avatar-media.js';
+import { getSortedUnlockedChars, buildCharPickerListHtml } from './group-modals-render.js';
+
+let proactiveModalsStore = null;
 
 function ensureQuietHourOptions(p$) {
   const $s = p$('#fx-cfg-proquiet-start');
@@ -101,9 +93,28 @@ export function fillProactiveSettingsUI(fxSyncSeg) {
   );
 }
 
-export function bindProactiveModalsEvents(fxSyncSeg) {
+export function bindProactiveModalsEvents(fxSyncSeg, disposables = null) {
   const p$ = getJQ();
   if (!p$) return;
+
+  proactiveModalsStore?.dispose();
+  const store = new DisposableStore();
+  proactiveModalsStore = store;
+  registerRuntimeResettable('terminal:proactive-modals', () => {
+    proactiveModalsStore?.dispose();
+    proactiveModalsStore = null;
+  }, { scope: 'teardown' });
+  if (disposables?.add) disposables.add(() => store.dispose());
+
+  const listenAll = (sel, evt, fn) => {
+    const $els = p$(sel);
+    for (let i = 0; i < $els.length; i++) store.listen($els[i], evt, fn);
+  };
+
+  const wlModalEl = p$('#fx-proactive-wl-modal')[0];
+  const blModalEl = p$('#fx-proactive-bl-modal')[0];
+  if (wlModalEl) bindAvatarFallback(wlModalEl, { disposables: store });
+  if (blModalEl) bindAvatarFallback(blModalEl, { disposables: store });
 
   const saveProactiveFromUI = async () => {
     const pros = getProactiveConfig();
@@ -126,27 +137,35 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
     fillProactiveSettingsUI(fxSyncSeg);
   };
 
-  p$('#fx-cfg-proactive-enabled,#fx-cfg-proactive-aff,#fx-cfg-proactive-streak,#fx-cfg-proactive-quiet,#fx-cfg-proquiet-start,#fx-cfg-proquiet-end,#fx-cfg-profloor,#fx-cfg-proprob,#fx-cfg-affmin').on('change', saveProactiveFromUI);
-  p$('#fx-cfg-proactive-notify').on('change', async function () {
+  listenAll(
+    '#fx-cfg-proactive-enabled,#fx-cfg-proactive-aff,#fx-cfg-proactive-streak,#fx-cfg-proactive-quiet,#fx-cfg-proquiet-start,#fx-cfg-proquiet-end,#fx-cfg-profloor,#fx-cfg-proprob,#fx-cfg-affmin',
+    'change',
+    saveProactiveFromUI
+  );
+  listenAll('#fx-cfg-proactive-notify', 'change', async (e) => {
     const g = getFxGlobalConfig();
-    g.proactive_notify = p$(this).is(':checked');
+    g.proactive_notify = Boolean(e.currentTarget?.checked);
     await saveFxGlobalConfig(g);
   });
-  p$('#fx-cfg-proactive-trigger').on('click', async () => {
-    try { await triggerProactiveOnce(); } catch (e) { notify('error', '手动触发失败：' + (e.message || e)); }
+  listenAll('#fx-cfg-proactive-trigger', 'click', async () => {
+    try { await triggerProactiveOnce(); } catch (e) { showToast('手动触发失败：' + (e.message || e), { type: 'error' }); }
   });
-  p$('#fx-seg-promode button').on('click', function () {
-    const wantCus = p$(this).attr('data-val') === 'cus';
+  listenAll('#fx-seg-promode button', 'click', (e) => {
+    const wantCus = p$(e.currentTarget).attr('data-val') === 'cus';
     const $cb = p$('#fx-cfg-proactive-mode');
     if ($cb.is(':checked') === wantCus) return;
-    $cb.prop('checked', wantCus).trigger('change');
+    $cb.prop('checked', wantCus);
+    const cbEl = $cb[0];
+    if (typeof cbEl?.dispatchEvent === 'function') {
+      cbEl.dispatchEvent(typeof Event === 'function' ? new Event('change', { bubbles: true }) : { type: 'change', bubbles: true });
+    }
   });
-  p$('#fx-cfg-proactive-mode').on('change', async function () {
-    fxSyncSeg('fx-seg-promode', p$(this).is(':checked') ? 'cus' : 'def');
+  listenAll('#fx-cfg-proactive-mode', 'change', async (e) => {
+    fxSyncSeg('fx-seg-promode', e.currentTarget?.checked ? 'cus' : 'def');
     await saveProactiveFromUI();
   });
-  p$('#fx-seg-progender button').on('click', async function () {
-    const nextVal = String(p$(this).attr('data-val') || 'all');
+  listenAll('#fx-seg-progender button', 'click', async (e) => {
+    const nextVal = String(p$(e.currentTarget).attr('data-val') || 'all');
     const $inp = p$('#fx-cfg-proactive-gender');
     if ($inp.val() === nextVal) return;
     $inp.val(nextVal);
@@ -154,69 +173,44 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
     await saveProactiveFromUI();
   });
 
-  p$('#fx-cfg-proactive-whitelist').on('click', () => {
+  listenAll('#fx-cfg-proactive-whitelist', 'click', () => {
     const pros = getProactiveConfig();
-    const $list = p$('#fx-proactive-wl-list').empty();
-    const plotW = getCurrentPlotWeight();
-    const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
-    const mvuRoles = mvuStat['角色'] || {};
-    const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
-    const chatVars = apiGetVariables({ type: 'chat' }) || {};
-    const forced = chatVars.fx_forced_unlocks || [];
-    const allLogs = getLogsSnapshot();
-    const pinned = chatVars.fx_pinned_chars || [];
-    const bottom = chatVars.fx_bottom_chars || [];
-    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-    const cCustom = chatVars.fx_custom_chars || {};
-    const customCharKeys = Object.keys(Object.assign({}, gCustom, cCustom));
-    const roverStatus = getRoverStatus();
-    const available = [];
-
-    Object.keys(FEIXUN_DB.characters).forEach((key) => {
-      if (key === '漂泊者（男）' || key === '漂泊者（女）') {
-        const ok = roverStatus?.是否存在 && ((roverStatus.性别 === '男' && key === '漂泊者（男）') || (roverStatus.性别 === '女' && key === '漂泊者（女）'));
-        if (!ok) return;
-      }
-      const data = FEIXUN_DB.characters[key];
-      const isUnlocked = isCharContactUnlocked(key, {
-        data, mvuRoles, isRoverPlayer, plotWeight: plotW, forcedUnlocks: forced, customKeys: customCharKeys, allLogs,
-      });
-      if (isUnlocked || (pros.whitelist || []).includes(key)) {
-        available.push({ key, data, isPinned: pinned.includes(key), isBottom: bottom.includes(key) });
-      }
-    });
-    available.sort((a, b) => (a.isBottom !== b.isBottom ? (a.isBottom ? 1 : -1) : a.isPinned !== b.isPinned ? (a.isPinned ? -1 : 1) : (b.data.plotWeight || 0) - (a.data.plotWeight || 0)));
-    if (available.length === 0) $list.append('<div style="font-size:12px; color:var(--fx-time); padding:8px;">暂无可选角色。</div>');
-    available.forEach((c) => {
-      const wlChecked = (pros.whitelist || []).includes(c.key) ? 'checked' : '';
-      const blTag = (pros.blacklist || []).includes(c.key) ? '<span style="font-size:10px; color:#e53e3e;">（黑名单）</span>' : '';
-      $list.append(`<label class="fx-modal-char"><input type="checkbox" value="${escHtml(c.key)}" ${wlChecked}><img src="${escHtml(c.data.avatar)}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;"><span>${escHtml(getDisplayName(c.key))}${blTag}</span></label>`);
-    });
-    openFxModal('#fx-proactive-wl-modal');
+    const wl = pros.whitelist || [];
+    const bl = pros.blacklist || [];
+    const available = getSortedUnlockedChars({ includeKeys: wl }).map((c) => ({
+      key: c.key,
+      name: c.name,
+      avatar: c.avatar,
+      badgeText: bl.includes(c.key) ? '黑名单' : '',
+      badgeDanger: bl.includes(c.key),
+    }));
+    p$('#fx-proactive-wl-list').html(buildCharPickerListHtml(available, '暂无可选角色。', wl));
+    openModal('#fx-proactive-wl-modal', { disposables: store });
   });
 
-  p$('#fx-proactive-wl-confirm').on('click', async () => {
+  listenAll('#fx-proactive-wl-confirm', 'click', async () => {
     const selected = [];
     p$('#fx-proactive-wl-list input:checked').each(function () { selected.push(p$(this).val()); });
     const pros = getProactiveConfig();
     const clash = selected.filter((n) => (pros.blacklist || []).includes(n));
-    if (clash.length) { notify('warning', '以下角色已在黑名单，请先移出黑名单再勾选：' + clash.map(getDisplayName).join('、')); return; }
+    if (clash.length) {
+      showToast('以下角色已在黑名单，请先移出黑名单再勾选：' + clash.map(getDisplayName).join('、'), { type: 'warning' });
+      return;
+    }
     pros.whitelist = selected;
     await saveProactiveConfig(pros);
-    closeFxModal('#fx-proactive-wl-modal');
-    notify('success', `白名单已保存：${selected.length} 人`);
+    closeModal('#fx-proactive-wl-modal');
+    showToast(`白名单已保存：${selected.length} 人`, { type: 'success' });
   });
 
-  p$('#fx-cfg-proactive-blacklist').on('click', () => {
+  listenAll('#fx-cfg-proactive-blacklist', 'click', () => {
     const pros = getProactiveConfig();
-    const $blist = p$('#fx-proactive-bl-list').empty();
     const whitelist = pros.whitelist || [];
     const blacklist = pros.blacklist || [];
     const genderFilter = pros.gender_filter || 'all';
     const th = typeof pros.affinity_threshold === 'number' ? pros.affinity_threshold : 50;
     const femaleChars = getFemaleCharMap();
-    let knownNames = Object.keys(femaleChars);
-    knownNames = Array.from(new Set(knownNames.concat(whitelist, blacklist)));
+    const knownNames = Array.from(new Set(Object.keys(femaleChars).concat(whitelist, blacklist)));
     const pool = knownNames.filter((name) => {
       if (!isFeixunCharValid(name)) return false;
       if (blacklist.includes(name)) return true;
@@ -226,23 +220,27 @@ export function bindProactiveModalsEvents(fxSyncSeg) {
       if (femaleChars[name]?.联系方式 !== true) return false;
       return th <= 0 || (getCharAffinity(name).isReal && getCharAffinity(name).value >= th);
     });
-    if (pool.length === 0) $blist.append('<div style="font-size:12px; color:var(--fx-time); padding:8px;">当前没有可以触发主动消息的角色。</div>');
-    pool.forEach((name) => {
+    const items = pool.map((name) => {
       const isWl = whitelist.includes(name);
-      const blChecked = blacklist.includes(name) ? 'checked' : '';
-      const tag = isWl ? '<span style="font-size:10px; color:var(--fx-time);">（白名单，不可拉黑）</span>' : '';
-      $blist.append(`<label class="fx-modal-char"><input type="checkbox" value="${escHtml(name)}" ${blChecked} ${isWl ? 'disabled' : ''}><span>${escHtml(getDisplayName(name))}${tag}</span></label>`);
+      return {
+        key: name,
+        name: getDisplayName(name),
+        avatar: fxResolveAvatar(name) || '',
+        badgeText: isWl ? '白名单，不可拉黑' : '',
+        disabled: isWl,
+      };
     });
-    openFxModal('#fx-proactive-bl-modal');
+    p$('#fx-proactive-bl-list').html(buildCharPickerListHtml(items, '当前没有可以触发主动消息的角色。', blacklist));
+    openModal('#fx-proactive-bl-modal', { disposables: store });
   });
 
-  p$('#fx-proactive-bl-confirm').on('click', async () => {
+  listenAll('#fx-proactive-bl-confirm', 'click', async () => {
     const selected = [];
     p$('#fx-proactive-bl-list input:checked:not(:disabled)').each(function () { selected.push(p$(this).val()); });
     const pros = getProactiveConfig();
     pros.blacklist = selected;
     await saveProactiveConfig(pros);
-    closeFxModal('#fx-proactive-bl-modal');
-    notify('success', `黑名单已保存：${selected.length} 人`);
+    closeModal('#fx-proactive-bl-modal');
+    showToast(`黑名单已保存：${selected.length} 人`, { type: 'success' });
   });
 }

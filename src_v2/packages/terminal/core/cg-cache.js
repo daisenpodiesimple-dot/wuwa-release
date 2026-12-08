@@ -13,13 +13,14 @@ import {
 import {
   getHostDoc,
   safeLocalStorage,
-  getIndexedDB,
   notify,
 } from './host-env.js';
 import { uiHooks } from './state.js';
+import { openIdbStore } from './services/idb-kit.js';
+import { fetchBlob } from './services/http-cache.js';
 
 const CG_IMG_MEM_LIMIT = 30;
-let imgDB = null;
+const cgImgStore = openIdbStore({ dbName: CG_DB_NAME, version: 1, storeName: CG_DB_STORE });
 const imgMem = new Map();
 
 export const cgState = {
@@ -42,6 +43,7 @@ export const cgState = {
 };
 
 function cgMemSet(key, val) {
+  if (imgMem.has(key)) imgMem.delete(key);
   imgMem.set(key, val);
   while (imgMem.size > CG_IMG_MEM_LIMIT) {
     const oldest = imgMem.keys().next().value;
@@ -60,39 +62,23 @@ export function cacheEpoch() {
 }
 
 export function openCgImgDB() {
-  return new Promise((resolve, reject) => {
-    const idb = getIndexedDB();
-    if (!idb) return reject(new Error('no IndexedDB'));
-    const req = idb.open(CG_DB_NAME, 1);
-    req.addEventListener('upgradeneeded', (e) => {
-      const db = /** @type {IDBOpenDBRequest} */ (e.target).result;
-      if (!db.objectStoreNames.contains(CG_DB_STORE)) db.createObjectStore(CG_DB_STORE);
-    });
-    req.addEventListener('success', (e) => {
-      imgDB = /** @type {IDBOpenDBRequest} */ (e.target).result;
-      resolve(imgDB);
-    });
-    req.addEventListener('error', () => reject(req.error));
-  });
+  return cgImgStore.open();
 }
 
 export async function getCgCached(url) {
   try {
     const key = `${cacheEpoch()}:${url}`;
-    if (imgMem.has(key)) return imgMem.get(key);
-    if (!imgDB) await openCgImgDB();
-    return await new Promise((res) => {
-      const tx = imgDB.transaction([CG_DB_STORE], 'readonly');
-      const rq = tx.objectStore(CG_DB_STORE).get(key);
-      rq.addEventListener('success', () => {
-        const v = rq.result;
-        if (typeof v === 'string') {
-          cgMemSet(key, v);
-          res(v);
-        } else res(null);
-      });
-      rq.addEventListener('error', () => res(null));
-    });
+    if (imgMem.has(key)) {
+      const hit = imgMem.get(key);
+      cgMemSet(key, hit);
+      return hit;
+    }
+    const v = await cgImgStore.get(key);
+    if (typeof v === 'string') {
+      cgMemSet(key, v);
+      return v;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -107,21 +93,19 @@ function blobToDataUrl(blob) {
   });
 }
 
-export async function fetchAndCacheCg(url) {
+export async function fetchAndCacheCg(url, opts = {}) {
   try {
     const cached = await getCgCached(url);
     if (cached) return cached;
     const key = `${cacheEpoch()}:${url}`;
-    const resp = await fetch(url, { cache: 'no-cache' });
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const dataUrl = await blobToDataUrl(await resp.blob());
-    if (!imgDB) await openCgImgDB();
-    await new Promise((res, rej) => {
-      const tx = imgDB.transaction([CG_DB_STORE], 'readwrite');
-      tx.objectStore(CG_DB_STORE).put(dataUrl, key);
-      tx.addEventListener('complete', () => res());
-      tx.addEventListener('error', () => rej(tx.error));
+    const blob = await fetchBlob(url, {
+      timeoutMs: opts.timeoutMs ?? 15000,
+      cache: 'no-cache',
+      signal: opts.signal,
+      onProgress: opts.onProgress,
     });
+    const dataUrl = await blobToDataUrl(blob);
+    await cgImgStore.put(key, dataUrl);
     cgMemSet(key, dataUrl);
     return dataUrl;
   } catch {
@@ -129,21 +113,19 @@ export async function fetchAndCacheCg(url) {
   }
 }
 
-export async function preloadCgUrl(url) {
+export async function preloadCgUrl(url, opts = {}) {
   try {
     if (await getCgCached(url)) return;
     const cbUrl = `${url}${url.includes('?') ? '&' : '?'}cb=${cacheEpoch()}`;
-    const resp = await fetch(cbUrl, { cache: 'reload' });
-    if (!resp.ok) return;
-    const dataUrl = await blobToDataUrl(await resp.blob());
-    if (!imgDB) await openCgImgDB();
-    const key = `${cacheEpoch()}:${url}`;
-    await new Promise((res) => {
-      const tx = imgDB.transaction([CG_DB_STORE], 'readwrite');
-      tx.objectStore(CG_DB_STORE).put(dataUrl, key);
-      tx.addEventListener('complete', () => res());
-      tx.addEventListener('error', () => res());
+    const blob = await fetchBlob(cbUrl, {
+      timeoutMs: opts.timeoutMs ?? 15000,
+      cache: 'reload',
+      signal: opts.signal,
+      onProgress: opts.onProgress,
     });
+    const dataUrl = await blobToDataUrl(blob);
+    const key = `${cacheEpoch()}:${url}`;
+    await cgImgStore.put(key, dataUrl);
     cgMemSet(key, dataUrl);
   } catch {
     // ignore
@@ -156,15 +138,7 @@ export function cacheCgBlobData(url, blob) {
     .then((dataUrl) => {
       if (!dataUrl) return;
       cgMemSet(key, dataUrl);
-      const doPut = () => {
-        try {
-          imgDB.transaction(CG_DB_STORE, 'readwrite').objectStore(CG_DB_STORE).put(dataUrl, key);
-        } catch {
-          // ignore
-        }
-      };
-      if (imgDB) doPut();
-      else openCgImgDB().then(doPut).catch(() => {});
+      void cgImgStore.put(key, dataUrl);
     })
     .catch(() => {});
 }
@@ -177,13 +151,7 @@ export async function clearCgImgCache() {
   }
   imgMem.clear();
   try {
-    if (!imgDB) await openCgImgDB();
-    await new Promise((res, rej) => {
-      const tx = imgDB.transaction([CG_DB_STORE], 'readwrite');
-      tx.objectStore(CG_DB_STORE).clear();
-      tx.addEventListener('complete', () => res());
-      tx.addEventListener('error', () => rej(tx.error));
-    });
+    await cgImgStore.clear();
   } catch {
     // ignore
   }

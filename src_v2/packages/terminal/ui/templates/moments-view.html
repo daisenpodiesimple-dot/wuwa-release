@@ -68,8 +68,6 @@
 
 <template id="fx-tpl-moments-views">
   <div class="fx-view" id="fx-view-moments" data-swipe-back="1">
-    <div class="fx-mom-toast-pill" id="fx-mom-toast-pill" aria-live="polite"></div>
-
     <div class="fx-top-search-bar fx-mom-search-bar" id="fx-mom-search-bar">
       <div class="fx-top-search-inner">
         <div class="fx-top-search-box">
@@ -113,13 +111,13 @@
 
     <!-- 右下角公共悬浮双球（刷新动态 + 照相机发动态） -->
     <div class="fx-fab-stack" id="fx-mom-fab-stack">
-      <button type="button" class="fx-fab-mini" id="fx-moments-refresh-btn" title="刷新好友动态">
+      <button type="button" class="fx-fab-btn is-mini" id="fx-moments-refresh-btn" title="刷新好友动态">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
           <path d="M21 3v6h-6"/>
         </svg>
       </button>
-      <button type="button" class="fx-fab-primary" id="fx-moments-compose-fab" title="发布动态">
+      <button type="button" class="fx-fab-btn" id="fx-moments-compose-fab" title="发布动态">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M14.5 4h-5L7.5 6.5H4.5A2 2 0 0 0 2.5 8.5v9A2 2 0 0 0 4.5 19.5h15a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3L14.5 4Z"/>
           <circle cx="12" cy="13" r="3.3"/>
@@ -128,34 +126,34 @@
     </div>
 
     <!-- 统一底部上滑 Sheet：发布动态 -->
-    <div class="fx-mom-sheet-mask" id="fx-mom-compose-shell">
-      <div class="fx-mom-sheet-panel fx-mom-region-panel">
-        <div class="fx-mom-region-hdr">
+    <div class="fx-sheet-mask" id="fx-mom-compose-shell">
+      <div class="fx-sheet-card fx-mom-region-panel">
+        <div class="fx-sheet-hdr">
           <span>发布动态</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-mom-compose-close" data-close-fx-sheet="1">✕</button>
+          <button type="button" class="fx-sheet-close" id="fx-mom-compose-close" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-mom-compose">
           <div class="fx-tok-wrap fx-tok-wrap-area">
             <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
-            <textarea class="fx-mom-compose-input fx-tok-input" id="fx-mom-compose-text" rows="3" maxlength="1200" placeholder="这一刻的想法..."></textarea>
+            <textarea class="fx-compose-input fx-tok-input" id="fx-mom-compose-text" rows="3" maxlength="1200" placeholder="这一刻的想法..."></textarea>
           </div>
-          <div class="fx-mom-compose-photo-panel" id="fx-mom-compose-photo-panel" style="display:none;">
-            <div class="fx-mom-compose-thumb-wrap">
+          <div class="fx-compose-media-panel" id="fx-mom-compose-photo-panel" style="display:none;">
+            <div class="fx-compose-thumb">
               <img id="fx-mom-compose-photo-img" src="" alt="待发布配图">
-              <button type="button" class="fx-mom-photo-remove" id="fx-mom-photo-remove" title="移除配图">✕</button>
+              <button type="button" class="fx-compose-thumb-rm" id="fx-mom-photo-remove" title="移除配图">✕</button>
             </div>
-            <div class="fx-mom-photo-cap-col">
-              <input type="text" class="fx-mom-photo-cap-input" id="fx-mom-photo-caption" maxlength="160" placeholder="补充图片描述（选填，让好友看懂画面）">
-              <div class="fx-mom-photo-cap-tip">建议描述与照片画面保持一致，避免回复出戏</div>
+            <div class="fx-compose-cap-col">
+              <input type="text" class="fx-compose-cap-input" id="fx-mom-photo-caption" maxlength="160" placeholder="补充图片描述（选填，让好友看懂画面）">
+              <div class="fx-compose-tip">建议描述与照片画面保持一致，避免回复出戏</div>
             </div>
           </div>
-          <div class="fx-mom-compose-scene-panel" id="fx-mom-compose-scene-panel" style="display:none;">
-            <div class="fx-mom-scene-mini" aria-hidden="true"><i class="fa-solid fa-camera"></i></div>
-            <div class="fx-mom-photo-cap-col">
-              <input type="text" class="fx-mom-photo-cap-input" id="fx-mom-scene-input" maxlength="160" placeholder="描述你想拍下的照片画面（如：夕阳下的今州城门与热奶茶）">
-              <div class="fx-mom-photo-cap-tip">将以氛围文字照片形式发出，好友可直接看懂画面并互动</div>
+          <div class="fx-compose-media-panel is-scene" id="fx-mom-compose-scene-panel" style="display:none;">
+            <div class="fx-compose-scene-ico" aria-hidden="true"><i class="fa-solid fa-camera"></i></div>
+            <div class="fx-compose-cap-col">
+              <input type="text" class="fx-compose-cap-input" id="fx-mom-scene-input" maxlength="160" placeholder="描述你想拍下的照片画面（如：夕阳下的今州城门与热奶茶）">
+              <div class="fx-compose-tip">将以氛围文字照片形式发出，好友可直接看懂画面并互动</div>
             </div>
-            <button type="button" class="fx-mom-scene-rm" id="fx-mom-scene-remove" title="移除文字配图">✕</button>
+            <button type="button" class="fx-compose-scene-rm" id="fx-mom-scene-remove" title="移除文字配图">✕</button>
           </div>
           <div class="fx-mom-compose-audience" id="fx-mom-compose-audience">
             <button type="button" class="fx-mom-aud-toggle" id="fx-mom-aud-toggle">
@@ -165,77 +163,48 @@
             </button>
             <div class="fx-mom-aud-list" id="fx-mom-aud-list"></div>
           </div>
-          <div class="fx-mom-compose-bar">
-            <div class="fx-mom-compose-tools">
-              <button type="button" class="fx-mom-tool-btn" id="fx-mom-pick-photo" title="从相册选择照片">
+          <div class="fx-compose-bar">
+            <div class="fx-compose-tools">
+              <button type="button" class="fx-tool-btn" id="fx-mom-pick-photo" title="从相册选择照片">
                 <i class="fa-regular fa-image"></i><span>相册图片</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" id="fx-mom-pick-scene" title="用文字描述配图画面">
+              <button type="button" class="fx-tool-btn" id="fx-mom-pick-scene" title="用文字描述配图画面">
                 <i class="fa-solid fa-camera"></i><span>文字配图</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" id="fx-mom-toggle-emoji" data-mom-emoji-trigger="compose" data-emoji-trigger="1" title="插入表情包">
+              <button type="button" class="fx-tool-btn" id="fx-mom-toggle-emoji" data-mom-emoji-trigger="compose" data-emoji-trigger="1" title="插入表情包">
                 <i class="fa-regular fa-face-smile"></i><span>表情</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" id="fx-mom-toggle-place" title="选择动态地点与归属地区">
+              <button type="button" class="fx-tool-btn" id="fx-mom-toggle-place" title="选择动态地点与归属地区">
                 <i class="fa-solid fa-location-dot"></i><span id="fx-mom-place-label">地点</span>
               </button>
               <input type="file" id="fx-mom-photo-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
             </div>
-            <div class="fx-mom-compose-submit">
-              <button type="button" class="fx-mom-cancel-btn" id="fx-mom-compose-cancel">取消</button>
-              <button type="button" class="fx-mom-publish-btn" id="fx-mom-compose-publish">发布</button>
+            <div class="fx-compose-submit">
+              <button type="button" class="fx-btn-cancel" id="fx-mom-compose-cancel">取消</button>
+              <button type="button" class="fx-btn-primary" id="fx-mom-compose-publish">发布</button>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="fx-mom-sheet-mask" id="fx-mom-cover-sheet">
-      <div class="fx-mom-sheet-panel">
-        <button type="button" class="fx-mom-sheet-btn" id="fx-mom-sheet-pick">更换背景图片</button>
-        <button type="button" class="fx-mom-sheet-btn is-danger" id="fx-mom-sheet-remove" style="display:none;">移除背景图片</button>
-        <div class="fx-mom-sheet-gap"></div>
-        <button type="button" class="fx-mom-sheet-btn is-cancel" id="fx-mom-sheet-cancel" data-close-fx-sheet="1">取消</button>
+    <div class="fx-sheet-mask" id="fx-mom-cover-sheet">
+      <div class="fx-sheet-card">
+        <button type="button" class="fx-sheet-btn" id="fx-mom-sheet-pick">更换背景图片</button>
+        <button type="button" class="fx-sheet-btn is-danger" id="fx-mom-sheet-remove" style="display:none;">移除背景图片</button>
+        <div class="fx-sheet-gap"></div>
+        <button type="button" class="fx-sheet-btn is-cancel" id="fx-mom-sheet-cancel" data-close-fx-sheet="1">取消</button>
       </div>
     </div>
 
-    <div class="fx-mom-sheet-mask" id="fx-mom-region-sheet">
-      <div class="fx-mom-sheet-panel fx-mom-region-panel">
-        <div class="fx-mom-region-hdr">
+    <div class="fx-sheet-mask" id="fx-mom-region-sheet">
+      <div class="fx-sheet-card fx-mom-region-panel">
+        <div class="fx-sheet-hdr">
           <span id="fx-mom-region-title">选择刷新地区</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-mom-region-close" data-close-fx-sheet="1">✕</button>
+          <button type="button" class="fx-sheet-close" id="fx-mom-region-close" data-close-fx-sheet="1">✕</button>
         </div>
-        <div class="fx-mom-region-body" id="fx-mom-region-body"></div>
+        <div class="fx-sheet-body fx-mom-region-body" id="fx-mom-region-body"></div>
       </div>
-    </div>
-
-    <div class="fx-mom-modal-mask" id="fx-mom-notif-modal">
-      <div class="fx-mom-modal-card">
-        <div class="fx-mom-modal-hdr">
-          <span>收到的互动</span>
-          <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
-        </div>
-        <div class="fx-mom-modal-body" id="fx-mom-notif-body"></div>
-      </div>
-    </div>
-
-    <div class="fx-mom-lightbox" id="fx-mom-lightbox">
-      <div class="fx-mom-lightbox-stage">
-        <img id="fx-mom-lightbox-img" src="" alt="动态配图">
-        <div class="fx-mom-lightbox-cap" id="fx-mom-lightbox-cap" style="display:none;"></div>
-      </div>
-      <button type="button" class="fx-mom-lightbox-close" id="fx-mom-lightbox-close" data-close-lightbox="1" title="关闭">✕</button>
-    </div>
-  </div>
-
-  <div class="fx-mom-modal-mask" id="fx-mom-digest-modal">
-    <div class="fx-mom-modal-card">
-      <div class="fx-mom-modal-hdr">
-        <span>正文可见动态摘要</span>
-        <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
-      </div>
-      <div class="fx-mom-modal-sub" id="fx-mom-digest-meta"></div>
-      <div class="fx-mom-modal-body" id="fx-mom-digest-body"></div>
     </div>
   </div>
 

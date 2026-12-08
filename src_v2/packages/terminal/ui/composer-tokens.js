@@ -3,10 +3,12 @@
  * @description 飞讯输入框统一令牌注册表、5 类令牌扫描、镜像胶囊高亮与退格/Delete 整块删除
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getDisplayName } from '../core/time-quote.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 
 const tokenRegistry = new Map();
+const tokenInputStores = new Set();
 let tokenSeq = 0;
 
 function escapeRegex(s) {
@@ -36,6 +38,13 @@ export function resetComposerTokens() {
   tokenRegistry.forEach((entry) => revokeTokenPreview(entry));
   tokenRegistry.clear();
   tokenSeq = 0;
+}
+
+function disposeComposerTokenBindings() {
+  for (const cleanup of Array.from(tokenInputStores)) {
+    cleanup();
+  }
+  tokenInputStores.clear();
 }
 
 export function registerReplyToken(replyData) {
@@ -200,23 +209,41 @@ export function renderComposerMirror(inputEl, mirrorEl, mentionNames = []) {
 /**
  * 为动态 / 论坛等输入控件统一挂载表情令牌镜像高亮与 Backspace/Delete 整块删除
  */
-export function bindEmojiTokenInput(inputEl, mirrorEl) {
-  if (!inputEl || inputEl.dataset.fxTokBound === '1') return;
+export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
+  if (!inputEl) return null;
+  if (inputEl.dataset.fxTokBound === '1' && typeof inputEl._fxTokCleanup === 'function') {
+    return inputEl._fxTokCleanup;
+  }
+  registerRuntimeResettable('terminal:composer-tokens', resetComposerTokens);
+  registerRuntimeResettable('terminal:composer-token-bindings', disposeComposerTokenBindings, { scope: 'teardown' });
   inputEl.dataset.fxTokBound = '1';
   const mirror = mirrorEl || inputEl.parentElement?.querySelector('.fx-tok-mirror') || null;
   const sync = () => {
     if (mirror) renderComposerMirror(inputEl, mirror, []);
   };
-  inputEl.addEventListener('input', sync);
-  inputEl.addEventListener('scroll', () => {
+  const store = new DisposableStore();
+  store.listen(inputEl, 'input', sync);
+  store.listen(inputEl, 'scroll', () => {
     if (!mirror) return;
     mirror.scrollTop = inputEl.scrollTop;
     mirror.scrollLeft = inputEl.scrollLeft;
   });
-  inputEl.addEventListener('keydown', (e) => {
+  store.listen(inputEl, 'keydown', (e) => {
     handleComposerTokenKeydown(e, inputEl, [], sync);
   });
+
+  const cleanup = () => {
+    store.dispose();
+    tokenInputStores.delete(cleanup);
+    if (inputEl.dataset) delete inputEl.dataset.fxTokBound;
+    if (inputEl._fxTokCleanup === cleanup) delete inputEl._fxTokCleanup;
+  };
+  inputEl._fxTokCleanup = cleanup;
+  tokenInputStores.add(cleanup);
+  if (disposables?.add) disposables.add(cleanup);
+
   sync();
+  return cleanup;
 }
 
 /**

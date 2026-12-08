@@ -132,6 +132,27 @@
   box-sizing: border-box;
   cursor: default;
 }
+.fx-ora-avatar-fb {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--fx-ora-accent);
+}
+.fx-ora-avatar-fb.is-mine {
+  background: #4f81bd;
+}
+.fx-ora-typing-bubble {
+  display: flex;
+  align-items: center;
+  height: 34px;
+}
 .fx-ora-bubble {
   white-space: normal;
   word-break: break-word;
@@ -193,8 +214,12 @@
   padding: 7px 9px;
   border-radius: 8px;
   background: rgba(245, 158, 11, 0.12);
-  color: #d97706;
+  color: var(--fx-warning, #d97706);
   font-size: calc(11.5px * var(--fx-font-scale, 1));
+}
+#fx-main-panel[data-theme="dark"] .fx-ora-warn-box {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.18);
 }
 .fx-ora-patches {
   margin-top: 9px;
@@ -234,7 +259,8 @@
   flex-shrink: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--fx-ora-border);
   background: var(--fx-ora-card); color: var(--fx-ora-text); font-size: calc(11.5px * var(--fx-font-scale, 1)); cursor: pointer;
 }
-.fx-ora-qbtn.is-undo { color: #d97706; border-color: rgba(245, 158, 11, 0.35); }
+.fx-ora-qbtn.is-undo { color: var(--fx-warning, #d97706); border-color: rgba(245, 158, 11, 0.35); }
+#fx-main-panel[data-theme="dark"] .fx-ora-qbtn.is-undo { color: #fbbf24; }
 
 .fx-ora-composer {
   display: flex; gap: 8px; padding: 8px 12px 10px; background: var(--fx-ora-card);
@@ -258,8 +284,9 @@
 .fx-ora-sheet-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
 .fx-ora-danger-btn {
   padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.1); color: #ef4444; cursor: pointer; font-size: calc(12px * var(--fx-font-scale, 1));
+  background: rgba(239, 68, 68, 0.1); color: var(--fx-danger, #ef4444); cursor: pointer; font-size: calc(12px * var(--fx-font-scale, 1));
 }
+#fx-main-panel[data-theme="dark"] .fx-ora-danger-btn { color: #f87171; }
 .fx-ora-custom-row { flex-direction: column; align-items: stretch; }
 .fx-ora-custom-ta {
   width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;

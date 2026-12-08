@@ -100,22 +100,20 @@
               <i class="fa-solid fa-chevron-right"></i>
             </button>
           </div>
-          <div id="fx-frm-hot-slot"></div>
+      <div id="fx-frm-hot-slot"></div>
           <div class="fx-frm-feed" id="fx-frm-feed"></div>
         </div>
       </div>
 
-      <div class="fx-mom-toast-pill" id="fx-frm-toast-pill" aria-live="polite"></div>
-
       <!-- 公共右下角悬浮双球（刷新 + 写帖笔尖图标） -->
       <div class="fx-fab-stack" id="fx-frm-fab-stack">
-        <button type="button" class="fx-fab-mini" id="fx-frm-fab-refresh" data-frm-action="open-refresh" title="刷新帖子">
+        <button type="button" class="fx-fab-btn is-mini" id="fx-frm-fab-refresh" data-frm-action="open-refresh" title="刷新帖子">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
             <path d="M21 3v6h-6"/>
           </svg>
         </button>
-        <button type="button" class="fx-fab-primary" id="fx-frm-fab-compose" data-frm-action="open-compose" title="发布新帖">
+        <button type="button" class="fx-fab-btn" id="fx-frm-fab-compose" data-frm-action="open-compose" title="发布新帖">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 20h9"/>
             <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
@@ -149,68 +147,68 @@
     </div>
 
     <!-- 复用公共底部 Sheet：选择刷新论坛（仅四个主论坛 + 随机刷新） -->
-    <div class="fx-mom-sheet-mask" id="fx-frm-refresh-sheet">
-      <div class="fx-mom-sheet-panel fx-mom-region-panel">
-        <div class="fx-mom-region-hdr">
+    <div class="fx-sheet-mask" id="fx-frm-refresh-sheet">
+      <div class="fx-sheet-card">
+        <div class="fx-sheet-hdr">
           <span>选择刷新论坛</span>
-          <button type="button" class="fx-mom-modal-close" data-frm-action="close-refresh" data-close-fx-sheet="1">✕</button>
+          <button type="button" class="fx-sheet-close" data-frm-action="close-refresh" data-close-fx-sheet="1">✕</button>
         </div>
-        <div class="fx-mom-region-body">
+        <div class="fx-sheet-body">
           <input type="text" class="fx-frm-ip-input fx-frm-ref-topic-input" id="fx-frm-refresh-topic" maxlength="120" placeholder="想看点什么？（可留空，如：最近演出、美食推荐）">
-          <div id="fx-frm-refresh-body"></div>
+          <div class="fx-form-stack" id="fx-frm-refresh-body"></div>
         </div>
       </div>
     </div>
 
     <!-- 复用公共底部 Sheet：发布新帖 -->
-    <div class="fx-mom-sheet-mask" id="fx-frm-compose-sheet">
-      <div class="fx-mom-sheet-panel fx-mom-region-panel">
-        <div class="fx-mom-region-hdr">
+    <div class="fx-sheet-mask" id="fx-frm-compose-sheet">
+      <div class="fx-sheet-card">
+        <div class="fx-sheet-hdr">
           <span>发布新帖</span>
-          <button type="button" class="fx-mom-modal-close" data-frm-action="close-compose" data-close-fx-sheet="1">✕</button>
+          <button type="button" class="fx-sheet-close" data-frm-action="close-compose" data-close-fx-sheet="1">✕</button>
         </div>
-        <div class="fx-mom-region-body">
+        <div class="fx-sheet-body">
           <button type="button" class="fx-frm-persona-bar" id="fx-frm-compose-persona"></button>
           <div class="fx-frm-compose-forums" id="fx-frm-compose-forums"></div>
           <input type="text" class="fx-frm-c-title" id="fx-frm-compose-title" maxlength="80" placeholder="帖子标题...">
           <div class="fx-tok-wrap fx-tok-wrap-area">
             <div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div>
-            <textarea class="fx-mom-compose-input fx-tok-input" id="fx-frm-compose-text" rows="4" maxlength="1200" placeholder="写点什么..."></textarea>
+            <textarea class="fx-compose-input fx-tok-input" id="fx-frm-compose-text" rows="4" maxlength="1200" placeholder="写点什么..."></textarea>
           </div>
-          <div class="fx-mom-compose-photo-panel" id="fx-frm-compose-photo-panel" style="display:none;">
-            <div class="fx-mom-compose-thumb-wrap">
+          <div class="fx-compose-media-panel" id="fx-frm-compose-photo-panel" style="display:none;">
+            <div class="fx-compose-thumb">
               <img id="fx-frm-compose-photo-img" src="" alt="待发布配图">
-              <button type="button" class="fx-mom-photo-remove" id="fx-frm-photo-remove" title="移除配图">✕</button>
+              <button type="button" class="fx-compose-thumb-rm" id="fx-frm-photo-remove" title="移除配图">✕</button>
             </div>
-            <div class="fx-mom-photo-cap-col">
-              <input type="text" class="fx-mom-photo-cap-input" id="fx-frm-photo-caption" maxlength="160" placeholder="补充图片描述（选填，让网友看懂画面）">
-              <div class="fx-mom-photo-cap-tip">建议与照片画面一致，回复会更贴合</div>
+            <div class="fx-compose-cap-col">
+              <input type="text" class="fx-compose-cap-input" id="fx-frm-photo-caption" maxlength="160" placeholder="补充图片描述（选填，让网友看懂画面）">
+              <div class="fx-compose-tip">建议与照片画面一致，回复会更贴合</div>
             </div>
           </div>
-          <div class="fx-mom-compose-scene-panel" id="fx-frm-compose-scene-panel" style="display:none;">
-            <div class="fx-mom-scene-mini" aria-hidden="true"><i class="fa-solid fa-camera"></i></div>
-            <div class="fx-mom-photo-cap-col">
-              <input type="text" class="fx-mom-photo-cap-input" id="fx-frm-scene-input" maxlength="160" placeholder="描述照片画面（如：刚出炉的攀花辣肉拌面）">
-              <div class="fx-mom-photo-cap-tip">将以氛围文字照片形式附在主楼下方</div>
+          <div class="fx-compose-media-panel is-scene" id="fx-frm-compose-scene-panel" style="display:none;">
+            <div class="fx-compose-scene-ico" aria-hidden="true"><i class="fa-solid fa-camera"></i></div>
+            <div class="fx-compose-cap-col">
+              <input type="text" class="fx-compose-cap-input" id="fx-frm-scene-input" maxlength="160" placeholder="描述照片画面（如：刚出炉的攀花辣肉拌面）">
+              <div class="fx-compose-tip">将以氛围文字照片形式附在主楼下方</div>
             </div>
-            <button type="button" class="fx-mom-scene-rm" id="fx-frm-scene-remove" title="移除文字配图">✕</button>
+            <button type="button" class="fx-compose-scene-rm" id="fx-frm-scene-remove" title="移除文字配图">✕</button>
           </div>
           <input type="file" id="fx-frm-photo-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
-          <div class="fx-mom-compose-bar">
-            <div class="fx-mom-compose-tools">
-              <button type="button" class="fx-mom-tool-btn" id="fx-frm-pick-photo" data-frm-action="compose-photo" title="添加照片">
+          <div class="fx-compose-bar">
+            <div class="fx-compose-tools">
+              <button type="button" class="fx-tool-btn" id="fx-frm-pick-photo" data-frm-action="compose-photo" title="添加照片">
                 <i class="fa-regular fa-image"></i><span>相册图片</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" id="fx-frm-pick-scene" data-frm-action="compose-scene" title="文字描述配图">
+              <button type="button" class="fx-tool-btn" id="fx-frm-pick-scene" data-frm-action="compose-scene" title="文字描述配图">
                 <i class="fa-solid fa-camera"></i><span>文字配图</span>
               </button>
-              <button type="button" class="fx-mom-tool-btn" data-frm-action="compose-emoji" data-emoji-trigger="1" title="插入咕咕河豚表情">
+              <button type="button" class="fx-tool-btn" data-frm-action="compose-emoji" data-emoji-trigger="1" title="插入咕咕河豚表情">
                 <i class="fa-regular fa-face-smile"></i><span>表情</span>
               </button>
             </div>
-            <div class="fx-mom-compose-submit">
-              <button type="button" class="fx-mom-cancel-btn" data-frm-action="close-compose" data-close-fx-sheet="1">取消</button>
-              <button type="button" class="fx-mom-publish-btn" data-frm-action="submit-post">发布</button>
+            <div class="fx-compose-submit">
+              <button type="button" class="fx-btn-cancel" data-frm-action="close-compose" data-close-fx-sheet="1">取消</button>
+              <button type="button" class="fx-btn-primary" data-frm-action="submit-post">发布</button>
             </div>
           </div>
         </div>
@@ -218,13 +216,13 @@
     </div>
 
     <!-- 复用公共底部 Sheet：我的马甲（匿名昵称 + IP 属地自动识别/手动设置） -->
-    <div class="fx-mom-sheet-mask fx-frm-persona-mask" id="fx-frm-persona-sheet">
-      <div class="fx-mom-sheet-panel fx-mom-region-panel">
-        <div class="fx-mom-region-hdr">
+    <div class="fx-sheet-mask fx-frm-persona-mask" id="fx-frm-persona-sheet">
+      <div class="fx-sheet-card">
+        <div class="fx-sheet-hdr">
           <span>我的马甲</span>
-          <button type="button" class="fx-mom-modal-close" id="fx-frm-persona-close" data-close-fx-sheet="1">✕</button>
+          <button type="button" class="fx-sheet-close" id="fx-frm-persona-close" data-close-fx-sheet="1">✕</button>
         </div>
-        <div class="fx-mom-region-body">
+        <div class="fx-sheet-body">
           <div class="fx-frm-persona-sec">
             <div class="fx-frm-ip-lbl">匿名昵称 <em>*</em></div>
             <div class="fx-frm-persona-nick-row">
@@ -247,43 +245,14 @@
             <input type="text" class="fx-frm-ip-input" id="fx-frm-persona-ip" maxlength="20" placeholder="或手动输入自定义 IP 属地（必填）">
             <div class="fx-frm-ip-chips" id="fx-frm-persona-ip-presets"></div>
           </div>
-          <div class="fx-mom-compose-bar" style="justify-content:flex-end;">
-            <div class="fx-mom-compose-submit">
-              <button type="button" class="fx-mom-cancel-btn" id="fx-frm-persona-cancel" data-close-fx-sheet="1">取消</button>
-              <button type="button" class="fx-mom-publish-btn" id="fx-frm-persona-save">保存</button>
+          <div class="fx-compose-bar" style="justify-content:flex-end;">
+            <div class="fx-compose-submit">
+              <button type="button" class="fx-btn-cancel" id="fx-frm-persona-cancel" data-close-fx-sheet="1">取消</button>
+              <button type="button" class="fx-btn-primary" id="fx-frm-persona-save">保存</button>
             </div>
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="fx-mom-modal-mask" id="fx-frm-notif-modal">
-      <div class="fx-mom-modal-card">
-        <div class="fx-mom-modal-hdr">
-          <span>收到的互动</span>
-          <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
-        </div>
-        <div class="fx-mom-modal-body" id="fx-frm-notif-body"></div>
-      </div>
-    </div>
-
-    <div class="fx-mom-lightbox" id="fx-frm-lightbox">
-      <div class="fx-mom-lightbox-stage">
-        <img id="fx-frm-lightbox-img" src="" alt="帖子配图">
-        <div class="fx-mom-lightbox-cap" id="fx-frm-lightbox-cap" style="display:none;"></div>
-      </div>
-      <button type="button" class="fx-mom-lightbox-close" id="fx-frm-lightbox-close" data-close-lightbox="1" title="关闭">✕</button>
-    </div>
-  </div>
-
-  <div class="fx-mom-modal-mask" id="fx-frm-digest-modal">
-    <div class="fx-mom-modal-card">
-      <div class="fx-mom-modal-hdr">
-        <span>正文可见论坛摘要</span>
-        <button type="button" class="fx-mom-modal-close" data-close-mom-modal>✕</button>
-      </div>
-      <div class="fx-mom-modal-sub" id="fx-frm-digest-meta"></div>
-      <div class="fx-mom-modal-body" id="fx-frm-digest-body"></div>
     </div>
   </div>
 

@@ -9,14 +9,11 @@ import { getPlayerName } from './host-env.js';
 import { calcMsgCount, getFeixunGroups, getFxGlobalConfig } from './storage-config.js';
 import { fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
+import { buildEmojiPromptLine, shuffleArray } from './services/text-id-kit.js';
 import { enqueueTask } from './task-queue.js';
 import { getEligibleGroupMembers, isCharUnavailableToday } from './availability-store.js';
 
 const RP_CLAIM_NOTICE_RE = /领取了(?:你的|自己发的|.+?的)红包(?:（.+?）)?$/;
-
-function getEmojiListText() {
-  return Object.keys(FEIXUN_DB.emojis).map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`).join('、');
-}
 
 export function isRedPacketClaimNotice(msg) {
   if (!msg || msg.type !== 'poke') return false;
@@ -45,7 +42,7 @@ export function buildPendingScheduleForRedPacket(groupId, rpObj) {
   );
   const slotCount = Math.min(eligible.length, (rpObj.slots || []).length);
   if (slotCount <= 0) return [];
-  const shuffled = eligible.slice().sort(() => Math.random() - 0.5);
+  const shuffled = shuffleArray(eligible);
   let cursorTs = Date.now();
   const stepMin = 1200;
   const stepSpan = 2200;
@@ -150,15 +147,12 @@ export function triggerRedPacketGroupReaction(groupId, rpObj) {
   const maxSpeakers = Math.min(Math.max(1, config.group_responder_max || 2), eligible.length);
   const speakers = [];
   if (best && !best.isUser && eligible.includes(best.key)) speakers.push(best.key);
-  const restPool = eligible.filter((k) => !speakers.includes(k)).sort(() => Math.random() - 0.5);
+  const restPool = shuffleArray(eligible.filter((k) => !speakers.includes(k)));
   while (speakers.length < maxSpeakers && restPool.length > 0) speakers.push(restPool.shift());
-  for (let i = speakers.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [speakers[i], speakers[j]] = [speakers[j], speakers[i]];
-  }
+  shuffleArray(speakers, { inPlace: true });
   if (speakers.length === 0) return;
 
-  const emojiListText = getEmojiListText();
+  const emojiListText = buildEmojiPromptLine(FEIXUN_DB.emojis, fxNormalizeEmojiName);
   const hasSpoken = [getPlayerName()];
   const gameTime = getCurrentGameTime();
   speakers.forEach((sp) => {

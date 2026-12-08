@@ -4,6 +4,7 @@
  */
 
 import { CHAT_PROTAGONIST_PROFILE_KEY } from '../../../shared/contracts/mvu-keys.js';
+import { computeAutoCompletedCompanions } from '../../../shared/contracts/companion.js';
 import { openXmlTag, closeXmlTag } from '../data/constants.js';
 import {
   ST_WIN,
@@ -16,7 +17,21 @@ import {
   resolveUserName,
   getChatInput,
 } from './host-api.js';
-import { state, isRoverMode, customCharMode, formSkipped, resolveInitCredits, v } from './state.js';
+import {
+  state,
+  isRoverMode,
+  customCharMode,
+  formSkipped,
+  resolveInitCredits,
+  isAutoCompanionEnabled,
+  v,
+} from './state.js';
+import {
+  getActiveStoryMap,
+  getActiveCompanionList,
+  resolveLatestStoryVersion,
+  injectCompanionFieldsIntoYaml,
+} from './companion-init.js';
 
 function safeReplace(yamlString, key, newValue) {
   const endAnchor = [36].map((c) => String.fromCharCode(c)).join('');
@@ -52,7 +67,10 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   targetData._storyState.partIdx = config.partIdx;
   targetData._storyState.isPostScript = config.isPostScript;
   targetData._storyState._anchorVer = config.anchorVerStr;
-  targetData._storyState._schemaVer = 2;
+  targetData._storyState._schemaVer = 3;
+  targetData._storyState._companionAutoUnlock = Boolean(config.autoUnlockCompanion);
+  targetData._storyState._companionMigrated = true;
+  targetData._storyState.activeCompanion = null;
   targetData.指令 = {
     推进剧情: null,
     跳转版本: null,
@@ -133,6 +151,10 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   targetData.剧情 = targetData.剧情 || {};
   targetData.剧情.剧情显示 = storyLocTitle;
   targetData.剧情.是否为后日谈 = Boolean(config.isPostScript);
+  targetData.剧情.已完成伴星 = config.autoUnlockCompanion
+    ? { ...(config.completedCompanions || {}) }
+    : {};
+  targetData.剧情.当前伴星 = null;
   if (!targetData.剧情.战斗状态) targetData.剧情.战斗状态 = '非战斗';
   if (!targetData.剧情.主线进度) targetData.剧情.主线进度 = {};
   if (!targetData.剧情.事件) targetData.剧情.事件 = {};
@@ -226,6 +248,8 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
         : anchorText;
 
     const isStory = $('#ww-is-story-mode').is(':checked');
+    const autoUnlockCompanion = isAutoCompanionEnabled();
+    const activeStoryMap = getActiveStoryMap();
     let majorVerIdx = 13;
     let partIdx = 3;
     let isPostScript = true;
@@ -233,12 +257,12 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
     let storyStageStr = '后日谈';
     let uiStoryVer = '';
 
-    if (!isStory && state.cachedStoryMap && state.cachedStoryMap.length > 0) {
-      const latestVer = state.cachedStoryMap[state.cachedStoryMap.length - 1];
-      majorVerIdx = state.cachedStoryMap.length - 1;
+    if (!isStory && activeStoryMap.length > 0) {
+      const latestVer = activeStoryMap[activeStoryMap.length - 1];
+      majorVerIdx = activeStoryMap.length - 1;
       partIdx = latestVer.parts.length - 1;
       isPostScript = true;
-      const cleanTitle = latestVer.parts[partIdx].replace(/\s*[（(](上|中|下)[）)]/g, '');
+      const cleanTitle = String(latestVer.parts[partIdx] || '').replace(/\s*[（(](上|中|下)[）)]/g, '');
       storyLocTitle = `v${latestVer.version} 后日谈: ${cleanTitle} (已完结)`;
     }
     if (isStory) {
@@ -253,12 +277,13 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
       storyLocTitle = $('#ww-story-version option:selected').text();
     }
 
-    const targetVerObj = state.cachedStoryMap ? state.cachedStoryMap[majorVerIdx] : null;
+    const targetVerObj = activeStoryMap[majorVerIdx] || null;
     const anchorVerStr = targetVerObj
       ? targetVerObj.version
-      : state.cachedStoryMap && state.cachedStoryMap.length > 0
-        ? state.cachedStoryMap[state.cachedStoryMap.length - 1].version
-        : '3.0';
+      : resolveLatestStoryVersion(activeStoryMap);
+    const completedCompanions = autoUnlockCompanion
+      ? computeAutoCompletedCompanions(anchorVerStr, getActiveCompanionList())
+      : {};
     const npcExists = customCharMode() || $('#ww-npc-exists').is(':checked');
 
     const config = {
@@ -266,6 +291,8 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
       partIdx,
       isPostScript,
       anchorVerStr,
+      autoUnlockCompanion,
+      completedCompanions,
       isRover: isRoverMode(),
       myGender: state.myGender,
       identityRaw: finalIdentity,
@@ -292,6 +319,10 @@ export async function submitOpening(event, { collectProfile, goToPage, onStopMus
               c = safeReplace(c, 'partIdx', config.partIdx);
               c = safeReplace(c, 'isPostScript', config.isPostScript);
               c = safeReplace(c, '_anchorVer', `"${config.anchorVerStr}"`);
+              c = injectCompanionFieldsIntoYaml(c, {
+                completedMap: config.completedCompanions,
+                autoUnlock: config.autoUnlockCompanion,
+              });
               const blocks = c.split('\n玩家:');
               if (blocks.length > 0) {
                 const npcSplit = blocks[0].split('NPC漂泊者:');
@@ -326,6 +357,7 @@ UI_MyGender: "${state.myGender}"
 UI_NpcExist: ${npcExists}
 UI_NpcGender: "${state.npcGender}"
 UI_IsStoryMode: ${isStory}
+UI_AutoUnlockCompanion: ${config.autoUnlockCompanion}
 UI_StoryVer: "${uiStoryVer}"
 UI_StoryStage: "${storyStageStr}"
 UI_CustomIdentity: ""

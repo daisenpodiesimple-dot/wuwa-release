@@ -7,21 +7,21 @@
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-sec">
         <div class="fx-set-sec-head"><span class="dot"></span><span class="t">群聊名称</span><span class="ln"></span></div>
-        <div class="fx-set-card" style="padding: 10px 12px;"><input type="text" id="fx-group-name" class="fx-set-input" placeholder="请输入群聊名称（例如：干饭小分队）"></div>
+        <div class="fx-set-card is-pad-sm"><input type="text" id="fx-group-name" class="fx-set-input" placeholder="请输入群聊名称（例如：干饭小分队）"></div>
       </div>
       <div class="fx-set-sec">
         <div class="fx-set-sec-head"><span class="dot"></span><span class="t">选择成员</span><span class="ln"></span></div>
-        <div class="fx-set-card" style="padding: 8px 8px 6px;">
+        <div class="fx-set-card is-compact">
           <div class="fx-member-search-box">
             <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
             <input type="text" id="fx-group-member-search" class="fx-member-search-input" placeholder="搜索联系人...">
-            <span class="fx-member-search-clear" id="fx-group-member-search-clear" style="display:none;">✕</span>
+            <span class="fx-member-search-clear" id="fx-group-member-search-clear">✕</span>
           </div>
           <div class="fx-set-list" id="fx-group-members-list"></div>
         </div>
       </div>
     </div>
-    <div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">
+    <div class="fx-modal-footer fx-set-foot is-end">
       <button type="button" class="fx-set-done" id="fx-confirm-group">确认创建</button>
     </div>
   </div>
@@ -35,9 +35,9 @@
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>个性签名</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-sec">
-        <div class="fx-set-cap" style="margin-top:0;">保存后将同步写入飞讯角色回复时的用户身份信息，留空即为不设置。</div>
-        <div class="fx-set-card" style="padding:12px 14px;">
-          <textarea id="fx-sig-input" class="fx-set-input" rows="3" maxlength="80" placeholder="输入你的个性签名..." style="resize:none; line-height:1.6;"></textarea>
+        <div class="fx-set-cap is-flush">保存后将同步写入飞讯角色回复时的用户身份信息，留空即为不设置。</div>
+        <div class="fx-set-card fx-set-card-pad">
+          <textarea id="fx-sig-input" class="fx-set-input fx-sig-textarea" rows="3" maxlength="80" placeholder="输入你的个性签名..."></textarea>
         </div>
       </div>
     </div>
@@ -54,7 +54,7 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>记忆归档日志</h3></div><span class="rule"></span></div>
-    <div class="fx-modal-body fx-set-body" style="padding-bottom:16px;">
+    <div class="fx-modal-body fx-set-body is-pad-b">
       <div class="fx-set-sec">
         <div class="fx-set-sec-head">
           <span class="dot"></span><span class="t">归档条目</span><span class="ln"></span>
@@ -78,9 +78,9 @@
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息白名单</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-cap">勾选可主动给你发飞讯的角色（在场角色本次会被自动排除）。</div>
-      <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-proactive-wl-list"></div></div>
+      <div class="fx-set-card is-tight"><div class="fx-set-list" id="fx-proactive-wl-list"></div></div>
     </div>
-    <div class="fx-modal-footer fx-set-foot" style="justify-content: flex-end;"><button type="button" class="fx-set-done" id="fx-proactive-wl-confirm">确认</button></div>
+    <div class="fx-modal-footer fx-set-foot is-end"><button type="button" class="fx-set-done" id="fx-proactive-wl-confirm">确认</button></div>
   </div>
 </div>
 
@@ -92,9 +92,9 @@
     <div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>主动消息黑名单</h3></div><span class="rule"></span></div>
     <div class="fx-modal-body fx-set-body">
       <div class="fx-set-cap">只列出当前可触发主动消息的角色（白名单成员不可拉黑）。勾选即禁止其主动发信。</div>
-      <div class="fx-set-card" style="padding: 4px 6px;"><div class="fx-set-list" id="fx-proactive-bl-list"></div></div>
+      <div class="fx-set-card is-tight"><div class="fx-set-list" id="fx-proactive-bl-list"></div></div>
     </div>
-    <div class="fx-modal-footer fx-set-foot" style="justify-content: flex-end;"><button type="button" class="fx-set-done" id="fx-proactive-bl-confirm">确认</button></div>
+    <div class="fx-modal-footer fx-set-foot is-end"><button type="button" class="fx-set-done" id="fx-proactive-bl-confirm">确认</button></div>
   </div>
 </div>
 
@@ -126,15 +126,15 @@
           <div class="fx-member-search-box">
             <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
             <input type="text" id="fx-grm-invite-search" class="fx-member-search-input" placeholder="搜索可邀请的联系人...">
-            <span class="fx-member-search-clear" id="fx-grm-invite-search-clear" style="display:none;">✕</span>
+            <span class="fx-member-search-clear" id="fx-grm-invite-search-clear">✕</span>
           </div>
           <div class="fx-grm-member-list" id="fx-grm-invite-list"></div>
         </div>
-        <div id="fx-grm-kick-view" class="fx-grm-member-view" style="display: none;">
+        <div id="fx-grm-kick-view" class="fx-grm-member-view">
           <div class="fx-member-search-box">
             <i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i>
             <input type="text" id="fx-grm-kick-search" class="fx-member-search-input" placeholder="搜索群成员...">
-            <span class="fx-member-search-clear" id="fx-grm-kick-search-clear" style="display:none;">✕</span>
+            <span class="fx-member-search-clear" id="fx-grm-kick-search-clear">✕</span>
           </div>
           <div class="fx-grm-member-list" id="fx-grm-kick-list"></div>
         </div>
@@ -142,7 +142,7 @@
     </div>
     <div class="fx-prof-save-bar">
       <button type="button" class="fx-prof-save-btn" id="fx-grm-invite-confirm">确认邀请</button>
-      <button type="button" class="fx-prof-save-btn is-danger" id="fx-grm-kick-confirm" style="display: none;">确认请出</button>
+      <button type="button" class="fx-prof-save-btn is-danger" id="fx-grm-kick-confirm">确认请出</button>
     </div>
   </div>
 </div>

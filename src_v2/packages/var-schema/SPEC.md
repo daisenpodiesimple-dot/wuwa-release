@@ -25,9 +25,8 @@
    - `CharacterSchema`：`基础信息`、`是否在场`、`声痕位置`、`当前穿着`、`好感度 (0~100, 默认40)`、`_对主角的态度 (readonly)`、`额外信息`、`物品`、`性爱状态`、`私密资料`
    - `TriggerSchema`（明线/暗线触发器）与 `ForeshadowSchema`（伏笔）
 2. **主图式 `Schema`**：
-   - `_storyState`、`指令`、`当前时间`、`所在地点`、`剧情显示 (readonly)`、`剧情权重 (readonly)`、`是否为后日谈 (readonly)`
-   - 事件与目标 7 项可选文本字段、`主角信息`、`NPC漂泊者`、`女性角色`、`剧情触发器`、`伏笔`
-   - 5 项只读派生视图：`_现场女性角色显示`、`_精简模式女性角色显示`、`_精简模式主角信息显示`、`_已知角色名单`、`_伏笔显示`
+   - `_storyState`（含 `_schemaVer`、`activeCompanion`、`returnMain`、`_companionAutoUnlock`、`_companionMigrated`）、`指令`、`世界`、`玩家`、`角色`、`剧情`（含只读 `剧情显示`、`剧情权重`、`是否为后日谈`、`已完成伴星`、`当前伴星`）、顶层只读镜像 `剧情权重`
+   - `剧情触发器` 与 `伏笔`、`root preprocess` V1 自动迁移兜底
 
 ---
 

@@ -1,37 +1,59 @@
 /**
  * @file forum-compose-ui.js
- * @description 索拉论坛底部发帖弹窗与刷新选择弹窗控制（相册配图、文字配图、表情插入、话题种子点选/忽略与发帖提交）
+ * @description 索拉论坛底部发帖抽屉与刷新选择抽屉控制（基于 dialog / toast / task-runner / DisposableStore）
  */
 
-import { getJQ, notify } from '../core/host-env.js';
+import { DisposableStore } from '../../../shared/utils/dom.js';
+import { getHostDoc, getJQ } from '../core/host-env.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { compressLocalImageFile, saveMomentMediaBlob } from '../core/moments-media.js';
 import { makeUniqueForumId, getForumConfig, getForumStore } from '../core/forum-store.js';
 import { addPlayerForumPost, dismissForumSeed } from '../core/forum-mutations.js';
 import { getForumUnlockStatus, getUnlockedForumIds } from '../core/forum-planner.js';
-import { requestForumFeed, requestForumPostReplies, hasPendingForumTask } from '../core/forum-engine.js';
-import { openFxSheet, closeFxSheet } from './kit/overlay.js';
+import { requestForumFeed, requestForumPostReplies } from '../core/forum-engine.js';
+import { isTaskInFlight } from '../core/services/task-runner.js';
+import { openSheet, closeSheet } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
 import { insertEmojiTokenAtCursor } from './composer-tokens.js';
 import { fxCloseEmojiPanel, fxOpenScopedEmojiPicker } from './emoji-panel-ui.js';
 import { closeForumPersonaSheet, getForumPersona, renderPersonaBars } from './forum-persona-ui.js';
-import {
-  buildForumRefreshSheetHtml,
-  buildForumComposeForumsHtml,
-  hydrateForumMediaImages,
-} from './forum-render.js';
+import { buildForumRefreshSheetHtml, buildForumComposeForumsHtml, hydrateForumMediaImages } from './forum-render.js';
 
 let composeForum = 'huanglong';
 let pendingPhotoBlob = null;
 let pendingPhotoPreviewUrl = '';
+let composeStore = null;
+
+const storeTimers = new WeakMap();
+
+/** 登记受 DisposableStore 托管的延时回调，并在触发后自清理集合引用 */
+function trackTimer(store, fn, ms) {
+  let timers = typeof store?.add === 'function' ? storeTimers.get(store) : null;
+  if (typeof store?.add === 'function' && !timers) {
+    timers = new Set();
+    storeTimers.set(store, timers);
+    let disposed = false;
+    store.add(() => {
+      disposed = true;
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      storeTimers.delete(store);
+    });
+    if (disposed) return null;
+  }
+  const tid = setTimeout(() => {
+    timers?.delete(tid);
+    fn();
+  }, ms);
+  timers?.add(tid);
+  return tid;
+}
 
 export function openForumEmojiPicker(targetEl, triggerEl) {
   fxOpenScopedEmojiPicker({
     triggerEl,
     chatKey: 'group_forum',
-    context: {
-      simpleGroupId: 'guguhetun',
-      onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag),
-    },
+    context: { simpleGroupId: 'guguhetun', onPick: (tag) => insertEmojiTokenAtCursor(targetEl, tag) },
   });
 }
 
@@ -68,33 +90,30 @@ export function renderForumSheetOptions() {
   const store = getForumStore();
   const unlockStatus = getForumUnlockStatus();
   const unlockedIds = getUnlockedForumIds(unlockStatus);
-  if (!unlockStatus[composeForum]?.unlocked && unlockedIds.length > 0) {
-    composeForum = unlockedIds[0];
-  }
+  if (!unlockStatus[composeForum]?.unlocked && unlockedIds.length > 0) composeForum = unlockedIds[0];
 
-  const $refBody = p$('#fx-frm-refresh-body').html(
-    buildForumRefreshSheetHtml(unlockStatus, store.pendingSeeds || [])
-  );
+  const $refBody = p$('#fx-frm-refresh-body').html(buildForumRefreshSheetHtml(unlockStatus, store.pendingSeeds || []));
   hydrateForumMediaImages($refBody[0]);
 
-  const $cRow = p$('#fx-frm-compose-forums').html(
-    buildForumComposeForumsHtml(composeForum, unlockStatus)
-  );
+  const $cRow = p$('#fx-frm-compose-forums').html(buildForumComposeForumsHtml(composeForum, unlockStatus));
   hydrateForumMediaImages($cRow[0]);
   renderPersonaBars();
 }
 
 export function closeForumSheets() {
+  const doc = getHostDoc();
   closeForumPersonaSheet();
-  closeFxSheet('#fx-frm-refresh-sheet');
-  closeFxSheet('#fx-frm-compose-sheet');
+  closeSheet(doc?.getElementById('fx-frm-refresh-sheet') || '#fx-frm-refresh-sheet');
+  closeSheet(doc?.getElementById('fx-frm-compose-sheet') || '#fx-frm-compose-sheet');
   fxCloseEmojiPanel(false);
 }
 
 export function isForumSheetOpen() {
-  const p$ = getJQ();
-  if (!p$) return false;
-  return p$('#fx-frm-compose-sheet').hasClass('is-open') || p$('#fx-frm-refresh-sheet').hasClass('is-open');
+  const doc = getHostDoc();
+  return Boolean(
+    doc?.getElementById('fx-frm-compose-sheet')?.classList?.contains('is-open') ||
+    doc?.getElementById('fx-frm-refresh-sheet')?.classList?.contains('is-open')
+  );
 }
 
 export function openRefreshSheet(presetTopic = '') {
@@ -102,7 +121,7 @@ export function openRefreshSheet(presetTopic = '') {
   if (!p$) return;
   if (presetTopic) p$('#fx-frm-refresh-topic').val(presetTopic);
   renderForumSheetOptions();
-  openFxSheet('#fx-frm-refresh-sheet');
+  openSheet('#fx-frm-refresh-sheet', { disposables: composeStore });
 }
 
 export function openComposeSheet(activeForum = 'all') {
@@ -110,25 +129,21 @@ export function openComposeSheet(activeForum = 'all') {
   if (!p$) return;
   const unlockedIds = getUnlockedForumIds();
   if (unlockedIds.length === 0) {
-    notify('info', '在任一地区结识至少 3 位好友后即可发帖');
+    showToast('在任一地区结识至少 3 位好友后即可发帖', { type: 'info' });
     return;
   }
-  if (activeForum !== 'all' && unlockedIds.includes(activeForum)) {
-    composeForum = activeForum;
-  } else if (!unlockedIds.includes(composeForum)) {
-    composeForum = unlockedIds[0];
-  }
+  if (activeForum !== 'all' && unlockedIds.includes(activeForum)) composeForum = activeForum;
+  else if (!unlockedIds.includes(composeForum)) composeForum = unlockedIds[0];
   renderForumSheetOptions();
-  openFxSheet('#fx-frm-compose-sheet');
-  setTimeout(() => p$('#fx-frm-compose-title')[0]?.focus(), 200);
+  openSheet('#fx-frm-compose-sheet', { disposables: composeStore, onClose: () => fxCloseEmojiPanel(false) });
+  trackTimer(composeStore, () => { try { p$('#fx-frm-compose-title')[0]?.focus?.(); } catch { /* ignore */ } }, 200);
 }
 
 async function submitComposePost({ onPostCreated }) {
   const p$ = getJQ();
   if (!p$) return;
-  const unlockStatus = getForumUnlockStatus();
-  if (!unlockStatus[composeForum]?.unlocked) {
-    notify('info', '请选择已开放的论坛');
+  if (!getForumUnlockStatus()[composeForum]?.unlocked) {
+    showToast('请选择已开放的论坛', { type: 'info' });
     return;
   }
   const title = String(p$('#fx-frm-compose-title').val() || '').trim();
@@ -136,13 +151,13 @@ async function submitComposePost({ onPostCreated }) {
   const imageCaption = String(p$('#fx-frm-photo-caption').val() || '').trim();
   const scene = pendingPhotoBlob ? '' : String(p$('#fx-frm-scene-input').val() || '').trim();
   if (!title) {
-    notify('warning', '请填写帖子标题');
-    p$('#fx-frm-compose-title')[0]?.focus();
+    showToast('请填写帖子标题', { type: 'warning' });
+    p$('#fx-frm-compose-title')[0]?.focus?.();
     return;
   }
   if (!text && !pendingPhotoBlob && !scene) {
-    notify('warning', '请填写正文或添加配图');
-    p$('#fx-frm-compose-text')[0]?.focus();
+    showToast('请填写正文或添加配图', { type: 'warning' });
+    p$('#fx-frm-compose-text')[0]?.focus?.();
     return;
   }
   try {
@@ -153,55 +168,62 @@ async function submitComposePost({ onPostCreated }) {
     }
     const persona = getForumPersona();
     const post = await addPlayerForumPost({
-      forum: composeForum,
-      title,
-      text,
-      author: persona.nickname,
-      ip: persona.ip,
-      scene,
-      imageId,
-      imageCaption,
+      forum: composeForum, title, text, author: persona.nickname, ip: persona.ip, scene, imageId, imageCaption,
     });
     p$('#fx-frm-compose-title').val('');
-    p$('#fx-frm-compose-text').val('').trigger('input');
+    p$('#fx-frm-compose-text').val('')[0]?.dispatchEvent?.(new Event('input', { bubbles: true }));
     clearPendingForumPhoto();
     clearPendingForumScene();
     closeForumSheets();
     syncMomentsToWorldbookIfNeeded().catch(() => {});
-    if (typeof onPostCreated === 'function') onPostCreated(post);
+    onPostCreated?.(post);
     if (getForumConfig().auto_reply_player) {
       await requestForumPostReplies(post.id, { mode: 'post_replies', force: true });
-      if (typeof onPostCreated === 'function') onPostCreated(post, true);
+      onPostCreated?.(post, true);
     }
   } catch (err) {
-    notify('error', err?.message || '发布帖子失败');
+    showToast(err?.message || '发布帖子失败', { type: 'error' });
   }
 }
 
-export function bindForumComposeEvents() {
+export function bindForumComposeEvents(disposables = null) {
   const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-frm-compose-sheet').on('fx:closed', () => fxCloseEmojiPanel(false));
+  const doc = getHostDoc();
+  if (!p$ || !doc) return;
 
-  p$('#fx-frm-photo-input').on('change', async function () {
-    const file = this.files && this.files[0];
-    this.value = '';
-    if (!file) return;
-    try {
-      clearPendingForumScene();
-      clearPendingForumPhoto();
-      const { blob, previewUrl } = await compressLocalImageFile(file, { maxSide: 720, quality: 0.85 });
-      pendingPhotoBlob = blob;
-      pendingPhotoPreviewUrl = previewUrl;
-      p$('#fx-frm-compose-photo-img').attr('src', previewUrl);
-      p$('#fx-frm-compose-photo-panel').css('display', 'flex');
-      p$('#fx-frm-pick-photo').addClass('is-active');
-    } catch (err) {
-      notify('error', err?.message || '图片处理失败');
-    }
+  composeStore?.dispose?.();
+  const store = new DisposableStore();
+  composeStore = store;
+  if (disposables?.add) disposables.add(() => store.dispose());
+  store.add(() => {
+    clearPendingForumPhoto();
+    if (composeStore === store) composeStore = null;
   });
-  p$('#fx-frm-photo-remove').on('click', () => clearPendingForumPhoto());
-  p$('#fx-frm-scene-remove').on('click', () => clearPendingForumScene());
+
+  const photoInputEl = doc.getElementById('fx-frm-photo-input');
+  if (photoInputEl) {
+    store.listen(photoInputEl, 'change', async () => {
+      const file = photoInputEl.files?.[0];
+      photoInputEl.value = '';
+      if (!file) return;
+      try {
+        clearPendingForumScene();
+        clearPendingForumPhoto();
+        const { blob, previewUrl } = await compressLocalImageFile(file, { maxSide: 720, quality: 0.85 });
+        pendingPhotoBlob = blob;
+        pendingPhotoPreviewUrl = previewUrl;
+        p$('#fx-frm-compose-photo-img').attr('src', previewUrl);
+        p$('#fx-frm-compose-photo-panel').css('display', 'flex');
+        p$('#fx-frm-pick-photo').addClass('is-active');
+      } catch (err) {
+        showToast(err?.message || '图片处理失败', { type: 'error' });
+      }
+    });
+  }
+  const photoRm = doc.getElementById('fx-frm-photo-remove');
+  const sceneRm = doc.getElementById('fx-frm-scene-remove');
+  if (photoRm) store.listen(photoRm, 'click', () => clearPendingForumPhoto());
+  if (sceneRm) store.listen(sceneRm, 'click', () => clearPendingForumScene());
 }
 
 /** 处理刷新/发帖 Sheet 相关 data-frm-action；命中返回 true */
@@ -210,8 +232,8 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
   if (!p$) return false;
 
   if (act === 'open-refresh') {
-    if (hasPendingForumTask(null)) {
-      notify('info', '正在刷新论坛帖子，请稍候');
+    if (isTaskInFlight('forum', (t) => !t._finished && t.payload?.mode === 'feed')) {
+      showToast('正在刷新论坛帖子，请稍候', { type: 'info' });
       return true;
     }
     el.classList.remove('is-spin-once');
@@ -220,10 +242,7 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
     openRefreshSheet('');
     return true;
   }
-  if (act === 'close-refresh' || act === 'close-compose') {
-    closeForumSheets();
-    return true;
-  }
+  if (act === 'close-refresh' || act === 'close-compose') { closeForumSheets(); return true; }
   if (act === 'pick-seed') {
     const topic = p$(el).attr('data-topic') || '';
     if (topic) p$('#fx-frm-refresh-topic').val(topic).trigger('focus');
@@ -232,10 +251,7 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
   if (act === 'dismiss-seed') {
     e.stopPropagation();
     const shash = p$(el).attr('data-seed-hash') || '';
-    if (shash) {
-      await dismissForumSeed(shash);
-      renderForumSheetOptions();
-    }
+    if (shash) { await dismissForumSeed(shash); renderForumSheetOptions(); }
     return true;
   }
   if (act === 'pick-refresh') {
@@ -250,20 +266,14 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
     if (res?.skipped) p$('#fx-frm-fab-refresh').removeClass('is-spinning');
     return true;
   }
-  if (act === 'open-compose') {
-    openComposeSheet(activeForum);
-    return true;
-  }
+  if (act === 'open-compose') { openComposeSheet(activeForum); return true; }
   if (act === 'pick-compose-forum') {
     if (p$(el).prop('disabled')) return true;
     composeForum = p$(el).attr('data-forum') || composeForum;
     renderForumSheetOptions();
     return true;
   }
-  if (act === 'compose-photo') {
-    p$('#fx-frm-photo-input')[0]?.click();
-    return true;
-  }
+  if (act === 'compose-photo') { p$('#fx-frm-photo-input')[0]?.click?.(); return true; }
   if (act === 'compose-scene') {
     const $panel = p$('#fx-frm-compose-scene-panel');
     if ($panel.is(':visible')) clearPendingForumScene();
@@ -271,7 +281,7 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
       clearPendingForumPhoto();
       $panel.css('display', 'flex');
       p$('#fx-frm-pick-scene').addClass('is-active');
-      setTimeout(() => p$('#fx-frm-scene-input')[0]?.focus(), 30);
+      trackTimer(composeStore, () => { try { p$('#fx-frm-scene-input')[0]?.focus?.(); } catch { /* ignore */ } }, 30);
     }
     return true;
   }
@@ -280,9 +290,6 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
     openForumEmojiPicker(p$('#fx-frm-compose-text')[0], el);
     return true;
   }
-  if (act === 'submit-post') {
-    await submitComposePost({ onPostCreated });
-    return true;
-  }
+  if (act === 'submit-post') { await submitComposePost({ onPostCreated }); return true; }
   return false;
 }

@@ -3,23 +3,12 @@
  * @description 飞讯聊天区交互动作：滚动贴底、抖动动画、引用回复与定位高亮、单条时间修复与编辑
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
-import {
-  getHostDoc,
-  getJQ,
-  notify,
-  getPlayerName,
-} from '../core/host-env.js';
+import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
+import { getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock } from '../core/state.js';
-import {
-  getFeixunLogs,
-  saveFeixunLogs,
-} from '../core/storage-config.js';
-import {
-  fxFindLastValidTime,
-  fxWashEmojiTags,
-  getDisplayName,
-} from '../core/time-quote.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
+import { getFeixunLogs, saveFeixunLogs } from '../core/storage-config.js';
+import { fxFindLastValidTime, fxWashEmojiTags, getDisplayName } from '../core/time-quote.js';
 import {
   fxGetQuietPending,
   handleQuietSendMessage,
@@ -31,30 +20,36 @@ import {
   fxExitBatchMode,
   fxBatchDelete,
 } from '../core/send-delete.js';
-import { createDynamicModal, closeFxModal } from './kit/overlay.js';
+import { openModal, closeModal } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
 import { formatChatMediaSummary } from './chat-media-render.js';
-import {
-  insertMentionToken,
-  resetMentionState,
-  restoreMentionsFromText,
-} from './chat-mention-ui.js';
+import { insertMentionToken, resetMentionState, restoreMentionsFromText } from './chat-mention-ui.js';
 import {
   clearPendingAttachment,
   setPendingAttachment,
   demoteTopBarsIntoInput,
   closePlusDrawer,
 } from './chat-composer-ui.js';
-import {
-  resetComposerTokens,
-  registerReplyToken,
-  hasRegisteredInlineTokens,
-} from './composer-tokens.js';
+import { resetComposerTokens, registerReplyToken, hasRegisteredInlineTokens } from './composer-tokens.js';
 import {
   parseComposerDraft,
   materializeComposerParts,
   insertReplyTokenOnCaretLine,
   buildRestoredDraftFromMessages,
 } from './composer-draft.js';
+
+let pokeShakeTimer = null;
+let jumpHighlightTimer = null;
+let actionsStore = null;
+
+function clearChatActionTimers() {
+  if (pokeShakeTimer) { clearTimeout(pokeShakeTimer); pokeShakeTimer = null; }
+  if (jumpHighlightTimer) { clearTimeout(jumpHighlightTimer); jumpHighlightTimer = null; }
+}
+
+function emitInputEvent(el) {
+  if (typeof el?.dispatchEvent === 'function') el.dispatchEvent(typeof Event === 'function' ? new Event('input', { bubbles: true }) : { type: 'input', bubbles: true });
+}
 
 export function doForceScroll() {
   const doc = getHostDoc();
@@ -69,22 +64,21 @@ export function triggerPokeShake() {
   if (!p$) return;
   const $panel = p$('#fx-main-panel');
   if (!$panel.length) return;
+  if (pokeShakeTimer) { clearTimeout(pokeShakeTimer); pokeShakeTimer = null; }
   $panel.removeClass('fx-anim-up fx-anim-down fx-anim-fade-up fx-poke-shake');
   void $panel[0].offsetWidth;
   $panel.addClass('fx-poke-shake');
-  setTimeout(() => $panel.removeClass('fx-poke-shake'), 500);
+  pokeShakeTimer = setTimeout(() => { pokeShakeTimer = null; $panel.removeClass('fx-poke-shake'); }, 500);
 }
 
 function getActiveTopAttachment(ck) {
   const att = uiState.pendingAttachment;
-  if (!att || (att.charKey && att.charKey !== ck)) return null;
-  return att;
+  return !att || (att.charKey && att.charKey !== ck) ? null : att;
 }
 
 function getActiveTopReply(ck) {
   const rep = uiState.pendingReply;
-  if (!rep || rep.charKey !== ck) return null;
-  return rep;
+  return !rep || rep.charKey !== ck ? null : rep;
 }
 
 export function updateSendButtonIcon() {
@@ -93,41 +87,25 @@ export function updateSendButtonIcon() {
   const ck = uiState.currentChatChar;
   const isGroup = Boolean(ck && ck.startsWith('group_'));
   const rawVal = String(p$('#fx-input').val() || '');
-  const draftParts = parseComposerDraft(
-    rawVal,
-    getActiveTopAttachment(ck),
-    getActiveTopReply(ck)
-  );
-  const draftCount = draftParts.length;
+  const draftCount = parseComposerDraft(rawVal, getActiveTopAttachment(ck), getActiveTopReply(ck)).length;
   const quietCount = ck ? fxGetQuietPending(ck).length : 0;
   const totalCount = quietCount + draftCount;
   const hasQuiet = quietCount > 0;
   const $icon = p$('#fx-send-icon');
-  if (isGroup && draftCount === 0 && !hasQuiet) {
-    $icon.removeClass('fa-paper-plane').addClass('fa-dice');
-  } else {
-    $icon.removeClass('fa-dice').addClass('fa-paper-plane');
-  }
+  if (isGroup && draftCount === 0 && !hasQuiet) $icon.removeClass('fa-paper-plane').addClass('fa-dice');
+  else $icon.removeClass('fa-dice').addClass('fa-paper-plane');
+
   p$('#fx-newline-btn').toggleClass('is-visible', draftCount > 0);
   const $badge = p$('#fx-quiet-badge');
-  const showBadge = hasQuiet || draftCount >= 2;
-  if (showBadge) {
-    $badge.text(totalCount > 9 ? '9+' : String(totalCount)).show();
-  } else {
-    $badge.hide();
-  }
+  if (hasQuiet || draftCount >= 2) $badge.text(totalCount > 9 ? '9+' : String(totalCount)).show();
+  else $badge.hide();
+
   const $sendBtn = p$('#fx-send-btn');
-  if (hasQuiet && draftCount > 0) {
-    $sendBtn.attr('title', `发送 ${draftCount} 条并与已发出的 ${quietCount} 条一并触发回复`);
-  } else if (hasQuiet) {
-    $sendBtn.attr('title', `触发已发出 ${quietCount} 条消息的回复`);
-  } else if (draftCount >= 2) {
-    $sendBtn.attr('title', `连续发送 ${draftCount} 条并触发回复`);
-  } else if (isGroup && draftCount === 0 && !hasQuiet) {
-    $sendBtn.attr('title', '随机触发群成员回复');
-  } else {
-    $sendBtn.attr('title', '发送并触发回复');
-  }
+  if (hasQuiet && draftCount > 0) $sendBtn.attr('title', `发送 ${draftCount} 条并与已发出的 ${quietCount} 条一并触发回复`);
+  else if (hasQuiet) $sendBtn.attr('title', `触发已发出 ${quietCount} 条消息的回复`);
+  else if (draftCount >= 2) $sendBtn.attr('title', `连续发送 ${draftCount} 条并触发回复`);
+  else if (isGroup && draftCount === 0 && !hasQuiet) $sendBtn.attr('title', '随机触发群成员回复');
+  else $sendBtn.attr('title', '发送并触发回复');
 }
 
 export function fxClearPendingReply() {
@@ -143,16 +121,8 @@ function applyTopReplyBar(charKey, replyObj) {
   if (!p$ || !replyObj) return;
   const rawText = fxWashEmojiTags(replyObj.content || '').trim();
   const previewText = formatChatMediaSummary(rawText) || rawText;
-  const senderDisplay =
-    replyObj.senderName === getPlayerName()
-      ? getPlayerName()
-      : getDisplayName(replyObj.senderName);
-  uiState.pendingReply = {
-    charKey,
-    msgId: replyObj.msgId,
-    senderName: replyObj.senderName,
-    content: rawText,
-  };
+  const senderDisplay = replyObj.senderName === getPlayerName() ? getPlayerName() : getDisplayName(replyObj.senderName);
+  uiState.pendingReply = { charKey, msgId: replyObj.msgId, senderName: replyObj.senderName, content: rawText };
   p$('#fx-reply-bar-text').text(`${senderDisplay}：${previewText}`);
   p$('#fx-reply-bar').css('display', 'flex');
 }
@@ -172,17 +142,11 @@ export function fxSetPendingReply(charKey, msgId) {
   const curVal = String($input.val() || '');
   const curTopReply = getActiveTopReply(charKey);
   const curTopAttach = getActiveTopAttachment(charKey);
-  const useTopBar =
-    !curVal.includes('\n') &&
-    !hasRegisteredInlineTokens(curVal) &&
-    !curTopReply &&
-    (!curTopAttach || !curVal.trim());
+  const useTopBar = !curVal.includes('\n') && !hasRegisteredInlineTokens(curVal) && !curTopReply && (!curTopAttach || !curVal.trim());
 
   if (useTopBar) {
     applyTopReplyBar(charKey, replyData);
-    if (charKey && charKey.startsWith('group_') && !msg.isUser && $input.length) {
-      insertMentionToken(senderDisplay, false);
-    }
+    if (charKey && charKey.startsWith('group_') && !msg.isUser && $input.length) insertMentionToken(senderDisplay, false);
     updateSendButtonIcon();
     try { $input.focus(); } catch { /* ignore */ }
     return;
@@ -192,11 +156,8 @@ export function fxSetPendingReply(charKey, msgId) {
   const tok = registerReplyToken({ ...replyData, senderDisplay });
   if (inputEl) {
     insertReplyTokenOnCaretLine(inputEl, tok.text);
-    if (charKey && charKey.startsWith('group_') && !msg.isUser) {
-      insertMentionToken(senderDisplay, false);
-    } else {
-      $input.trigger('input');
-    }
+    if (charKey && charKey.startsWith('group_') && !msg.isUser) insertMentionToken(senderDisplay, false);
+    else emitInputEvent(inputEl);
     try { inputEl.focus(); } catch { /* ignore */ }
   }
 }
@@ -212,7 +173,7 @@ export function fxRestoreDraftFromMessages(charKey, userMessages, survivingMsgId
   if (restored.topReply) applyTopReplyBar(charKey, restored.topReply);
   if (restored.text) restoreMentionsFromText(restored.text, charKey);
   const $input = p$('#fx-input');
-  $input.val(restored.text || '').trigger('input');
+  $input.val(restored.text || ''); emitInputEvent($input[0]);
   try { $input.focus(); } catch { /* ignore */ }
 }
 
@@ -221,10 +182,7 @@ export function fxJumpToQuotedMessage(charKey, targetMsgId) {
   if (!charKey || !targetMsgId || !p$) return;
   const logs = getFeixunLogs()[charKey] || [];
   const idx = logs.findIndex((m) => m.msgId === targetMsgId);
-  if (idx === -1) {
-    notify('info', '被引用的原消息已被删除');
-    return;
-  }
+  if (idx === -1) { showToast('被引用的原消息已被删除'); return; }
   const needCount = logs.length - idx;
   if (!uiState.loadedCount[charKey] || uiState.loadedCount[charKey] < needCount) {
     uiState.loadedCount[charKey] = needCount + 5;
@@ -234,11 +192,12 @@ export function fxJumpToQuotedMessage(charKey, targetMsgId) {
     .filter(function () { return p$(this).attr('data-row-msgid') === targetMsgId; })
     .first();
   if ($target.length) {
+    if (jumpHighlightTimer) { clearTimeout(jumpHighlightTimer); jumpHighlightTimer = null; }
     try { $target[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* ignore */ }
     $target.removeClass('fx-msg-jump-highlight');
     void $target[0].offsetWidth;
     $target.addClass('fx-msg-jump-highlight');
-    setTimeout(() => $target.removeClass('fx-msg-jump-highlight'), 1500);
+    jumpHighlightTimer = setTimeout(() => { jumpHighlightTimer = null; $target.removeClass('fx-msg-jump-highlight'); }, 1500);
   }
 }
 
@@ -253,10 +212,7 @@ function applyTimeOptimisticAndPersist(charKey, msgId, newTime) {
       await withStoreLock(async () => {
         const freshLogs = getFeixunLogs();
         const fTarget = (freshLogs[charKey] || []).find((m) => m.msgId === msgId);
-        if (fTarget) {
-          fTarget.gameTime = newTime;
-          await saveFeixunLogs(freshLogs);
-        }
+        if (fTarget) { fTarget.gameTime = newTime; await saveFeixunLogs(freshLogs); }
       });
       if (uiState.currentChatChar === charKey && !uiState.batchMode) {
         const area = getHostDoc()?.getElementById('fx-chat-area');
@@ -277,9 +233,9 @@ export async function fxFixTime(charKey, msgId) {
   const validTime = fxFindLastValidTime(charKey, idx);
   if (validTime) {
     applyTimeOptimisticAndPersist(charKey, msgId, validTime);
-    notify('success', '时间已修复为：' + validTime);
+    showToast('时间已修复为：' + validTime, { type: 'success' });
   } else {
-    notify('warning', '未找到可参考的正确时间，请点击该消息的时间进行手动修改。');
+    showToast('未找到可参考的正确时间，请点击该消息的时间进行手动修改。', { type: 'warning' });
   }
 }
 
@@ -288,38 +244,64 @@ export async function fxEditTime(charKey, msgId) {
   if (!p$) return;
   const msg = (getFeixunLogs()[charKey] || []).find((m) => m.msgId === msgId);
   if (!msg) return;
-  const $m = createDynamicModal({
-    id: 'fx-edit-time-modal',
+  const modalId = 'fx-edit-time-modal';
+  const modalStore = new DisposableStore();
+  let focusTid = null;
+  const modal = openModal({
+    id: modalId,
     title: '编辑消息时间',
     bodyHtml:
-      `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">时间原文</span><span class="ln"></span></div><div class="fx-set-card" style="padding:12px 14px;"><div class="fx-set-field"><span class="f-lbl">该条消息显示的游戏内时间</span><input type="text" id="fx-et-input" class="fx-set-input" value="${escHtml(msg.gameTime || '')}"></div></div></div>` +
+      `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">时间原文</span><span class="ln"></span></div><div class="fx-set-card fx-set-card-pad"><div class="fx-set-field"><span class="f-lbl">该条消息显示的游戏内时间</span><input type="text" id="fx-et-input" class="fx-set-input fx-time-edit-input" value="${escHtml(msg.gameTime || '')}"></div></div></div>` +
       `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">格式说明</span><span class="ln"></span></div><div class="fx-set-cap">标准格式：新历N年 M月D日 周X HH:MM<br>示例：新历624年 2月3日 周一 04:05</div></div>`,
     footerHtml: '<button type="button" class="fx-set-done fx-et-confirm">确认</button>',
+    disposables: modalStore,
+    onClose: () => {
+      if (focusTid) { clearTimeout(focusTid); focusTid = null; }
+      modalStore.dispose();
+    },
   });
-  if (!$m) return;
-  $m.find('.fx-et-confirm').on('click', () => {
+  if (!modal?.el) return;
+  focusTid = setTimeout(() => { focusTid = null; p$('#fx-et-input')[0]?.focus(); }, 60);
+
+  const commit = () => {
     const newTime = String(p$('#fx-et-input').val() || '').trim();
-    if (!newTime) { notify('warning', '时间不能为空'); return; }
-    closeFxModal($m, { remove: true });
+    if (!newTime) { showToast('时间不能为空', { type: 'warning' }); return; }
+    closeModal(modalId);
     applyTimeOptimisticAndPersist(charKey, msgId, newTime);
-    notify('success', '时间已更新为：' + newTime);
-  });
+    showToast('时间已更新为：' + newTime, { type: 'success' });
+  };
+  const btnEl = modal.el.querySelector('.fx-et-confirm');
+  const inpEl = modal.el.querySelector('#fx-et-input');
+  if (btnEl) modalStore.listen(btnEl, 'click', commit);
+  if (inpEl) modalStore.listen(inpEl, 'keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); commit(); } });
 }
 
-export function bindChatSendAndBatchBar(doc, p$) {
-  p$('#fx-reply-bar-close').on('click', () => {
+export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
+  actionsStore?.dispose();
+  const store = new DisposableStore();
+  actionsStore = store;
+  store.add(clearChatActionTimers);
+  registerRuntimeResettable('terminal:chat-actions:session', () => {
+    clearChatActionTimers();
     fxClearPendingReply();
-    updateSendButtonIcon();
-  });
+    getJQ()?.('#fx-main-panel')?.removeClass('fx-poke-shake');
+  }, { scope: 'chat_changed' });
+  registerRuntimeResettable('terminal:chat-actions', () => {
+    actionsStore?.dispose();
+    actionsStore = null;
+  }, { scope: 'teardown' });
+  if (disposables?.add) disposables.add(() => store.dispose());
+
+  const listenId = (id, evt, fn) => {
+    const el = doc?.getElementById(id) || p$(`#${id}`)[0];
+    if (el) store.listen(el, evt, fn);
+  };
+
+  listenId('fx-reply-bar-close', 'click', () => { fxClearPendingReply(); updateSendButtonIcon(); });
 
   const collectAndClearDraft = async (ck) => {
     const $input = p$('#fx-input');
-    const rawVal = String($input.val() || '');
-    const draftParts = parseComposerDraft(
-      rawVal,
-      getActiveTopAttachment(ck),
-      getActiveTopReply(ck)
-    );
+    const draftParts = parseComposerDraft(String($input.val() || ''), getActiveTopAttachment(ck), getActiveTopReply(ck));
     if (draftParts.length === 0) return [];
     const sendParts = await materializeComposerParts(draftParts);
     $input.val('').css('height', 'auto');
@@ -330,19 +312,15 @@ export function bindChatSendAndBatchBar(doc, p$) {
     return sendParts;
   };
 
-  p$('#fx-send-btn').on('click', async () => {
+  listenId('fx-send-btn', 'click', async () => {
     const ck = uiState.currentChatChar;
     if (!ck) return;
     closePlusDrawer();
     const isGroup = Boolean(ck.startsWith('group_'));
     const sendParts = await collectAndClearDraft(ck);
-
     if (sendParts.length > 0) {
-      if (sendParts.length === 1 && sendParts[0].type === 'text') {
-        handleSendMessage(ck, sendParts[0].content, sendParts[0].replyTo || null);
-      } else {
-        handleSendMessageBatch(ck, sendParts);
-      }
+      if (sendParts.length === 1 && sendParts[0].type === 'text') handleSendMessage(ck, sendParts[0].content, sendParts[0].replyTo || null);
+      else handleSendMessageBatch(ck, sendParts);
       updateSendButtonIcon();
     } else if (fxGetQuietPending(ck).length > 0) {
       fxClearPendingReply();
@@ -354,7 +332,7 @@ export function bindChatSendAndBatchBar(doc, p$) {
     }
   });
 
-  p$('#fx-newline-btn').on('click', async () => {
+  listenId('fx-newline-btn', 'click', async () => {
     const ck = uiState.currentChatChar;
     if (!ck) return;
     closePlusDrawer();
@@ -366,7 +344,7 @@ export function bindChatSendAndBatchBar(doc, p$) {
     if (doc.activeElement !== $input[0]) { try { $input.focus(); } catch { /* ignore */ } }
   });
 
-  p$('#fx-batch-selectall').on('click', () => {
+  listenId('fx-batch-selectall', 'click', () => {
     if (!uiState.batchMode) return;
     p$('#fx-chat-area .fx-msg-row[data-msgid], #fx-chat-area .fx-msg-poke-wrapper[data-msgid]').each(function () {
       uiState.batchSelected.add(p$(this).attr('data-msgid'));
@@ -374,8 +352,8 @@ export function bindChatSendAndBatchBar(doc, p$) {
     p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').addClass('fx-batch-selected');
     updateBatchBarUI();
   });
-  p$('#fx-batch-delete').on('click', () => fxBatchDelete());
-  p$('#fx-batch-cancel').on('click', () => {
+  listenId('fx-batch-delete', 'click', () => fxBatchDelete());
+  listenId('fx-batch-cancel', 'click', () => {
     const ck = uiState.batchCharKey;
     const area = doc.getElementById('fx-chat-area');
     const st = area ? area.scrollTop : 0;

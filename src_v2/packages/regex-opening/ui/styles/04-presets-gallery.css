@@ -92,6 +92,20 @@
   border-bottom: 1px solid var(--line-soft, rgba(255, 255, 255, 0.06));
 }
 
+.ww-presets-options {
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line-soft, rgba(255, 255, 255, 0.06));
+}
+
+.ww-preset-switch-row {
+  margin-top: 0;
+}
+
+.ww-preset-switch-row .switch-label {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .ww-preset-chip {
   padding: 4px 12px;
   font-size: 12px;

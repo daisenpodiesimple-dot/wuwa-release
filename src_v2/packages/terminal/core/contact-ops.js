@@ -10,8 +10,8 @@ import {
   apiInsertOrAssignVariables,
   apiUpdateVariablesWith,
   apiDeleteVariable,
-  hostConfirm,
 } from './host-env.js';
+import { uiHooks } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
 import { deletePhysicalFeixunMessage } from './physical-sync.js';
@@ -82,9 +82,15 @@ export async function relockForcedContact(charKey) {
   return true;
 }
 
+async function confirmContactOp(title, message) {
+  return typeof uiHooks.confirmDialog === 'function'
+    ? Boolean(await uiHooks.confirmDialog({ title, message, danger: true }))
+    : false;
+}
+
 export async function dissolveGroupChat(groupId) {
   const dName = getDisplayName(groupId);
-  if (!hostConfirm(`确定要解散群聊【${dName}】并删除所有记录吗？\n此操作将同步抹除正文中相关的通讯楼层！`)) {
+  if (!(await confirmContactOp('解散群聊', `确定要解散群聊【${dName}】并删除所有记录吗？\n此操作将同步抹除正文中相关的通讯楼层！`))) {
     return false;
   }
   const groupLogs = getFeixunLogs()[groupId] || [];
@@ -111,7 +117,7 @@ export async function dissolveGroupChat(groupId) {
 
 export async function deleteCustomContact(charKey) {
   const dName = getDisplayName(charKey);
-  if (!hostConfirm(`确定要删除自定义角色【${dName}】吗？\n其聊天记录将保留，可重新创建同名角色。`)) {
+  if (!(await confirmContactOp('删除自定义角色', `确定要删除自定义角色【${dName}】吗？\n其聊天记录将保留，可重新创建同名角色。`))) {
     return false;
   }
   delete FEIXUN_DB.characters[charKey];

@@ -1,0 +1,116 @@
+/**
+ * @file ui/radio-lyrics-helpers.js
+ * @description 同步歌词 DOM 渲染、2 阶临界阻尼弹簧与 O(1) 邻域距离计算纯函数
+ */
+
+import { escHtml } from '../../../shared/utils/dom.js';
+
+export const LYRIC_SPRING_OMEGA = 9.5;
+
+/** 2 阶临界阻尼弹簧响应函数 */
+export function dampedSpringStep(elapsedMs) {
+  if (elapsedMs <= 0) return 0;
+  const u = LYRIC_SPRING_OMEGA * (elapsedMs / 1000);
+  const p = 1 - (1 + u) * Math.exp(-u);
+  return p > 0.997 ? 1 : p;
+}
+
+/** 获取绑定到宿主窗口的 rAF 调度与取消函数 */
+export function createRafHelpers(hw) {
+  return {
+    scheduleRaf: (cb) => (hw && typeof hw.requestAnimationFrame === 'function'
+      ? hw.requestAnimationFrame(cb)
+      : setTimeout(() => cb(Date.now()), 16)),
+    cancelRaf: (id) => {
+      if (id === null) return;
+      if (hw && typeof hw.cancelAnimationFrame === 'function') hw.cancelAnimationFrame(id);
+      else clearTimeout(id);
+    },
+  };
+}
+
+/** 构造歌词列表或空态 HTML */
+export function buildLyricsListMarkup(lines, emptyTitle = '纯音乐 · 请静心聆听') {
+  if (!Array.isArray(lines) || !lines.length) {
+    return {
+      isEmpty: true,
+      html: `<div class="lyrics-empty"><div style="font-size:15px;font-weight:600;color:#fff;">${escHtml(emptyTitle)}</div></div>`,
+    };
+  }
+  const cdHtml = '<div class="lyric-countdown" aria-hidden="true"><span class="pulse"></span><span></span><span></span></div>';
+  const bodyHtml = lines.map((ln, idx) => {
+    const sub = ln.subText || ln.translation || '';
+    const subHtml = sub ? `<span class="lyric-sub">${escHtml(sub)}</span>` : '';
+    return `<div class="lyric-line${ln.isCredit ? ' credit' : ''}" data-index="${idx}" data-dist="far"><span class="lyric-line-inner"><span class="lyric-main">${escHtml(ln.text)}</span>${subHtml}</span></div>`;
+  }).join('');
+  return { isEmpty: false, html: cdHtml + bodyHtml };
+}
+
+/** O(1) 增量更新激活行及上下 3 行邻域 data-dist 属性 */
+export function applyActiveLineDistances(lineEls, prevIdx, nextIdx, markedDistIndices) {
+  if (prevIdx >= 0 && lineEls[prevIdx]) lineEls[prevIdx].classList.remove('active');
+  if (nextIdx >= 0 && lineEls[nextIdx]) lineEls[nextIdx].classList.add('active');
+
+  const desired = new Map();
+  if (nextIdx < 0) {
+    for (let i = 0; i <= 2 && i < lineEls.length; i++) desired.set(i, String(i + 1));
+  } else {
+    if (nextIdx - 1 >= 0) desired.set(nextIdx - 1, '-1');
+    desired.set(nextIdx, '0');
+    for (let k = 1; k <= 3 && nextIdx + k < lineEls.length; k++) desired.set(nextIdx + k, String(k));
+  }
+
+  for (const idx of markedDistIndices) {
+    if (desired.has(idx)) continue;
+    const node = lineEls[idx];
+    if (node) {
+      const rest = nextIdx >= 0 && idx < nextIdx ? 'past' : 'far';
+      if (node.dataset.dist !== rest) node.dataset.dist = rest;
+    }
+    markedDistIndices.delete(idx);
+  }
+  for (const [idx, dist] of desired.entries()) {
+    const node = lineEls[idx];
+    if (!node) continue;
+    if (node.dataset.dist !== dist) node.dataset.dist = dist;
+    markedDistIndices.add(idx);
+  }
+}
+
+/** 计算间奏三点呼吸倒计时位掩码 */
+export function computeCountdownMask(progress, dotCount) {
+  const step = progress * dotCount;
+  let mask = 0;
+  for (let i = 0; i < dotCount; i++) {
+    const lit = step >= i + 0.35;
+    if (lit) mask |= 1 << (i * 2);
+    else if (step >= i) mask |= 1 << (i * 2 + 1);
+  }
+  return mask;
+}
+
+/** 更新间奏倒计时 DOM 位置、激活状态与三点呼吸亮起掩码 */
+export function applyCountdownDom(countdownEl, countdownDots, scrollEl, targetLineEl, cd, state) {
+  if (cd.targetIdx !== state.lastCdTarget && scrollEl && countdownEl.nextElementSibling !== targetLineEl) {
+    scrollEl.insertBefore(countdownEl, targetLineEl);
+  }
+  if (!state.lastCdActive) { state.lastCdActive = true; countdownEl.classList.add('active'); }
+  state.lastCdTarget = cd.targetIdx;
+
+  const mask = computeCountdownMask(cd.progress, countdownDots.length);
+  if (mask === state.lastCdMask) return;
+  state.lastCdMask = mask;
+  for (let i = 0; i < countdownDots.length; i++) {
+    countdownDots[i].classList.toggle('lit', Boolean(mask & (1 << (i * 2))));
+    countdownDots[i].classList.toggle('pulse', Boolean(mask & (1 << (i * 2 + 1))));
+  }
+}
+
+/** 绑定歌词舞台尺寸变化监听器并注册清理函数 */
+export function bindLyricsResizeObserver(hw, stageEl, store, onResize) {
+  const ResizeObs = hw?.ResizeObserver || globalThis.ResizeObserver;
+  if (!ResizeObs || !stageEl || !store) return;
+  const ro = new ResizeObs(onResize);
+  ro.observe(stageEl);
+  store.add(() => ro.disconnect());
+}

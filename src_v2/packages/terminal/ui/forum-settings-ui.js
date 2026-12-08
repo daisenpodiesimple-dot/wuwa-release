@@ -1,9 +1,10 @@
 /**
  * @file forum-settings-ui.js
- * @description 索拉论坛二级设置页（刷新帖数 1~5、随机地区角色数、自动回应与后台刷新、独立世界书注入深度与清空数据）
+ * @description 索拉论坛二级设置页（基于 settings-form 与 dialog，管理刷新帖数、随机参考、同步与清空）
  */
 
-import { getJQ, notify, hostConfirm } from '../core/host-env.js';
+import { DisposableStore } from '../../../shared/utils/dom.js';
+import { getHostDoc } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
 import { syncForumToWorldbook } from '../core/worldbook-sync.js';
 import {
@@ -13,91 +14,94 @@ import {
   clearAllForum,
 } from '../core/forum-store.js';
 import { openOverlayView } from './shell-layout.js';
-import { fxPaintSliders, bindNumEdit } from './settings-modals-ui.js';
+import { createSettingsBinder } from './kit/settings-form.js';
+import { confirmDialog } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
 import { openForumDigestModal } from './forum-tab-ui.js';
 
+let forumBinder = null;
+let settingsStore = null;
+
+const FORUM_SETTING_FIELDS = {
+  posts_per_refresh: { type: 'range', selector: '#fx-frm-cfg-postcount', numberSelector: '#val-frmposts', min: 1, max: 5, defaultValue: 3 },
+  ref_char_count: { type: 'range', selector: '#fx-frm-cfg-refchar', numberSelector: '#val-frmrefchar', min: 0, max: 5, defaultValue: 3 },
+  auto_reply_player: { type: 'checkbox', selector: '#fx-frm-cfg-autoreply', defaultValue: true },
+  auto_refresh: { type: 'checkbox', selector: '#fx-frm-cfg-autorefresh', defaultValue: false },
+  floor_gap: { type: 'range', selector: '#fx-frm-cfg-floorgap', numberSelector: '#val-frmfloor', min: 3, max: 20, defaultValue: 8 },
+  probability: { type: 'range', selector: '#fx-frm-cfg-prob', numberSelector: '#val-frmprob', min: 5, max: 100, step: 5, defaultValue: 25 },
+  auto_notify: { type: 'checkbox', selector: '#fx-frm-cfg-notify', defaultValue: true },
+  sync_to_mainline: { type: 'checkbox', selector: '#fx-frm-cfg-syncmain', defaultValue: true },
+  sync_prioritize_interacted: { type: 'checkbox', selector: '#fx-frm-cfg-syncinteracted', defaultValue: true },
+  sync_limit: { type: 'range', selector: '#fx-frm-cfg-synclimit', numberSelector: '#val-frmsynclim', min: 2, max: 8, defaultValue: 4 },
+  sync_depth: { type: 'number', selector: '#fx-frm-cfg-syncdepth', min: 0, max: 20, defaultValue: 4 },
+};
+
+function createBinder(disposables) {
+  return createSettingsBinder({
+    root: '#fx-view-set-forum',
+    doc: getHostDoc(),
+    load: getForumConfig,
+    defaults: DEFAULT_FORUM_CONFIG,
+    fields: FORUM_SETTING_FIELDS,
+    disposables,
+    save: async (next) => {
+      await saveForumConfig(next);
+      syncForumToWorldbook().catch(() => {});
+      if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
+        uiHooks.renderForumView();
+      }
+    },
+  });
+}
+
 export function fillForumSettingsUI() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const cfg = getForumConfig();
-  p$('#fx-frm-cfg-postcount').val(cfg.posts_per_refresh);
-  p$('#val-frmposts').val(cfg.posts_per_refresh);
-  p$('#fx-frm-cfg-refchar').val(cfg.ref_char_count);
-  p$('#val-frmrefchar').val(cfg.ref_char_count);
-  p$('#fx-frm-cfg-autoreply').prop('checked', Boolean(cfg.auto_reply_player));
-  p$('#fx-frm-cfg-autorefresh').prop('checked', Boolean(cfg.auto_refresh));
-  p$('#fx-frm-cfg-floorgap').val(cfg.floor_gap);
-  p$('#val-frmfloor').val(cfg.floor_gap);
-  p$('#fx-frm-cfg-prob').val(cfg.probability);
-  p$('#val-frmprob').val(cfg.probability);
-  p$('#fx-frm-cfg-notify').prop('checked', Boolean(cfg.auto_notify));
-  p$('#fx-frm-cfg-syncmain').prop('checked', Boolean(cfg.sync_to_mainline));
-  p$('#fx-frm-cfg-syncinteracted').prop('checked', Boolean(cfg.sync_prioritize_interacted));
-  p$('#fx-frm-cfg-synclimit').val(cfg.sync_limit);
-  p$('#val-frmsynclim').val(cfg.sync_limit);
-  p$('#fx-frm-cfg-syncdepth').val(cfg.sync_depth);
+  if (forumBinder) {
+    forumBinder.sync();
+    return;
+  }
+  const tempBinder = createBinder(null);
+  tempBinder.sync();
+  tempBinder.dispose();
 }
 
 export function openForumSettingsView() {
   openOverlayView('set-forum', {
     beforeSync: fillForumSettingsUI,
-    afterSync: fxPaintSliders,
+    afterSync: () => forumBinder?.paintSliders?.(),
   });
 }
 
-export function bindForumSettingsEvents() {
-  const p$ = getJQ();
-  if (!p$) return;
+export function bindForumSettingsEvents(disposables = null) {
+  const doc = getHostDoc();
+  const rootEl = doc?.querySelector?.('#fx-view-set-forum');
+  if (!doc || !rootEl) return;
 
-  bindNumEdit('fx-frm-cfg-postcount', 'val-frmposts', 1, 5, false);
-  bindNumEdit('fx-frm-cfg-refchar', 'val-frmrefchar', 0, 5, false);
-  bindNumEdit('fx-frm-cfg-floorgap', 'val-frmfloor', 3, 20, false);
-  bindNumEdit('fx-frm-cfg-prob', 'val-frmprob', 5, 100, false);
-  bindNumEdit('fx-frm-cfg-synclimit', 'val-frmsynclim', 2, 8, false);
-
-  const persistFromDom = async () => {
-    const postsPerRefresh = Math.max(1, Math.min(5, parseInt(p$('#fx-frm-cfg-postcount').val(), 10) || 3));
-    const refCharRaw = parseInt(p$('#fx-frm-cfg-refchar').val(), 10);
-    const refCharCount = Number.isNaN(refCharRaw) ? 3 : Math.max(0, Math.min(5, refCharRaw));
-    const floorGap = Math.max(3, Math.min(20, parseInt(p$('#fx-frm-cfg-floorgap').val(), 10) || 8));
-    const prob = Math.max(5, Math.min(100, parseInt(p$('#fx-frm-cfg-prob').val(), 10) || 25));
-    const syncLimit = Math.max(2, Math.min(8, parseInt(p$('#fx-frm-cfg-synclimit').val(), 10) || 4));
-    const depthRaw = parseInt(p$('#fx-frm-cfg-syncdepth').val(), 10);
-    const syncDepth = Number.isNaN(depthRaw) ? 4 : Math.max(0, Math.min(20, depthRaw));
-    await saveForumConfig({
-      posts_per_refresh: postsPerRefresh,
-      ref_char_count: refCharCount,
-      auto_reply_player: p$('#fx-frm-cfg-autoreply').is(':checked'),
-      auto_refresh: p$('#fx-frm-cfg-autorefresh').is(':checked'),
-      floor_gap: floorGap,
-      probability: prob,
-      auto_notify: p$('#fx-frm-cfg-notify').is(':checked'),
-      sync_to_mainline: p$('#fx-frm-cfg-syncmain').is(':checked'),
-      sync_prioritize_interacted: p$('#fx-frm-cfg-syncinteracted').is(':checked'),
-      sync_limit: syncLimit,
-      sync_depth: syncDepth,
-    });
-    syncForumToWorldbook().catch(() => {});
-    if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum') {
-      uiHooks.renderForumView();
+  settingsStore?.dispose?.();
+  const store = new DisposableStore();
+  settingsStore = store;
+  if (disposables?.add) disposables.add(() => store.dispose());
+  store.add(() => {
+    if (settingsStore === store) {
+      settingsStore = null;
+      forumBinder = null;
     }
-  };
-
-  p$('#fx-frm-cfg-autoreply, #fx-frm-cfg-autorefresh, #fx-frm-cfg-notify, #fx-frm-cfg-syncmain, #fx-frm-cfg-syncinteracted')
-    .on('change', () => { persistFromDom().catch(() => {}); });
-
-  p$('#fx-frm-cfg-postcount, #fx-frm-cfg-refchar, #fx-frm-cfg-floorgap, #fx-frm-cfg-prob, #fx-frm-cfg-synclimit, #fx-frm-cfg-syncdepth')
-    .on('input change', () => {
-      fxPaintSliders();
-      persistFromDom().catch(() => {});
-    });
-
-  p$('#fx-frm-set-view-digest').on('click', () => {
-    openForumDigestModal();
   });
 
-  p$('#fx-frm-clear-all').on('click', async () => {
-    const ok = await hostConfirm('确定清空当前存档的全部论坛帖子、回复与配图吗？此操作不可撤销。');
+  forumBinder = createBinder(store);
+
+  const bindIdClick = (id, handler) => {
+    const el = doc.getElementById(id);
+    if (el) store.listen(el, 'click', handler);
+  };
+
+  bindIdClick('fx-frm-set-view-digest', () => openForumDigestModal());
+  bindIdClick('fx-frm-clear-all', async () => {
+    const ok = await confirmDialog({
+      title: '清空论坛数据',
+      message: '确定清空当前存档的全部论坛帖子、回复与配图吗？此操作不可撤销。',
+      confirmText: '清空',
+      danger: true,
+    });
     if (!ok) return;
     await clearAllForum();
     syncForumToWorldbook().catch(() => {});
@@ -105,16 +109,19 @@ export function bindForumSettingsEvents() {
     uiHooks.updateDiscoverBadge();
     uiHooks.renderDiscoverTab();
     uiHooks.renderForumView();
-    notify('info', '已清空当前存档的论坛数据');
+    showToast('已清空当前存档的论坛数据', { type: 'info' });
   });
-
-  p$('#fx-reset-forum-defaults').on('click', async () => {
-    const ok = await hostConfirm('确定将论坛设置恢复为默认值吗？');
+  bindIdClick('fx-reset-forum-defaults', async () => {
+    const ok = await confirmDialog({
+      title: '恢复默认设置',
+      message: '确定将论坛设置恢复为默认值吗？',
+      confirmText: '恢复默认',
+      danger: true,
+    });
     if (!ok) return;
-    await saveForumConfig({ ...DEFAULT_FORUM_CONFIG });
-    fillForumSettingsUI();
-    fxPaintSliders();
+    await forumBinder.reset({ ...DEFAULT_FORUM_CONFIG });
+    forumBinder.paintSliders();
     syncForumToWorldbook().catch(() => {});
-    notify('success', '论坛设置已恢复默认');
+    showToast('论坛设置已恢复默认', { type: 'success' });
   });
 }

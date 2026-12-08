@@ -6,6 +6,7 @@
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { publishFeixunShared } from '../../../shared/contracts/cg-gallery-api.js';
 import { getHostWin } from './host-env.js';
+import { STORE_LOCK_DOMAINS, withDomainLock } from './services/store-kit.js';
 
 /**
  * 获取挂载在 __WUWA_V2_RUNTIME__.terminalSharedState 下的跨热重载存活状态桶
@@ -54,27 +55,13 @@ export function syncSharedQueueLength() {
 }
 
 /**
- * 飞讯 feixun_logs / fx_summaries 读写串行互斥锁（10 秒超时防死锁）
+ * 飞讯 feixun_logs / fx_summaries 读写串行互斥锁（委托至 store-kit 分域锁，15 秒超时防死锁且绝不并发放行）
  * @template T
  * @param {() => Promise<T>} fn
  * @returns {Promise<T>}
  */
 export async function withStoreLock(fn) {
-  const prev = sharedQueue.storeLock || Promise.resolve();
-  let release;
-  const cur = new Promise((r) => {
-    release = r;
-  });
-  sharedQueue.storeLock = cur;
-  await Promise.race([
-    prev.catch(() => {}),
-    new Promise((r) => setTimeout(r, 10000)),
-  ]);
-  try {
-    return await fn();
-  } finally {
-    release();
-  }
+  return withDomainLock(STORE_LOCK_DOMAINS.FEIXUN_LOGS, fn, { timeoutMs: 15000 });
 }
 
 /** 本实例 UI 与会话瞬态状态 */
@@ -97,7 +84,7 @@ export const uiState = {
   forumStatusText: '',
   /** 地区委托状态提示文案 */
   bountyStatusText: '',
-  /** 覆盖式设置子页：null | 'set-general' | 'set-feixun' | 'set-moments' | 'set-forum' | 'api' | 'about' */
+  /** 覆盖式设置子页：null | 'set-general' | 'set-features' | 'set-feixun' | 'set-moments' | 'set-forum' | 'set-bounty' | 'set-oracle' | 'set-radio' | 'api' | 'about' */
   activeOverlayView: null,
   currentChatChar: null,
   pageSize: 20,
@@ -155,6 +142,13 @@ export const uiHooks = {
   openForumSettingsView: () => {},
   openBountySettingsView: () => {},
   openOracleSettingsView: () => {},
+  openRadioSettingsView: () => {},
+  openRadioView: () => {},
+  handleRadioBack: () => false,
+  closeRadioIfOpen: () => {},
+  syncRadioTheme: () => {},
+  syncRadioClock: () => {},
+  syncDiscoverRadioPill: () => {},
   renderCheckpointsMonitor: () => {},
   openTerminalToChat: async () => {},
   openTerminalPanel: () => {},

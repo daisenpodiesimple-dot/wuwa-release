@@ -6,69 +6,19 @@
 import { FEIXUN_DB } from './feixun-db.js';
 import { normalizeForumIp } from './forum-config.js';
 import { fxMatchEmojiKey } from '../core/image-cache.js';
-import { fxParseGameTime, fxWashEmojiTags } from '../core/time-quote.js';
+import { fxWashEmojiTags } from '../core/time-quote.js';
 import { getForumConfig } from '../core/forum-store.js';
+import { parseSolarisTime } from '../core/services/time-kit.js';
+import { clampInt } from '../core/services/text-id-kit.js';
+import { extractJsonObject as extractAiJsonObject } from '../core/services/ai-client.js';
 
-function tryParseJsonCandidate(str) {
-  if (!str) return null;
+function parseForumJsonObject(raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
   try {
-    return JSON.parse(str);
+    const obj = extractAiJsonObject(raw, { throwOnError: true });
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
   } catch {
-    try {
-      return JSON.parse(str.replace(/,\s*([}\]])/g, '$1'));
-    } catch {
-      return null;
-    }
-  }
-}
-
-function extractBalancedJsonObjects(text) {
-  const candidates = [];
-  let inStr = false;
-  let escaped = false;
-  let depth = 0;
-  let start = -1;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inStr) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') { inStr = true; continue; }
-    if (ch === '{') {
-      if (depth === 0) start = i;
-      depth++;
-    } else if (ch === '}') {
-      depth--;
-      if (depth === 0 && start >= 0) {
-        candidates.push(text.slice(start, i + 1));
-        start = -1;
-      } else if (depth < 0) {
-        depth = 0;
-      }
-    }
-  }
-  return candidates;
-}
-
-function extractJsonObject(raw) {
-  let s = String(raw || '').trim();
-  const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced) s = fenced[1].trim();
-  const direct = tryParseJsonCandidate(s);
-  if (direct && typeof direct === 'object') return direct;
-  const blocks = extractBalancedJsonObjects(s);
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const parsed = tryParseJsonCandidate(blocks[i]);
-    if (parsed && typeof parsed === 'object') return parsed;
-  }
-  const first = s.indexOf('{');
-  const last = s.lastIndexOf('}');
-  if (first >= 0 && last > first) {
-    const fallback = tryParseJsonCandidate(s.slice(first, last + 1));
-    if (fallback && typeof fallback === 'object') return fallback;
+    // 统一收拢为论坛领域错误提示
   }
   throw new Error('模型未返回可读取的论坛数据，请重试');
 }
@@ -78,9 +28,7 @@ function cleanStr(v, maxLen) {
 }
 
 function clampLikes(v, maxVal) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(maxVal, Math.round(n));
+  return clampInt(typeof v === 'number' ? Math.round(v) : v, 0, maxVal, 0);
 }
 
 function sanitizeForumText(rawText, maxLen) {
@@ -106,15 +54,15 @@ function normalizeRoleKey(rawRoleKey, validCharSet) {
 function parseElapsedMinutes(obj, baseTimeStr) {
   const rawMin = Number(obj?.elapsedMinutes ?? obj?.elapsed_minutes);
   if (Number.isFinite(rawMin) && rawMin > 0) {
-    return Math.max(1, Math.min(5, Math.round(rawMin)));
+    return clampInt(Math.round(rawMin), 1, 5, 1);
   }
   const timeStr = cleanStr(obj?.elapsedTime || obj?.currentTime || obj?.time, 48);
   if (timeStr && baseTimeStr) {
-    const pBase = fxParseGameTime(baseTimeStr);
-    const pNext = fxParseGameTime(timeStr);
+    const pBase = parseSolarisTime(baseTimeStr);
+    const pNext = parseSolarisTime(timeStr);
     if (pBase && pNext && pBase.hasClock && pNext.hasClock) {
       const diff = pNext.totalMinutes - pBase.totalMinutes;
-      if (diff >= 1) return Math.max(1, Math.min(5, Math.round(diff)));
+      if (diff >= 1) return clampInt(Math.round(diff), 1, 5, 1);
     }
   }
   return 1 + Math.floor(Math.random() * 3);
@@ -171,10 +119,7 @@ function parseFloorsArray(rawFloors, forumId, validCharSet, existingFloorSigs = 
 }
 
 export function parseForumAiResponse(cleanedText, plan, opts = {}) {
-  const obj = extractJsonObject(cleanedText);
-  if (!obj || typeof obj !== 'object') {
-    throw new Error('模型返回的论坛数据格式异常，请重试');
-  }
+  const obj = parseForumJsonObject(cleanedText);
   const validCharSet = new Set(Array.isArray(opts.validRefChars) ? opts.validRefChars : []);
   const playerNick = cleanStr(plan.persona?.nickname, 20);
 
@@ -252,7 +197,7 @@ export function parseForumAiResponse(cleanedText, plan, opts = {}) {
   }
   const allowedForums = new Set(plan.targetForumIds);
   const fallbackForum = plan.targetForumIds[0] || '';
-  const maxPosts = Math.max(1, Math.min(5, Number(opts.maxPosts) || getForumConfig().posts_per_refresh));
+  const maxPosts = clampInt(opts.maxPosts, 1, 5, getForumConfig().posts_per_refresh);
   const existingTitles = new Set((plan.posts || []).slice(0, 20).map((p) => `${p.forum}::${p.title}`));
 
   const posts = [];

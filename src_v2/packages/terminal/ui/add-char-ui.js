@@ -3,21 +3,36 @@
  * @description 飞讯「添加自定义角色」子视图事件绑定与 152×152 头像居中裁剪
  */
 
+import { DisposableStore } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import {
   getJQ,
-  notify,
   apiGetVariables,
   apiInsertOrAssignVariables,
 } from '../core/host-env.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { switchSubView } from './shell-layout.js';
 import { cropSquareImageDataUrl } from './kit/media.js';
+import { showToast } from './kit/toast.js';
 
-export function bindAddCharEvents(renderContactList) {
+let addCharStore = null;
+
+export function bindAddCharEvents(renderContactList, disposables = null) {
   const p$ = getJQ();
   if (!p$) return;
 
-  p$('#fx-show-add-char').on('click', () => {
+  addCharStore?.dispose();
+  const store = new DisposableStore();
+  addCharStore = store;
+  registerRuntimeResettable('terminal:add-char', () => addCharStore?.dispose(), { scope: 'teardown' });
+  if (disposables?.add) disposables.add(() => store.dispose());
+
+  const listenSel = (sel, evt, fn) => {
+    const $els = p$(sel);
+    for (let i = 0; i < $els.length; i++) store.listen($els[i], evt, fn);
+  };
+
+  listenSel('#fx-show-add-char', 'click', () => {
     switchSubView('add-char');
     p$('#fx-addchar-name, #fx-addchar-sig, #fx-addchar-avatar-input').val('');
     p$('#fx-addchar-gender').val('女');
@@ -26,14 +41,15 @@ export function bindAddCharEvents(renderContactList) {
     p$('#fx-addchar-avatar-placeholder .fa-camera').show();
   });
 
-  p$('#fx-addchar-avatar-placeholder, #fx-addchar-avatar-preview').on('click', () => {
+  listenSel('#fx-addchar-avatar-placeholder, #fx-addchar-avatar-preview', 'click', () => {
     const fileInp = p$('#fx-addchar-avatar-input')[0];
     if (fileInp) fileInp.click();
   });
 
-  p$('#fx-addchar-avatar-input').on('change', async function () {
-    const file = this.files && this.files[0];
-    this.value = '';
+  listenSel('#fx-addchar-avatar-input', 'change', async (e) => {
+    const inp = e.currentTarget;
+    const file = inp?.files?.[0];
+    if (inp) inp.value = '';
     if (!file) return;
     try {
       const dataUrl = await cropSquareImageDataUrl(file, 152);
@@ -42,12 +58,12 @@ export function bindAddCharEvents(renderContactList) {
     } catch { /* ignore */ }
   });
 
-  p$('#fx-addchar-cancel').on('click', () => renderContactList());
+  listenSel('#fx-addchar-cancel', 'click', () => renderContactList());
 
-  p$('#fx-addchar-confirm').on('click', async () => {
+  listenSel('#fx-addchar-confirm', 'click', async () => {
     const name = String(p$('#fx-addchar-name').val() || '').trim();
-    if (!name) { notify('warning', '请输入角色名字'); return; }
-    if (FEIXUN_DB.characters[name]) { notify('warning', '该角色名已存在：' + name); return; }
+    if (!name) { showToast('请输入角色名字', { type: 'warning' }); return; }
+    if (FEIXUN_DB.characters[name]) { showToast('该角色名已存在：' + name, { type: 'warning' }); return; }
     const previewSrc = p$('#fx-addchar-avatar-preview').attr('src');
     const avatar = previewSrc || getDefaultAvatarBase64();
     const sig = String(p$('#fx-addchar-sig').val() || '').trim();
@@ -76,7 +92,7 @@ export function bindAddCharEvents(renderContactList) {
     } catch (e) {
       console.warn('[终端] 持久化自定义角色失败', e);
     }
-    notify('success', '已创建自定义角色：' + name);
+    showToast('已创建自定义角色：' + name, { type: 'success' });
     renderContactList();
   });
 }

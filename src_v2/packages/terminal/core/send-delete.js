@@ -5,11 +5,8 @@
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import {
-  getHostDoc,
-  getJQ,
   notify,
   apiInsertOrAssignVariables,
-  hostConfirm,
 } from './host-env.js';
 import { uiState, uiHooks, withStoreLock } from './state.js';
 import {
@@ -52,34 +49,30 @@ export {
 
 const editingCharKeys = new Set();
 
+async function requestConfirm(opts) {
+  return typeof uiHooks.confirmDialog === 'function' ? Boolean(await uiHooks.confirmDialog(opts)) : false;
+}
+
 export function updateBatchBarUI() {
-  const p$ = getJQ();
-  if (!p$) return;
   const n = uiState.batchSelected ? uiState.batchSelected.size : 0;
-  p$('#fx-batch-count').text('已选 ' + n + ' 条');
-  p$('#fx-batch-delete').prop('disabled', n === 0);
+  uiHooks.updateBatchBarUI?.(n);
 }
 
 export function fxEnterBatchMode(charKey, msgId) {
-  const p$ = getJQ();
   uiState.batchMode = true;
   uiState.batchCharKey = charKey;
   uiState.batchSelected.clear();
   if (msgId) uiState.batchSelected.add(msgId);
-  if (p$) {
-    p$('#fx-batch-bar').css('display', 'flex');
-    p$('#fx-batch-delete').text('删除').prop('disabled', false);
-  }
+  uiHooks.setBatchBarVisible?.(true);
   uiHooks.renderChatMessages(charKey, false);
   updateBatchBarUI();
 }
 
 export function fxExitBatchMode() {
-  const p$ = getJQ();
   uiState.batchMode = false;
   uiState.batchCharKey = null;
   uiState.batchSelected.clear();
-  if (p$) p$('#fx-batch-bar').hide();
+  uiHooks.setBatchBarVisible?.(false);
 }
 
 export function findAffectedSummaries(charKey, ids) {
@@ -179,11 +172,17 @@ export async function fxBatchDelete() {
     : '';
   const econHint = formatEconomyConfirmHint(econSummary);
   if (affectedSums.length > 0) {
-    const okDel = hostConfirm(
-      `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`
-    );
+    const okDel = await requestConfirm({
+      title: '删除消息',
+      message: `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`,
+      danger: true,
+    });
     if (!okDel) return;
-  } else if (!hostConfirm(`确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`)) {
+  } else if (!(await requestConfirm({
+    title: '删除消息',
+    message: `确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`,
+    danger: true,
+  }))) {
     return;
   }
 
@@ -194,26 +193,10 @@ export async function fxBatchDelete() {
     new Set(targetMsgs.map((m) => m?.globalMsgId).filter(Boolean))
   );
 
-  const p$ = getJQ();
-  const area = getHostDoc()?.getElementById('fx-chat-area');
-  const prevScroll = area ? area.scrollTop : 0;
+  const prevScroll = uiHooks.getChatScrollTop?.() ?? 0;
   fxExitBatchMode();
-  if (p$) {
-    p$('#fx-chat-area').removeClass('fx-batch-mode');
-    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
-      const $row = p$(this);
-      const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
-      if (rid && idSet.has(rid)) $row.remove();
-      else {
-        $row.removeClass('fx-batch-selected');
-        $row.find('.fx-batch-check, .fx-batch-row-mask').remove();
-      }
-    });
-    while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
-      p$('#fx-chat-area').children().last().remove();
-    }
-  }
-  if (area) area.scrollTop = prevScroll;
+  uiHooks.removeChatRowsFromDom?.(idSet, { exitBatchMode: true });
+  uiHooks.setChatScrollTop?.(prevScroll);
   uiHooks.updateSendButtonIcon();
 
   notify(
@@ -240,10 +223,9 @@ export async function fxBatchDelete() {
         await apiInsertOrAssignVariables(patch, { type: 'chat' });
       });
       if (uiState.currentChatChar === charKey && !uiState.batchMode) {
-        const a = getHostDoc()?.getElementById('fx-chat-area');
-        const curSt = a ? a.scrollTop : 0;
+        const curSt = uiHooks.getChatScrollTop?.();
         uiHooks.renderChatMessages(charKey, false, 1, false);
-        if (a) a.scrollTop = curSt;
+        if (curSt !== undefined) uiHooks.setChatScrollTop?.(curSt);
       }
       await deletePhysicalFeixunMessages(charKey, targetMsgs);
       const rolledDelta = await rollbackFeixunRelationDeltas(charKey, targetMsgs);
@@ -293,7 +275,7 @@ export async function fxEditMessage(charKey, msgId) {
       confirmMsg += `\n\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`;
     }
     confirmMsg += formatEconomyConfirmHint(econSummary);
-    if (!hostConfirm(confirmMsg)) return;
+    if (!(await requestConfirm({ title: '撤回消息', message: confirmMsg, danger: true }))) return;
 
     if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
     const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
@@ -301,19 +283,9 @@ export async function fxEditMessage(charKey, msgId) {
     fxPurgePendingLogs(charKey, removedIdSet);
     fxPurgeQuietPending(charKey, removedGlobalIdSet);
     const draftUserMessages = userMessages.filter((m) => m && m.type !== 'transfer' && m.type !== 'redpacket');
-    const p$ = getJQ();
-    if (p$) {
-      p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
-        const $row = p$(this);
-        const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
-        if (rid && removedIdSet.has(rid)) $row.remove();
-      });
-      while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
-        p$('#fx-chat-area').children().last().remove();
-      }
-      if (draftUserMessages.length > 0) {
-        uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
-      }
+    uiHooks.removeChatRowsFromDom?.(removedIdSet, { exitBatchMode: false });
+    if (draftUserMessages.length > 0) {
+      uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
     }
     uiHooks.updateSendButtonIcon();
 

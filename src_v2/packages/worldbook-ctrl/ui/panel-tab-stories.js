@@ -87,29 +87,35 @@ async function renderStoryOrSummaryList(kind) {
     const strategyBtnText =
       stState.mode === 'manualBlue'
         ? '🔵常驻'
-        : stState.mode === 'autoBlue'
-          ? '🔷自动'
-          : '🟢触';
+        : stState.mode === 'tempBlue'
+          ? '🔷临时'
+          : stState.mode === 'autoBlue'
+            ? '🔷自动'
+            : '🟢触';
     const strategyBtnColor =
       stState.mode === 'manualBlue'
         ? 'rgba(66,153,225,0.2)'
-        : stState.mode === 'autoBlue'
-          ? 'rgba(79,209,224,0.2)'
-          : 'rgba(72,187,120,0.2)';
+        : stState.mode === 'tempBlue'
+          ? 'rgba(56,189,248,0.2)'
+          : stState.mode === 'autoBlue'
+            ? 'rgba(79,209,224,0.2)'
+            : 'rgba(72,187,120,0.2)';
     const strategyBtnTextColor =
       stState.mode === 'manualBlue'
         ? '#63b3ed'
-        : stState.mode === 'autoBlue'
-          ? '#4fd1e0'
-          : '#9ae6b4';
+        : stState.mode === 'tempBlue'
+          ? '#38bdf8'
+          : stState.mode === 'autoBlue'
+            ? '#4fd1e0'
+            : '#9ae6b4';
     const activeIcon =
       stState.mode === 'manualBlue'
         ? '🔵 '
-        : stState.mode === 'autoBlue'
+        : stState.mode === 'autoBlue' || stState.mode === 'tempBlue'
           ? '🔷 '
           : '⚡️ ';
 
-    let displayName = escHtml(item.name.replace(emojiTag, '').trim());
+    let displayName = escHtml(item.name.replace(/🎬\uFE0F?|✍️/g, '').trim());
     let nameStyle =
       'font-weight:bold;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;';
 

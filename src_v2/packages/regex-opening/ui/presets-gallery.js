@@ -6,6 +6,8 @@
 import { escHtml } from '../../../shared/utils/dom.js';
 import { BUILTIN_OPENING_PRESETS, R2_OPENING_PRESETS_BASE } from '../data/presets-catalog.js';
 import { getSTFn, toast } from '../core/host-api.js';
+import { state, syncAutoCompanionPreference } from '../core/state.js';
+import { injectCompanionIntoPresetText } from '../core/companion-init.js';
 
 let cachedCatalog = null;
 let activeRegion = '全部';
@@ -60,7 +62,7 @@ async function fetchPresetsCatalog() {
   return cachedCatalog;
 }
 
-function ensureGalleryModalDom() {
+function ensureGalleryModalDom(disposables, onChange) {
   let overlay = document.getElementById('ww-presets-overlay');
   if (overlay) return overlay;
 
@@ -75,11 +77,35 @@ function ensureGalleryModalDom() {
     '    <button type="button" class="ww-presets-back" data-action="close-presets-gallery">← 返回</button>',
     '  </div>',
     '  <div class="ww-presets-filters" id="ww-presets-filters"></div>',
+    '  <div class="ww-presets-options">',
+    '    <label class="ww-switch-row ww-preset-switch-row">',
+    '      <input type="checkbox" id="ww-preset-auto-companion" checked>',
+    '      <span class="switch-track"></span>',
+    '      <span class="switch-label">角色自动附带当前版本前所有伴星任务已经完成的记忆</span>',
+    '    </label>',
+    '  </div>',
     '  <div class="ww-presets-grid" id="ww-presets-grid"></div>',
     '</div>',
   ].join('');
 
   appEl.appendChild(overlay);
+  const chk = /** @type {HTMLInputElement | null} */ (
+    overlay.querySelector('#ww-preset-auto-companion')
+  );
+  if (chk) {
+    chk.checked = Boolean(state.autoUnlockCompanion);
+    const handleToggle = (e) => {
+      state.autoCompanionUserTouched = true;
+      const next = Boolean(/** @type {HTMLInputElement} */ (e.target).checked);
+      syncAutoCompanionPreference(next);
+      onChange?.();
+    };
+    if (disposables && typeof disposables.listen === 'function') {
+      disposables.listen(chk, 'change', handleToggle);
+    } else {
+      chk.addEventListener('change', handleToggle);
+    }
+  }
   return overlay;
 }
 
@@ -115,8 +141,12 @@ function renderGalleryItems(items) {
     .join('');
 }
 
-export async function openPresetsGallery() {
-  const overlay = ensureGalleryModalDom();
+export async function openPresetsGallery(disposables, onChange) {
+  const overlay = ensureGalleryModalDom(disposables, onChange);
+  const chk = /** @type {HTMLInputElement | null} */ (
+    overlay.querySelector('#ww-preset-auto-companion')
+  );
+  if (chk) chk.checked = Boolean(state.autoUnlockCompanion);
   const appEl = document.getElementById('ww-app');
   if (appEl) appEl.classList.add('presets-open');
   overlay.classList.add('open');
@@ -179,7 +209,12 @@ export async function handleLaunchPresetOpening(btnEl, { onStopMusic } = {}) {
 
     onStopMusic?.();
 
-    const finalPresetText = appendReturnToHallButton(rawText);
+    const presetChk = /** @type {HTMLInputElement | null} */ (
+      document.getElementById('ww-preset-auto-companion')
+    );
+    const autoUnlock = Boolean(presetChk ? presetChk.checked : state.autoUnlockCompanion);
+    const injectedPresetText = injectCompanionIntoPresetText(rawText, autoUnlock);
+    const finalPresetText = appendReturnToHallButton(injectedPresetText);
 
     let prevSwipes = [COVER_PLACEHOLDER, OPENING_PLACEHOLDER];
     let rawSwipesData = null;

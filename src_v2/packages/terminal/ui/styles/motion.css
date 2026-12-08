@@ -1,58 +1,22 @@
 /* ===== 终端全局统一动效系统（舒展丝滑减速曲线、层级转场、全弹窗双向淡入淡出、平滑抽屉与轻触反馈） ===== */
 
-#fx-main-panel,
-#cg-viewer,
-#fx-panel-reset-pill {
-  --fx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --fx-ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --fx-dur-fast: 0.2s;
-  --fx-dur-mid: 0.32s;
-}
-
 /* 主面板与遮罩：舒展轻缩放浮现 / 丝滑收起 */
 #fx-backdrop {
   transition: opacity 0.32s ease, visibility 0.32s ease, backdrop-filter 0.32s ease, -webkit-backdrop-filter 0.32s ease;
 }
-@keyframes fxPanelFadeUp {
-  from { opacity: 0; transform: translateY(14px) scale(0.962); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes fxPanelFadeDown {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(12px) scale(0.968); }
-}
+@keyframes fxPanelFadeUp { from { opacity: 0; transform: translateY(14px) scale(0.962); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fxPanelFadeDown { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(12px) scale(0.968); } }
 .fx-anim-up { animation: fxPanelFadeUp 0.36s var(--fx-ease-out) forwards; }
-.fx-anim-down { animation: fxPanelFadeDown 0.26s cubic-bezier(0.32, 0, 0.67, 0) forwards !important; }
+.fx-anim-down { animation: fxPanelFadeDown 0.26s var(--fx-ease-exit, cubic-bezier(0.32, 0, 0.67, 0)) forwards; }
 
 /* 语义化页面转场：平级 Tab 舒展上浮淡入 / 深入二级右滑推入 / 返回上级左滑带回 */
-@keyframes fxTabFadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fxTabSlideNext {
-  from { opacity: 0.14; transform: translate3d(42px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes fxTabSlidePrev {
-  from { opacity: 0.14; transform: translate3d(-42px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes fxSlideInRight {
-  from { opacity: 0.16; transform: translateX(24px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes fxSlideInLeft {
-  from { opacity: 0.2; transform: translateX(-20px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes fxFadeUp {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fxTitleSwap {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+@keyframes fxTabFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fxTabSlideNext { from { opacity: 0.14; transform: translate3d(42px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes fxTabSlidePrev { from { opacity: 0.14; transform: translate3d(-42px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes fxSlideInRight { from { opacity: 0.16; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes fxSlideInLeft { from { opacity: 0.2; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes fxFadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fxTitleSwap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .fx-anim-tab-in { animation: fxTabFadeIn 0.3s var(--fx-ease-out) forwards; }
 .fx-anim-tab-next { animation: fxTabSlideNext 0.32s var(--fx-ease-out) forwards; }
 .fx-anim-tab-prev { animation: fxTabSlidePrev 0.32s var(--fx-ease-out) forwards; }
@@ -64,109 +28,41 @@
 
 /* 顶栏气泡菜单与顶部搜索条：同步拉顺减速曲线 */
 .fx-hdr-popover.is-open { animation: fxPopExpand 0.26s var(--fx-ease-out) forwards; }
-.fx-hdr-popover.is-closing { animation: fxPopCollapse 0.2s cubic-bezier(0.32, 0, 0.67, 0) forwards; }
-.fx-top-search-bar {
-  transition: grid-template-rows 0.3s var(--fx-ease-out), opacity 0.24s ease, border-color 0.24s ease;
-}
+.fx-hdr-popover.is-closing { animation: fxPopCollapse 0.2s var(--fx-ease-exit, cubic-bezier(0.32, 0, 0.67, 0)) forwards; }
+.fx-top-search-bar { transition: grid-template-rows 0.3s var(--fx-ease-out), opacity 0.24s ease, border-color 0.24s ease; }
 
 /* 底部四 Tab 激活图标轻弹 + 平滑过渡 */
-@keyframes fxTabIconPop {
-  0% { transform: scale(0.84); }
-  52% { transform: scale(1.1); }
-  100% { transform: scale(1); }
-}
-.fx-bottom-tab.active .fx-bottom-tab-icon-wrap {
-  animation: fxTabIconPop 0.34s var(--fx-ease-out);
-}
+@keyframes fxTabIconPop { 0% { transform: scale(0.84); } 52% { transform: scale(1.1); } 100% { transform: scale(1); } }
+.fx-bottom-tab.active .fx-bottom-tab-icon-wrap { animation: fxTabIconPop 0.34s var(--fx-ease-out); }
 .fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
 
 /* 全终端所有 .fx-modal 统一双向丝滑缩放淡入与淡出（与好友动态弹窗一致） */
-.fx-modal {
-  display: flex !important;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.24s ease, visibility 0s linear 0.24s;
-}
-.fx-modal > .fx-modal-content {
-  opacity: 0;
-  transform: translateY(14px) scale(0.952);
-  transition: transform 0.32s var(--fx-ease-out), opacity 0.24s ease;
-}
-.fx-modal.is-open {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: opacity 0.28s ease, visibility 0s linear 0s;
-}
-.fx-modal.is-open > .fx-modal-content {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* 好友动态弹窗 / 底部菜单 / 抽屉 / 评论框同步升级为同源舒展曲线 */
-.fx-mom-reply-wrap,
-.fx-mom-notif-wrap {
-  transition: grid-template-rows 0.32s var(--fx-ease-out), opacity 0.24s ease, margin 0.26s ease;
-}
-.fx-mom-sheet-mask,
-.fx-mom-modal-mask,
-.fx-mom-lightbox {
-  transition: opacity 0.28s ease, visibility 0.28s ease;
-}
-.fx-mom-sheet-panel,
-.fx-mom-modal-card,
-.fx-mom-lightbox-stage {
-  transition: transform 0.32s var(--fx-ease-out);
-}
+.fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.24s; }
+.fx-modal > .fx-modal-content { opacity: 0; transform: translateY(14px) scale(0.952); transition: transform 0.32s var(--fx-ease-out), opacity 0.24s ease; }
+.fx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.28s ease, visibility 0s linear 0s; }
+.fx-modal.is-open > .fx-modal-content { opacity: 1; transform: translateY(0) scale(1); }
 
 /* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
-@keyframes fxStatusBarIn {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fxBarRevealUp {
-  from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fxPillRiseIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.95); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes fxFloatPanelIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.965); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes fxFloatPanelDownIn {
-  from { opacity: 0; transform: translateY(-10px) scale(0.965); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes fxFloatPanelCenterIn {
-  from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
+@keyframes fxStatusBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fxBarRevealUp { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fxPillRiseIn { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fxFloatPanelIn { from { opacity: 0; transform: translateY(10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fxFloatPanelDownIn { from { opacity: 0; transform: translateY(-10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fxFloatPanelCenterIn { from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 #fx-global-status { animation: fxStatusBarIn 0.28s var(--fx-ease-out); }
-#fx-reply-bar,
-#fx-batch-bar { animation: fxBarRevealUp 0.26s var(--fx-ease-out); }
+#fx-reply-bar, #fx-batch-bar { animation: fxBarRevealUp 0.26s var(--fx-ease-out); }
 #fx-panel-reset-pill.fx-reset-show { animation: fxPillRiseIn 0.28s var(--fx-ease-out); }
 #fx-panel-reset-pill:active { transform: scale(0.95) !important; }
-#fx-emoji-panel,
-#fx-mention-panel {
-  transform-origin: bottom center;
-  animation: fxFloatPanelIn 0.24s var(--fx-ease-out);
-}
-#fx-emoji-panel.is-below {
-  transform-origin: top center;
-  animation: fxFloatPanelDownIn 0.24s var(--fx-ease-out);
-}
+#fx-emoji-panel, #fx-mention-panel { transform-origin: bottom center; animation: fxFloatPanelIn 0.24s var(--fx-ease-out); }
+#fx-emoji-panel.is-below { transform-origin: top center; animation: fxFloatPanelDownIn 0.24s var(--fx-ease-out); }
 .fx-emoji-preview { animation: fxFloatPanelCenterIn 0.18s var(--fx-ease-out); }
 
-/* 好友动态表情悬浮放大预览浮窗（默认上方，空间不足自动翻转下方） */
-.fx-mom-emoji-hover {
+/* 表情悬浮放大预览浮窗（默认上方，空间不足自动翻转下方） */
+.fx-global-emoji-hover {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: var(--fx-z-emoji-hover, 190);
+  z-index: var(--fx-z-emoji-hover, 136);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -183,23 +79,23 @@
   transform: translateY(6px) scale(0.94);
   transition: opacity 0.18s ease, transform 0.22s var(--fx-ease-out), visibility 0s linear 0.18s;
 }
-.fx-mom-emoji-hover.is-below {
+.fx-global-emoji-hover.is-below {
   transform: translateY(-6px) scale(0.94);
 }
-.fx-mom-emoji-hover.is-show {
+.fx-global-emoji-hover.is-show {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
   transition: opacity 0.18s ease, transform 0.22s var(--fx-ease-out), visibility 0s linear 0s;
 }
-.fx-mom-emoji-hover img {
+.fx-global-emoji-hover img {
   width: 96px;
   height: 96px;
   object-fit: contain;
   border-radius: 8px;
   display: block;
 }
-.fx-mom-emoji-hover-name {
+#fx-global-emoji-hover-name {
   font-size: 11.5px;
   color: var(--fx-text);
   text-align: center;
@@ -212,13 +108,13 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 192;
+  z-index: var(--fx-z-emoji-fav, 138);
   width: 22px;
   height: 22px;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
   border-radius: 50%;
   border: 1px solid var(--fx-border);
@@ -257,7 +153,7 @@
 
 /* 聊天「回到底部」按钮：平滑弹出与悬浮轻抬 */
 #fx-scroll-bottom-btn {
-  display: flex !important;
+  display: flex;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -402,6 +298,11 @@
 @media (prefers-reduced-motion: reduce) {
   #fx-main-panel *,
   #fx-main-panel,
+  #fx-backdrop,
+  #fx-floating-ball,
+  #fx-floating-ball *,
+  #dynamicIsland,
+  #islandBackdrop,
   #cg-viewer,
   #fx-panel-reset-pill {
     animation-duration: 0.01ms !important;

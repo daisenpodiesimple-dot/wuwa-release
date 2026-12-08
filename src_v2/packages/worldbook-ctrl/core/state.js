@@ -4,7 +4,50 @@
  */
 
 import { SWITCHER_CONFIG } from '../data/config.js';
-import { getHostWin, getGlobalVars, updateGlobalVars, setByPath } from './host-env.js';
+import {
+  getHostWin,
+  getGlobalVars,
+  updateGlobalVars,
+  getChatVars,
+  saveChatVar,
+  clearChatVar,
+  setByPath,
+} from './host-env.js';
+
+export const TEMP_JUMP_BLUE_VAR_KEY = 'wuwa_temp_jump_blue';
+
+export function createEmptyTempJumpBlue() {
+  return {
+    uids: [],
+    names: [],
+    versions: [],
+    armedAtDepth: 0,
+    expireAtDepth: 0,
+    sourceLabel: '',
+  };
+}
+
+export function normalizeTempJumpBlue(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.uids) || raw.uids.length === 0) {
+    return createEmptyTempJumpBlue();
+  }
+  const uids = [...new Set(raw.uids.filter((u) => u !== undefined && u !== null && u !== ''))];
+  if (uids.length === 0) return createEmptyTempJumpBlue();
+  const names = Array.isArray(raw.names) ? raw.names.map((n) => String(n || '')).filter(Boolean) : [];
+  const versions = Array.isArray(raw.versions)
+    ? [...new Set(raw.versions.map((v) => String(v || '').replace(/^v/i, '').trim()).filter(Boolean))]
+    : [];
+  const armedAtDepth = Number.isFinite(Number(raw.armedAtDepth)) ? Math.max(0, Number(raw.armedAtDepth)) : 0;
+  const expireAtDepth = Number.isFinite(Number(raw.expireAtDepth)) ? Math.max(0, Number(raw.expireAtDepth)) : 0;
+  return {
+    uids,
+    names,
+    versions,
+    armedAtDepth,
+    expireAtDepth,
+    sourceLabel: typeof raw.sourceLabel === 'string' ? raw.sourceLabel.trim() : '',
+  };
+}
 
 export const SWITCHER_STATE = {
   autoMode: true,
@@ -31,6 +74,7 @@ export function setCurrentData(nextData) {
 export const runtimeState = {
   autoBlueUids: [],
   manualBlueUids: [],
+  tempJumpBlue: createEmptyTempJumpBlue(),
   autoBlueInitDone: false,
   lastInputMemory: '',
   lastNextEventSnapshot: '',
@@ -85,6 +129,7 @@ export function resetRuntimeTransientState() {
   runtimeState.heartbeatTick = 0;
   runtimeState.lastActiveStoryIds = '';
   runtimeState.customRoverModeCache = { block: false, at: 0 };
+  runtimeState.tempJumpBlue = createEmptyTempJumpBlue();
 }
 
 function getStorage() {
@@ -231,4 +276,37 @@ export async function saveAutoBlueUids() {
   } catch {
     // ignore
   }
+}
+
+export function isProtectedBlueUid(uid) {
+  if (runtimeState.manualBlueUids.includes(uid)) return true;
+  const tempUids = runtimeState.tempJumpBlue?.uids;
+  return Array.isArray(tempUids) && tempUids.includes(uid);
+}
+
+export async function loadTempJumpBlue() {
+  try {
+    const c = await getChatVars();
+    runtimeState.tempJumpBlue = normalizeTempJumpBlue(c?.[TEMP_JUMP_BLUE_VAR_KEY]);
+  } catch {
+    runtimeState.tempJumpBlue = createEmptyTempJumpBlue();
+  }
+  return runtimeState.tempJumpBlue;
+}
+
+export async function saveTempJumpBlue() {
+  const normalized = normalizeTempJumpBlue(runtimeState.tempJumpBlue);
+  runtimeState.tempJumpBlue = normalized;
+  if (normalized.uids.length === 0) {
+    await clearChatVar(TEMP_JUMP_BLUE_VAR_KEY);
+    return;
+  }
+  await saveChatVar(TEMP_JUMP_BLUE_VAR_KEY, {
+    uids: [...normalized.uids],
+    names: [...normalized.names],
+    versions: [...normalized.versions],
+    armedAtDepth: normalized.armedAtDepth,
+    expireAtDepth: normalized.expireAtDepth,
+    sourceLabel: normalized.sourceLabel,
+  });
 }

@@ -1,405 +1,159 @@
 /**
  * @file kit/overlay.js
- * @description 终端统一浮层管理锚点：顶栏 Popover、Bottom Sheet、Modal、灯箱关闭、Esc/外部点击收敛与顶部搜索条绑定
+ * @description 终端浮层兼容门面：顶栏 Popover、向后兼容 Modal/Sheet 委托至 overlay-stack/dialog 与顶部搜索条绑定
  */
 
-import { escHtml } from '../../../../shared/utils/dom.js';
 import { getHostDoc, getJQ } from '../../core/host-env.js';
+import { getDefaultOverlayStack, bindOverlayStackEscape } from './overlay-stack.js';
+import { CLOSE_X_SVG, openModal, closeModal, openSheet, closeSheet } from './dialog.js';
 
-export const CLOSE_X_SVG =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+export { CLOSE_X_SVG };
 
-const BLOCKING_OVERLAY_SEL =
-  '.fx-modal.is-open, .fx-mom-modal-mask.is-open, .fx-mom-sheet-mask.is-open';
-const LIGHTBOX_OPEN_SEL = '.fx-mom-lightbox.is-open';
-const ALL_OVERLAY_SEL =
-  `${BLOCKING_OVERLAY_SEL}, ${LIGHTBOX_OPEN_SEL}, .fx-hdr-popover.is-open, #cg-viewer.open`;
+const BLOCKING_SEL = '.fx-modal.is-open, .fx-mom-modal-mask.is-open, .fx-mom-sheet-mask.is-open, .fx-sheet-mask.is-open';
+const LIGHTBOX_SEL = '.fx-mom-lightbox.is-open, .fx-lightbox-mask.is-open';
+const ALL_OVERLAY_SEL = `${BLOCKING_SEL}, ${LIGHTBOX_SEL}, .fx-hdr-popover.is-open, #cg-viewer.open`;
 
-let overlaySeq = 0;
-let registeredCloseEmoji = null;
-let registeredCloseMention = null;
+let [registeredCloseEmoji, registeredCloseMention] = [null, null];
+const emitClosed = ($el) => { try { if ($el?.length) $el.trigger('fx:closed'); } catch { /* ignore */ } };
+const syncPopoverPanelState = () => { const p$ = getJQ(); if (p$) p$('#fx-main-panel').toggleClass('fx-has-popover-open', p$('.fx-hdr-popover.is-open').length > 0); };
+const resolveJQTarget = (p$, t) => (p$ ? (typeof t === 'string' ? p$(t) : p$(t)) : null);
 
-function markOpened($el) {
-  if ($el?.length && $el[0]) {
-    $el[0].dataset.fxOverlaySeq = String(++overlaySeq);
-  }
-}
-
-function emitClosed($el) {
-  if (!$el?.length) return;
-  try {
-    $el.trigger('fx:closed');
-  } catch { /* ignore */ }
-}
-
-/** 同步主面板「右上角菜单已展开」标记，屏蔽底层元素悬停与误触高亮 */
-function syncPopoverPanelState() {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-main-panel').toggleClass('fx-has-popover-open', p$('.fx-hdr-popover.is-open').length > 0);
-}
-
-/** 关闭指定顶栏气泡菜单（支持收起动画或立即隐藏） */
 export function closeHdrPopover($pop, immediate = false) {
-  if (!$pop || !$pop.length) return;
+  if (!$pop?.length) return;
   const el = $pop[0];
-  if (el._fxPopCloseTimer) {
-    clearTimeout(el._fxPopCloseTimer);
-    el._fxPopCloseTimer = null;
-  }
-  if (immediate) {
-    $pop.removeClass('is-open is-closing');
-    syncPopoverPanelState();
-    return;
-  }
+  if (el._fxPopCloseTimer) { clearTimeout(el._fxPopCloseTimer); el._fxPopCloseTimer = null; }
+  if (immediate) { $pop.removeClass('is-open is-closing'); syncPopoverPanelState(); return; }
   if (!$pop.hasClass('is-open')) return;
   $pop.removeClass('is-open').addClass('is-closing');
   syncPopoverPanelState();
-  el._fxPopCloseTimer = setTimeout(() => {
-    el._fxPopCloseTimer = null;
-    $pop.removeClass('is-closing');
-  }, 205);
+  el._fxPopCloseTimer = setTimeout(() => { el._fxPopCloseTimer = null; $pop.removeClass('is-closing'); }, 205);
 }
 
-/** 关闭全部顶栏气泡菜单 */
 export function closeAllHdrPopovers(immediate = false) {
   const p$ = getJQ();
-  if (!p$) return;
-  p$('.fx-hdr-popover').each(function () {
-    closeHdrPopover(p$(this), immediate);
-  });
+  if (p$) p$('.fx-hdr-popover').each(function () { closeHdrPopover(p$(this), immediate); });
 }
 
-/** 切换顶栏右上角气泡菜单，并动态对齐箭头至触发按钮正下方中心 */
 export function toggleHdrPopover($pop, $triggerBtn) {
   const p$ = getJQ();
-  if (!p$ || !$pop || !$pop.length || !$triggerBtn || !$triggerBtn.length) return;
+  if (!p$ || !$pop?.length || !$triggerBtn?.length) return;
   const isOpen = $pop.hasClass('is-open');
-
-  p$('.fx-hdr-popover').each(function () {
-    if (this !== $pop[0]) closeHdrPopover(p$(this), false);
-  });
-
-  if (isOpen) {
-    closeHdrPopover($pop, false);
-    return;
-  }
-
+  p$('.fx-hdr-popover').each(function () { if (this !== $pop[0]) closeHdrPopover(p$(this), false); });
+  if (isOpen) { closeHdrPopover($pop, false); return; }
   const el = $pop[0];
-  if (el._fxPopCloseTimer) {
-    clearTimeout(el._fxPopCloseTimer);
-    el._fxPopCloseTimer = null;
-  }
-
+  if (el._fxPopCloseTimer) { clearTimeout(el._fxPopCloseTimer); el._fxPopCloseTimer = null; }
   const $hdr = $triggerBtn.closest('.fx-header-main');
   if ($hdr.length && $triggerBtn[0].getBoundingClientRect) {
-    const hdrRect = $hdr[0].getBoundingClientRect();
-    const btnRect = $triggerBtn[0].getBoundingClientRect();
-    if (hdrRect.width > 0 && btnRect.width > 0) {
-      const centerFromRight = hdrRect.right - (btnRect.left + btnRect.width / 2);
-      const popRight = Math.max(8, Math.min(72, Math.round(centerFromRight - 22)));
-      const arrowRight = Math.max(10, Math.round(centerFromRight - popRight - 6));
+    const [hr, br] = [$hdr[0].getBoundingClientRect(), $triggerBtn[0].getBoundingClientRect()];
+    if (hr.width > 0 && br.width > 0) {
+      const cfr = hr.right - (br.left + br.width / 2);
+      const popRight = Math.max(8, Math.min(72, Math.round(cfr - 22)));
       el.style.setProperty('--pop-right', `${popRight}px`);
-      el.style.setProperty('--arrow-right', `${arrowRight}px`);
+      el.style.setProperty('--arrow-right', `${Math.max(10, Math.round(cfr - popRight - 6))}px`);
     }
   }
-
   $pop.removeClass('is-closing').addClass('is-open');
-  markOpened($pop);
   syncPopoverPanelState();
 }
 
-/** 以统一丝滑缩放淡入动效打开终端弹窗（兼容 .fx-modal 与 .fx-mom-modal-mask） */
-export function openFxModal(target) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $m = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$m.length) return;
-  const el = $m[0];
-  if (el._fxModalCloseTimer) {
-    clearTimeout(el._fxModalCloseTimer);
-    el._fxModalCloseTimer = null;
-  }
-  if ($m.hasClass('fx-modal')) {
-    $m.css('display', 'flex');
-    void el.offsetHeight;
-  }
-  $m.addClass('is-open');
-  markOpened($m);
-}
+const openLegacy = (target, fn) => { const $t = resolveJQTarget(getJQ(), target); if ($t?.length) fn($t[0], { onClose: () => emitClosed($t) }); };
+const closeLegacy = (target, fn, opts) => { const $t = resolveJQTarget(getJQ(), target); if ($t?.length && !fn($t[0], opts) && $t.hasClass('is-open')) { $t.removeClass('is-open'); emitClosed($t); } };
 
-/** 以统一丝滑缩放淡出动效关闭终端弹窗（可选淡出后销毁动态节点） */
-export function closeFxModal(target, { remove = false } = {}) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $m = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$m.length) return;
-  const el = $m[0];
-  if (el._fxModalCloseTimer) {
-    clearTimeout(el._fxModalCloseTimer);
-    el._fxModalCloseTimer = null;
-  }
-  $m.removeClass('is-open');
-  emitClosed($m);
-  const shouldRemove = remove || el.dataset.fxDynamic === '1';
-  if (shouldRemove) {
-    el._fxModalCloseTimer = setTimeout(() => {
-      el._fxModalCloseTimer = null;
-      $m.remove();
-    }, 260);
-  }
-}
+export const openFxModal = (target) => openLegacy(target, openModal);
+export const closeFxModal = (target, { remove = false } = {}) => closeLegacy(target, closeModal, { remove });
+export const openFxSheet = (target) => openLegacy(target, openSheet);
+export const closeFxSheet = (target) => closeLegacy(target, closeSheet);
+export const isFxSheetOpen = (target) => { const $s = resolveJQTarget(getJQ(), target); return Boolean($s?.length && $s.hasClass('is-open')); };
 
-/** 创建并打开设置风动态弹窗，统一样板外壳与关闭逻辑 */
-export function createDynamicModal({
-  id,
-  title,
-  bodyHtml = '',
-  footerHtml = '',
-  maxWidth = '',
-  extraClass = '',
-  onClose = null,
-}) {
+export function createDynamicModal({ id, title, bodyHtml = '', footerHtml = '', maxWidth = '', extraClass = '', onClose = null }) {
   const p$ = getJQ();
   if (!p$ || !id) return null;
   p$(`#${id}`).remove();
-  const theme = p$('#fx-main-panel').attr('data-theme') || 'light';
-  const styleAttr = maxWidth ? ` style="max-width:${escHtml(maxWidth)};"` : '';
-  const clsAttr = extraClass ? ` ${escHtml(extraClass)}` : '';
-  const footerBlock = footerHtml
-    ? `<div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">${footerHtml}</div>`
-    : '';
-
-  p$('#fx-main-panel').append(
-    `<div class="fx-modal fx-set-scope${clsAttr}" id="${escHtml(id)}" data-theme="${escHtml(theme)}" data-fx-dynamic="1">` +
-      `<div class="fx-modal-content fx-set-shell"${styleAttr}>` +
-        `<button type="button" class="fx-prof-close" data-close-fx-modal="1" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>` +
-        `<div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>${escHtml(title)}</h3></div><span class="rule"></span></div>` +
-        `<div class="fx-modal-body fx-set-body">${bodyHtml}</div>` +
-        footerBlock +
-      `</div>` +
-    `</div>`
-  );
-
-  const $m = p$(`#${id}`);
-  if (typeof onClose === 'function') {
-    $m.on('fx:closed', () => onClose($m));
-  }
-  openFxModal($m);
-  return $m;
+  const handle = openModal({ id, title, bodyHtml, footerHtml, maxWidth, extraClass, onClose: (entry) => { const $m = p$(entry?.el || `#${id}`); emitClosed($m); onClose?.($m); } });
+  return handle ? p$(handle.el) : null;
 }
 
-/** 打开底部 Sheet */
-export function openFxSheet(target) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $s = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$s.length) return;
-  $s.addClass('is-open');
-  markOpened($s);
-}
-
-/** 关闭底部 Sheet */
-export function closeFxSheet(target) {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $s = typeof target === 'string' ? p$(target) : p$(target);
-  if (!$s.length) return;
-  if ($s.hasClass('is-open')) {
-    $s.removeClass('is-open');
-    emitClosed($s);
-  }
-}
-
-export function isFxSheetOpen(target) {
-  const p$ = getJQ();
-  if (!p$) return false;
-  const $s = typeof target === 'string' ? p$(target) : p$(target);
-  return Boolean($s.length && $s.hasClass('is-open'));
-}
-
-/** 当前是否存在任何阻断性浮层（Modal / Sheet / Lightbox，不含轻量 Popover） */
 export function hasBlockingOverlay() {
   const p$ = getJQ();
-  if (!p$) return false;
-  return Boolean(p$(`${BLOCKING_OVERLAY_SEL}, ${LIGHTBOX_OPEN_SEL}`).length);
+  return getDefaultOverlayStack().hasBlocking() || Boolean(p$ && p$(`${BLOCKING_SEL}, ${LIGHTBOX_SEL}`).length);
 }
 
-/** 当前是否存在任意可见浮层（供一级 Tab 滑动手势统一拦截） */
 export function hasAnyOpenOverlay() {
   const p$ = getJQ();
-  if (!p$) return false;
-  if (p$(ALL_OVERLAY_SEL).length) return true;
-  if (p$('#fx-emoji-panel').is(':visible') || p$('#fx-mention-panel').is(':visible')) return true;
-  return false;
+  return hasBlockingOverlay() || Boolean(p$ && (p$(ALL_OVERLAY_SEL).length || p$('#fx-emoji-panel').is(':visible') || p$('#fx-mention-panel').is(':visible')));
 }
 
-/** 关闭当前最上层的一个浮层；成功关闭返回 true */
+function closeUnmigratedLightbox(p$) {
+  const stack = getDefaultOverlayStack();
+  const $lb = p$(LIGHTBOX_SEL).filter(function () { return !stack.has(this); });
+  if (!$lb.length) return false;
+  $lb.last().removeClass('is-open');
+  return true;
+}
+
 export function closeTopOverlay({ includeTransient = false } = {}) {
   const p$ = getJQ();
+  if (p$ && closeUnmigratedLightbox(p$)) return true;
+  const stack = getDefaultOverlayStack();
+  if (stack.size() > 0) return stack.closeTop({ respectDismissible: true, reason: 'escape' });
   if (!p$) return false;
-
-  const $lb = p$(LIGHTBOX_OPEN_SEL);
-  if ($lb.length) {
-    $lb.last().removeClass('is-open');
-    return true;
-  }
-
-  const blocking = p$(BLOCKING_OVERLAY_SEL).toArray();
+  const blocking = p$(BLOCKING_SEL).toArray();
   if (blocking.length) {
-    blocking.sort((a, b) => {
-      const sa = Number(a.dataset?.fxOverlaySeq || 0);
-      const sb = Number(b.dataset?.fxOverlaySeq || 0);
-      return sa - sb;
-    });
+    blocking.sort((a, b) => Number(a.dataset?.fxOverlaySeq || 0) - Number(b.dataset?.fxOverlaySeq || 0));
     const topEl = blocking[blocking.length - 1];
     const $top = p$(topEl);
-    if ($top.hasClass('fx-mom-sheet-mask')) {
-      closeFxSheet($top);
-    } else {
-      closeFxModal($top, { remove: topEl.dataset?.fxDynamic === '1' });
-    }
+    if ($top.hasClass('fx-mom-sheet-mask') || $top.hasClass('fx-sheet-mask')) closeFxSheet($top);
+    else closeFxModal($top, { remove: topEl.dataset?.fxDynamic === '1' });
     return true;
   }
-
   if (!includeTransient) return false;
-  if (p$('#fx-emoji-panel').is(':visible')) {
-    if (registeredCloseEmoji) registeredCloseEmoji(false);
-    else p$('#fx-emoji-panel').fadeOut(130);
-    return true;
-  }
-  if (p$('#fx-mention-panel').is(':visible')) {
-    if (registeredCloseMention) registeredCloseMention();
-    else p$('#fx-mention-panel').hide();
-    return true;
-  }
-  if (p$('.fx-hdr-popover.is-open').length) {
-    closeAllHdrPopovers(false);
-    return true;
-  }
+  if (p$('#fx-emoji-panel').is(':visible')) { registeredCloseEmoji ? registeredCloseEmoji(false) : p$('#fx-emoji-panel').fadeOut(130); return true; }
+  if (p$('#fx-mention-panel').is(':visible')) { registeredCloseMention ? registeredCloseMention() : p$('#fx-mention-panel').hide(); return true; }
+  if (p$('.fx-hdr-popover.is-open').length) { closeAllHdrPopovers(false); return true; }
   return false;
 }
 
-/** 注册全终端统一的浮层关闭、外部点击收起与 Escape 拦截 */
 export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null, closeMentionPanel = null } = {}) {
-  const p$ = getJQ();
-  const doc = getHostDoc();
+  const [p$, doc] = [getJQ(), getHostDoc()];
   if (!p$) return;
-  registeredCloseEmoji = closeEmojiPanel;
-  registeredCloseMention = closeMentionPanel;
-
-  const $panel = p$('#fx-main-panel');
-
-  $panel
-    .on('click', '[data-popover-target]', function (e) {
-      e.stopPropagation();
-      const targetSel = p$(this).attr('data-popover-target');
-      if (targetSel) toggleHdrPopover(p$(targetSel), p$(this));
-    })
-    .on('click', '.fx-hdr-popover .fx-popover-item', function () {
-      closeHdrPopover(p$(this).closest('.fx-hdr-popover'), false);
-    })
-    .on('click', '[data-close-fx-modal], [data-close-mom-modal]', function (e) {
-      e.stopPropagation();
-      const $m = p$(this).closest('.fx-modal, .fx-mom-modal-mask');
-      if ($m.length) closeFxModal($m);
-    })
-    .on('click', '[data-close-fx-sheet]', function (e) {
-      e.stopPropagation();
-      const $s = p$(this).closest('.fx-mom-sheet-mask');
-      if ($s.length) closeFxSheet($s);
-    })
-    .on('click', '[data-close-lightbox]', function (e) {
-      e.stopPropagation();
-      p$(this).closest('.fx-mom-lightbox').removeClass('is-open');
-    })
-    .on('click', '.fx-modal, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-mom-lightbox', function (e) {
-      if (e.target !== this) return;
-      const $self = p$(this);
-      if ($self.hasClass('fx-mom-lightbox')) {
-        $self.removeClass('is-open');
-      } else if ($self.hasClass('fx-mom-sheet-mask')) {
-        closeFxSheet($self);
-      } else {
-        closeFxModal($self);
-      }
+  [registeredCloseEmoji, registeredCloseMention] = [closeEmojiPanel, closeMentionPanel];
+  p$('#fx-main-panel')
+    .on('click', '[data-popover-target]', function (e) { e.stopPropagation(); const sel = p$(this).attr('data-popover-target'); if (sel) toggleHdrPopover(p$(sel), p$(this)); })
+    .on('click', '.fx-hdr-popover .fx-popover-item', function () { closeHdrPopover(p$(this).closest('.fx-hdr-popover'), false); })
+    .on('click', '[data-close-fx-modal], [data-close-mom-modal]', function (e) { e.stopPropagation(); closeFxModal(p$(this).closest('.fx-modal, .fx-mom-modal-mask')); })
+    .on('click', '[data-close-fx-sheet]', function (e) { e.stopPropagation(); closeFxSheet(p$(this).closest('.fx-mom-sheet-mask, .fx-sheet-mask')); })
+    .on('click', '[data-close-lightbox]', function (e) { e.stopPropagation(); p$(this).closest('.fx-mom-lightbox, .fx-lightbox-mask').removeClass('is-open'); })
+    .on('click', '.fx-modal, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-sheet-mask, .fx-mom-lightbox', function (e) {
+      if (e.target !== this || this.dataset?.fxDynamic === '1') return;
+      const $s = p$(this);
+      if ($s.hasClass('fx-mom-lightbox')) $s.removeClass('is-open');
+      else (($s.hasClass('fx-mom-sheet-mask') || $s.hasClass('fx-sheet-mask')) ? closeFxSheet : closeFxModal)($s);
     });
-
-  if (doc && disposables) {
-    disposables.listen(
-      doc,
-      'click',
-      (ev) => {
-        if (!p$('.fx-hdr-popover.is-open').length) return;
-        if (p$(ev.target).closest('.fx-hdr-popover, [data-popover-target]').length) return;
-        closeAllHdrPopovers(false);
-        ev.preventDefault();
-        ev.stopPropagation();
-      },
-      true
-    );
-
-    disposables.listen(doc, 'keydown', (ev) => {
-      if (ev.key !== 'Escape') return;
-      if (!p$('#fx-main-panel').is(':visible')) return;
-      if (p$('#cg-viewer').hasClass('open')) return;
-      if (closeTopOverlay({ includeTransient: true })) {
-        ev.preventDefault();
-        ev.stopPropagation();
-      }
-    });
-  }
+  if (!doc || !disposables) return;
+  disposables.add(() => { registeredCloseEmoji = null; registeredCloseMention = null; });
+  disposables.listen(doc, 'click', (ev) => {
+    if (!p$('.fx-hdr-popover.is-open').length || p$(ev.target).closest('.fx-hdr-popover, [data-popover-target]').length) return;
+    closeAllHdrPopovers(false); ev.preventDefault(); ev.stopPropagation();
+  }, true);
+  bindOverlayStackEscape(disposables, {
+    doc, isActive: () => p$('#fx-main-panel').is(':visible') && !p$('#cg-viewer').hasClass('open'),
+    onBeforeEscape: () => closeUnmigratedLightbox(p$), onFallbackEscape: () => closeTopOverlay({ includeTransient: true }),
+  });
 }
 
-/** 顶栏可展开搜索条统一绑定器（展开/收起/互斥 Popover/延迟聚焦/清空同步） */
-export function bindToggleSearchBar({
-  btnSel,
-  barSel,
-  inputSel,
-  clearSel,
-  focusDelay = 120,
-  onSearch = null,
-  onToggle = null,
-}) {
+export function bindToggleSearchBar({ btnSel, barSel, inputSel, clearSel, focusDelay = 120, onSearch = null, onToggle = null }) {
   const p$ = getJQ();
   if (!p$) return;
-  const $panel = p$('#fx-main-panel');
-
-  const syncClear = () => {
-    p$(clearSel).toggle(Boolean(p$(inputSel).val()));
-  };
-
-  $panel.on('click', btnSel, (e) => {
-    e.stopPropagation();
-    closeAllHdrPopovers(false);
-    const $bar = p$(barSel);
-    const willOpen = !$bar.hasClass('is-open');
-    $bar.toggleClass('is-open', willOpen);
-    p$(btnSel).toggleClass('is-active', willOpen);
-    if (typeof onToggle === 'function') onToggle(willOpen);
-    if (willOpen) {
-      setTimeout(() => {
-        try { p$(inputSel)[0]?.focus(); } catch { /* ignore */ }
-      }, focusDelay);
-    } else {
-      const $inp = p$(inputSel);
-      const hadVal = Boolean($inp.val());
-      $inp.val('');
-      p$(clearSel).hide();
-      if (hadVal && typeof onSearch === 'function') onSearch('');
-    }
-  });
-
-  $panel.on('input', inputSel, function () {
-    syncClear();
-    if (typeof onSearch === 'function') onSearch(String(this.value || ''));
-  });
-
-  $panel.on('click', clearSel, () => {
-    const $inp = p$(inputSel);
-    $inp.val('');
-    syncClear();
-    if (typeof onSearch === 'function') onSearch('');
-    try { $inp[0]?.focus(); } catch { /* ignore */ }
-  });
+  const syncClear = () => p$(clearSel).toggle(Boolean(p$(inputSel).val()));
+  p$('#fx-main-panel')
+    .on('click', btnSel, (e) => {
+      e.stopPropagation(); closeAllHdrPopovers(false);
+      const willOpen = !p$(barSel).hasClass('is-open');
+      p$(barSel).toggleClass('is-open', willOpen); p$(btnSel).toggleClass('is-active', willOpen);
+      onToggle?.(willOpen);
+      if (willOpen) setTimeout(() => { try { p$(inputSel)[0]?.focus(); } catch { /* ignore */ } }, focusDelay);
+      else { const $inp = p$(inputSel); const had = Boolean($inp.val()); $inp.val(''); p$(clearSel).hide(); if (had) onSearch?.(''); }
+    })
+    .on('input', inputSel, function () { syncClear(); onSearch?.(String(this.value || '')); })
+    .on('click', clearSel, () => { const $inp = p$(inputSel).val(''); syncClear(); onSearch?.(''); try { $inp[0]?.focus(); } catch { /* ignore */ } });
 }

@@ -1,80 +1,35 @@
 /* ===== 类微信极简居中顶栏、右上角气泡菜单、隐藏横向滚动条与底部四页签 ===== */
 
-.fx-header-main {
+.fx-header {
   position: relative;
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 104px;
-  align-items: center;
-  min-height: 44px;
-  padding: 4px 12px 7px;
-  box-sizing: border-box;
+  z-index: var(--fx-z-header, 32);
 }
-#fx-main-panel.fx-in-chat .fx-header-main {
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-}
-#fx-main-panel.fx-in-chat.fx-no-backdrop .fx-header-main {
-  grid-template-columns: 68px minmax(0, 1fr) 68px;
-}
-.fx-header-side {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
+.fx-header-main { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr) 104px; align-items: center; min-height: 44px; padding: 4px 12px 7px; box-sizing: border-box; }
+#fx-main-panel.fx-in-chat .fx-header-main { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+#fx-main-panel.fx-in-chat.fx-no-backdrop .fx-header-main { grid-template-columns: 68px minmax(0, 1fr) 68px; }
+.fx-header-side { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .fx-header-left { justify-content: flex-start; }
 .fx-header-right { justify-content: flex-end; }
-.fx-header-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  text-align: center;
-  padding: 0 4px;
-}
-.fx-header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--fx-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  line-height: 1.3;
-}
-#fx-header-sign {
-  display: none;
-  font-size: 10.5px;
-  color: var(--fx-time);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  margin-top: 1px;
-}
-#fx-header-sign.fx-marquee {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
-}
+.fx-header-center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; text-align: center; padding: 0 4px; }
+.fx-header-title { font-size: 16px; font-weight: 600; color: var(--fx-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.3; }
+#fx-header-sign { display: none; font-size: 10.5px; color: var(--fx-time); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; margin-top: 1px; }
+#fx-header-sign.fx-marquee { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%); }
+#fx-unauth-mask { z-index: var(--fx-z-unauth, 180); }
 
 /* 顶栏图标按钮（彻底隔离酒馆全局 button 点击泛白/描边/底色与 hover 位移抖动） */
-#fx-main-panel .fx-hdr-icon-btn,
-#fx-main-panel .fx-hdr-icon-btn:hover,
-#fx-main-panel .fx-hdr-icon-btn:active,
-#fx-main-panel .fx-hdr-icon-btn:focus,
-#fx-main-panel .fx-hdr-icon-btn:focus-visible {
+#fx-main-panel .fx-hdr-icon-btn:where(*, :hover, :active, :focus, :focus-visible) {
   width: 32px;
   height: 32px;
-  padding: 0 !important;
-  margin: 0 !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  filter: none !important;
-  transform: none !important;
-  box-sizing: border-box !important;
-  background: transparent !important;
-  color: var(--fx-text) !important;
+  padding: 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  box-sizing: border-box;
+  background: transparent;
+  color: var(--fx-text);
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
@@ -89,37 +44,27 @@
   flex-shrink: 0;
 }
 #fx-main-panel .fx-hdr-icon-btn:hover {
-  background: rgba(128, 138, 152, 0.12) !important;
+  background: rgba(128, 138, 152, 0.12);
 }
 #fx-main-panel .fx-hdr-icon-btn:active {
-  background: rgba(128, 138, 152, 0.2) !important;
+  background: rgba(128, 138, 152, 0.2);
   opacity: 0.78;
 }
 #fx-main-panel .fx-hdr-icon-btn.is-active {
-  color: #4a9eff !important;
-  background: rgba(74, 158, 255, 0.12) !important;
+  color: #4a9eff;
+  background: rgba(74, 158, 255, 0.12);
 }
-#fx-main-panel .fx-back-btn,
-#fx-main-panel .fx-back-btn:hover,
-#fx-main-panel .fx-back-btn:active,
-#fx-main-panel .fx-back-btn:focus,
-#fx-main-panel .fx-back-btn:focus-visible {
-  margin-left: -4px !important;
+#fx-main-panel .fx-back-btn:where(*, :hover, :active, :focus, :focus-visible) {
+  margin-left: -4px;
 }
 #fx-main-panel .fx-float-close-btn:hover {
-  color: #e53e3e !important;
-  background: rgba(229, 62, 62, 0.12) !important;
+  color: #e53e3e;
+  background: rgba(229, 62, 62, 0.12);
 }
 
 /* 顶栏右上角微信风深色气泡菜单（动态箭头对齐 + 展开/收起一致动画） */
-@keyframes fxPopExpand {
-  0% { opacity: 0; transform: translateY(-6px) scale(0.84); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes fxPopCollapse {
-  0% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-6px) scale(0.84); }
-}
+@keyframes fxPopExpand { 0% { opacity: 0; transform: translateY(-6px) scale(0.84); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fxPopCollapse { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-6px) scale(0.84); } }
 .fx-hdr-popover {
   --pop-right: 8px;
   --arrow-right: 14px;
@@ -133,24 +78,14 @@
   color: #f7fafc;
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
-  z-index: 60;
+  z-index: var(--fx-z-popover, 60);
   display: none;
   flex-direction: column;
   transform-origin: calc(100% - var(--arrow-right, 14px) - 5px) -5px;
 }
-.fx-hdr-popover.is-open {
-  display: flex;
-  animation: fxPopExpand 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.fx-hdr-popover.is-closing {
-  display: flex;
-  pointer-events: none;
-  animation: fxPopCollapse 0.15s cubic-bezier(0.4, 0, 0.85, 0.25) forwards;
-}
-#fx-main-panel.fx-has-popover-open .fx-header {
-  z-index: var(--fx-z-popover, 60);
-  cursor: default;
-}
+.fx-hdr-popover.is-open { display: flex; animation: fxPopExpand 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.fx-hdr-popover.is-closing { display: flex; pointer-events: none; animation: fxPopCollapse 0.15s cubic-bezier(0.4, 0, 0.85, 0.25) forwards; }
+#fx-main-panel.fx-has-popover-open .fx-header { z-index: var(--fx-z-popover, 60); cursor: default; }
 #fx-main-panel.fx-has-popover-open,
 #fx-main-panel.fx-has-popover-open .fx-view,
 #fx-main-panel.fx-has-popover-open #fx-bottom-tabs {
@@ -176,22 +111,19 @@
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   transform: rotate(45deg);
 }
-#fx-main-panel .fx-popover-item,
-#fx-main-panel .fx-popover-item:hover,
-#fx-main-panel .fx-popover-item:active,
-#fx-main-panel .fx-popover-item:focus {
+#fx-main-panel .fx-popover-item:where(*, :hover, :active, :focus) {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 12px !important;
-  margin: 0 !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  color: #f1f5f9 !important;
+  padding: 9px 12px;
+  margin: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: #f1f5f9;
   font-size: 13px;
   font-weight: 500;
   font-family: inherit;
@@ -218,7 +150,7 @@
 }
 #fx-main-panel .fx-popover-item:hover,
 #fx-main-panel .fx-popover-item:active {
-  background: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.1);
 }
 .fx-popover-item i {
   width: 16px;
@@ -264,18 +196,18 @@
   pointer-events: none;
   z-index: 2;
 }
-#fx-main-panel .fx-top-search-input {
+#fx-main-panel input.fx-top-search-input {
   width: 100%;
-  min-width: 0 !important;
-  padding: 7px 30px 7px 33px !important;
-  border-radius: 999px !important;
-  border: 1px solid var(--fx-border) !important;
-  background-color: var(--fx-input-field) !important;
-  color: var(--fx-text) !important;
-  font-family: inherit !important;
+  min-width: 0;
+  padding: 7px 30px 7px 33px;
+  border-radius: 999px;
+  border: 1px solid var(--fx-border);
+  background-color: var(--fx-input-field);
+  color: var(--fx-text);
+  font-family: inherit;
   font-size: calc(12.5px * var(--fx-font-scale, 1));
-  outline: none !important;
-  box-shadow: none !important;
+  outline: none;
+  box-shadow: none;
   box-sizing: border-box;
 }
 .fx-top-search-clear {
@@ -302,8 +234,8 @@
 .cg-form-tabs::-webkit-scrollbar,
 .fx-emoji-tabs::-webkit-scrollbar {
   display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+  width: 0;
+  height: 0;
 }
 
 /* 底部四 Tab 导航栏（彻底阻断酒馆全局 button:active/:focus 泛白） */
@@ -316,29 +248,25 @@
   background: var(--fx-header-bg);
   border-top: 1px solid rgba(0, 0, 0, 0.06);
   padding: 4px 0 5px;
-  z-index: 20;
+  z-index: var(--fx-z-tabs, 30);
   user-select: none;
 }
 #fx-main-panel[data-theme="dark"] #fx-bottom-tabs {
   border-top-color: rgba(255, 255, 255, 0.07);
 }
-#fx-main-panel .fx-bottom-tab,
-#fx-main-panel .fx-bottom-tab:hover,
-#fx-main-panel .fx-bottom-tab:active,
-#fx-main-panel .fx-bottom-tab:focus,
-#fx-main-panel .fx-bottom-tab:focus-visible {
+#fx-main-panel .fx-bottom-tab:where(*, :hover, :active, :focus, :focus-visible) {
   flex: 1;
   height: 100%;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  filter: none !important;
-  transform: none !important;
-  background: transparent !important;
-  background-image: none !important;
-  color: #7f8792 !important;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  background: transparent;
+  background-image: none;
+  color: #7f8792;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -350,26 +278,14 @@
   -webkit-tap-highlight-color: transparent;
   transition: none;
 }
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab:hover,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab:active,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab:focus,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab:focus-visible {
-  color: #8590a2 !important;
+#fx-main-panel[data-theme="dark"] .fx-bottom-tab:where(*, :hover, :active, :focus, :focus-visible) {
+  color: #8590a2;
 }
-#fx-main-panel .fx-bottom-tab.active,
-#fx-main-panel .fx-bottom-tab.active:hover,
-#fx-main-panel .fx-bottom-tab.active:active,
-#fx-main-panel .fx-bottom-tab.active:focus,
-#fx-main-panel .fx-bottom-tab.active:focus-visible {
-  color: #4a9eff !important;
+#fx-main-panel .fx-bottom-tab.active:where(*, :hover, :active, :focus, :focus-visible) {
+  color: #4a9eff;
 }
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active:hover,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active:active,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active:focus,
-#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active:focus-visible {
-  color: #5ca8ff !important;
+#fx-main-panel[data-theme="dark"] .fx-bottom-tab.active:where(*, :hover, :active, :focus, :focus-visible) {
+  color: #5ca8ff;
 }
 .fx-bottom-tab-icon-wrap {
   position: relative;

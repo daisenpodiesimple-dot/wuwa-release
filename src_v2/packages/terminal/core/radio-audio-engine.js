@@ -1,0 +1,378 @@
+/**
+ * @file radio-audio-engine.js
+ * @description 先约电台音频引擎（同源 Web Audio 防跨域静音、缓冲同步、2 次退避重试、音量持久化与平滑淡入淡出）
+ */
+
+import { getHostWin, getHostDoc } from './host-env.js';
+import { getRadioConfig, subscribeRadioConfig, updateRadioConfig } from './radio-config.js';
+import { getAlternateAssetUrl, isSameOriginUrl, resolveAssetUrl } from './radio-utils.js';
+
+const TIME_EMIT_MIN_MS = 90;
+const BUFFER_ON_TIME_MIN_MS = 400;
+const fin = (v, fb = 0) => (Number.isFinite(v) ? v : fb);
+
+function createHostAudio() {
+  const hw = getHostWin(), doc = getHostDoc();
+  if (hw && typeof hw.Audio === 'function') return new hw.Audio();
+  if (doc && typeof doc.createElement === 'function') return doc.createElement('audio');
+  if (typeof Audio === 'function') return new Audio();
+  throw new Error('Audio element unavailable');
+}
+
+function clampVol(v, fallback = 0.85) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, Math.round(n * 1000) / 1000)) : fallback;
+}
+
+function computeBufferedRatio(audio) {
+  const dur = fin(audio?.duration);
+  if (dur <= 0 || !audio?.buffered?.length) return 0;
+  const cur = fin(audio.currentTime);
+  let activeEnd = 0;
+  let maxEnd = 0;
+  for (let i = 0; i < audio.buffered.length; i++) {
+    const s = audio.buffered.start(i);
+    const e = audio.buffered.end(i);
+    if (e > maxEnd) maxEnd = e;
+    if (cur >= s - 0.5 && cur <= e + 0.5 && e > activeEnd) activeEnd = e;
+  }
+  return Math.max(0, Math.min(1, Math.round(((activeEnd > 0 ? activeEnd : maxEnd) / dur) * 1000) / 1000));
+}
+
+export function createRadioAudioEngine(opts = {}) {
+  const listeners = {};
+  let audio = null;
+  let bound = [];
+  let volume = clampVol(opts.initialVolume ?? getRadioConfig().volume, 0.85);
+  let queue = [];
+  let currentIndex = -1, shuffle = false, repeat = 'all';
+  let isPlaying = false, isLoading = false, pendingAutoPlay = false, bufferedRatio = 0;
+  let loadSeq = 0, fadeSeq = 0, retryCount = 0;
+  let fadeTimer = null, retryTimer = null, loadDelayTimer = null;
+  let currentSrcUrl = '', altTried = false, pendingSeekSeconds = null, destroyed = false;
+  let unsubConfig = null, activeOrigin = 'user';
+  let analyserCtx = { ctx: null, node: null, data: null, ready: false };
+  const prog = { timer: null, emitTs: 0, time: -1, dur: -1, bufTs: 0, buf: -1 };
+
+  const emit = (ev, data, meta) => { (listeners[ev] || []).slice().forEach((fn) => fn(data, meta)); };
+  const on = (ev, fn) => {
+    (listeners[ev] ||= []).push(fn);
+    return () => { listeners[ev] = (listeners[ev] || []).filter((cb) => cb !== fn); };
+  };
+  const cancelFade = () => { fadeSeq += 1; if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; } };
+  const resetProgress = () => {
+    clearTimeout(prog.timer);
+    Object.assign(prog, { timer: null, emitTs: 0, time: -1, dur: -1, bufTs: 0, buf: -1 });
+    bufferedRatio = 0;
+  };
+
+  function rampVolume(from, to, ms, onDone) {
+    cancelFade();
+    const mySeq = fadeSeq;
+    const dur = Math.max(0, Number(ms) || 0);
+    if (!audio || dur < 24) { if (audio) audio.volume = clampVol(to, volume); onDone?.(); return; }
+    const startVal = clampVol(from, 0);
+    const endVal = clampVol(to, volume);
+    audio.volume = startVal;
+    const t0 = Date.now();
+    fadeTimer = setInterval(() => {
+      if (mySeq !== fadeSeq || destroyed || !audio) { clearInterval(fadeTimer); fadeTimer = null; return; }
+      const p = Math.min(1, (Date.now() - t0) / dur);
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      audio.volume = clampVol(startVal + (endVal - startVal) * eased, endVal);
+      if (p >= 1) { clearInterval(fadeTimer); fadeTimer = null; onDone?.(); }
+    }, 32);
+  }
+
+  const setLoading = (next) => { const v = Boolean(next); if (isLoading !== v) { isLoading = v; emit('loading', v); } };
+
+  function emitTime(force = false, overrideTime) {
+    const cur = fin(overrideTime !== undefined ? overrideTime : audio?.currentTime);
+    const dur = fin(audio?.duration);
+    if (!force && Math.abs(cur - prog.time) < 0.015 && Math.abs(dur - prog.dur) < 0.05) return;
+    const now = Date.now();
+    if (!force && prog.emitTs > 0 && now - prog.emitTs < TIME_EMIT_MIN_MS) {
+      if (!prog.timer) {
+        prog.timer = setTimeout(() => { prog.timer = null; if (!destroyed && audio) emitTime(true); }, TIME_EMIT_MIN_MS - (now - prog.emitTs));
+      }
+      return;
+    }
+    if (prog.timer) { clearTimeout(prog.timer); prog.timer = null; }
+    prog.emitTs = now; prog.time = cur; prog.dur = dur;
+    emit('timeupdate', { currentTime: cur, duration: dur });
+  }
+
+  function emitBuffer(force = false) {
+    const now = Date.now();
+    if (!force && (bufferedRatio >= 0.999 || now - prog.bufTs < BUFFER_ON_TIME_MIN_MS)) return;
+    prog.bufTs = now;
+    const ratio = computeBufferedRatio(audio);
+    if (ratio === prog.buf) return;
+    bufferedRatio = ratio;
+    prog.buf = ratio;
+    emit('bufferupdate', { bufferedRatio: ratio, currentTime: fin(audio?.currentTime), duration: fin(audio?.duration) });
+  }
+
+  function closeAnalyser() {
+    try { analyserCtx.ctx?.close(); } catch { /* ignore */ }
+    analyserCtx = { ctx: null, node: null, data: null, ready: false };
+  }
+
+  function initAnalyser() {
+    // 严格仅对同源音频挂载 Web Audio；跨域/file:// 绝不接管以防静音
+    if (!currentSrcUrl || !isSameOriginUrl(currentSrcUrl)) return;
+    if (analyserCtx.ready) { if (analyserCtx.ctx?.state === 'suspended') analyserCtx.ctx.resume().catch(() => {}); return; }
+    try {
+      const hw = getHostWin();
+      const Ctx = hw?.AudioContext || hw?.webkitAudioContext || globalThis.AudioContext;
+      if (!Ctx || !audio) return;
+      const ctx = new Ctx();
+      const src = ctx.createMediaElementSource(audio);
+      const node = ctx.createAnalyser();
+      node.fftSize = 64;
+      node.smoothingTimeConstant = 0.72;
+      src.connect(node);
+      node.connect(ctx.destination);
+      analyserCtx = { ctx, node, data: new Uint8Array(node.frequencyBinCount), ready: true };
+    } catch { closeAnalyser(); }
+  }
+
+  const getMs = () => getHostWin()?.navigator?.mediaSession || (typeof navigator !== 'undefined' ? navigator.mediaSession : null);
+
+  function syncMediaMeta(track) {
+    const ms = getMs();
+    const Ctor = getHostWin()?.MediaMetadata || (typeof MediaMetadata !== 'undefined' ? MediaMetadata : null);
+    if (!ms || !track || !Ctor) return;
+    try {
+      const cov = track.cover ? resolveAssetUrl(track.cover) : '';
+      ms.metadata = new Ctor({
+        title: track.title, artist: track.artist, album: track.albumTitle || '鸣潮·先约电台',
+        artwork: cov ? [{ src: cov, sizes: '512x512', type: 'image/webp' }] : [],
+      });
+      ms.setActionHandler('play', () => engine.play()); ms.setActionHandler('pause', () => engine.pause());
+      ms.setActionHandler('previoustrack', () => engine.prev()); ms.setActionHandler('nexttrack', () => engine.next());
+    } catch { /* ignore */ }
+  }
+
+  const syncMediaState = () => { try { const ms = getMs(); if (ms) ms.playbackState = isPlaying ? 'playing' : 'paused'; } catch { /* ignore */ } };
+
+  function teardownAudioElement() {
+    if (!audio) return;
+    clearTimeout(prog.timer); prog.timer = null;
+    for (const [ev, fn] of bound) audio.removeEventListener(ev, fn);
+    bound = [];
+    try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { /* ignore */ }
+  }
+
+  function bindAudioEvents() {
+    const add = (evs, fn) => (Array.isArray(evs) ? evs : [evs]).forEach((ev) => { audio.addEventListener(ev, fn); bound.push([ev, fn]); });
+    add('loadstart', () => {
+      clearTimeout(loadDelayTimer);
+      if (!pendingAutoPlay && !isPlaying) return;
+      const seq = loadSeq;
+      loadDelayTimer = setTimeout(() => { if (seq === loadSeq && (pendingAutoPlay || isPlaying)) setLoading(true); }, 140);
+    });
+    add(['waiting', 'stalled'], () => { if (isPlaying || pendingAutoPlay) setLoading(true); });
+    add(['canplay', 'canplaythrough'], () => { clearTimeout(loadDelayTimer); setLoading(false); emitBuffer(true); });
+    add(['progress', 'loadeddata', 'seeking', 'seeked'], () => emitBuffer(true));
+    add('playing', () => { clearTimeout(loadDelayTimer); pendingAutoPlay = false; retryCount = 0; setLoading(false); });
+    add('play', () => {
+      isPlaying = true;
+      const meta = { origin: activeOrigin, track: engine.getCurrentTrack() };
+      emit('play', meta, meta); emit('playstate', true, meta); syncMediaState();
+    });
+    add('pause', () => {
+      clearTimeout(loadDelayTimer); isPlaying = false; pendingAutoPlay = false; setLoading(false);
+      emit('playstate', false, { origin: activeOrigin, track: engine.getCurrentTrack() }); syncMediaState();
+    });
+    add('timeupdate', () => { emitTime(false); emitBuffer(false); });
+    add('loadedmetadata', () => {
+      if (pendingSeekSeconds !== null) {
+        const t = pendingSeekSeconds; pendingSeekSeconds = null;
+        audio.currentTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.min(t, audio.duration) : t;
+      }
+      emitTime(true); emitBuffer(true);
+    });
+    add('ended', () => { clearTimeout(loadDelayTimer); setLoading(false); if (repeat === 'one') { audio.currentTime = 0; emitTime(true); engine.play({ origin: 'system' }); } else engine.next(true, { origin: 'system' }); });
+    add('error', () => {
+      clearTimeout(loadDelayTimer);
+      const seq = loadSeq; const track = engine.getCurrentTrack();
+      if (!track || !currentSrcUrl) return;
+      if (retryCount < 2) {
+        retryCount += 1;
+        const wantPlay = pendingAutoPlay || isPlaying;
+        const alt = !altTried ? getAlternateAssetUrl(currentSrcUrl, track.audio) : '';
+        if (alt) { altTried = true; currentSrcUrl = alt; }
+        emit('retrying', { attempt: retryCount, max: 2, track });
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => { if (seq !== loadSeq || !audio) return; audio.src = currentSrcUrl; audio.load(); if (wantPlay) engine.play(); }, retryCount === 1 ? 750 : 1800);
+        return;
+      }
+      isPlaying = false; pendingAutoPlay = false; setLoading(false);
+      emit('playstate', false); emit('loaderror', { track, error: audio.error });
+    });
+  }
+
+  function createAudioElement() {
+    if (audio) teardownAudioElement();
+    audio = createHostAudio(); audio.preload = 'metadata'; audio.volume = volume;
+    destroyed = false; bindAudioEvents();
+  }
+
+  const ensureAudioElement = () => { if (destroyed || !audio || !bound.length) createAudioElement(); return audio; };
+
+  function loadCurrent(autoPlay, fadeInMs = 0, origin = 'user') {
+    const track = engine.getCurrentTrack();
+    if (!track) return;
+    activeOrigin = origin || 'user';
+    ensureAudioElement(); cancelFade(); loadSeq += 1;
+    clearTimeout(retryTimer); clearTimeout(loadDelayTimer); resetProgress();
+    retryCount = 0; altTried = false; pendingSeekSeconds = null; pendingAutoPlay = Boolean(autoPlay);
+    currentSrcUrl = track.audio ? resolveAssetUrl(track.audio) : '';
+    const sameOrigin = isSameOriginUrl(currentSrcUrl);
+    if (!sameOrigin && analyserCtx.ready) { closeAnalyser(); createAudioElement(); }
+
+    const useFade = Boolean(autoPlay) && Number(fadeInMs) > 24;
+    audio.volume = useFade ? 0 : volume;
+    setLoading(Boolean(autoPlay) && !sameOrigin);
+    audio.src = currentSrcUrl; audio.load();
+    prog.buf = 0;
+    emit('bufferupdate', { bufferedRatio: 0, currentTime: 0, duration: 0 });
+    emit('trackchange', track, { origin: activeOrigin }); syncMediaMeta(track);
+    if (autoPlay) engine.play({ origin: activeOrigin, fadeInMs: useFade ? fadeInMs : 0 });
+  }
+
+  const syncConfigSub = () => {
+    if (unsubConfig) return;
+    unsubConfig = subscribeRadioConfig((next) => {
+      if (typeof next?.volume === 'number' && Math.abs(next.volume - volume) > 0.0005) engine.setVolume(next.volume, { persist: false });
+    });
+  };
+
+  const engine = {
+    get audio() { return audio; },
+    get volume() { return volume; },
+    get queue() { return queue; },
+    get currentIndex() { return currentIndex; },
+    get shuffle() { return shuffle; },
+    set shuffle(v) { shuffle = Boolean(v); },
+    get repeat() { return repeat; },
+    set repeat(v) { repeat = v; },
+    get isPlaying() { return isPlaying; },
+    get isLoading() { return isLoading; },
+    get bufferedRatio() { return bufferedRatio; },
+    init() { syncConfigSub(); volume = clampVol(getRadioConfig().volume, volume); const el = ensureAudioElement(); if (el) el.volume = volume; return el; },
+    rebind: ensureAudioElement,
+    ensureAudioElement,
+    on,
+    emit,
+    getCurrentTrack: () => (currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null),
+    getNextTrack: () => (!queue.length || shuffle ? null : currentIndex + 1 < queue.length ? queue[currentIndex + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null),
+    setQueue(tracks, startIndex = 0, autoPlay = true, { origin } = {}) {
+      if (!Array.isArray(tracks) || !tracks.length) return;
+      queue = tracks.slice(); currentIndex = Math.max(0, Math.min(startIndex, queue.length - 1));
+      loadCurrent(autoPlay, 0, origin || (autoPlay ? 'user' : 'system'));
+      emit('queuechange', { queue, index: currentIndex });
+    },
+    syncQueue(tracks, startIndex = 0) {
+      if (!Array.isArray(tracks) || !tracks.length) return;
+      queue = tracks.slice(); currentIndex = Math.max(0, Math.min(startIndex, queue.length - 1));
+      emit('queuechange', { queue, index: currentIndex });
+    },
+    loadTrack(track, { autoplay = true, fadeInMs = 0, fadeOutMs, queue: nextQueue = null, origin = 'user' } = {}) {
+      if (!track?.id) return false;
+      activeOrigin = origin || 'user';
+      if (Array.isArray(nextQueue) && nextQueue.length) queue = nextQueue.slice();
+      let idx = queue.findIndex((t) => t?.id === track.id);
+      if (idx < 0) { queue = queue.length ? [...queue, track] : [track]; idx = queue.length - 1; }
+      currentIndex = idx; emit('queuechange', { queue, index: currentIndex });
+      const outMs = Number.isFinite(fadeOutMs) ? Math.max(0, fadeOutMs) : fadeInMs > 0 && isPlaying ? Math.min(420, Math.round(fadeInMs * 0.4)) : 0;
+      if (autoplay && outMs > 24 && isPlaying && audio && !audio.paused) {
+        const targetSeq = ++loadSeq;
+        rampVolume(audio.volume, 0, outMs, () => { if (!destroyed && targetSeq === loadSeq) loadCurrent(autoplay, fadeInMs, activeOrigin); });
+      } else loadCurrent(autoplay, fadeInMs, activeOrigin);
+      return true;
+    },
+    playIndex(idx, { origin = 'user' } = {}) { if (idx >= 0 && idx < queue.length) { currentIndex = idx; loadCurrent(true, 0, origin); emit('queuechange', { queue, index: currentIndex }); } },
+    retryCurrent() { if (engine.getCurrentTrack()) loadCurrent(true, 0, 'user'); },
+    reloadCurrentSource(preservePlay = false) { if (engine.getCurrentTrack()) loadCurrent(Boolean(preservePlay && isPlaying), 0, 'system'); },
+    play({ origin = 'user', fadeInMs = 0 } = {}) {
+      const track = engine.getCurrentTrack();
+      if (!track) return;
+      activeOrigin = origin || 'user';
+      ensureAudioElement();
+      if (!currentSrcUrl || !audio.getAttribute('src')) { if (track.audio && resolveAssetUrl(track.audio)) loadCurrent(true, fadeInMs, activeOrigin); return; }
+      const useFade = Number(fadeInMs) > 24 && (!isPlaying || audio.paused);
+      if (useFade) audio.volume = 0;
+      pendingAutoPlay = true; initAnalyser();
+      const p = audio.play();
+      if (useFade) rampVolume(0, volume, fadeInMs);
+      if (p?.catch) p.catch(() => { pendingAutoPlay = false; setLoading(false); });
+    },
+    pause({ origin = 'user' } = {}) { activeOrigin = origin || 'user'; cancelFade(); pendingAutoPlay = false; setLoading(false); if (audio) audio.volume = volume; audio?.pause(); },
+    togglePlay() { if (isPlaying) engine.pause({ origin: 'user' }); else engine.play({ origin: 'user' }); },
+    next(fromEnded = false, { origin } = {}) {
+      if (!queue.length) return;
+      const nextOrigin = origin || (fromEnded ? 'system' : 'user');
+      if (shuffle && queue.length > 1) { let n = currentIndex; while (n === currentIndex) n = Math.floor(Math.random() * queue.length); currentIndex = n; }
+      else if (currentIndex + 1 < queue.length) currentIndex += 1;
+      else if (repeat === 'all' || !fromEnded) currentIndex = 0;
+      else { engine.pause({ origin: nextOrigin }); return; }
+      loadCurrent(true, 0, nextOrigin); emit('queuechange', { queue, index: currentIndex });
+    },
+    prev({ origin = 'user' } = {}) {
+      if (!queue.length) return;
+      if (audio && audio.currentTime > 3) { audio.currentTime = 0; emitTime(true); return; }
+      currentIndex = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
+      loadCurrent(true, 0, origin); emit('queuechange', { queue, index: currentIndex });
+    },
+    seekRatio(ratio) { const d = audio?.duration; if (Number.isFinite(d) && d > 0) { audio.currentTime = Math.max(0, Math.min(1, ratio)) * d; emitTime(true); } },
+    seekSeconds(sec) {
+      if (!Number.isFinite(sec)) return;
+      ensureAudioElement();
+      const dur = fin(audio.duration);
+      const t = dur > 0 ? Math.min(Math.max(0, sec), dur) : Math.max(0, sec);
+      if (audio.readyState === 0) pendingSeekSeconds = t; else { pendingSeekSeconds = null; audio.currentTime = t; }
+      emitTime(true, audio.readyState === 0 ? t : undefined);
+    },
+    getVolume: () => volume,
+    setVolume(val, { persist = true } = {}) {
+      cancelFade(); volume = clampVol(val, volume);
+      if (audio) audio.volume = volume;
+      emit('volumechange', { volume });
+      if (persist) updateRadioConfig({ volume });
+      return volume;
+    },
+    toggleShuffle() { shuffle = !shuffle; emit('modechange', { shuffle, repeat }); return shuffle; },
+    cycleRepeat() { const o = ['all', 'one', 'off']; repeat = o[(o.indexOf(repeat) + 1) % o.length]; emit('modechange', { shuffle, repeat }); return repeat; },
+    getWaveformLevels(barCount = 6) {
+      const out = new Array(barCount).fill(0.15);
+      if (!isPlaying) return out;
+      if (analyserCtx.ready && analyserCtx.node && analyserCtx.data) {
+        analyserCtx.node.getByteFrequencyData(analyserCtx.data);
+        let energy = 0;
+        for (let i = 0; i < barCount; i++) {
+          const v = analyserCtx.data[Math.min(analyserCtx.data.length - 1, 2 + i * 3)] / 255;
+          energy += v; out[i] = Math.max(0.18, Math.min(1, v * 1.15));
+        }
+        if (energy > 0.08) return out;
+      }
+      const t = performance.now() * 0.0065;
+      for (let i = 0; i < barCount; i++) out[i] = Math.max(0.2, Math.min(1, 0.5 + 0.32 * Math.sin(t * (1.15 + i * 0.27) + i * 1.3) + 0.18 * Math.cos(t * 2.1 - i * 0.9)));
+      return out;
+    },
+    destroy() {
+      cancelFade(); clearTimeout(retryTimer); clearTimeout(loadDelayTimer); resetProgress();
+      loadSeq += 1; isPlaying = false; pendingAutoPlay = false;
+      retryCount = 0; altTried = false; pendingSeekSeconds = null; currentSrcUrl = '';
+      setLoading(false); teardownAudioElement(); closeAnalyser();
+      unsubConfig?.(); unsubConfig = null;
+      Object.keys(listeners).forEach((k) => { delete listeners[k]; });
+      destroyed = true;
+    },
+  };
+
+  syncConfigSub();
+  createAudioElement();
+  return engine;
+}

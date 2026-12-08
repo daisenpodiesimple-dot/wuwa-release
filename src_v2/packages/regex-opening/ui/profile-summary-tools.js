@@ -15,6 +15,7 @@ import {
   combatVisible,
   modeLabel,
   resolveInitCredits,
+  isAutoCompanionEnabled,
   v,
 } from '../core/state.js';
 import {
@@ -196,6 +197,8 @@ export function renderSummary() {
   }
 
   rows += `<div class="summary-row"><span class="summary-key">剧情模式</span><span class="summary-val">${escHtml(storyText)}</span></div>`;
+  const autoCompOn = isAutoCompanionEnabled();
+  rows += `<div class="summary-row"><span class="summary-key">伴星记忆</span><span class="summary-val">${autoCompOn ? '已开启（自动附带当前版本前已完成伴星记忆）' : '已关闭'}</span></div>`;
   rows += `<div class="summary-row"><span class="summary-key">场景</span><span class="summary-val">${escHtml(v('#ww-location-main'))}${v('#ww-location-detail') ? ' · ' + escHtml(v('#ww-location-detail')) : ''}</span></div>`;
   rows += `<div class="summary-row"><span class="summary-key">互动角色</span><span class="summary-val">${escHtml(v('#ww-target-char') || '（未填写）')}</span></div>`;
   rows += `<div class="summary-row"><span class="summary-key">初始贝币</span><span class="summary-val">${escHtml(formatShellCredits(resolveInitCredits()))} 贝币</span></div>`;

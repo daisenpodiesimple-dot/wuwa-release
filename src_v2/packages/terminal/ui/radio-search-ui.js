@@ -1,0 +1,302 @@
+/**
+ * @file radio-search-ui.js
+ * @description 先约电台多维标签找歌与实时搜索页（声类/类型/氛围/地区/版本/角色组合筛选 + 筛选结果顺播队列）
+ */
+
+import { escHtml } from '../../../shared/utils/dom.js';
+import * as defaultCatalogApi from '../core/radio-catalog.js';
+import { compareVersionDesc } from '../core/radio-catalog-normalize.js';
+import { formatVersionLabel, normalizeFacetItem, renderAlbumCard, renderTrackRows } from './radio-track-renderer.js';
+
+function fallbackFacets(tracks = []) {
+  const countMap = () => new Map();
+  const add = (map, val) => { const s = String(val || '').trim(); if (s) map.set(s, (map.get(s) || 0) + 1); };
+  const [vocals, roles, moods, regions, versions, chars] = [countMap(), countMap(), countMap(), countMap(), countMap(), countMap()];
+
+  for (const t of tracks) {
+    add(vocals, t.vocalType || (t.hasLyrics ? '人声' : '纯音乐'));
+    const cList = Array.isArray(t.characters) ? t.characters : (t.character ? [t.character] : []);
+    const sList = Array.isArray(t.storyCharacters) ? t.storyCharacters : [];
+    if (t.isCharacterTheme) add(roles, '角色曲');
+    else if (sList.length || cList.length) add(roles, '剧情相关');
+    [...cList, ...sList].forEach((c) => add(chars, c));
+    (Array.isArray(t.tags) && t.tags.length ? t.tags : t.scenes || []).forEach((m) => add(moods, m));
+    add(regions, t.region);
+    add(versions, t.version);
+  }
+  const toArr = (map, kind = '') => Array.from(map.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([value, count]) => ({ value, label: kind === 'version' ? formatVersionLabel(value) : value, count }));
+  return {
+    vocalTypes: toArr(vocals),
+    roles: toArr(roles),
+    moods: toArr(moods),
+    regions: toArr(regions),
+    versions: Array.from(versions.entries()).sort((a, b) => compareVersionDesc(a[0], b[0])).map(([value, count]) => ({ value, label: formatVersionLabel(value), count })),
+    characters: toArr(chars),
+  };
+}
+
+function fallbackFilterTracks(tracks, criteria) {
+  const tokens = String(criteria.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tracks.filter((t) => {
+    const vocal = String(t.vocalType || (t.hasLyrics ? '人声' : '纯音乐')).trim();
+    if (criteria.vocalType && vocal !== criteria.vocalType) return false;
+    const cList = Array.isArray(t.characters) ? t.characters : (t.character ? [t.character] : []);
+    const sList = Array.isArray(t.storyCharacters) ? t.storyCharacters : [];
+    const roleVal = t.isCharacterTheme ? '角色曲' : ((sList.length || cList.length) ? '剧情相关' : '');
+    if (criteria.role && roleVal !== criteria.role) return false;
+    if (criteria.region && String(t.region || '').trim() !== criteria.region) return false;
+    if (criteria.version && String(t.version || '').trim() !== criteria.version) return false;
+    const allChars = new Set([...cList, ...sList].filter(Boolean));
+    if (criteria.character && !allChars.has(criteria.character)) return false;
+    const moodList = Array.isArray(t.tags) && t.tags.length ? t.tags : (t.scenes || []);
+    if (criteria.tags?.length && !criteria.tags.every((tag) => moodList.includes(tag))) return false;
+    if (tokens.length) {
+      const hay = [
+        t.id, t.title, t.artist, t.albumTitle, t.originalAlbum,
+        t.region, t.version, vocal, roleVal, ...allChars, ...moodList,
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!tokens.every((tok) => hay.includes(tok))) return false;
+    }
+    return true;
+  });
+}
+
+export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi = defaultCatalogApi, favorites, uiKit, coverUrl, callbacks = {} }) {
+  const api = catalogApi || defaultCatalogApi;
+  const g = (id) => appEl?.querySelector(`#${id}`) || null;
+  const searchInputEl = g('searchInput');
+  const searchClearBtn = g('searchClearBtn');
+  const filterPanelEl = g('searchFilterPanel');
+  const resultsEl = g('searchResults');
+
+  const filterState = {
+    query: '',
+    vocalType: '',
+    role: '',
+    tags: [],
+    region: '',
+    version: '',
+    character: '',
+    moreOpen: false,
+  };
+  let currentResultTracks = [];
+
+  const hasActiveCriteria = () => Boolean(
+    filterState.query || filterState.vocalType || filterState.role || filterState.tags.length
+    || filterState.region || filterState.version || filterState.character
+  );
+
+  function readFacets() {
+    if (typeof api?.getTagFacets === 'function') {
+      try {
+        const f = api.getTagFacets();
+        if (f && typeof f === 'object') {
+          return {
+            vocalTypes: (f.vocalTypes || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
+            roles: (f.roles || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
+            moods: (f.moods || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
+            regions: (f.regions || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
+            versions: (f.versions || []).map((x) => normalizeFacetItem(x, 'version')).filter(Boolean),
+            characters: (f.characters || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
+          };
+        }
+      } catch { /* fallback below */ }
+    }
+    return fallbackFacets(getCatalogState().tracks);
+  }
+
+  function renderChipGroup(items, kind, isActiveFn) {
+    return items.map((item) => {
+      const active = isActiveFn(item.value);
+      return `<button type="button" class="search-chip${active ? ' active' : ''}" data-action="search-toggle-facet"`
+        + ` data-facet-kind="${escHtml(kind)}" data-facet-value="${escHtml(item.value)}">${escHtml(item.label)}</button>`;
+    }).join('');
+  }
+
+  function renderFilterPanel(facets) {
+    if (!filterPanelEl) return;
+    const moreCount = [filterState.region, filterState.version, filterState.character].filter(Boolean).length;
+    const vocalRow = `<button type="button" class="search-chip${!filterState.vocalType ? ' active' : ''}" data-action="search-toggle-facet" data-facet-kind="vocal" data-facet-value="">全部</button>`
+      + renderChipGroup(facets.vocalTypes, 'vocal', (v) => filterState.vocalType === v)
+      + `<span class="search-chip-sep" aria-hidden="true"></span>`
+      + renderChipGroup(facets.roles, 'role', (v) => filterState.role === v)
+      + `<button type="button" class="search-more-btn${filterState.moreOpen || moreCount > 0 ? ' active' : ''}" data-action="search-toggle-more">`
+      + `<span>${filterState.moreOpen ? '收起' : (moreCount ? `筛选 (${moreCount})` : '更多筛选')}</span></button>`;
+
+    const moodRow = facets.moods.length
+      ? `<div class="search-chip-scroll">${renderChipGroup(facets.moods, 'mood', (v) => filterState.tags.includes(v))}</div>`
+      : '';
+
+    const moreDrawer = filterState.moreOpen
+      ? `<div class="search-more-drawer">`
+        + (facets.regions.length ? `<div class="search-dim-row"><span class="search-dim-label">地区</span><div class="search-chip-wrap">${renderChipGroup(facets.regions, 'region', (v) => filterState.region === v)}</div></div>` : '')
+        + (facets.versions.length ? `<div class="search-dim-row"><span class="search-dim-label">版本</span><div class="search-chip-wrap">${renderChipGroup(facets.versions, 'version', (v) => filterState.version === v)}</div></div>` : '')
+        + (facets.characters.length ? `<div class="search-dim-row"><span class="search-dim-label">角色</span><div class="search-chip-wrap">${renderChipGroup(facets.characters, 'char', (v) => filterState.character === v)}</div></div>` : '')
+        + `</div>`
+      : '';
+
+    const activeChips = [];
+    if (filterState.vocalType) activeChips.push({ kind: 'vocal', value: filterState.vocalType, label: filterState.vocalType });
+    if (filterState.role) activeChips.push({ kind: 'role', value: filterState.role, label: filterState.role });
+    filterState.tags.forEach((t) => activeChips.push({ kind: 'mood', value: t, label: t }));
+    if (filterState.region) activeChips.push({ kind: 'region', value: filterState.region, label: filterState.region });
+    if (filterState.version) activeChips.push({ kind: 'version', value: filterState.version, label: formatVersionLabel(filterState.version) });
+    if (filterState.character) activeChips.push({ kind: 'char', value: filterState.character, label: filterState.character });
+
+    const activeBar = activeChips.length
+      ? `<div class="search-active-bar">`
+        + activeChips.map((c) => `<button type="button" class="search-active-chip" data-action="search-remove-chip" data-facet-kind="${escHtml(c.kind)}" data-facet-value="${escHtml(c.value)}">${escHtml(c.label)} ×</button>`).join('')
+        + `<button type="button" class="search-reset-btn" data-action="search-clear-filters">清空</button></div>`
+      : '';
+
+    filterPanelEl.innerHTML = `<div class="search-primary-row">${vocalRow}</div>${moodRow}${moreDrawer}${activeBar}`;
+  }
+
+  function queryFilteredTracks() {
+    const payload = {
+      query: filterState.query,
+      vocalType: filterState.vocalType,
+      role: filterState.role,
+      tags: filterState.tags.slice(),
+      region: filterState.region,
+      version: filterState.version,
+      character: filterState.character,
+    };
+    if (typeof api?.filterTracks === 'function') {
+      try {
+        const res = api.filterTracks(payload);
+        if (Array.isArray(res)) return res;
+      } catch { /* fallback below */ }
+    }
+    return fallbackFilterTracks(getCatalogState().tracks, payload);
+  }
+
+  function render() {
+    if (!resultsEl) return;
+    filterState.query = (searchInputEl?.value || '').trim();
+    searchClearBtn?.classList.toggle('visible', filterState.query.length > 0);
+
+    const facets = readFacets();
+    renderFilterPanel(facets);
+    const { albums } = getCatalogState();
+
+    if (!hasActiveCriteria()) {
+      currentResultTracks = [];
+      const topMoods = facets.moods.slice(0, 8);
+      const moodGridHtml = topMoods.length
+        ? `<div class="am-section-header"><h2 class="am-section-title">按氛围找歌</h2></div>`
+          + `<div class="search-mood-grid">${topMoods.map((m) => `<button type="button" class="search-mood-tile" data-action="search-toggle-facet" data-facet-kind="mood" data-facet-value="${escHtml(m.value)}">`
+            + `<span class="search-mood-name">${escHtml(m.label)}</span>`
+            + (m.count > 0 ? `<span class="search-mood-count">${m.count} 首</span>` : '')
+            + `</button>`).join('')}</div>`
+        : '';
+      const albumGridHtml = `<div class="am-section-header"><h2 class="am-section-title">浏览原声专辑</h2></div>`
+        + `<div class="album-grid">${albums.slice(0, 8).map((a) => renderAlbumCard(a, { coverUrl })).join('')}</div>`;
+      resultsEl.innerHTML = `${moodGridHtml}${albumGridHtml}`;
+      return;
+    }
+
+    const qLower = filterState.query.toLowerCase();
+    const onlyQuery = Boolean(qLower) && !filterState.vocalType && !filterState.role && !filterState.tags.length && !filterState.region && !filterState.version && !filterState.character;
+    const hitAlbums = onlyQuery
+      ? albums.filter((a) => `${a.title || a.name || ''} ${a.artist || ''} ${a.region || ''} ${a.version || ''}`.toLowerCase().includes(qLower)).slice(0, 6)
+      : [];
+    const hitTracks = queryFilteredTracks();
+    currentResultTracks = hitTracks;
+
+    if (!hitAlbums.length && !hitTracks.length) {
+      resultsEl.innerHTML = '<div class="empty-state"><div class="empty-state-title">未找到匹配歌曲</div><div class="empty-state-desc">试试更换关键词或减少筛选条件。</div></div>';
+      return;
+    }
+
+    let html = hitAlbums.length
+      ? `<div class="am-section-header"><h2 class="am-section-title">原声专辑</h2></div><div class="album-grid" style="margin-bottom:18px;">${hitAlbums.map((a) => renderAlbumCard(a, { coverUrl })).join('')}</div>`
+      : '';
+
+    if (hitTracks.length) {
+      html += `<div class="search-result-bar"><span class="search-result-count">共 ${hitTracks.length} 首歌曲</span>`
+        + `<div class="search-result-actions">`
+        + `<button type="button" class="search-mini-pill primary" data-action="search-play-all">${uiKit.ICONS.play}<span>播放全部</span></button>`
+        + `<button type="button" class="search-mini-pill" data-action="search-shuffle">${uiKit.ICONS.shuffle}<span>随机</span></button>`
+        + `</div></div>`
+        + renderTrackRows(hitTracks, {
+          showAlbum: true,
+          numbered: true,
+          favorites,
+          currentTrackId: audio.getCurrentTrack()?.id || '',
+          isPlaying: audio.isPlaying,
+          coverUrl,
+          getStarSvg: uiKit.getStarSvg,
+          catalogApi: api,
+        });
+    }
+    resultsEl.innerHTML = html;
+  }
+
+  function resetAllFilters({ clearInput = false } = {}) {
+    filterState.vocalType = '';
+    filterState.role = '';
+    filterState.tags = [];
+    filterState.region = '';
+    filterState.version = '';
+    filterState.character = '';
+    if (clearInput && searchInputEl) {
+      searchInputEl.value = '';
+      filterState.query = '';
+    }
+  }
+
+  function toggleFacet(kind, value, forceSingle = false) {
+    if (kind === 'vocal') filterState.vocalType = (filterState.vocalType === value && !forceSingle) ? '' : value;
+    else if (kind === 'role') filterState.role = (filterState.role === value && !forceSingle) ? '' : value;
+    else if (kind === 'region') filterState.region = (filterState.region === value && !forceSingle) ? '' : value;
+    else if (kind === 'version') filterState.version = (filterState.version === value && !forceSingle) ? '' : value;
+    else if (kind === 'char') filterState.character = (filterState.character === value && !forceSingle) ? '' : value;
+    else if (kind === 'mood') {
+      if (forceSingle) filterState.tags = value ? [value] : [];
+      else if (filterState.tags.includes(value)) filterState.tags = filterState.tags.filter((t) => t !== value);
+      else if (value) filterState.tags = [...filterState.tags, value];
+    }
+    render();
+  }
+
+  function applyTagFilter({ kind, value }) {
+    if (!value) return;
+    resetAllFilters({ clearInput: true });
+    filterState.moreOpen = false;
+    toggleFacet(kind || 'mood', value, true);
+  }
+
+  function handleAction(action, targetEl) {
+    if (action === 'search-toggle-more') { filterState.moreOpen = !filterState.moreOpen; render(); return true; }
+    if (action === 'search-clear-filters') { resetAllFilters({ clearInput: false }); render(); return true; }
+    if (action === 'search-play-all') { callbacks.onPlayList?.(currentResultTracks, false); return true; }
+    if (action === 'search-shuffle') { callbacks.onPlayList?.(currentResultTracks, true); return true; }
+    if (action === 'search-toggle-facet' || action === 'search-remove-chip') {
+      const kind = targetEl?.getAttribute('data-facet-kind') || '';
+      const val = targetEl?.getAttribute('data-facet-value') || '';
+      if (action === 'search-remove-chip') {
+        if (kind === 'vocal') filterState.vocalType = '';
+        else if (kind === 'role') filterState.role = '';
+        else if (kind === 'region') filterState.region = '';
+        else if (kind === 'version') filterState.version = '';
+        else if (kind === 'char') filterState.character = '';
+        else if (kind === 'mood') filterState.tags = filterState.tags.filter((t) => t !== val);
+        render();
+      } else {
+        toggleFacet(kind, val, false);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    render,
+    applyTagFilter,
+    handleAction,
+    getResultTracks: () => currentResultTracks.slice(),
+  };
+}

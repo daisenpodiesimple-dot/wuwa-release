@@ -3,7 +3,7 @@
  * @description 飞讯联系人列表渲染（WhatsApp iOS 风格无缝排版）与角色资料/群聊管理统一入口
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore, asElement, escHtml } from '../../../shared/utils/dom.js';
 import {
   FEIXUN_DB,
   getDefaultAvatarBase64,
@@ -12,9 +12,9 @@ import {
   getJQ,
   apiGetVariables,
   apiInsertOrAssignVariables,
-  hostConfirm,
 } from '../core/host-env.js';
 import { sharedQueue, uiHooks, uiState } from '../core/state.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import {
   getFeixunLogs,
   getFeixunGroups,
@@ -34,10 +34,14 @@ import {
 import { isCharContactUnlocked } from '../core/contact-unlock.js';
 import { switchSubView, updateCurrentTimeBarUI } from './shell-layout.js';
 import { bindToggleSearchBar } from './kit/overlay.js';
+import { confirmDialog } from './kit/dialog.js';
+import { bindAvatarFallback } from './kit/avatar-media.js';
 import { openCharTagsModal } from './char-tags-modal.js';
 import { openGroupMgrModal } from './group-modals-ui.js';
 import { bindAddCharEvents } from './add-char-ui.js';
 import { formatChatMediaSummary } from './chat-media-render.js';
+
+let contactListStore = null;
 
 const GROUP_BADGE_SVG =
   '<span class="fx-group-badge" title="群聊" aria-label="群聊"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5Z"/></svg></span>';
@@ -153,10 +157,7 @@ export function buildContactList() {
       forcedUnlocks, customKeys: customCharKeys, allLogs,
     });
     displayList.push({
-      key,
-      isGroup: false,
-      data,
-      isUnlocked,
+      key, isGroup: false, data, isUnlocked,
       isForced: forcedUnlocks.includes(key),
       isPinned: pinnedChars.includes(key),
       isBottom: bottomChars.includes(key),
@@ -165,22 +166,14 @@ export function buildContactList() {
 
   Object.entries(allGroups).forEach(([key, groupData]) => {
     displayList.push({
-      key,
-      isGroup: true,
-      data: groupData,
-      isUnlocked: true,
-      isForced: false,
-      isPinned: pinnedChars.includes(key),
-      isBottom: bottomChars.includes(key),
+      key, isGroup: true, data: groupData, isUnlocked: true, isForced: false,
+      isPinned: pinnedChars.includes(key), isBottom: bottomChars.includes(key),
     });
   });
 
   displayList = displayList.map((c) => {
     const logs = allLogs[c.key] || [];
-    c.latestTime = 0;
-    c.latestTimeText = '';
-    c.latestMsg = '';
-    c.hasLogs = logs.length > 0;
+    c.latestTime = 0; c.latestTimeText = ''; c.latestMsg = ''; c.hasLogs = logs.length > 0;
     if (logs.length > 0) {
       const lastLog = logs[logs.length - 1];
       c.latestTime = lastLog.timestamp || 0;
@@ -190,11 +183,7 @@ export function buildContactList() {
       } else if (lastLog.type === 'proactive_error') {
         c.latestMsg = '[通讯传输失败，点击重试]';
       } else {
-        const prefix = c.isGroup
-          ? lastLog.isUser
-            ? '我: '
-            : `${getDisplayName(lastLog.senderName)}: `
-          : '';
+        const prefix = c.isGroup ? (lastLog.isUser ? '我: ' : `${getDisplayName(lastLog.senderName)}: `) : '';
         c.latestMsg = prefix + formatPreviewContent(lastLog.content);
       }
     }
@@ -231,18 +220,13 @@ export function buildContactList() {
     const isTyping = typingKey === c.key;
 
     contactMetaMap.set(c.key, {
-      key: c.key,
-      displayName: rawDisplayName,
-      isGroup: c.isGroup,
-      isUnlocked: c.isUnlocked,
+      key: c.key, displayName: rawDisplayName, isGroup: c.isGroup, isUnlocked: c.isUnlocked,
     });
 
     const rowClasses = ['fx-contact-item'];
     if (!c.isUnlocked) rowClasses.push('fx-locked');
     if (c.isPinned && c.isUnlocked) rowClasses.push('is-pinned');
-
-    const badgeHtml =
-      badgeCount > 0 ? `<span class="fx-unread-badge">${badgeCount > 99 ? '99+' : badgeCount}</span>` : '';
+    const badgeHtml = badgeCount > 0 ? `<span class="fx-unread-badge">${badgeCount > 99 ? '99+' : badgeCount}</span>` : '';
     const lockHtml = !c.isUnlocked ? LOCK_BADGE_SVG : '';
     const groupHtml = c.isGroup ? GROUP_BADGE_SVG : '';
     const forcedHtml = c.isForced ? FORCED_FLAG_SVG : '';
@@ -264,13 +248,7 @@ export function buildContactList() {
       previewHtml = escHtml(rawSig);
     }
 
-    const stateIcoHtml = c.isUnlocked
-      ? c.isPinned
-        ? PIN_ICO_SVG
-        : c.isBottom
-          ? BOTTOM_ICO_SVG
-          : ''
-      : '';
+    const stateIcoHtml = c.isUnlocked ? (c.isPinned ? PIN_ICO_SVG : c.isBottom ? BOTTOM_ICO_SVG : '') : '';
     const moreBtnHtml = c.isUnlocked
       ? `<button type="button" class="fx-ci-more-btn" data-char="${escHtml(c.key)}" title="${c.isGroup ? '群聊管理' : '角色资料'}" aria-label="${c.isGroup ? '群聊管理' : '角色资料'}">${MORE_BTN_SVG}</button>`
       : '';
@@ -278,23 +256,15 @@ export function buildContactList() {
     rowsHtml.push(`
       <div class="${rowClasses.join(' ')}" data-char="${escHtml(c.key)}">
         <div class="fx-ci-avatar-wrap${isTyping ? ' is-typing' : ''}">
-          <img src="${escHtml(avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" alt="">
-          ${badgeHtml}
-          ${lockHtml}
+          <img src="${escHtml(avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" data-avatar-fallback="${escHtml(rawDisplayName.slice(0, 1))}" data-avatar-fallback-class="fx-avatar-list fx-avatar-fallback" alt="">
+          ${badgeHtml}${lockHtml}
         </div>
         <div class="fx-ci-body">
           <div class="fx-ci-top">
-            <div class="fx-ci-title-group">
-              <span class="fx-contact-name">${displayName}</span>
-              ${groupHtml}
-              ${forcedHtml}
-            </div>
+            <div class="fx-ci-title-group"><span class="fx-contact-name">${displayName}</span>${groupHtml}${forcedHtml}</div>
             ${timeHtml}
           </div>
-          <div class="fx-ci-bottom">
-            <div class="${previewClass}">${previewHtml}</div>
-            <div class="fx-ci-meta-right">${stateIcoHtml}${moreBtnHtml}</div>
-          </div>
+          <div class="fx-ci-bottom"><div class="${previewClass}">${previewHtml}</div><div class="fx-ci-meta-right">${stateIcoHtml}${moreBtnHtml}</div></div>
         </div>
       </div>
     `);
@@ -303,21 +273,35 @@ export function buildContactList() {
   $list.html(rowsHtml.join(''));
 }
 
-export function bindContactAndAddCharEvents() {
+export function bindContactAndAddCharEvents(disposables = null) {
   const p$ = getJQ();
   if (!p$) return;
 
-  p$('#fx-contact-container')
-    .on('click', '.fx-ci-more-btn', function (e) {
-      e.stopPropagation();
-      const charKey = p$(this).attr('data-char');
-      const meta = charKey ? contactMetaMap.get(charKey) : null;
-      if (!meta || !meta.isUnlocked) return;
-      if (meta.isGroup) openGroupMgrModal(charKey);
-      else openCharTagsModal(charKey);
-    })
-    .on('click', '.fx-contact-item', async function () {
-      const charKey = p$(this).attr('data-char');
+  contactListStore?.dispose();
+  const store = new DisposableStore();
+  contactListStore = store;
+  registerRuntimeResettable('terminal:contact-list', () => contactListStore?.dispose(), { scope: 'teardown' });
+  if (disposables?.add) disposables.add(() => store.dispose());
+
+  const containerEl = p$('#fx-contact-container')[0];
+  if (containerEl) {
+    bindAvatarFallback(containerEl, { disposables: store });
+    store.listen(containerEl, 'click', async (e) => {
+      const el = asElement(e.target);
+      const moreBtn = el?.closest('.fx-ci-more-btn');
+      if (moreBtn) {
+        e.stopPropagation();
+        const charKey = moreBtn.getAttribute('data-char');
+        const meta = charKey ? contactMetaMap.get(charKey) : null;
+        if (!meta || !meta.isUnlocked) return;
+        if (meta.isGroup) openGroupMgrModal(charKey);
+        else openCharTagsModal(charKey);
+        return;
+      }
+
+      const row = el?.closest('.fx-contact-item');
+      if (!row) return;
+      const charKey = row.getAttribute('data-char');
       const meta = charKey ? contactMetaMap.get(charKey) : null;
       if (!meta) return;
 
@@ -326,7 +310,14 @@ export function bindContactAndAddCharEvents() {
         const warnMsg = cachedIsRoverPlayer
           ? `「${dName}」尚未达到剧情解锁进度。\n\n正常解锁方式：推进主线剧情，或在正文中向对方询问/交换联系方式即可解锁。\n\n⚠️ 强制提前解锁可能导致角色对话与当前剧情脱节或提前剧透。确定要强行解锁吗？`
           : `尚未获得「${dName}」的飞讯联系方式。\n\n正常解锁方式：在正文中向对方询问或交换联系方式即可自动解锁。\n\n⚠️ 强制提前解锁可能导致对方在飞讯中还不认识你或引发剧情逻辑错位。确定要强行解锁吗？`;
-        if (hostConfirm(warnMsg)) {
+        const confirmed = await confirmDialog({
+          title: '提前解锁联系人',
+          message: warnMsg,
+          confirmText: '解锁',
+          cancelText: '取消',
+          disposables: store,
+        });
+        if (confirmed) {
           const chatVars = apiGetVariables({ type: 'chat' }) || {};
           const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
           if (!forcedUnlocks.includes(charKey)) forcedUnlocks.push(charKey);
@@ -340,6 +331,7 @@ export function bindContactAndAddCharEvents() {
       uiState.chatReturnTarget = null;
       uiHooks.openChat(charKey);
     });
+  }
 
   bindToggleSearchBar({
     btnSel: '#fx-header-search-btn',
@@ -350,5 +342,5 @@ export function bindContactAndAddCharEvents() {
     onSearch: () => buildContactList(),
   });
 
-  bindAddCharEvents(renderContactList);
+  bindAddCharEvents(renderContactList, store);
 }

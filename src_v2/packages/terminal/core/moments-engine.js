@@ -11,25 +11,26 @@ import {
   buildMomentsUserInput,
   parseMomentsAiResponse,
 } from '../data/moments-prompts.js';
-import { getHostWin, notify, getPlayerName } from './host-env.js';
+import { matchesRefreshRegion } from '../data/char-regions.js';
+import { notify, getPlayerName } from './host-env.js';
 import { sharedQueue, uiState, uiHooks } from './state.js';
-import { isTaskCancelled, isCancelledError } from './generation-stop.js';
+import { isCancelledError } from './generation-stop.js';
 import {
   getFeixunFrontPrompts,
   buildFeixunScanInject,
-  callFeixunGenerateRaw,
-  buildCustomApiOption,
-  shouldStreamCustomApi,
   fxThinkingMode,
   fxThinkingMessages,
-  stripThinkTags,
   buildFeixunUserIdentityBlock,
   getAntiMechPrompt,
 } from './ai-generate.js';
+import { requestAiJson } from './services/ai-client.js';
+import { registerTaskHandler, getTaskHandler, isTaskInFlight } from './services/task-runner.js';
 import { getDisplayName } from './time-quote.js';
 import { fxBuildEmojiPromptBlock } from './emoji-system.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import { enqueueTask } from './task-queue.js';
+import { loadProEntriesBatch } from './services/worldbook-ejs.js';
+import { MOMENTS_DEEPSEEK_TEMPLATE } from './moments-helpers.js';
 import {
   getMomentsConfig,
   getMomentsAutoState,
@@ -42,10 +43,6 @@ import {
   selectMomentsParticipants,
   filterMomentPostAuthors,
 } from './moments-planner.js';
-import { matchesRefreshRegion } from '../data/char-regions.js';
-
-const MOMENTS_DEEPSEEK_TEMPLATE =
-  '\n<思考要求>\n你在 reasoning_content 中，请依照前文 <cot> 的结构逐项完成思考，覆盖有限视角与人设核查。\n在 <｜end▁of▁thinking｜> 之后的 final answer 中，只输出最终所需的合法纯 JSON 对象，不附带额外解说或代码块围栏。\n</思考要求>';
 
 function buildMomentsThinkingMessages() {
   if (fxThinkingMode() === 'deepseek') {
@@ -59,69 +56,16 @@ function buildMomentsThinkingMessages() {
 
 /**
  * 一次性读取当前绑定世界书，仅对存在 [Pro] 词条的入选角色渲染注入；
- * 没有 [Pro] 词条的角色（仅 [Lite]、单文件男角色、自建角色）不做任何额外注入，交由酒馆原生世界书自然扫描触发。
+ * 保留 export 以兼容现有外部调用方（bounty-engine）。
  */
 export async function loadBatchProEntries(participants) {
   try {
     if (!Array.isArray(participants) || participants.length === 0) return '';
-    const hw = getHostWin();
-    const th = hw?.TavernHelper || globalThis.TavernHelper;
-    if (!th || typeof th.getCharLorebooks !== 'function') return '';
-
-    const charLorebooks = await th.getCharLorebooks({ type: 'all' });
-    const bookNames = [];
-    if (charLorebooks?.primary) bookNames.push(charLorebooks.primary);
-    if (Array.isArray(charLorebooks?.additional)) bookNames.push(...charLorebooks.additional);
-    if (bookNames.length === 0) return '';
-
-    const entries = [];
-    for (const bookName of bookNames) {
-      try {
-        const list = await th.getLorebookEntries(bookName);
-        if (Array.isArray(list)) entries.push(...list);
-      } catch { /* ignore */ }
-    }
-    if (entries.length === 0) return '';
-
-    const proEntriesOnly = entries.filter((e) => e && e.content && /\[Pro\]/i.test(String(e.comment || e.name || '')));
-    if (proEntriesOnly.length === 0) return '';
-
-    let ejsCtx = null;
-    const canEjs = Boolean(hw?.EjsTemplate && typeof hw.EjsTemplate.evalTemplate === 'function');
-    if (canEjs) {
-      try {
-        ejsCtx = await hw.EjsTemplate.prepareContext();
-        if (hw.Mvu && hw.Mvu.getMvuData) {
-          const mvuObj = hw.Mvu.getMvuData({ type: 'message', message_id: 'latest' });
-          if (mvuObj && mvuObj.stat_data) ejsCtx.mvu = mvuObj.stat_data;
-        }
-      } catch { ejsCtx = null; }
-    }
-
-    const matchedBlocks = [];
-    const usedUidSet = new Set();
-    for (const charKey of participants) {
-      if (!charKey || charKey.startsWith('group_')) continue;
-      const displayName = getDisplayName(charKey);
-      let proEntry = proEntriesOnly.find((e) => String(e.comment || e.name || '').includes(displayName));
-      if (!proEntry) {
-        proEntry = proEntriesOnly.find((e) => {
-          const keys = Array.isArray(e.key) ? e.key : Array.isArray(e.keys) ? e.keys : [];
-          return keys.join(' ').includes(displayName);
-        });
-      }
-      if (!proEntry) continue;
-      const dedupeKey = proEntry.uid ?? proEntry.comment ?? proEntry.name;
-      if (usedUidSet.has(dedupeKey)) continue;
-      usedUidSet.add(dedupeKey);
-
-      let text = String(proEntry.content || '');
-      if (canEjs && ejsCtx) {
-        try { text = await hw.EjsTemplate.evalTemplate(text, ejsCtx); } catch { /* fallback raw */ }
-      }
-      if (text && text.trim()) matchedBlocks.push(text.trim());
-    }
-    return matchedBlocks.join('\n\n');
+    const { text } = await loadProEntriesBatch(participants, {
+      limit: Math.max(1, participants.length),
+      displayNameResolver: getDisplayName,
+    });
+    return text || '';
   } catch (e) {
     console.warn('[终端] 批量读取动态 [Pro] 词条失败，已跳过:', e);
     return '';
@@ -159,94 +103,95 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
   const antiMech = getAntiMechPrompt();
   const batchProBlock = await loadBatchProEntries(participants);
 
-  let retry = 0;
-  const maxRetries = 3;
-  let lastErr = null;
-  while (retry < maxRetries && !isTaskCancelled(taskId)) {
-    try {
-      const generateConfig = {
-        generation_id: taskId,
-        should_silence: true,
-        should_stream: shouldStreamCustomApi(),
-        custom_api: buildCustomApiOption(),
-        user_input: userInput,
-        max_chat_history: 14,
-        injects: buildFeixunScanInject(),
-        ordered_prompts: [
-          ...getFeixunFrontPrompts(),
-          'world_info_before',
-          'persona_description',
-          'char_description',
-          'world_info_after',
-          ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
-          'chat_history',
-          { role: 'user', content: MOMENTS_FORMAT_LOCK },
-          { role: 'system', content: MOMENTS_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },
-          ...(emojiBlock ? [{ role: 'system', content: emojiBlock }] : []),
-          { role: 'system', content: MOMENTS_COT_PROMPT },
-          'user_input',
-          ...buildMomentsThinkingMessages(),
-        ],
-      };
-
-      const aiResponse = await callFeixunGenerateRaw(generateConfig);
-      if (sharedQueue.activeTaskId !== taskId) return null;
-      const rawText = typeof aiResponse === 'string' ? aiResponse : '';
-      const cleaned = stripThinkTags(rawText).trim();
-      if (
-        !rawText.trim() ||
-        !cleaned ||
-        rawText.includes('[请求失败:') ||
-        rawText.includes('[Request Failed')
-      ) {
-        throw new Error('模型返回为空或请求失败');
+  let parsedResult = null;
+  const res = await requestAiJson({
+    taskId,
+    shouldAbort: () => sharedQueue.activeTaskId !== taskId,
+    maxAttempts: 3,
+    retryDelayMs: 2000,
+    buildConfig: () => ({
+      user_input: userInput,
+      max_chat_history: 14,
+      injects: buildFeixunScanInject(),
+      ordered_prompts: [
+        ...getFeixunFrontPrompts(),
+        'world_info_before',
+        'persona_description',
+        'char_description',
+        'world_info_after',
+        ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
+        'chat_history',
+        { role: 'user', content: MOMENTS_FORMAT_LOCK },
+        { role: 'system', content: MOMENTS_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },
+        ...(emojiBlock ? [{ role: 'system', content: emojiBlock }] : []),
+        { role: 'system', content: MOMENTS_COT_PROMPT },
+        'user_input',
+        ...buildMomentsThinkingMessages(),
+      ],
+    }),
+    validateJson: (parsedObj) => {
+      try {
+        parsedResult = parseMomentsAiResponse(parsedObj, plan, {
+          participants,
+          allowedPostAuthors,
+          maxPosts: cfg.posts_per_refresh,
+        });
+        return true;
+      } catch (err) {
+        return { ok: false, error: err?.message || '动态数据校验失败' };
       }
-      return parseMomentsAiResponse(cleaned, plan, {
-        participants,
-        allowedPostAuthors,
-        maxPosts: cfg.posts_per_refresh,
-      });
-    } catch (err) {
-      lastErr = err;
-      if (isTaskCancelled(taskId) || isCancelledError(err)) return null;
-      retry++;
-      if (retry < maxRetries) {
-        console.warn(`[终端] 好友动态生成失败，准备重试 (${retry}/${maxRetries})`, err);
-        if (!silent) {
-          notify('warning', `空回 or 激情PVP，正在重试 (${retry}/${maxRetries})`);
-        }
-        await new Promise((r) => setTimeout(r, 2000));
-      } else {
-        if (!silent) {
-          notify('error', 'PVP打输了（悲），已中止生成任务。也有可能插头有问题，自己检查一下');
-        }
-        if (lastErr && typeof lastErr === 'object') lastErr._pvpNotified = true;
-        throw lastErr;
-      }
-    }
-  }
-  return null;
+    },
+    onRetry: ({ attempt, maxAttempts, error }) => {
+      console.warn(`[终端] 好友动态生成失败，准备重试 (${attempt}/${maxAttempts})`, error);
+      if (!silent) notify('warning', `动态生成失败，正在重试 (${attempt}/${maxAttempts})`);
+    },
+    onExhausted: ({ error }) => {
+      if (!silent) notify('error', '动态生成多次失败，已中止任务，请检查网络或模型配置');
+      if (error && typeof error === 'object') error._retryNotified = true;
+    },
+  });
+  if (!res?.ok || res.cancelled || sharedQueue.activeTaskId !== taskId) return null;
+  return parsedResult;
 }
 
 export function hasPendingMomentsTask(targetPostId = null) {
-  return sharedQueue.generationQueue.some(
-    (t) =>
-      t &&
-      t.type === 'moments' &&
-      !t._cancelled &&
-      !t._finished &&
-      (targetPostId ? t.payload?.targetPostId === targetPostId : t.payload?.mode === 'feed')
-  );
+  return isTaskInFlight('moments', (t) => (
+    !t._finished && (targetPostId ? t.payload?.targetPostId === targetPostId : t.payload?.mode === 'feed')
+  ));
 }
 
 export function cancelQueuedMomentPostTasks(postId) {
   if (!postId) return;
   sharedQueue.generationQueue.forEach((t) => {
-    if (t && t.type === 'moments' && t.payload?.targetPostId === postId) {
-      t._cancelled = true;
-    }
+    if (t && t.type === 'moments' && t.payload?.targetPostId === postId) t._cancelled = true;
   });
 }
+
+function renderMomentsIfViewing(ctx) {
+  if (isViewingMomentsPage()) (ctx?.uiHooks || uiHooks)?.renderMomentsView?.();
+}
+
+export function registerMomentsTaskHandler() {
+  return registerTaskHandler('moments', {
+    isChatTask: false,
+    dedupeKey: (task) => {
+      if (task?._finished) return '';
+      if (task?.payload?.targetPostId) return `react:${task.payload.targetPostId}`;
+      return task?.payload?.mode === 'feed' ? 'feed' : '';
+    },
+    getLabel: (task) => {
+      const rf = task.payload?.regionFilter;
+      if (task.payload?.mode === 'react') return '正在等待好友回应...';
+      return rf && rf !== 'random' ? `正在刷新「${rf}」动态...` : '正在刷新好友动态...';
+    },
+    run: (task) => processMomentsTask(task),
+    onComplete: (_task, ctx) => renderMomentsIfViewing(ctx),
+    onQueueIdle: (ctx) => renderMomentsIfViewing(ctx),
+    onCancel: (ctx) => renderMomentsIfViewing(ctx),
+  });
+}
+
+registerMomentsTaskHandler();
 
 export async function processMomentsTask(task) {
   if (task._cancelled) { task._finished = true; return; }
@@ -280,25 +225,17 @@ export async function processMomentsTask(task) {
       genderFilter: mode === 'react' ? 'all' : cfg.gender_filter,
       postsPerRefresh: cfg.posts_per_refresh,
       regionFilter: mode === 'react' ? 'random' : plan.regionFilter,
-      placeHint: plan.worldCtx.place || '',
     });
-    let allowedPostAuthors =
-      mode === 'react' ? null : filterMomentPostAuthors(participants, cfg.gender_filter);
+    let allowedPostAuthors = mode === 'react' ? null : filterMomentPostAuthors(participants, cfg.gender_filter);
     let preferredRegionPosters = [];
     if (mode !== 'react' && plan.regionFilter && plan.regionFilter !== 'random' && Array.isArray(allowedPostAuthors)) {
       preferredRegionPosters = allowedPostAuthors.filter((k) => matchesRefreshRegion(k, plan.regionFilter));
-      if (preferredRegionPosters.length >= cfg.posts_per_refresh) {
-        allowedPostAuthors = preferredRegionPosters;
-      }
+      if (preferredRegionPosters.length >= cfg.posts_per_refresh) allowedPostAuthors = preferredRegionPosters;
     }
 
     const parsed = await generateAndParseMoments(
-      plan,
-      participants,
-      allowedPostAuthors,
-      task.taskId,
-      { regionFilter: plan.regionFilter, preferredRegionPosters },
-      silent
+      plan, participants, allowedPostAuthors, task.taskId,
+      { regionFilter: plan.regionFilter, preferredRegionPosters }, silent
     );
     task._finished = true;
     if (!parsed || task._cancelled || sharedQueue.activeTaskId !== task.taskId) {
@@ -308,9 +245,7 @@ export async function processMomentsTask(task) {
 
     const viewing = isViewingMomentsPage();
     if (mode === 'react' && plan.targetPostId) {
-      const { addedLikes, addedComments } = await applyAiMomentsReactions(plan, parsed, {
-        markUnread: !viewing,
-      });
+      const { addedLikes, addedComments } = await applyAiMomentsReactions(plan, parsed, { markUnread: !viewing });
       const total = addedLikes + addedComments;
       task._producedCount = total;
       if (total > 0) {
@@ -323,16 +258,12 @@ export async function processMomentsTask(task) {
         setMomentsStatus('好友们暂时没有新回应');
       }
     } else {
-      const { addedCount } = await applyAiMomentsPosts(plan, parsed.posts, {
-        markUnread: !viewing,
-      });
+      const { addedCount } = await applyAiMomentsPosts(plan, parsed.posts, { markUnread: !viewing });
       task._producedCount = addedCount;
       if (addedCount > 0) {
         setMomentsStatus(`已刷新 ${addedCount} 条新动态`);
         syncMomentsToWorldbookIfNeeded().catch(() => {});
-        if (silent && cfg.auto_notify && !viewing) {
-          notify('info', `好友动态有 ${addedCount} 条新内容`);
-        }
+        if (silent && cfg.auto_notify && !viewing) notify('info', `好友动态有 ${addedCount} 条新内容`);
       } else if (!silent) {
         setMomentsStatus('好友们暂时没有发新动态');
       }
@@ -345,16 +276,18 @@ export async function processMomentsTask(task) {
     }
   } catch (err) {
     task._finished = true;
+    if (task._cancelled || isCancelledError(err)) return;
     console.warn('[终端] 好友动态生成失败:', err);
     if (!silent) {
       const msg = err?.message || '动态加载失败，请重试';
       setMomentsStatus(msg);
-      if (!err?._pvpNotified) notify('warning', msg);
+      if (!err?._retryNotified) notify('warning', msg);
     }
   }
 }
 
 export async function requestMomentsFeed({ force = false, silent = false, regionFilter = 'random' } = {}) {
+  if (!getTaskHandler('moments')) registerMomentsTaskHandler();
   const normRegion = regionFilter && regionFilter !== 'random' ? regionFilter : 'random';
   const plan = buildMomentsPlan(null, { regionFilter: normRegion });
   if (plan.audience.length === 0) {
@@ -384,6 +317,7 @@ export async function requestMomentsFeed({ force = false, silent = false, region
 
 export async function requestMomentReactions(postId, { force = false } = {}) {
   if (!postId) return { skipped: true };
+  if (!getTaskHandler('moments')) registerMomentsTaskHandler();
   const plan = buildMomentsPlan(postId);
   if (!plan.targetPost || plan.audience.length === 0) return { skipped: true, reason: 'no_friends' };
   if (!force && plan.checked) {

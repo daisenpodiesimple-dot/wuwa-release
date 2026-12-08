@@ -3,7 +3,9 @@
  * @description 终端浪潮防路由混淆（仅保留「我即浪潮」原版授权的随机注释块、元指令词注释拆解与空白/温度微扰；由「加强破限」开关总控）
  */
 
+import { sharedQueue } from './state.js';
 import { getFxGlobalConfig } from './storage-config.js';
+import { registerRuntimeResettable } from './services/store-kit.js';
 
 const SHIELD_SAFE_LETTERS = 'bcdfghjklmnpqrstvxzBCDFGHJKLMNPQRSTVXZ';
 const SHIELD_SAFE_DIGITS = '0123456789';
@@ -36,8 +38,23 @@ const WHOLE_SKIP_TOKENS = [
 const PROTECTED_SPAN_RX =
   /<!--[\s\S]*?-->|```[\s\S]*?```|~~~[\s\S]*?~~~|<%[\s\S]*?%>|\{\{[\s\S]*?\}\}|<\/?[A-Za-z_\u4e00-\u9fff][\w:.~\-\u4e00-\u9fff]*(?:\s[^<>]*)?\/?>/g;
 
-/** 在飞终端请求标记池（用于精准识别终端自身发出的 SETTINGS_READY 事件，绝不触碰主楼聊天） */
-const inFlightMarkers = new Map();
+/** 获取存于 sharedQueue 的在飞终端请求标记池（跨热重载存活，随 CHAT_CHANGED / teardown 自动重置） */
+export function getInFlightMarkers() {
+  if (!(sharedQueue.inFlightMarkers instanceof Map)) {
+    sharedQueue.inFlightMarkers = new Map();
+  }
+  return sharedQueue.inFlightMarkers;
+}
+
+export function clearInFlightMarkers() {
+  getInFlightMarkers().clear();
+}
+
+function ensureShieldResetRegistered() {
+  if (sharedQueue._shieldResetRegistered) return;
+  sharedQueue._shieldResetRegistered = true;
+  registerRuntimeResettable('terminal:prompt-shield', () => { clearInFlightMarkers(); });
+}
 
 function shieldRandom() {
   try {
@@ -202,9 +219,10 @@ export function isJbEnhanceEnabled() {
 }
 
 function pruneExpiredMarkers() {
+  const markers = getInFlightMarkers();
   const now = Date.now();
-  for (const [marker, until] of inFlightMarkers.entries()) {
-    if (until <= now) inFlightMarkers.delete(marker);
+  for (const [marker, until] of markers.entries()) {
+    if (until <= now) markers.delete(marker);
   }
 }
 
@@ -221,8 +239,10 @@ export function shieldGenerateConfig(rawCfg, options = {}) {
       release() {},
     };
   }
+  const markers = getInFlightMarkers();
+  ensureShieldResetRegistered();
   const reqMarker = `<!-- ${pick(SHIELD_WORDS)}-turn rev.${randInt(1000, 9999)} (${randomSafeToken(10)}) -->`;
-  inFlightMarkers.set(reqMarker, Date.now() + 90000);
+  markers.set(reqMarker, Date.now() + 90000);
 
   if (typeof cfg.user_input === 'string' && cfg.user_input.trim()) {
     cfg.user_input = shieldTextContent(cfg.user_input, {
@@ -281,7 +301,7 @@ export function shieldGenerateConfig(rawCfg, options = {}) {
   return {
     config: cfg,
     release() {
-      inFlightMarkers.delete(reqMarker);
+      getInFlightMarkers().delete(reqMarker);
     },
   };
 }
@@ -293,14 +313,15 @@ export function shieldGenerateConfig(rawCfg, options = {}) {
 export function handleTerminalShieldSettingsReady(data) {
   pruneExpiredMarkers();
   if (!isJbEnhanceEnabled()) return;
-  if (inFlightMarkers.size === 0 || !data || typeof data !== 'object' || !Array.isArray(data.messages)) {
+  const markers = getInFlightMarkers();
+  if (markers.size === 0 || !data || typeof data !== 'object' || !Array.isArray(data.messages)) {
     return;
   }
   const allText = data.messages
     .map((m) => (typeof m?.content === 'string' ? m.content : ''))
     .join('\n');
   let matched = false;
-  for (const marker of inFlightMarkers.keys()) {
+  for (const marker of markers.keys()) {
     if (allText.includes(marker)) {
       matched = true;
       break;

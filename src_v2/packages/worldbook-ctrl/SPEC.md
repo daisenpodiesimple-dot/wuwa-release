@@ -22,6 +22,7 @@
 | **全局变量（UI 外观与简繁）** | `wuwa_wb_ui_dark`, `wuwa_wb_ui_size`, `wuwa_wb_simp_trad` | `00-config-state.js` L60-L123 | 分别存储悬浮窗深浅色（默认 `true`）、大小模式（`'large' \| 'small'`）、赛博简繁模式（`'simp' \| 'trad'`） |
 | **全局变量（MVU 简约镜像）** | `statusBarSettings.minimalMode` | `00-config-state.js` L126-L134, L629-L674 | **只读镜像**（由状态栏/开场白写入）；每 6s 心跳核对世界书 `[默认]`/`[精简]` 条目，不一致时自动互斥切换 |
 | **全局变量（蓝灯记忆）** | `wuwa_auto_blue_uids`, `wuwa_manual_blue_uids` | `00-config-state.js` L137-L157 | 分别持久化脚本根据 `剧情显示` 自动升级为 `constant` 的条目 UID 与用户手动设为常驻蓝灯的条目 UID |
+| **跨包联动桥与聊天变量** | `WUWA_WB_CTRL`、`wuwa_temp_jump_blue`、`wuwa:wb-temp-summaries-changed` | `core/jump-summary-bridge.js`、`core/state.js`、`index.js` | 挂载冻结 API 对象 `{ activateTempJumpSummaries, clearTempJumpSummaries, getTempJumpSummaryState }`（`teardown()` 安全清理）；将临时抬升梗概蓝灯状态持久化至聊天变量 `wuwa_temp_jump_blue` 并在激活/恢复时向宿主派发事件 |
 | **全局变量（Pro 队列与淘汰）** | `wuwa_max_pro_count`, `wuwa_pinned_chars`, `wuwa_manual_pro_chars`, `wuwa_temp_lite_chars`, `wuwa_manual_pro_seen_present`, `wuwa_temp_lite_seen_present`, `wuwa_next_event_seen`, `wuwa_next_event_evicted_at` | `00-config-state.js` L368-L379, `01-scan-engine.js` L19-L42, L430-L550 | 完整驱动 Pro/Lite 惰性淘汰队列、手动 Pro 离场降级、暂时 Lite 离场解锁与下一事件节点 3 分钟宽限期（空数组/空对象使用 `_.unset` 彻底删除防深合并残留，且 `nextEvent` 快照无变化时跳过写盘） |
 | **聊天与楼层变量读取** | `chat.主角档案.模式`, `message(-1).stat_data.{剧情显示, 即将进行的下一个事件节点, 女性角色, NPC漂泊者.是否存在}`, `getChatMessages(-1)` | `00-config-state.js` L201-L224, L1036-L1055, `01-scan-engine.js` L44-L51, L716-L746 | 读取角色在场状态、好感度、自定义漂泊者屏蔽判定、0 楼强制同步与剧情/梗概激活扫描文本 |
 | **世界书串行写队列** | `wbWriteQueue` → `updateWorldbookWith(book, updater, { render: 'immediate' })` | `01-scan-engine.js` L857-L903 | 所有自动心跳合并写与手动/防抖写统一串行排队，杜绝并发深克隆导致更新丢失或内存峰值 |
@@ -40,9 +41,9 @@
      - **双关跳过**：Pro 与 Lite 均被用户在「条目」页手动关闭的角色，自动扫描完全跳过不自动开启；
      - **七类优先级池**：`pinned`（永久 Pro，不占名额）> `manualPro`（LIFO 占名额，经历在场→离场后自动降级）> 合并候选池（`autoCandidate` 在场优先 > `nextEventCandidate` 下一节点预告，同级按好感度降序、同名 A→Z 保留 Z→A 淘汰；若下一节点命中漂泊者且 `NPC漂泊者.是否存在 === false` 则拒绝匹配）> `absentSticky`（不在场粘性 Pro）> `evictedNextEvent`（预告消失后给予 `3 分钟` 宽限期，超时未登场强制打入 `absentLite`）> `tempLite`（手动降级在场角色，经历在场→离场后自动解除）> `absentLite`；
      - **防全灭与防关置顶保护（`shouldAbortChange`）**：严禁自动关闭 `isPinned` 角色；当前非置顶 Pro 数 `> 0` 且变更后将变为 `0` 时自动拦截忽略。
-2. **剧情（✍️）与梗概（🎬️）三态激活与自动蓝灯（`core/worldbook-ops.js`）**：
-   - 三态判定：`manualBlue`（🔵常驻，用户手动锁定）> `autoBlue`（🔷自动，`剧情显示` 命中关键词，按 stories 优先 + 名称排序仅保留唯一 1 条写回 `constant`，失配或关闭自动模式时自动降回 `selective`）> `green`（⚡绿灯，`剧情显示 + 即将进行的下一个事件节点` 命中关键词）；
-   - 首次启动执行 `cleanupResidualAutoBlue`（修复旧版漏传 `roundWb` 形参隐患）：将不在 `manualBlueUids` 中却残留 `constant` 的当前简繁模式剧情/梗概词条降回 `selective`。
+2. **剧情（✍️）与梗概（🎬️）四态激活与自动/临时蓝灯（`core/worldbook-ops.js`、`core/blue-strategy-sync.js`、`core/jump-summary-bridge.js`）**：
+   - 四态判定：`manualBlue`（🔵常驻，用户手动锁定）> `tempBlue`（🔷临时，跨版本跳转跳过梗概临时抬升，受保护不被自动降绿，过完指定轮次 `currentDepth >= expireAtDepth` 或手动调用 `clearTempJumpSummaries` 后自动恢复 `selective`）> `autoBlue`（🔷自动，`剧情显示` 命中关键词，按 stories 优先 + 名称排序仅保留唯一 1 条写回 `constant`，失配或关闭自动模式时自动降回 `selective`）> `green`（⚡绿灯，`剧情显示 + 即将进行的下一个事件节点` 命中关键词）；
+   - 首次启动执行 `cleanupResidualAutoBlue`（修复旧版漏传 `roundWb` 形参隐患）：将不在 `manualBlueUids` 与 `tempJumpBlue.uids` 中却残留 `constant` 的当前简繁模式剧情/梗概词条降回 `selective`。
 3. **赛博简繁同步与 MVU 简约/默认同步（每 6s 低频共享世界书快照）**：
    - 简繁模式以「`術語糾正`」词条 `enabled` 为世界书真实状态 ground truth（开=繁，关=简），与 `SWITCHER_STATE.simpTradMode` 不一致时自动全量修正（含开关「游戏术语表/術語表/術語糾正」）；
    - MVU 模式读取全局 `statusBarSettings.minimalMode`，确保 `[默认]` 与 `[精简]` 词条严格互斥。
@@ -74,7 +75,8 @@
 15. `ui/other-entries-tab.js`：`📖 条目` 标签页固定顶栏与两级折叠双列分类树渲染。
 16. `ui/other-entries-events.js`：`📖 条目` 标签页即时 DOM 搜索过滤、分组全开/全关、单条乐观开关与检测按钮交互。
 17. `ui/switcher-panel.js`：`#wb-switcher-panel` 主框架、简繁切换、自动模式/悬浮窗/上限设置/新手教程与标签页路由。
-18. `index.js`：入口装配、`mountSingletonRuntime('worldbook-ctrl', ...)` 幂等 `teardown` 热重载清理、酒馆脚本按钮挂载与 3s 心跳启动。
+18. `core/jump-summary-bridge.js`：跨版本跳转临时梗概蓝灯激活/恢复/到期回收与 `WUWA_WB_CTRL` 宿主契约发布。
+19. `index.js`：入口装配、`mountSingletonRuntime('worldbook-ctrl', ...)` 幂等 `teardown` 热重载清理、酒馆脚本按钮挂载与 3s 心跳启动。
 
 ---
 

@@ -11,7 +11,8 @@ import {
   BOUNTY_REGION_MAP,
 } from '../data/bounty-prompts.js';
 import { getCharRegions } from '../data/char-regions.js';
-import { apiGetVariables } from './host-env.js';
+import { readMvuSnapshot } from './services/mvu-bridge.js';
+import { clampInt, shuffleArray } from './services/text-id-kit.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace, getDisplayName } from './time-quote.js';
 import { getUnlockedMomentFriends } from './moments-planner.js';
@@ -30,7 +31,7 @@ export function buildBountyThinkingMessages() {
 export function sampleRegionKeywords(pool, maxCount = 12) {
   const arr = Array.isArray(pool) ? pool.filter(Boolean) : [];
   if (arr.length <= maxCount) return arr.slice();
-  return arr.slice().sort(() => Math.random() - 0.5).slice(0, maxCount);
+  return shuffleArray(arr).slice(0, maxCount);
 }
 
 export function sampleBountyReferenceKeywords(ctx, localCount = 12, crossCount = 4) {
@@ -114,7 +115,7 @@ function weightedPickWithoutReplacement(pool, count, weightFn) {
  * 抽样当地委托候选角色池（不锁死单条槽位，交由 AI 自主挑选角色与搭配叙事原型）
  */
 export function sampleBountyCandidatePool(ctx, { refCharCount = 4, allowFutureSpoiler = true } = {}) {
-  const limit = Math.max(0, Math.min(10, Math.round(Number(refCharCount) ?? 4)));
+  const limit = clampInt(refCharCount, 0, 10, 4);
   const pw = getCurrentPlotWeight();
   const unlockedList = getUnlockedMomentFriends({ genderFilter: 'all' });
   const unlockedSet = new Set(unlockedList);
@@ -140,7 +141,7 @@ export function sampleBountyCandidatePool(ctx, { refCharCount = 4, allowFutureSp
     };
   }
 
-  const mvuRoles = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data?.['角色'] || {};
+  const mvuRoles = readMvuSnapshot(-1).statData?.['角色'] || {};
   const allLogs = getFeixunLogs();
   const weightOf = (k) => {
     const onScene = mvuRoles[k]?.['是否在场'] === true ? 1.5 : 1.0;

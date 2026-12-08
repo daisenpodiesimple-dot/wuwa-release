@@ -1,11 +1,13 @@
 /**
  * @file oracle-settings-ui.js
- * @description 神鱼设置独立二级页（巡检状态监视框、频率、楼数、聊天上下文条数、章节范围、人格与首次自动检查提示框）
+ * @description 神鱼设置独立二级页（接入 createSettingsBinder、confirmDialog、showToast 与 DisposableStore）
  */
 
-import { getJQ, notify, hostConfirm, apiGetLastMessageId } from '../core/host-env.js';
+import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
+import { getHostDoc, apiGetLastMessageId } from '../core/host-env.js';
 import { uiHooks } from '../core/state.js';
 import {
+  DEFAULT_ORACLE_CONFIG,
   getOracleConfig,
   saveOracleConfig,
   clearOracleLogs,
@@ -13,147 +15,162 @@ import {
   saveOracleChatMeta,
 } from '../core/oracle-engine.js';
 import { clearOracleUndoStack } from '../core/oracle-mvu-patch.js';
+import { confirmDialog } from './kit/dialog.js';
+import { createSettingsBinder } from './kit/settings-form.js';
+import { showToast } from './kit/toast.js';
 import { openOverlayView } from './shell-layout.js';
-import { fxPaintSliders, bindNumEdit } from './settings-modals-ui.js';
 
-function renderOracleMonitor(p$, cfg) {
-  const $mon = p$('#fx-ora-monitor');
-  if (!$mon.length) return;
+let settingsBinder = null;
+let fallbackSettingsStore = null;
+let fallbackTipStore = null;
+
+function renderOracleMonitor(doc, cfg) {
+  const monEl = doc?.getElementById('fx-ora-monitor');
+  if (!monEl) return;
   const curFloor = Math.max(0, apiGetLastMessageId());
   const meta = getOracleChatMeta() || {};
   const lastFloor = Number(meta.lastAutoFloor) || 0;
-  const interval = Math.max(3, Math.min(30, Number(cfg.autoCheckInterval) || 10));
+  const interval = Math.max(3, Math.min(30, Number(cfg?.autoCheckInterval) || 10));
   const lastText = lastFloor > 0 ? `第 ${lastFloor} 楼` : '尚未检查';
-  const nextText =
-    cfg.autoCheckEnabled === false
-      ? '已关闭自动检查'
-      : `第 ${Math.max(3, lastFloor + interval)} 楼`;
-  $mon.html(
+  const nextText = cfg?.autoCheckEnabled === false ? '已关闭自动检查' : `第 ${Math.max(3, lastFloor + interval)} 楼`;
+  monEl.innerHTML =
     `<span class="mm-k">当前楼层</span><b>第 ${curFloor} 楼</b><span class="mm-sep">·</span>` +
     `<span class="mm-k">上次检查</span><b>${lastText}</b><br>` +
-    `<span class="mm-k">下次检查</span><b>${nextText}</b>`
-  );
+    `<span class="mm-k">下次检查</span><b>${nextText}</b>`;
+}
+
+function createOracleBinder(store = null, doc = getHostDoc()) {
+  return createSettingsBinder({
+    root: '#fx-view-set-oracle',
+    doc,
+    disposables: store,
+    load: getOracleConfig,
+    defaults: DEFAULT_ORACLE_CONFIG,
+    save: async (next) => {
+      await saveOracleConfig(next);
+    },
+    onSync: (cfg) => {
+      renderOracleMonitor(doc || getHostDoc(), cfg);
+    },
+    onChange: (next) => {
+      renderOracleMonitor(doc || getHostDoc(), next);
+      uiHooks.renderOracleView?.();
+    },
+    fields: {
+      autoCheckEnabled: { selector: '#fx-ora-cfg-auto', type: 'checkbox', defaultValue: true },
+      autoCheckInterval: {
+        selector: '#fx-ora-cfg-interval', numberSelector: '#val-orainterval',
+        type: 'range', min: 3, max: 30, step: 1, defaultValue: 10,
+      },
+      recentFloors: {
+        selector: '#fx-ora-cfg-floors', numberSelector: '#val-orafloors',
+        type: 'range', min: 0, max: 10, step: 1, defaultValue: 5,
+      },
+      oracleHistoryCount: {
+        selector: '#fx-ora-cfg-history', numberSelector: '#val-orahistory',
+        type: 'range', min: 0, max: 30, step: 1, defaultValue: 6,
+      },
+      versionWindow: {
+        selector: '#fx-ora-cfg-win', type: 'select', defaultValue: 1,
+        transformLoad: (v) => String(v === 2 ? 2 : 1),
+        transformSave: (v) => (parseInt(v, 10) === 2 ? 2 : 1),
+      },
+      personaId: {
+        selector: '#fx-ora-cfg-persona', type: 'select', defaultValue: 'leviathan',
+        toggleTarget: '#fx-ora-custom-persona-row',
+        visibleWhen: (st) => (st?.personaId || 'leviathan') === 'custom',
+        visibleDisplay: 'flex',
+      },
+      customPersonaText: { selector: '#fx-ora-cfg-custom-persona', type: 'text', trim: true, defaultValue: '' },
+    },
+  });
 }
 
 export function syncOracleAutoCheckTip() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const $tip = p$('#fx-ora-autocheck-tip');
-  if (!$tip.length) return;
+  const doc = getHostDoc();
+  const tipEl = doc?.getElementById('fx-ora-autocheck-tip');
+  if (!tipEl) return;
   const cfg = getOracleConfig();
   const meta = getOracleChatMeta() || {};
-  const show = Boolean(
-    cfg.autoCheckEnabled !== false &&
-    !cfg.autoCheckPromptDismissed &&
-    meta.autoCheckDoneOnce
-  );
+  const show = Boolean(cfg.autoCheckEnabled !== false && !cfg.autoCheckPromptDismissed && meta.autoCheckDoneOnce);
   if (!show) {
-    $tip.hide();
+    tipEl.style.display = 'none';
     return;
   }
   const interval = Math.max(3, Math.min(30, Number(cfg.autoCheckInterval) || 10));
-  p$('#fx-ora-autocheck-text').text(
-    `每 ${interval} 楼在 AI 回复结束后自动核对一次剧情。保留可减少偏移，关闭可节省 Token。`
-  );
-  $tip.show();
+  const txtEl = doc.getElementById('fx-ora-autocheck-text');
+  if (txtEl) txtEl.textContent = `每 ${interval} 楼在 AI 回复结束后自动核对一次剧情。保留可减少偏移，关闭可节省 Token。`;
+  tipEl.style.display = '';
 }
 
-export function bindOracleAutoCheckTipEvents() {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-view-oracle').on('click', '[data-ora-tip]', async function (e) {
-    e.stopPropagation();
-    const act = p$(this).attr('data-ora-tip');
+export function bindOracleAutoCheckTipEvents(disposables = null) {
+  const doc = getHostDoc();
+  const viewEl = doc?.getElementById('fx-view-oracle');
+  if (!viewEl) return;
+  if (!disposables?.add) {
+    if (fallbackTipStore) fallbackTipStore.dispose();
+    fallbackTipStore = new DisposableStore();
+  }
+  const store = disposables?.add ? disposables : fallbackTipStore;
+  store.listen(viewEl, 'click', async (ev) => {
+    const tipBtn = asElement(ev.target)?.closest?.('[data-ora-tip]');
+    if (!tipBtn || !viewEl.contains(tipBtn)) return;
+    ev.stopPropagation();
+    const act = tipBtn.getAttribute('data-ora-tip') || '';
     const disable = act === 'disable';
-    await saveOracleConfig({
-      autoCheckPromptDismissed: true,
-      ...(disable ? { autoCheckEnabled: false } : {}),
-    });
+    await saveOracleConfig({ autoCheckPromptDismissed: true, ...(disable ? { autoCheckEnabled: false } : {}) });
     await saveOracleChatMeta({ autoCheckDoneOnce: false });
-    p$('#fx-ora-autocheck-tip').hide();
+    const tipEl = doc.getElementById('fx-ora-autocheck-tip');
+    if (tipEl) tipEl.style.display = 'none';
     if (act !== 'dismiss') {
-      notify('info', disable ? '已关闭定期自动检查剧情，可在设置中重新开启' : '已保留定期自动检查剧情', undefined, '故事神鱼');
+      showToast(disable ? '已关闭定期自动检查剧情，可在设置中重新开启' : '已保留定期自动检查剧情', { type: 'info' });
     }
   });
 }
 
 export function fillOracleSettingsUI() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const cfg = getOracleConfig();
-  p$('#fx-ora-cfg-auto').prop('checked', cfg.autoCheckEnabled !== false);
-  p$('#fx-ora-cfg-interval').val(cfg.autoCheckInterval ?? 10);
-  p$('#val-orainterval').val(cfg.autoCheckInterval ?? 10);
-  p$('#fx-ora-cfg-floors').val(cfg.recentFloors ?? 5);
-  p$('#val-orafloors').val(cfg.recentFloors ?? 5);
-  p$('#fx-ora-cfg-history').val(cfg.oracleHistoryCount ?? 6);
-  p$('#val-orahistory').val(cfg.oracleHistoryCount ?? 6);
-  p$('#fx-ora-cfg-win').val(String(cfg.versionWindow === 2 ? 2 : 1));
-  const pid = cfg.personaId || 'leviathan';
-  p$('#fx-ora-cfg-persona').val(pid);
-  p$('#fx-ora-cfg-custom-persona').val(cfg.customPersonaText || '');
-  p$('#fx-ora-custom-persona-row').toggle(pid === 'custom');
-  renderOracleMonitor(p$, cfg);
+  if (!settingsBinder) settingsBinder = createOracleBinder(fallbackSettingsStore);
+  settingsBinder.sync();
 }
 
 export function openOracleSettingsView() {
   openOverlayView('set-oracle', {
     beforeSync: fillOracleSettingsUI,
-    afterSync: fxPaintSliders,
+    afterSync: () => settingsBinder?.paintSliders(),
   });
 }
 
-async function persistOracleSettingsFromUI() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const interval = Math.max(3, Math.min(30, parseInt(p$('#fx-ora-cfg-interval').val(), 10) || 10));
-  const rawFloors = parseInt(p$('#fx-ora-cfg-floors').val(), 10);
-  const recentFloors = Number.isFinite(rawFloors) ? Math.max(0, Math.min(10, rawFloors)) : 5;
-  const rawHistory = parseInt(p$('#fx-ora-cfg-history').val(), 10);
-  const oracleHistoryCount = Number.isFinite(rawHistory) ? Math.max(0, Math.min(30, rawHistory)) : 6;
-  const versionWindow = parseInt(p$('#fx-ora-cfg-win').val(), 10) === 2 ? 2 : 1;
-  const personaId = String(p$('#fx-ora-cfg-persona').val() || 'leviathan');
-  const customPersonaText = String(p$('#fx-ora-cfg-custom-persona').val() || '').trim();
+export function bindOracleSettingsEvents(disposables = null) {
+  const doc = getHostDoc();
+  const rootEl = doc?.getElementById('fx-view-set-oracle');
+  if (!rootEl) return;
+  if (!disposables?.add) {
+    if (fallbackSettingsStore) fallbackSettingsStore.dispose();
+    fallbackSettingsStore = new DisposableStore();
+  }
+  const store = disposables?.add ? disposables : fallbackSettingsStore;
+  settingsBinder = createOracleBinder(store, doc);
+  store.add(() => { settingsBinder = null; });
 
-  const saved = await saveOracleConfig({
-    autoCheckEnabled: p$('#fx-ora-cfg-auto').is(':checked'),
-    autoCheckInterval: interval,
-    recentFloors,
-    oracleHistoryCount,
-    versionWindow,
-    personaId,
-    customPersonaText,
+  // 防止冒泡到遗留 #fx-main-panel 步进委托导致双倍增减
+  store.listen(rootEl, 'click', (ev) => {
+    if (asElement(ev.target)?.closest?.('.fx-num-up, .fx-num-dn')) ev.stopPropagation();
   });
-  renderOracleMonitor(p$, saved);
-  uiHooks.renderOracleView?.();
-}
 
-export function bindOracleSettingsEvents() {
-  const p$ = getJQ();
-  if (!p$) return;
-
-  bindNumEdit('fx-ora-cfg-interval', 'val-orainterval', 3, 30, false);
-  bindNumEdit('fx-ora-cfg-floors', 'val-orafloors', 0, 10, false);
-  bindNumEdit('fx-ora-cfg-history', 'val-orahistory', 0, 30, false);
-
-  const $view = p$('#fx-view-set-oracle');
-  $view
-    .on('change', '#fx-ora-cfg-auto, #fx-ora-cfg-interval, #val-orainterval, #fx-ora-cfg-floors, #val-orafloors, #fx-ora-cfg-history, #val-orahistory, #fx-ora-cfg-win', () => {
-      persistOracleSettingsFromUI().catch(() => {});
-    })
-    .on('change', '#fx-ora-cfg-persona', function () {
-      const pid = String(p$(this).val() || 'leviathan');
-      p$('#fx-ora-custom-persona-row').toggle(pid === 'custom');
-      persistOracleSettingsFromUI().catch(() => {});
-    })
-    .on('change', '#fx-ora-cfg-custom-persona', () => {
-      persistOracleSettingsFromUI().catch(() => {});
-    })
-    .on('click', '#fx-ora-btn-clear-logs', async () => {
-      if (!hostConfirm('确定清空当前聊天的故事神鱼记录吗？')) return;
+  const clearBtn = rootEl.querySelector('#fx-ora-btn-clear-logs');
+  if (clearBtn) {
+    store.listen(clearBtn, 'click', async () => {
+      const ok = await confirmDialog({
+        title: '清空神鱼记录',
+        message: '确定清空当前聊天的故事神鱼记录吗？',
+        confirmText: '清空',
+        danger: true,
+      });
+      if (!ok) return;
       await clearOracleLogs();
       await clearOracleUndoStack();
       uiHooks.renderOracleView?.();
-      notify('success', '已清空当前聊天的神鱼记录', undefined, '故事神鱼');
+      showToast('已清空当前聊天的神鱼记录', { type: 'success' });
     });
+  }
 }

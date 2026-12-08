@@ -4,14 +4,31 @@
  */
 
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
-import { readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
-import {
-  getHostWin,
-  resolveApiFn,
-  apiGetChatMessages,
-  apiGetLastMessageId,
-} from './host-env.js';
+import { compareVersionStr } from '../../../shared/contracts/companion.js';
+import { apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxResolveTargetWb } from './worldbook-sync.js';
+import {
+  loadBoundWorldbookEntries,
+  prepareEjsContext,
+  renderEjsText,
+} from './services/worldbook-ejs.js';
+import {
+  KEY_VER_PART_RE,
+  STORY_NAME_RE,
+  buildSystemInternalStateBlock,
+  cleanEntryTitle,
+  collectEntryKeys,
+  formatBriefAnchor,
+  matchCompanionByStep,
+  parseStoryAnchorContent,
+  resolveCurrentChapterInfo,
+} from './oracle-wb-helpers.js';
+
+export {
+  buildSystemInternalStateBlock,
+  parseStoryAnchorContent,
+  resolveCurrentChapterInfo,
+};
 
 const GH_CDN_ROOT =
   'https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/';
@@ -25,113 +42,19 @@ export function getOraclePersonaAvatarUrl(personaId) {
   return LEVIATHAN_COLOR_URL;
 }
 
-const STORY_NAME_RE = /✍️\s*v(\d+)\.(\d+)[\s_]*[Pp](?:art\s*)?(\d+)\s*(?:[：:]|\s+)\s*(.+)$/;
-const KEY_VER_PART_RE = /v(\d+)\.(\d+)[\s_]*[Pp](?:art\s*)?(\d+)/i;
-
-function cleanEntryTitle(raw) {
-  return String(raw || '')
-    .replace(/^(?:\(简\)|（简）|\(繁\)|（繁）)\s*/, '')
-    .replace(/^🌙\s*/, '')
-    .replace(/\s*\[@[^\]]+\]\s*$/, '')
-    .replace(/(?:[\s_]+@[^\s\]]+|@[^\s\])）]+)\s*$/, '')
-    .replace(/\s*（(上|中|下)）/g, ' ($1)')
-    .trim();
-}
-
-function collectEntryKeys(entry) {
-  const raw = [];
-  if (Array.isArray(entry?.strategy?.keys)) raw.push(...entry.strategy.keys);
-  if (Array.isArray(entry?.keys)) raw.push(...entry.keys);
-  if (Array.isArray(entry?.key)) raw.push(...entry.key);
-  return raw
-    .map((k) => {
-      if (k instanceof RegExp) return k.source;
-      if (typeof k === 'string') return k.replace(/^\/|\/[gimsuy]*$/g, '');
-      return '';
-    })
-    .filter(Boolean);
-}
-
 export async function readBoundWorldbookEntries() {
   const bookName = fxResolveTargetWb();
   if (!bookName) return { bookName: '', entries: [] };
-
-  const getWb = resolveApiFn('getWorldbook');
-  if (getWb) {
-    try {
-      const list = await getWb(bookName);
-      if (Array.isArray(list)) return { bookName, entries: list };
-    } catch { /* fallback */ }
-  }
-
-  const hw = getHostWin();
-  const th = globalThis.TavernHelper || hw?.TavernHelper;
-  if (th && typeof th.getLorebookEntries === 'function') {
-    try {
-      const list = await th.getLorebookEntries(bookName);
-      if (Array.isArray(list)) return { bookName, entries: list };
-    } catch { /* ignore */ }
-  }
-  return { bookName, entries: [] };
+  const { entries } = await loadBoundWorldbookEntries({ bookNames: [bookName] });
+  return { bookName, entries };
 }
 
-export async function renderWorldbookEjs(rawContent, statData = null) {
+export async function renderWorldbookEjs(rawContent, statData = null, ejsCtx = null) {
   const text = String(rawContent || '');
   if (!text || !text.includes('<%')) return text;
-  const hw = getHostWin();
-  if (hw?.EjsTemplate && typeof hw.EjsTemplate.evalTemplate === 'function') {
-    try {
-      const ejsCtx = await hw.EjsTemplate.prepareContext();
-      const curStat = statData || readLatestMvuData(-1)?.stat_data || null;
-      if (curStat) ejsCtx.mvu = curStat;
-      const out = await hw.EjsTemplate.evalTemplate(text, ejsCtx);
-      if (typeof out === 'string' && out.trim()) return out.trim();
-    } catch (e) {
-      console.warn('[终端·故事神鱼] EJS 渲染异常，启用纯文本兜底:', e);
-    }
-  }
-  return text.replace(/<%[\s\S]*?%>/g, '').trim();
-}
-
-function extractSection(text, headerRe) {
-  const m = headerRe.exec(text);
-  if (!m) return '';
-  const start = m.index + m[0].length;
-  const rest = text.slice(start);
-  const next = rest.search(/\n(?:\[[^\]]{2,20}\]|::\s*主[线線]事件|---+|#{1,3}\s+)/);
-  return (next >= 0 ? rest.slice(0, next) : rest).trim();
-}
-
-export function parseStoryAnchorContent(entry) {
-  const text = String(entry?.content || '');
-  const coreGoal = extractSection(text, /\[章[节節]核心目[标標]\]/i).slice(0, 360);
-  const preState = extractSection(text, /\[章[节節]前置[状狀][态態]\]/i).slice(0, 300);
-  const endCondition = extractSection(text, /\[章[节節][终終]止[条條]件\]/i).slice(0, 320);
-
-  let expectedLocation = '';
-  const locMatch = preState.match(/(?:[-*•]\s*)?(?:预期|預期|初始|所在)?地[点點](?:\/环[境境])?[:：]\s*([^\n]+)/);
-  if (locMatch) expectedLocation = locMatch[1].trim();
-
-  const events = [];
-  const evRe = /::\s*主[线線]事件\s*([^\n:：]{1,60}?)\s*::/g;
-  const evMatches = [...text.matchAll(evRe)];
-  for (let i = 0; i < evMatches.length; i++) {
-    const cur = evMatches[i];
-    const nextStart = i + 1 < evMatches.length ? evMatches[i + 1].index : text.length;
-    const block = text.slice(cur.index + cur[0].length, nextStart);
-    const title = cur[1].trim();
-    const summaries = [];
-    const ovMatch = block.match(/(?:^|\n)\s*>\s*事件概[况況][:：]?\s*\n([\s\S]*?)(?=\n\s*(?:>|\[|::|---)|$)/);
-    if (ovMatch) {
-      for (const ln of ovMatch[1].split(/\r?\n/)) {
-        const t = ln.replace(/^\s*[-*•>]\s*/, '').trim();
-        if (t) summaries.push(t);
-      }
-    }
-    events.push({ index: i + 1, title, summaries: summaries.slice(0, 6) });
-  }
-
-  return { coreGoal, preState, expectedLocation, events, endCondition };
+  const out = await renderEjsText(text, { statData, ejsCtx, stripTagsOnError: true });
+  const trimmed = String(out || '').trim();
+  return trimmed || text.replace(/<%[\s\S]*?%>/g, '').trim();
 }
 
 export async function loadStoryWorldbookCatalog() {
@@ -168,6 +91,7 @@ export async function loadStoryWorldbookCatalog() {
     const isTrad = /\(繁\)|（繁）/.test(rawName);
     const enabled = entry?.enabled !== false;
     const score = (enabled ? 4 : 0) + (isTrad ? 0 : 2) + (entry?.content ? 1 : 0);
+    const compInfo = matchCompanionByStep(version, part, title);
 
     const prev = byKey.get(key);
     if (!prev || score > prev._score) {
@@ -180,6 +104,8 @@ export async function loadStoryWorldbookCatalog() {
         title: title || key,
         rawName,
         enabled,
+        isCompanion: compInfo.isCompanion,
+        companionCharacter: compInfo.character,
         content: String(entry?.content || ''),
         _score: score,
         anchor: parseStoryAnchorContent(entry),
@@ -190,55 +116,13 @@ export async function loadStoryWorldbookCatalog() {
   const list = [...byKey.values()].sort(
     (a, b) => a.major * 10000 + a.minor * 100 + a.part - (b.major * 10000 + b.minor * 100 + b.part)
   );
-  return { bookName, entries, list, byKey };
-}
-
-export function resolveCurrentChapterInfo(statData, storyMap, list) {
-  const isPostScript =
-    Boolean(statData?._storyState?.isPostScript) ||
-    String(statData?.剧情?.是否为后日谈 ?? '').toLowerCase() === 'true';
-  const display = String(statData?.剧情?.剧情显示 || statData?.剧情显示 || '').trim();
-  const dm = display.match(/v(\d+\.\d+)\s*(?:Part|P)\s*(\d+)/i);
-  if (dm) return { version: dm[1], part: parseInt(dm[2], 10) || 1, isPostScript, display };
-
-  const st = statData?._storyState;
-  if (st && Array.isArray(storyMap) && storyMap.length > 0) {
-    let idx = parseInt(st.majorVerIdx, 10);
-    if (st._anchorVer) {
-      const found = storyMap.findIndex((v) => v.version === st._anchorVer);
-      if (found >= 0) idx = found;
-    }
-    if (Number.isFinite(idx) && storyMap[idx]) {
-      const ver = storyMap[idx].version;
-      const partNum = (parseInt(st.partIdx, 10) || 0) + 1;
-      const disp = display || (isPostScript ? `v${ver} 后日谈` : `v${ver} Part ${partNum}`);
-      return { version: ver, part: partNum, isPostScript, display: disp };
-    }
-  }
-
-  if (list.length > 0) {
-    return {
-      version: list[0].version,
-      part: list[0].part,
-      isPostScript,
-      display: display || list[0].key,
-    };
-  }
-  return { version: '1.0', part: 1, isPostScript, display: display || 'v1.0 Part 1' };
-}
-
-function formatBriefAnchor(item, tag) {
-  const a = item.anchor;
-  const evNames = a.events.map((e) => e.title).slice(0, 8).join('、');
-  const loc = a.expectedLocation ? `｜地点：${a.expectedLocation.slice(0, 70)}` : '';
-  const goal = a.coreGoal ? `｜目标：${a.coreGoal.slice(0, 120)}` : '';
-  const end = a.endCondition ? `｜终止：${a.endCondition.slice(0, 90)}` : '';
-  return `- [${tag}] ${item.key} ${item.title}${loc}${goal}${evNames ? `｜事件：${evNames}` : ''}${end}`;
+  const mainlineList = list.filter((it) => !it.isCompanion);
+  return { bookName, entries, list, mainlineList, byKey };
 }
 
 export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKeys = null } = {}) {
   const storyMap = resolveActiveStoryMap([]);
-  const { bookName, list, byKey } = await loadStoryWorldbookCatalog();
+  const { bookName, list, mainlineList, byKey } = await loadStoryWorldbookCatalog();
   const cur = resolveCurrentChapterInfo(statData, storyMap, list);
   const currentKey = `v${cur.version} P${cur.part}`;
 
@@ -247,9 +131,10 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
     : null;
 
   if (customList && customList.length > 0) {
+    const ejsCtx = await prepareEjsContext(statData);
     const blocks = [];
     for (const item of customList) {
-      const fullText = await renderWorldbookEjs(item.content, statData);
+      const fullText = await renderWorldbookEjs(item.content, statData, ejsCtx);
       blocks.push(`=== [自选章节] ${item.key}：${item.title} ===\n${fullText}`);
     }
     return {
@@ -265,21 +150,25 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
   }
 
   const win = Math.max(1, Math.min(2, Number(windowSize) || 1));
-  const versionOrder = [];
-  const pushVer = (v) => { if (v && !versionOrder.includes(v)) versionOrder.push(v); };
-  storyMap.forEach((s) => pushVer(s?.version));
-  list.forEach((item) => pushVer(item.version));
-  pushVer(cur.version);
+  const versionSet = new Set();
+  storyMap.forEach((s) => { if (s?.version) versionSet.add(s.version); });
+  mainlineList.forEach((item) => { if (item?.version) versionSet.add(item.version); });
+  const currentItem = byKey.get(currentKey) || list.find((x) => x.version === cur.version) || null;
+  const anchorVer = (statData?._storyState?.activeCompanion || currentItem?.isCompanion)
+    ? (cur.mainlineVersion || cur.version)
+    : cur.version;
+  if (anchorVer && versionSet.size === 0) versionSet.add(anchorVer);
+  const versionOrder = [...versionSet].sort(compareVersionStr);
 
-  const curVerIdx = Math.max(0, versionOrder.indexOf(cur.version));
+  const rawCurVerIdx = versionOrder.indexOf(anchorVer);
+  const curVerIdx = rawCurVerIdx >= 0 ? rawCurVerIdx : Math.max(0, versionOrder.length - 1);
   const minIdx = Math.max(0, curVerIdx - win);
   const maxIdx = Math.min(versionOrder.length - 1, curVerIdx + win);
 
-  const currentItem = byKey.get(currentKey) || list.find((x) => x.version === cur.version) || null;
   const siblingItems = [];
   const pastItems = [];
   const futureItems = [];
-  for (const item of list) {
+  for (const item of mainlineList) {
     const vIdx = versionOrder.indexOf(item.version);
     if (vIdx < minIdx || vIdx > maxIdx || item === currentItem) continue;
     if (vIdx < curVerIdx) pastItems.push(item);
@@ -322,29 +211,6 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
     promptText: sections.join('\n\n'),
     catalog: list,
   };
-}
-
-export function buildSystemInternalStateBlock(statData) {
-  const storyMap = resolveActiveStoryMap([]);
-  const catalogLines = storyMap.map((v) => {
-    const cnt = Array.isArray(v?.parts) ? v.parts.length : 1;
-    return `v${v.version}: Part 1 ~ Part ${cnt}`;
-  });
-  const payload = {
-    _storyState: statData?._storyState || null,
-    剧情显示: statData?.剧情?.剧情显示 || statData?.剧情显示 || '',
-    剧情权重: statData?.剧情?.剧情权重 ?? statData?.剧情权重 ?? 0,
-    是否为后日谈: Boolean(statData?.剧情?.是否为后日谈 ?? statData?._storyState?.isPostScript),
-    指令当前值: {
-      推进剧情: statData?.指令?.推进剧情 ?? null,
-      跳转版本: statData?.指令?.跳转版本 ?? null,
-      跳转版本_选项: statData?.指令?.跳转版本_选项 ?? null,
-      修改后日谈模式为: statData?.指令?.修改后日谈模式为 ?? null,
-      重置高潮计数_角色名: statData?.指令?.重置高潮计数_角色名 ?? null,
-    },
-    可用章节目录: catalogLines,
-  };
-  return `<system_internal_state>\n${JSON.stringify(payload, null, 2)}\n</system_internal_state>`;
 }
 
 export async function renderCurrentStatusVariableBlock(statData) {

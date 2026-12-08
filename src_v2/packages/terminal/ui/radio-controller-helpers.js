@@ -1,0 +1,170 @@
+/**
+ * @file ui/radio-controller-helpers.js
+ * @description 先约电台根控制器辅助：唯一顶栏状态同步、主题色计算与状态快照构造
+ */
+
+import { uiState } from '../core/state.js';
+import { getFxGlobalConfig } from '../core/storage-config.js';
+import { showToast } from './kit/toast.js';
+import { hasAnyOpenOverlay } from './kit/overlay.js';
+import { getDefaultOverlayStack } from './kit/overlay-stack.js';
+import { ALL_CTX_HDR_BTNS_SEL } from './kit/view-routes.js';
+import { setHeaderState } from './shell/shell-header.js';
+
+const SEARCH_ICON_SVG =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>';
+
+const SETTINGS_ICON_SVG =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="12" cy="12" r="3"/>' +
+  '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.09H21a2 2 0 1 1 0 4h-.09c-.66.06-1.21.48-1.51 1.09z"/></svg>';
+
+export function isTypingTarget(el) {
+  if (!el || el.nodeType !== 1) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable) || Boolean(el.closest?.('[contenteditable]'));
+}
+
+export function applyTrackAccent(track, { hostPanelEl, viewEl, islandRootEl, utils }) {
+  const rgb = (Array.isArray(track?.accent) && track.accent.length >= 3)
+    ? track.accent.slice(0, 3)
+    : (track?.albumId ? utils.getAlbumAccent(track.albumId) : [250, 45, 72]);
+  const hex = `#${rgb.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+  const targets = hostPanelEl ? [hostPanelEl] : [viewEl, islandRootEl].filter(Boolean);
+  targets.forEach((el) => {
+    el.style.setProperty('--album-accent', hex);
+    el.style.setProperty('--album-accent-rgb', rgb.join(', '));
+  });
+}
+
+export function buildRadioStateSnapshot({ audio, catalogApi, configApi, libraryUI, nowPlayingUI, islandUI, appOpen, theme, activeLyric }) {
+  const cat = catalogApi.getCatalogState();
+  const cfg = configApi.getRadioConfig();
+  return {
+    track: audio.getCurrentTrack(),
+    isPlaying: audio.isPlaying,
+    isLoading: audio.isLoading,
+    currentTime: audio.audio?.currentTime || 0,
+    duration: audio.audio?.duration || 0,
+    bufferedRatio: audio.bufferedRatio,
+    volume: audio.getVolume(),
+    appOpen,
+    nowPlayingOpen: Boolean(nowPlayingUI?.isOpen()),
+    npMode: nowPlayingUI?.getMode() || 'cover',
+    activeTab: libraryUI?.getActiveTab() || 'home',
+    theme,
+    activeLyric,
+    islandState: islandUI?.getState() || 'idle',
+    catalogTrackCount: cat.tracks.length,
+    catalogAlbumCount: cat.albums.length,
+    mediaSource: cfg.mediaSource,
+    assetBaseUrl: configApi.getEffectiveRadioBaseUrl(cfg),
+  };
+}
+
+export function syncRadioShellHeader({ title = '先约电台', animateTitle = false, isSearchActive = false, onSearch, onSettings } = {}) {
+  if (uiState.activeOverlayView) return;
+  let hideBd = false;
+  try { hideBd = Boolean(getFxGlobalConfig().hide_backdrop); } catch { hideBd = false; }
+  setHeaderState({
+    title: title || '先约电台',
+    subtitle: '',
+    animateTitle: Boolean(animateTitle),
+    allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
+    visibleSelectors: ['#fx-back-btn'],
+    floatCloseVisible: hideBd,
+    actions: [
+      {
+        id: 'fx-radio-search-btn',
+        className: isSearchActive ? 'is-active' : '',
+        title: '搜索曲库',
+        ariaLabel: '搜索曲库',
+        iconHtml: SEARCH_ICON_SVG,
+        handler: onSearch,
+      },
+      {
+        id: 'fxRadioSettingsBtn',
+        title: '电台设置',
+        ariaLabel: '电台设置',
+        iconHtml: SETTINGS_ICON_SVG,
+        handler: onSettings,
+      },
+    ],
+  });
+}
+
+export function startRadioCloseExitAnimation({ viewEl, appEl, hostPanelEl, viaBack, islandEnabled, hasCurrentTrack, fromSwipe }) {
+  const topPx = viewEl ? (viewEl.offsetTop || hostPanelEl?.querySelector?.('.fx-header')?.offsetHeight || 68) : 68;
+  viewEl?.style?.setProperty('--fx-radio-top', `${topPx}px`);
+  const useBackSlide = Boolean(viaBack) || !islandEnabled || !hasCurrentTrack;
+  viewEl?.classList.add('is-exiting');
+  appEl?.classList.remove('launch-from-icon', 'launch-from-island');
+
+  if (fromSwipe && viewEl) {
+    viewEl.classList.remove('fx-radio-exit-back');
+    appEl?.classList.remove('exiting-to-island');
+    void viewEl.offsetWidth;
+    viewEl.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1)';
+    viewEl.style.transform = 'translate3d(100%, 0, 0)';
+    return;
+  }
+  viewEl?.classList.toggle('fx-radio-exit-back', useBackSlide);
+  appEl?.classList.add('exiting-to-island');
+}
+
+export function bindRadioAudioEvents({ audio, store, getDeps, onSyncTrack, onSyncPlay, emitState }) {
+  [
+    ['trackchange', (track) => { onSyncTrack(track); emitState(); }],
+    ['playstate', () => { onSyncPlay(); emitState(); }],
+    ['loading', onSyncPlay],
+    ['timeupdate', ({ currentTime, duration }) => {
+      const { nowPlayingUI, islandUI, lyricsUI } = getDeps();
+      nowPlayingUI?.updateProgress(currentTime, duration);
+      islandUI?.updateProgress(currentTime, duration);
+      lyricsUI?.updateByTime(currentTime);
+    }],
+    ['bufferupdate', ({ bufferedRatio }) => {
+      const { nowPlayingUI, islandUI } = getDeps();
+      nowPlayingUI?.updateBuffer(bufferedRatio);
+      islandUI?.updateBuffer(bufferedRatio);
+    }],
+    ['volumechange', ({ volume }) => { getDeps().nowPlayingUI?.updateVolumeUI(volume); emitState(); }],
+    ['queuechange', () => getDeps().nowPlayingUI?.renderQueue()],
+    ['modechange', () => getDeps().nowPlayingUI?.renderQueue()],
+    ['loaderror', () => showToast('音频加载失败', { type: 'warning', duration: 3800, actionText: '重试', onAction: () => audio.retryCurrent() })],
+  ].forEach(([ev, fn]) => store.add(audio.on(ev, fn)));
+}
+
+export function bindRadioKeyboardShortcuts({ doc, store, audio, isOpenOrExpanded, handleBack }) {
+  store.listen(doc, 'keydown', (e) => {
+    if (isTypingTarget(doc?.activeElement) || isTypingTarget(e.target)) return;
+    if (uiState.activeOverlayView || hasAnyOpenOverlay() || getDefaultOverlayStack().size() > 0) return;
+    if (!isOpenOrExpanded()) return;
+    if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); audio.togglePlay(); }
+    else if (e.key === 'Escape') { e.preventDefault(); handleBack(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); audio.prev(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); audio.next(); }
+  });
+}
+
+export function subscribeRadioRuntimeStores({ store, catalogApi, configApi, audio, initCfg, getDeps, paintAccent, emitState }) {
+  let [lastMediaSource, lastR2BaseUrl] = [initCfg.mediaSource, initCfg.r2BaseUrl];
+  store.add(catalogApi.subscribeRadioCatalog((snap) => {
+    const { libraryUI, nowPlayingUI } = getDeps();
+    libraryUI?.updateCatalog();
+    const cur = audio.getCurrentTrack();
+    const fresh = cur?.id ? snap?.trackById?.get?.(cur.id) : null;
+    if (fresh) { paintAccent(fresh); nowPlayingUI?.refreshTrackTags?.(fresh); }
+    emitState();
+  }));
+  store.add(configApi.subscribeRadioConfig((nextCfg) => {
+    const { nowPlayingUI, islandUI, libraryUI } = getDeps();
+    nowPlayingUI?.updateVolumeUI(nextCfg.volume);
+    islandUI?.setEnabled?.(nextCfg.islandEnabled !== false);
+    if (nextCfg.mediaSource !== lastMediaSource || nextCfg.r2BaseUrl !== lastR2BaseUrl) {
+      [lastMediaSource, lastR2BaseUrl] = [nextCfg.mediaSource, nextCfg.r2BaseUrl];
+      libraryUI?.refreshAll();
+    }
+  }));
+}

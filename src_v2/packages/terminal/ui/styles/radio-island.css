@@ -1,0 +1,205 @@
+/* ==========================================================================
+   先约电台 灵动岛 (#islandBackdrop / #dynamicIsland) 与入口联动动效
+   收起态：严格嵌入 24px 状态栏内 (top:2px, width:74px, height:20px)
+   展开态：--spring-island 数值弹性变形 (160px / 192px)，5 键底栏 + 5 柱纯 CSS 波形
+   ========================================================================== */
+
+#fx-main-panel.island-compact #fx-header-time { max-width: calc(50% - 58px); }
+
+#fx-main-panel .island-backdrop {
+  position: absolute; inset: 0; z-index: var(--fx-z-island-backdrop, 64); background: rgba(0, 0, 0, 0.3);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0.24s;
+}
+#fx-main-panel .island-backdrop.visible { opacity: 1; visibility: visible; pointer-events: auto; }
+
+#fx-main-panel .dynamic-island {
+  --island-exp-w: min(340px, calc(100% - 20px));
+  --island-exp-h: 160px;
+  position: absolute; top: 4px; left: 50%; width: 84px; height: 26px; border-radius: 13px;
+  transform: translateX(calc(-50% + var(--island-swipe-x, 0px))); z-index: var(--fx-z-island, 66);
+  background: rgba(12, 14, 20, 0.96); border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34); color: #ffffff; overflow: hidden; cursor: pointer;
+  font-family: var(--am-apple-font, inherit);
+  transition:
+    top 0.38s var(--spring-island),
+    width 0.38s var(--spring-island),
+    height 0.38s var(--spring-island),
+    border-radius 0.38s var(--spring-island),
+    opacity 0.22s ease,
+    box-shadow 0.34s ease,
+    transform 0.34s var(--spring-snappy),
+    visibility 0s linear 0s;
+  will-change: top, width, height, border-radius, transform;
+}
+#fx-main-panel .dynamic-island.has-lyric { --island-exp-h: 192px; }
+#fx-main-panel .dynamic-island::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.42s ease;
+  background: radial-gradient(circle at 18% 24%, rgba(var(--album-accent-rgb), 0.35), transparent 62%);
+}
+#fx-main-panel .dynamic-island::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 22%, transparent 52%, rgba(255, 255, 255, 0.03) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+  opacity: 0.2; transition: opacity 0.36s ease;
+}
+#fx-main-panel .dynamic-island.is-swiping {
+  transition:
+    top 0.38s var(--spring-island), width 0.38s var(--spring-island), height 0.38s var(--spring-island),
+    border-radius 0.38s var(--spring-island), box-shadow 0.34s ease, transform 0s;
+}
+#fx-main-panel .dynamic-island.state-idle,
+#fx-main-panel .dynamic-island:not(.state-compact):not(.state-expanded) {
+  opacity: 0; visibility: hidden; pointer-events: none; width: 60px; height: 18px; border-radius: 10px;
+  transform: translateX(-50%) scale(0.55);
+  transition:
+    top 0.32s ease, width 0.32s ease, height 0.32s ease,
+    opacity 0.2s ease, transform 0.26s ease, visibility 0s linear 0.22s;
+}
+
+/* 收起态：严格缩进 24px 通知栏内，74x20 窄紧凑 0 越界 */
+@keyframes islandAbsorbPop {
+  0% { transform: translateX(-50%) scale(0.94); }
+  38% { transform: translateX(-50%) scaleX(1.14) scaleY(1.15); }
+  70% { transform: translateX(-50%) scale(0.97); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+#fx-main-panel .dynamic-island.state-compact {
+  top: 4px; width: 92px; height: 26px; border-radius: 13px; opacity: 1; visibility: visible; pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 0 14px rgba(var(--album-accent-rgb), 0.22);
+}
+#fx-main-panel .dynamic-island.state-compact::after { opacity: 0.52; }
+#fx-main-panel .dynamic-island.state-compact.island-absorb { animation: islandAbsorbPop 0.58s var(--spring-island); }
+#fx-main-panel .dynamic-island.state-compact:active { transform: translateX(-50%) scale(0.95); }
+
+#fx-main-panel .island-compact-view {
+  position: absolute; inset: 0; padding: 3px 9px 3px 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 7px;
+  opacity: 0; transform: scale(0.84); pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.28s var(--spring-snappy);
+}
+#fx-main-panel .dynamic-island.state-compact .island-compact-view {
+  opacity: 1; transform: scale(1); pointer-events: auto;
+  transition: opacity 0.22s ease 0.08s, transform 0.34s var(--spring-snappy) 0.06s;
+}
+#fx-main-panel .island-mini-cover { width: 19px; height: 19px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
+
+/* 展开态：真弹簧撑开，含专辑氛围光晕（0 实时 backdrop-filter） */
+#fx-main-panel .dynamic-island.state-expanded {
+  top: 6px; width: var(--island-exp-w, min(340px, calc(100% - 20px))); height: var(--island-exp-h, 160px); border-radius: 28px;
+  opacity: 1; visibility: visible; pointer-events: auto; background: rgba(14, 16, 22, 0.96);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  cursor: default; touch-action: pan-y;
+}
+#fx-main-panel .dynamic-island.state-expanded::before,
+#fx-main-panel .dynamic-island.state-expanded::after { opacity: 1; }
+
+#fx-main-panel .island-expanded-view {
+  position: absolute; top: 0; left: 50%; width: var(--island-exp-w, 340px); height: var(--island-exp-h, 160px);
+  z-index: 2; padding: 13px 15px 11px;
+  display: flex; flex-direction: column; justify-content: space-between;
+  opacity: 0; transform: translate3d(-50%, -6px, 0) scale(0.92); pointer-events: none;
+  transition: opacity 0.1s ease 0s, transform 0.18s ease 0s;
+}
+#fx-main-panel .dynamic-island.state-expanded .island-expanded-view {
+  opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); pointer-events: auto;
+  transition: opacity 0.2s ease 0.14s, transform 0.32s var(--spring-smooth) 0.08s;
+}
+#fx-main-panel .island-expanded-view.swipe-feedback-next { animation: islandSwipeNext 0.32s var(--spring-snappy); }
+#fx-main-panel .island-expanded-view.swipe-feedback-prev { animation: islandSwipePrev 0.32s var(--spring-snappy); }
+@keyframes islandSwipeNext {
+  0% { transform: translate3d(calc(-50% + 16px), 0, 0) scale(1); opacity: 0.7; }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); opacity: 1; }
+}
+@keyframes islandSwipePrev {
+  0% { transform: translate3d(calc(-50% - 16px), 0, 0) scale(1); opacity: 0.7; }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); opacity: 1; }
+}
+
+#fx-main-panel .island-exp-top { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#fx-main-panel .island-exp-cover-btn {
+  width: 48px; height: 48px; border-radius: 12px; overflow: hidden; flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); transition: transform 0.18s var(--spring-snappy);
+}
+#fx-main-panel .island-exp-cover-btn:active { transform: scale(0.94); }
+#fx-main-panel .island-exp-cover { width: 100%; height: 100%; object-fit: cover; }
+#fx-main-panel .island-exp-meta { flex: 1; min-width: 0; cursor: pointer; }
+#fx-main-panel .island-exp-title {
+  font-size: 15px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#fx-main-panel .island-exp-artist {
+  font-size: 12.5px; color: rgba(255, 255, 255, 0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+}
+
+#fx-main-panel .island-lyric-row {
+  display: flex; align-items: center; gap: 7px; height: 0; opacity: 0; overflow: hidden; padding: 0 10px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 0 solid rgba(255, 255, 255, 0.1);
+  cursor: pointer; transform: translateY(-4px);
+  transition: height 0.3s var(--spring-smooth), opacity 0.22s ease, transform 0.3s var(--spring-smooth), background 0.18s ease;
+}
+#fx-main-panel .dynamic-island.has-lyric .island-lyric-row { height: 24px; opacity: 1; border-width: 1px; transform: translateY(0); }
+#fx-main-panel .island-lyric-row:hover { background: rgba(255, 255, 255, 0.14); }
+#fx-main-panel .island-lyric-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; background: rgb(var(--album-accent-rgb)); }
+#fx-main-panel .island-lyric-text {
+  flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+#fx-main-panel .island-exp-progress { display: flex; align-items: center; gap: 9px; }
+#fx-main-panel .island-time { font-size: 11px; font-weight: 500; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; min-width: 34px; }
+#fx-main-panel .island-time.right { text-align: right; cursor: pointer; }
+#fx-main-panel .island-progress-track {
+  position: relative; flex: 1; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); overflow: hidden; cursor: pointer; touch-action: none;
+  transition: height 0.16s var(--spring-snappy), background 0.16s ease;
+}
+#fx-main-panel .island-progress-track::after { content: ""; position: absolute; inset: -11px -4px; }
+#fx-main-panel .island-progress-track:hover,
+#fx-main-panel .island-progress-track.is-scrubbing { height: 7px; background: rgba(255, 255, 255, 0.32); }
+#fx-main-panel .island-progress-buffered {
+  position: absolute; inset: 0; width: 100%; transform-origin: left center; transform: scaleX(0);
+  border-radius: 999px; background: rgba(255, 255, 255, 0.32); pointer-events: none;
+}
+#fx-main-panel .island-progress-fill {
+  position: relative; z-index: 1; height: 100%; width: 100%; transform-origin: left center; transform: scaleX(0);
+  border-radius: 999px; background: #ffffff;
+}
+
+#fx-main-panel .island-exp-controls { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+#fx-main-panel .island-ctrl-btn {
+  width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #ffffff;
+  transition: background 0.16s ease, transform 0.16s var(--spring-snappy), color 0.18s ease;
+}
+#fx-main-panel .island-ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
+#fx-main-panel .island-ctrl-btn:active { transform: scale(0.84); }
+#fx-main-panel .island-ctrl-btn.primary svg { width: 26px; height: 26px; }
+#fx-main-panel .island-ctrl-btn svg { width: 21px; height: 21px; }
+#fx-main-panel .island-ctrl-btn.subtle { color: rgba(255, 255, 255, 0.72); }
+#fx-main-panel .island-ctrl-btn.subtle svg { width: 18px; height: 18px; }
+#fx-main-panel .island-ctrl-btn.favorited { color: var(--am-accent); }
+
+/* Pure CSS @keyframes Waveform (3-bar compact / 5-bar expanded, Zero JS rAF) */
+@keyframes islandWaveBar { 0%, 100% { transform: scaleY(0.28); } 50% { transform: scaleY(1); } }
+#fx-main-panel .waveform { display: flex; align-items: center; gap: 2.5px; height: 13px; flex-shrink: 0; }
+#fx-main-panel .waveform-bar {
+  width: 2.2px; height: 13px; border-radius: 999px; background: rgb(var(--album-accent-rgb));
+  transform-origin: center; animation: islandWaveBar 0.76s ease-in-out infinite;
+}
+#fx-main-panel .waveform-bar:nth-child(2) { animation-duration: 0.62s; animation-delay: -0.24s; }
+#fx-main-panel .waveform-bar:nth-child(3) { animation-duration: 0.88s; animation-delay: -0.48s; }
+#fx-main-panel .waveform-bar:nth-child(4) { animation-duration: 0.7s; animation-delay: -0.15s; }
+#fx-main-panel .waveform-bar:nth-child(5) { animation-duration: 0.82s; animation-delay: -0.36s; }
+#fx-main-panel .waveform-lg { height: 20px; gap: 2.5px; padding: 0 2px; }
+#fx-main-panel .waveform-lg .waveform-bar { width: 2.5px; height: 18px; }
+#fx-main-panel .waveform.paused .waveform-bar,
+#fx-main-panel .dynamic-island.state-idle .waveform-bar,
+#fx-main-panel .dynamic-island.state-compact .island-expanded-view .waveform-bar,
+#fx-main-panel .dynamic-island.state-expanded .island-compact-view .waveform-bar {
+  animation-play-state: paused; transform: scaleY(0.28); opacity: 0.48;
+}
+
+/* 发现页电台入口自动配乐脉冲动效（供 R4 清理 styles-bundle.js 补丁） */
+.fx-discover-radio-pill.is-auto-pulse { animation: fxRadioPillPulse 0.85s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes fxRadioPillPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 45, 72, 0.32); }
+  45% { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(250, 45, 72, 0.08); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 45, 72, 0); }
+}

@@ -43,6 +43,14 @@ export function matchSimpTradMode(simpTrad, mode) {
   return simpTrad === mode;
 }
 
+export function extractSummaryVersion(entryName) {
+  const s = String(entryName || '');
+  const primary = s.match(/🎬\uFE0F?\s*v?(\d+\.\d+)/i);
+  if (primary) return primary[1];
+  const fallback = s.match(/\bv?(\d+\.\d+)\b/i);
+  return fallback ? fallback[1] : '';
+}
+
 export function isRoverPairEntry(pair) {
   const name = pair.displayName || '';
   const core = pair.coreKey || '';
@@ -146,12 +154,16 @@ export function checkAutoBlueActivation(entry, displayText) {
 }
 
 /**
- * 综合激活判定：返回 { active, mode: 'manualBlue' | 'autoBlue' | 'green' | null }
+ * 综合激活判定：返回 { active, mode: 'manualBlue' | 'tempBlue' | 'autoBlue' | 'green' | null }
  */
 export function getStoryActivationState(entry, scanText, displayText) {
   if (!entry || !entry.enabled) return { active: false, mode: null };
   if (runtimeState.manualBlueUids.includes(entry.uid)) {
     return { active: true, mode: 'manualBlue' };
+  }
+  const tempUids = runtimeState.tempJumpBlue?.uids;
+  if (Array.isArray(tempUids) && tempUids.includes(entry.uid)) {
+    return { active: true, mode: 'tempBlue' };
   }
   const strategy = entry.strategy;
   if (strategy && strategy.type === 'constant') {
@@ -219,7 +231,7 @@ export async function scanAndPairEntries() {
         });
         return;
       }
-      if (name.includes('🎬️')) {
+      if (name.includes('🎬')) {
         summaries.push({
           uid: entry.uid,
           name,

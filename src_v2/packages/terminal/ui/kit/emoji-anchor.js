@@ -3,21 +3,27 @@
  * @description 表情面板自适应锚点定位与手机端实时追随（支持软键盘弹收 visualViewport 变化与任意父滚动）
  */
 
+import { asElement } from '../../../../shared/utils/dom.js';
 import { getHostDoc, getHostWin, getJQ } from '../../core/host-env.js';
 
 let activeAnchorCleanup = null;
 let rafBurstId = null;
+let cancelRafBurst = null;
+const registeredDisposables = new WeakSet();
 
+/** 停止当前表情锚点追踪并清理全部视口监听、ResizeObserver 与帧调度 */
 export function stopEmojiAnchorTracker() {
   if (rafBurstId) {
-    const hw = getHostWin();
-    const cancel = hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout;
-    try { cancel(rafBurstId); } catch { /* ignore */ }
+    try {
+      (cancelRafBurst || globalThis.cancelAnimationFrame || clearTimeout)(rafBurstId);
+    } catch { /* ignore */ }
     rafBurstId = null;
+    cancelRafBurst = null;
   }
   if (typeof activeAnchorCleanup === 'function') {
-    try { activeAnchorCleanup(); } catch { /* ignore */ }
+    const cleanup = activeAnchorCleanup;
     activeAnchorCleanup = null;
+    try { cleanup(); } catch { /* ignore */ }
   }
 }
 
@@ -56,17 +62,28 @@ export function positionAnchoredEmojiPanel(triggerEl) {
   return true;
 }
 
-export function startEmojiAnchorTracker(triggerEl, onAnchorLost) {
+/** 启动表情面板锚点追踪（幂等：先清理旧追踪器；可选接入 disposables 实现热重载自动注销） */
+export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, disposablesArg = null) {
   stopEmojiAnchorTracker();
+  const isOpts = onAnchorLostOrOpts && typeof onAnchorLostOrOpts === 'object';
+  const onAnchorLost = isOpts ? onAnchorLostOrOpts.onAnchorLost : onAnchorLostOrOpts;
+  const disposables = (isOpts ? onAnchorLostOrOpts.disposables : disposablesArg) || null;
+  if (disposables && typeof disposables.add === 'function' && !registeredDisposables.has(disposables)) {
+    registeredDisposables.add(disposables);
+    disposables.add(stopEmojiAnchorTracker);
+  }
+
   const p$ = getJQ();
   const hw = getHostWin();
   const doc = getHostDoc();
   const $ep = p$?.('#fx-emoji-panel');
   const hostEl = p$?.('#fx-main-panel')?.[0];
-  if (!$ep?.length || !hostEl || !hw || !doc) return;
+  if (!$ep?.length || !hostEl || !hw || !doc) return stopEmojiAnchorTracker;
+
+  let stopped = false;
 
   const syncNow = () => {
-    if (!$ep.is(':visible')) return;
+    if (stopped || !$ep.is(':visible')) return;
     if (triggerEl && !triggerEl.isConnected) {
       if (typeof onAnchorLost === 'function') onAnchorLost();
       return;
@@ -75,16 +92,26 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLost) {
   };
 
   const triggerRafBurst = (durationMs = 380) => {
-    if (rafBurstId) return;
-    const raf = hw.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+    if (stopped || rafBurstId) return;
+    const raf = hw.requestAnimationFrame || globalThis.requestAnimationFrame;
+    const useRaf = typeof raf === 'function';
+    cancelRafBurst = useRaf
+      ? (hw.cancelAnimationFrame || globalThis.cancelAnimationFrame)
+      : clearTimeout;
     const deadline = Date.now() + durationMs;
     const tick = () => {
       rafBurstId = null;
-      if (!$ep.is(':visible')) return;
+      cancelRafBurst = null;
+      if (stopped || !$ep.is(':visible')) return;
       syncNow();
-      if (Date.now() < deadline) rafBurstId = raf(tick);
+      if (!stopped && Date.now() < deadline) {
+        cancelRafBurst = useRaf
+          ? (hw.cancelAnimationFrame || globalThis.cancelAnimationFrame)
+          : clearTimeout;
+        rafBurstId = useRaf ? raf(tick) : setTimeout(tick, 16);
+      }
     };
-    rafBurstId = raf(tick);
+    rafBurstId = useRaf ? raf(tick) : setTimeout(tick, 16);
   };
 
   const onViewportChange = () => {
@@ -97,31 +124,39 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLost) {
     syncNow();
   };
 
-  if (hw.visualViewport) {
-    hw.visualViewport.addEventListener('resize', onViewportChange);
-    hw.visualViewport.addEventListener('scroll', onViewportChange);
+  const vv = hw.visualViewport || null;
+  if (vv) {
+    vv.addEventListener('resize', onViewportChange);
+    vv.addEventListener('scroll', onViewportChange);
   }
   hw.addEventListener('resize', onViewportChange);
   doc.addEventListener('scroll', onAnyScroll, true);
   doc.addEventListener('focusout', onViewportChange, true);
 
   let ro = null;
-  if (typeof hw.ResizeObserver === 'function') {
-    ro = new hw.ResizeObserver(onViewportChange);
+  const ResizeObs = hw.ResizeObserver || globalThis.ResizeObserver;
+  if (typeof ResizeObs === 'function') {
+    ro = new ResizeObs(onViewportChange);
     ro.observe(hostEl);
-    if (triggerEl instanceof hw.Element || triggerEl?.nodeType === 1) ro.observe(triggerEl);
+    const triggerNode = asElement(triggerEl);
+    if (triggerNode) ro.observe(triggerNode);
   }
 
   triggerRafBurst(220);
 
   activeAnchorCleanup = () => {
-    if (hw.visualViewport) {
-      hw.visualViewport.removeEventListener('resize', onViewportChange);
-      hw.visualViewport.removeEventListener('scroll', onViewportChange);
+    stopped = true;
+    if (vv) {
+      vv.removeEventListener('resize', onViewportChange);
+      vv.removeEventListener('scroll', onViewportChange);
     }
     hw.removeEventListener('resize', onViewportChange);
     doc.removeEventListener('scroll', onAnyScroll, true);
     doc.removeEventListener('focusout', onViewportChange, true);
-    if (ro) ro.disconnect();
+    if (ro) {
+      ro.disconnect();
+      ro = null;
+    }
   };
+  return stopEmojiAnchorTracker;
 }

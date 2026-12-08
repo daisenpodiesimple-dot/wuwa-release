@@ -4,7 +4,7 @@
  */
 
 import { apiGetLastMessageId } from './host-env.js';
-import { withStoreLock, uiHooks } from './state.js';
+import { uiHooks } from './state.js';
 import { getCurrentGameTime } from './time-quote.js';
 import { deleteMomentMedia } from './moments-media.js';
 import {
@@ -12,12 +12,11 @@ import {
   normalizeForumIp,
   resolveForumIdFromHint,
 } from '../data/forum-config.js';
-import { resolveFeedMinutesAgo } from './feed-time-pager.js';
+import { shiftGameTimeMinutes } from './services/time-kit.js';
+import { applyForumReplyLikesAndTiming, buildAiForumFeedEntries } from './forum-helpers.js';
 import {
   makeUniqueForumId,
-  getForumStore,
-  saveForumStore,
-  shiftForumGameTime,
+  mutateForumStore,
 } from './forum-store.js';
 
 export async function addPlayerForumPost({
@@ -53,10 +52,8 @@ export async function addPlayerForumPost({
     replies: [],
   };
 
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     s.posts.unshift(post);
-    await saveForumStore(s);
   });
   return post;
 }
@@ -68,8 +65,7 @@ export async function addPlayerForumReply({
   if (!cleanText) throw new Error('请输入回复内容');
   let created = null;
   let targetForum = '';
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const post = s.posts.find((p) => p && p.id === postId);
     if (!post) throw new Error('未找到该帖子');
     targetForum = post.forum;
@@ -114,186 +110,93 @@ export async function addPlayerForumReply({
       };
       post.replies.push(created);
     }
-    await saveForumStore(s);
   });
   return { created, forum: targetForum };
 }
 
 export async function toggleForumLike({ postId, floorId = '', subId = '' }) {
   let result = null;
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const post = s.posts.find((p) => p && p.id === postId);
-    if (!post) return;
+    if (!post) return false;
     let target = post;
     if (floorId) {
       const fl = (post.replies || []).find((r) => r && r.id === floorId);
-      if (!fl) return;
+      if (!fl) return false;
       target = subId ? (fl.subs || []).find((x) => x && x.id === subId) : fl;
-      if (!target) return;
+      if (!target) return false;
     }
     target.liked = !target.liked;
     target.likes = Math.max(0, (Number(target.likes) || 0) + (target.liked ? 1 : -1));
     result = { liked: target.liked, likes: target.likes };
-    await saveForumStore(s);
   });
   return result;
 }
 
 export async function toggleForumPostMainlineSync(postId) {
   let excluded = false;
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const post = s.posts.find((p) => p && p.id === postId);
-    if (!post) return;
+    if (!post) return false;
     post.excludeFromMainline = !post.excludeFromMainline;
     excluded = Boolean(post.excludeFromMainline);
-    await saveForumStore(s);
   });
   return excluded;
 }
 
 export async function deleteForumPost(postId) {
   let removedImageId = '';
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const target = s.posts.find((p) => p && p.id === postId);
     if (target?.imageId) removedImageId = target.imageId;
     s.posts = s.posts.filter((p) => p && p.id !== postId);
     s.notifications = (s.notifications || []).filter((n) => n && n.postId !== postId);
-    await saveForumStore(s);
   });
   if (removedImageId) await deleteMomentMedia(removedImageId);
 }
 
 export async function deleteForumReply(postId, floorId, subId = '') {
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const post = s.posts.find((p) => p && p.id === postId);
-    if (!post || !Array.isArray(post.replies)) return;
+    if (!post || !Array.isArray(post.replies)) return false;
     if (subId) {
       const fl = post.replies.find((r) => r && r.id === floorId);
-      if (fl && Array.isArray(fl.subs)) fl.subs = fl.subs.filter((x) => x && x.id !== subId);
+      if (!fl || !Array.isArray(fl.subs)) return false;
+      fl.subs = fl.subs.filter((x) => x && x.id !== subId);
     } else {
       post.replies = post.replies.filter((r) => r && r.id !== floorId);
     }
-    await saveForumStore(s);
   });
 }
 
 export async function applyAiForumFeed(plan, parsed, { markUnread = false } = {}) {
   let addedCount = 0;
   let firstPost = null;
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const baseTime = plan.worldCtx?.time || getCurrentGameTime();
     const floorId = plan.worldCtx?.floorId ?? Math.max(0, apiGetLastMessageId());
-    const rawList = Array.isArray(parsed?.posts) ? parsed.posts : [];
-    let prevOff = 0;
-    const list = rawList
-      .map((it, idx) => {
-        const minAgo = resolveFeedMinutesAgo(it.minutesAgo, idx, prevOff);
-        prevOff = minAgo;
-        return { ...it, _minAgo: minAgo };
-      })
-      .sort((a, b) => a._minAgo - b._minAgo);
-    const newEntries = [];
-    const baseTs = Date.now();
-
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i];
-      const accOffsetMin = item._minAgo;
-      const postTime = shiftForumGameTime(baseTime, -accOffsetMin);
-      const postTs = baseTs - accOffsetMin * 60000;
-      const replySpan = Math.max(4, Math.floor(accOffsetMin * 0.75));
-      const avgStep = Math.max(2, Math.floor(replySpan / Math.max(2, (item.replies?.length || 1) + 1)));
-      let replyMinOffset = 1;
-      const replies = (item.replies || []).map((r, ri) => {
-        replyMinOffset += Math.max(1, Math.floor(avgStep * (0.5 + Math.random() * 0.8)));
-        const rTime = shiftForumGameTime(postTime, Math.min(accOffsetMin, replyMinOffset));
-        let subMinOffset = replyMinOffset;
-        const subs = (r.subs || []).map((sub, si) => {
-          subMinOffset += 1 + Math.floor(Math.random() * 3);
-          return {
-            id: makeUniqueForumId('fs'),
-            author: sub.author,
-            authorRoleKey: sub.roleKey || '',
-            isPlayer: false,
-            replyTo: sub.replyTo || r.author,
-            ip: sub.ip,
-            time: shiftForumGameTime(postTime, Math.min(accOffsetMin, subMinOffset)),
-            timestamp: postTs + (ri + 1) * 5000 + (si + 1) * 1000,
-            likes: sub.likes || 0,
-            liked: false,
-            text: sub.text,
-          };
-        });
-        return {
-          id: makeUniqueForumId('fr'),
-          floor: ri + 2,
-          author: r.author,
-          authorRoleKey: r.roleKey || '',
-          isPlayer: false,
-          ip: r.ip,
-          time: rTime,
-          timestamp: postTs + (ri + 1) * 5000,
-          likes: r.likes || 0,
-          liked: false,
-          text: r.text,
-          subs,
-        };
-      });
-
-      const entry = {
-        id: makeUniqueForumId('frm'),
-        forum: item.forum,
-        title: item.title,
-        author: item.author,
-        authorRoleKey: item.roleKey || '',
-        isPlayer: false,
-        ip: item.ip,
-        time: postTime,
-        timestamp: postTs,
-        floorId,
-        text: item.text,
-        place: item.place || '',
-        scene: item.scene || '',
-        imageId: '',
-        imageCaption: '',
-        likes: item.likes || 0,
-        liked: false,
-        excludeFromMainline: false,
-        replies,
-      };
-      newEntries.push(entry);
-      if (!firstPost) firstPost = entry;
-    }
-
-    if (newEntries.length > 0) {
-      s.posts = [...newEntries, ...s.posts].slice(0, 60);
-      addedCount = newEntries.length;
+    const built = buildAiForumFeedEntries(parsed?.posts, baseTime, floorId);
+    firstPost = built.firstPost;
+    if (built.newEntries.length > 0) {
+      s.posts = [...built.newEntries, ...s.posts].slice(0, 60);
+      addedCount = built.newEntries.length;
       if (markUnread) {
         s.unreadCount = (s.unreadCount || 0) + addedCount;
-        newEntries.forEach((p) => {
+        built.newEntries.forEach((p) => {
           if (FORUM_CHANNEL_MAP[p.forum]) s.unreadByForum[p.forum] = (s.unreadByForum[p.forum] || 0) + 1;
         });
       }
     }
-
     if (parsed?.hotWords && typeof parsed.hotWords === 'object') {
       Object.entries(parsed.hotWords).forEach(([fid, words]) => {
-        if (FORUM_CHANNEL_MAP[fid] && Array.isArray(words) && words.length > 0) {
-          s.hotWords[fid] = words.slice(0, 5);
-        }
+        if (FORUM_CHANNEL_MAP[fid] && Array.isArray(words) && words.length > 0) s.hotWords[fid] = words.slice(0, 5);
       });
     }
-
     const consumedHashes = new Set((plan.seeds || []).map((sd) => sd.hash).filter(Boolean));
     if (consumedHashes.size > 0) {
       s.pendingSeeds = (s.pendingSeeds || []).filter((sd) => !consumedHashes.has(sd.hash));
     }
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
-    await saveForumStore(s);
   });
   if (markUnread && addedCount > 0) {
     const chName = FORUM_CHANNEL_MAP[firstPost?.forum]?.name || '索拉论坛';
@@ -314,41 +217,28 @@ export async function applyAiForumReplies(plan, parsed, { markUnread = false } =
   let playerReplyLikes = 0;
   let elapsedMinutes = 0;
   let nextWorldTime = '';
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const post = s.posts.find((p) => p && p.id === plan.targetPostId);
-    if (!post) return;
+    if (!post) return false;
     if (!Array.isArray(post.replies)) post.replies = [];
     const baseTime = plan.worldCtx?.time || getCurrentGameTime();
     const nowTs = Date.now();
 
-    const newFloorsArr = Array.isArray(parsed?.newFloors) ? parsed.newFloors : [];
-    const appendSubsArr = Array.isArray(parsed?.appendSubs) ? parsed.appendSubs : [];
-    const likeFloorsArr = Array.isArray(parsed?.likeFloors) ? parsed.likeFloors : [];
-    const likeSubsArr = Array.isArray(parsed?.likeSubs) ? parsed.likeSubs : [];
-    const deltaLikes = Math.max(0, Math.min(120, Number(parsed?.addLikes) || 0));
-
-    const hasAnyActivity = deltaLikes > 0 || newFloorsArr.length > 0 || appendSubsArr.length > 0 || likeFloorsArr.length > 0 || likeSubsArr.length > 0;
-    elapsedMinutes = hasAnyActivity ? Math.max(1, Math.min(5, Math.round(Number(parsed?.elapsedMinutes) || 2))) : 0;
-    nextWorldTime = elapsedMinutes > 0 ? shiftForumGameTime(baseTime, elapsedMinutes) : '';
-    if (deltaLikes > 0) { post.likes = (Number(post.likes) || 0) + deltaLikes; addedLikes = deltaLikes; }
-
-    for (const lf of likeFloorsArr) {
-      const fl = post.replies.find((r) => r && r.id === lf.floorId);
-      if (fl && lf.add > 0) { fl.likes = (Number(fl.likes) || 0) + lf.add; if (fl.isPlayer) playerReplyLikes += lf.add; }
-    }
-    for (const ls of likeSubsArr) {
-      const fl = post.replies.find((r) => r && r.id === ls.floorId);
-      const sub = fl && (fl.subs || []).find((x) => x && x.id === ls.subId);
-      if (sub && ls.add > 0) { sub.likes = (Number(sub.likes) || 0) + ls.add; if (sub.isPlayer) playerReplyLikes += ls.add; }
-    }
+    const {
+      newFloorsArr, appendSubsArr, addedLikes: al, playerReplyLikes: prl,
+      elapsedMinutes: em, nextWorldTime: nwt,
+    } = applyForumReplyLikesAndTiming(post, parsed, baseTime);
+    addedLikes = al;
+    playerReplyLikes = prl;
+    elapsedMinutes = em;
+    nextWorldTime = nwt;
 
     const totalNewItems = Math.max(1, newFloorsArr.length + appendSubsArr.length);
     let itemSeq = 0;
     const nextItemTime = () => {
       itemSeq++;
       if (elapsedMinutes <= 1) return nextWorldTime || baseTime;
-      return shiftForumGameTime(baseTime, Math.max(1, Math.min(elapsedMinutes, Math.ceil((itemSeq / totalNewItems) * elapsedMinutes))));
+      return shiftGameTimeMinutes(baseTime, Math.max(1, Math.min(elapsedMinutes, Math.ceil((itemSeq / totalNewItems) * elapsedMinutes))));
     };
     const pushNotif = (actor, text, time) => {
       s.notifications.unshift({
@@ -394,13 +284,11 @@ export async function applyAiForumReplies(plan, parsed, { markUnread = false } =
     });
 
     if (playerReplyLikes > 0) pushNotif('网友', `赞了你的评论（+${playerReplyLikes}）`, nextWorldTime || baseTime);
-
     if (markUnread && (addedFloors > 0 || addedSubs > 0 || playerReplyLikes > 0)) {
       s.unreadCount = (s.unreadCount || 0) + 1;
       if (FORUM_CHANNEL_MAP[post.forum]) s.unreadByForum[post.forum] = (s.unreadByForum[post.forum] || 0) + 1;
     }
     if (plan.ticket && !s.checkedTickets.includes(plan.ticket)) s.checkedTickets.push(plan.ticket);
-    await saveForumStore(s);
   });
   if (markUnread && (addedFloors > 0 || addedSubs > 0 || playerReplyLikes > 0)) {
     uiHooks.showBallNotify?.({
@@ -416,8 +304,7 @@ export async function applyAiForumReplies(plan, parsed, { markUnread = false } =
 export async function enqueueForumSeeds(seedItems = []) {
   if (!Array.isArray(seedItems) || seedItems.length === 0) return 0;
   let added = 0;
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const seen = new Set((s.pendingSeeds || []).map((x) => x.hash));
     for (const item of seedItems) {
       const topic = String(item?.topic || '').trim().slice(0, 40);
@@ -432,36 +319,30 @@ export async function enqueueForumSeeds(seedItems = []) {
       });
       added++;
     }
-    if (added > 0) await saveForumStore(s);
+    if (added === 0) return false;
   });
   return added;
 }
 
 export async function dismissForumSeed(hash) {
   if (!hash) return;
-  await withStoreLock(async () => {
-    const s = getForumStore();
+  await mutateForumStore((s) => {
     const next = (s.pendingSeeds || []).filter((x) => x && x.hash !== hash);
-    if (next.length !== (s.pendingSeeds || []).length) {
-      s.pendingSeeds = next;
-      await saveForumStore(s);
-    }
+    if (next.length === (s.pendingSeeds || []).length) return false;
+    s.pendingSeeds = next;
   });
 }
 
 export async function reconcileForumSeeds(validHashesByFloor, scanStart, lastId) {
-  await withStoreLock(async () => {
-    const s = getForumStore();
-    if (!Array.isArray(s.pendingSeeds) || s.pendingSeeds.length === 0) return;
+  await mutateForumStore((s) => {
+    if (!Array.isArray(s.pendingSeeds) || s.pendingSeeds.length === 0) return false;
     const next = s.pendingSeeds.filter((sd) => {
       if (typeof sd.floorId !== 'number' || sd.floorId < 0) return true;
       if (sd.floorId > lastId) return false;
       if (sd.floorId >= scanStart) return Boolean(validHashesByFloor.get(sd.floorId)?.has(sd.hash));
       return true;
     });
-    if (next.length !== s.pendingSeeds.length) {
-      s.pendingSeeds = next;
-      await saveForumStore(s);
-    }
+    if (next.length === s.pendingSeeds.length) return false;
+    s.pendingSeeds = next;
   });
 }

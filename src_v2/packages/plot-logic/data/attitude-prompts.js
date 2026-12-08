@@ -158,3 +158,50 @@ export function buildModeToggleTransPrompt(newTitle, targetState) {
   }
   return `【模式切换指示】\n系统警告：用户强制关闭了[后日谈]并返回了主线模式（当前对应章节：${newTitle}）。\n\n请立即结束当前的日常氛围，让紧张、严肃的主线剧情重新介入。`;
 }
+
+/**
+ * 场景直达跳转后需要覆写的 `剧情.主线进度` 三字段
+ * @param {string} jumpedDisplayString
+ * @param {string} sceneLabel
+ * @param {string} [nextSceneLabel='']
+ */
+export function buildSceneJumpEventFields(jumpedDisplayString, sceneLabel, nextSceneLabel = '') {
+  return {
+    当前事件: sceneLabel,
+    当前节点: `【${jumpedDisplayString}】当前阶段：${sceneLabel}`,
+    下一节点: nextSceneLabel || `请依据【${jumpedDisplayString}】当前节点推进后续剧情。`,
+  };
+}
+
+/**
+ * 开启伴星任务时的过渡提示词
+ * @param {string} oldTitle
+ * @param {string} companionTitle
+ * @param {string} characterName
+ */
+export function buildCompanionEnterTransPrompt(oldTitle, companionTitle, characterName) {
+  return `【伴星任务开启指示】\n原定所在节点：${oldTitle}\n即将进入伴星：${characterName}伴星（${companionTitle}）\n\n玩家已选择开启「${characterName}」的伴星任务。请以自然叙事衔接进入该伴星篇章的初始场景，并严格遵循对应伴星大纲与当前节点推进剧情。`;
+}
+
+/**
+ * 伴星完成或退出返回主线/后日谈断点时的过渡提示词
+ * @param {string} characterName
+ * @param {string} returnTitle
+ * @param {Record<string, any> | null} [progressSnapshot]
+ * @param {boolean} [completed=true]
+ */
+export function buildCompanionReturnTransPrompt(
+  characterName,
+  returnTitle,
+  progressSnapshot = null,
+  completed = true
+) {
+  const curEvent = progressSnapshot?.当前事件 || '';
+  const curNode = progressSnapshot?.当前节点 || '';
+  const statusLabel = completed ? `已完成「${characterName}」伴星任务` : `已暂离「${characterName}」伴星任务`;
+  const resumeHint =
+    curEvent && curEvent !== '无'
+      ? `此前主线事件「${curEvent}」（节点：${curNode || '待续'}）已自动恢复，请自然承接该断点继续演绎。`
+      : '请基于当前时间线与角色状态，自然回到常规交互与后续剧情。';
+  return `【返回剧情断点】\n${statusLabel}，现已返回：${returnTitle}\n\n${resumeHint}`;
+}

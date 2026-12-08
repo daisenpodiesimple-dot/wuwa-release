@@ -5,7 +5,13 @@
 
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
 import { SWITCHER_CONFIG, publishSwitcherConfig } from './data/config.js';
-import { getHostDoc, getHostWin, getJQ, ensureJqueryDraggable } from './core/host-env.js';
+import {
+  getHostDoc,
+  getHostWin,
+  getJQ,
+  ensureJqueryDraggable,
+  dispatchHostEvent,
+} from './core/host-env.js';
 import {
   runtimeState,
   registerUiHooks,
@@ -16,7 +22,14 @@ import {
   loadWbSimpTradMode,
   loadWbMinimalMode,
   loadAutoBlueUids,
+  loadTempJumpBlue,
 } from './core/state.js';
+import {
+  TEMP_SUMMARIES_CHANGED_EVENT,
+  getTempJumpSummaryState,
+  publishWuwaWbCtrl,
+  unpublishWuwaWbCtrl,
+} from './core/jump-summary-bridge.js';
 import { masterLoop } from './core/master-loop.js';
 import { flushOtherEntryWrites } from './core/other-dryrun-queue.js';
 import {
@@ -46,6 +59,8 @@ async function bootWorldbookCtrl() {
   let btnEventName = null;
   let btnEventHandler = null;
   let btnEventSub = null;
+  let chatChangedSub = null;
+  let chatChangedHandler = null;
   let wbSyncedCleanup = null;
   let disposed = false;
 
@@ -56,6 +71,7 @@ async function bootWorldbookCtrl() {
   function teardown() {
     if (disposed) return;
     disposed = true;
+    unpublishWuwaWbCtrl();
     try {
       flushOtherEntryWrites();
     } catch {
@@ -71,17 +87,29 @@ async function bootWorldbookCtrl() {
       wbSyncedCleanup = null;
     }
 
+    const evtOff =
+      typeof eventRemoveListener === 'function'
+        ? eventRemoveListener
+        : globalThis.eventRemoveListener || globalThis.eventOff;
     try {
       if (btnEventSub && typeof btnEventSub.stop === 'function') {
         btnEventSub.stop();
-      } else if (btnEventName && btnEventHandler) {
-        if (typeof eventRemoveListener === 'function') {
-          eventRemoveListener(btnEventName, btnEventHandler);
-        } else if (typeof globalThis.eventRemoveListener === 'function') {
-          globalThis.eventRemoveListener(btnEventName, btnEventHandler);
-        } else if (typeof globalThis.eventOff === 'function') {
-          globalThis.eventOff(btnEventName, btnEventHandler);
-        }
+      } else if (btnEventName && btnEventHandler && typeof evtOff === 'function') {
+        evtOff(btnEventName, btnEventHandler);
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      if (chatChangedSub && typeof chatChangedSub.stop === 'function') {
+        chatChangedSub.stop();
+      } else if (
+        chatChangedHandler &&
+        typeof tavern_events !== 'undefined' &&
+        tavern_events?.CHAT_CHANGED &&
+        typeof evtOff === 'function'
+      ) {
+        evtOff(tavern_events.CHAT_CHANGED, chatChangedHandler);
       }
     } catch {
       // ignore
@@ -99,6 +127,8 @@ async function bootWorldbookCtrl() {
   await mountSingletonRuntime('worldbook-ctrl', runtimeInstance);
   if (disposed) return;
 
+  publishWuwaWbCtrl();
+
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('unload', handleWindowUnload);
     window.addEventListener('pagehide', handleWindowUnload);
@@ -110,6 +140,7 @@ async function bootWorldbookCtrl() {
   await loadWbSimpTradMode();
   await loadWbMinimalMode();
   await loadAutoBlueUids();
+  await loadTempJumpBlue();
   if (disposed) return;
 
   createFloatingWindow();
@@ -161,10 +192,23 @@ async function bootWorldbookCtrl() {
     wbSyncedCleanup = () => hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
   }
 
+  if (typeof tavern_events !== 'undefined' && tavern_events?.CHAT_CHANGED && typeof evtOnFn === 'function') {
+    chatChangedHandler = async () => {
+      if (disposed) return;
+      await loadTempJumpBlue();
+      runtimeState.autoBlueInitDone = false;
+      dispatchHostEvent(TEMP_SUMMARIES_CHANGED_EVENT, getTempJumpSummaryState());
+      masterLoop();
+    };
+    chatChangedSub = evtOnFn(tavern_events.CHAT_CHANGED, chatChangedHandler);
+  }
+
   clearInterval(runtimeState.masterLoopTimer);
   runtimeState.masterLoopTimer = setInterval(masterLoop, 3000);
   console.log('[WuWa v4.0.3-v2] 实时状态机(变量驱动Pro+剧情+梗概)已启动');
 }
+
+export { bootWorldbookCtrl };
 
 const initHostDoc = getHostDoc();
 if (initHostDoc && initHostDoc.body) {
@@ -176,8 +220,10 @@ if (initHostDoc && initHostDoc.body) {
       bootWorldbookCtrl();
     });
   } else if (typeof document !== 'undefined') {
-    document.addEventListener('DOMContentLoaded', () => bootWorldbookCtrl(), { once: true });
-  } else {
-    bootWorldbookCtrl();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => bootWorldbookCtrl(), { once: true });
+    } else {
+      bootWorldbookCtrl();
+    }
   }
 }

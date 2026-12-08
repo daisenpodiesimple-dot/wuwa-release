@@ -15,6 +15,7 @@
     "test": "node --test src_v2/tests/*.test.mjs",
     "v2:verify": "node src_v2/tools/verify.mjs",
     "v2:build": "node src_v2/tools/build.mjs",
+    "v2:preview": "node src_v2/tools/build-terminal-preview.mjs",
     "v2:export-th": "node src_v2/tools/export-tavern.mjs",
     "v2:sync": "node src_v2/tools/build.mjs --sync-local",
     "v2:loader": "node src_v2/tools/build.mjs --install-loader",

@@ -136,14 +136,17 @@ export async function refreshFloatingWindowContent() {
     );
     activeStories.forEach((s) => {
       const stState = getStoryActivationState(s, scanText, displayText);
+      const isAutoOrTemp = stState.mode === 'autoBlue' || stState.mode === 'tempBlue';
       const icon =
-        stState.mode === 'manualBlue' ? '🔵' : stState.mode === 'autoBlue' ? '🔷' : '⚡';
+        stState.mode === 'manualBlue' ? '🔵' : isAutoOrTemp ? '🔷' : '⚡';
       const borderColor =
         stState.mode === 'manualBlue'
           ? '#63b3ed'
-          : stState.mode === 'autoBlue'
-            ? '#4fd1e0'
-            : '#ecc94b';
+          : stState.mode === 'tempBlue'
+            ? '#38bdf8'
+            : stState.mode === 'autoBlue'
+              ? '#4fd1e0'
+              : '#ecc94b';
       $listEl.append(
         `<div style='padding:${pad13};background:${FC.itemBg};border-left:2px solid ${borderColor};border-radius:2px;color:${FC.itemText};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:1px;font-size:${fs9}px;'>${icon}${escHtml(s.name.replace('✍️', '').trim())}</div>`
       );
@@ -156,16 +159,19 @@ export async function refreshFloatingWindowContent() {
     );
     activeSummaries.forEach((s) => {
       const stState = getStoryActivationState(s, scanText, displayText);
+      const isAutoOrTemp = stState.mode === 'autoBlue' || stState.mode === 'tempBlue';
       const icon =
-        stState.mode === 'manualBlue' ? '🔵' : stState.mode === 'autoBlue' ? '🔷' : '⚡';
+        stState.mode === 'manualBlue' ? '🔵' : isAutoOrTemp ? '🔷' : '⚡';
       const sumBorderColor =
         stState.mode === 'manualBlue'
           ? '#63b3ed'
-          : stState.mode === 'autoBlue'
-            ? '#4fd1e0'
-            : '#9f7aea';
+          : stState.mode === 'tempBlue'
+            ? '#38bdf8'
+            : stState.mode === 'autoBlue'
+              ? '#4fd1e0'
+              : '#9f7aea';
       $listEl.append(
-        `<div style='padding:${pad13};background:${FC.itemBg};border-left:2px solid ${sumBorderColor};border-radius:2px;color:${FC.itemText};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:1px;font-size:${fs9}px;'>${icon}${escHtml(s.name.replace('🎬️', '').trim())}</div>`
+        `<div style='padding:${pad13};background:${FC.itemBg};border-left:2px solid ${sumBorderColor};border-radius:2px;color:${FC.itemText};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:1px;font-size:${fs9}px;'>${icon}${escHtml(s.name.replace(/🎬\uFE0F?/g, '').trim())}</div>`
       );
     });
   }

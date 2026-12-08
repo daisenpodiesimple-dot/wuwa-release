@@ -1,9 +1,10 @@
 /**
  * @file env-restore.js
- * @description 9 项运行环境轮询自检、超时收尾、聊天变量主角档案恢复与 [opening] 条目回显
+ * @description 10 项运行环境轮询自检、超时收尾、聊天变量主角档案恢复与 [opening] 条目回显
  */
 
 import { CHAT_PROTAGONIST_PROFILE_KEY } from '../../../shared/contracts/mvu-keys.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import {
   ST_WIN,
   toast,
@@ -13,12 +14,48 @@ import {
   api_getVariables,
   resolveUserName,
 } from './host-api.js';
-import { state } from './state.js';
+import { state, syncAutoCompanionPreference } from './state.js';
+import { renderStoryVersionOptions, normalizeStoryStageSelect } from '../ui/pages-form.js';
+
+function ensureStatusBarDepItem($) {
+  if (!$ || $('#dep-statusbar').length) return;
+  const $list = $('.dep-list').first();
+  const doc = $list[0]?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!$list.length || !doc || typeof doc.createElement !== 'function') return;
+  const mk = (tag, cls, id, text) => {
+    const el = doc.createElement(tag);
+    el.className = cls;
+    if (id) el.id = id;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const row = mk('div', 'dep-item');
+  row.append(mk('span', 'dep-dot', 'dep-statusbar'), mk('span', 'dep-name', '', '浪潮状态栏'), mk('span', 'dep-tag', 'dep-statusbar-tag', '检测中'));
+  $list.append(row);
+}
+
+function syncStatusBarFixHint($, visible) {
+  const $fixHint = $ ? $('#dep-fix-hint').first() : null;
+  const doc = $fixHint?.[0]?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!$fixHint?.length || !doc || typeof doc.createElement !== 'function') return;
+  let hintEl = typeof doc.getElementById === 'function' ? doc.getElementById('dep-statusbar-hint') : null;
+  if (!visible) { if (hintEl) hintEl.style.display = 'none'; return; }
+  if (!hintEl) {
+    hintEl = doc.createElement('div');
+    hintEl.id = 'dep-statusbar-hint';
+    hintEl.style.marginTop = '6px';
+    hintEl.textContent = '未检测到「浪潮状态栏」脚本：请确认酒馆助手中已开启该脚本，否则开局后不会显示状态栏。';
+    $fixHint.append(hintEl);
+  }
+  hintEl.style.display = 'block';
+}
 
 export async function detectEnvironment() {
   const $ = window.jQuery;
   let envStatus = true;
+  let statusBarOk = true;
   const errMsg = [];
+  ensureStatusBarDepItem($);
 
   function setDep(id, ok, failMsg) {
     const $dot = $('#dep-' + id);
@@ -28,17 +65,24 @@ export async function detectEnvironment() {
     if (!ok && failMsg) errMsg.push(failMsg);
   }
 
+  let waitTimer = null;
   try {
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Timeout')), 10000)
-    );
-    if (typeof ST_WIN.waitGlobalInitialized === 'function') {
-      await Promise.race([ST_WIN.waitGlobalInitialized('Mvu'), timeoutPromise]);
-    } else if (typeof globalThis.waitGlobalInitialized === 'function') {
-      await Promise.race([globalThis.waitGlobalInitialized('Mvu'), timeoutPromise]);
+    const waitFn =
+      typeof ST_WIN.waitGlobalInitialized === 'function'
+        ? ST_WIN.waitGlobalInitialized
+        : typeof globalThis.waitGlobalInitialized === 'function'
+          ? globalThis.waitGlobalInitialized
+          : null;
+    if (waitFn) {
+      const timeoutPromise = new Promise((_, reject) => {
+        waitTimer = setTimeout(() => reject(new Error('Timeout')), 10000);
+      });
+      await Promise.race([waitFn('Mvu'), timeoutPromise]);
     }
   } catch (e) {
     console.warn('Mvu Wait Timeout:', e);
+  } finally {
+    if (waitTimer) clearTimeout(waitTimer);
   }
 
   const MvuObj = ST_WIN.Mvu || (typeof globalThis !== 'undefined' ? globalThis.Mvu : null);
@@ -128,6 +172,17 @@ export async function detectEnvironment() {
       setDep('ejs', ok, '提示词模板未启用');
       if (!ok) envStatus = false;
     }),
+    pollUntil(() => {
+      const readyKey = ALLOWED_GLOBAL_KEYS.WUWA_STATUS_BAR_READY;
+      return (
+        checkGlobal(readyKey) ||
+        (typeof globalThis !== 'undefined' && globalThis[readyKey] !== undefined && globalThis[readyKey] !== null)
+      );
+    }).then((ok) => {
+      statusBarOk = ok;
+      setDep('statusbar', ok, '浪潮状态栏未检测到');
+      if (!ok) envStatus = false;
+    }),
   ]);
 
   let worldbookOk = false;
@@ -141,10 +196,18 @@ export async function detectEnvironment() {
       const charBooks = getCharWbNames('current');
       if (charBooks && charBooks.primary) {
         state.targetBookName = charBooks.primary;
-        const entries = await Promise.race([
-          getWb(state.targetBookName),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('读取超时')), 10000)),
-        ]);
+        let wbTimer = null;
+        let entries;
+        try {
+          entries = await Promise.race([
+            getWb(state.targetBookName),
+            new Promise((_, rej) => {
+              wbTimer = setTimeout(() => rej(new Error('读取超时')), 10000);
+            }),
+          ]);
+        } finally {
+          if (wbTimer) clearTimeout(wbTimer);
+        }
         const initEntry = entries.find(
           (e) => (e.key && e.key.includes('[initvar]')) || (e.name && e.name.includes('[initvar]'))
         );
@@ -177,10 +240,12 @@ export async function detectEnvironment() {
   if (envStatus) {
     $summary.html('✓ 全部就绪').removeClass('err').addClass('ok');
     $('#dep-master').removeClass('err').addClass('ok');
+    syncStatusBarFixHint($, false);
     $('#dep-fix-hint').hide();
   } else {
     $summary.html('✗ ' + errMsg.length + ' 项异常').removeClass('ok').addClass('err');
     $('#dep-master').removeClass('ok').addClass('err');
+    syncStatusBarFixHint($, !statusBarOk);
     $('#dep-fix-hint').show();
     $('.dep-panel').removeClass('collapsed');
   }
@@ -188,17 +253,8 @@ export async function detectEnvironment() {
 
 export function forceDepTimeout() {
   const $ = window.jQuery;
-  [
-    'mvu',
-    'varstruct',
-    'storylogic',
-    'worldctrl',
-    'feixun',
-    'cggallery',
-    'storydb',
-    'ejs',
-    'worldbook',
-  ].forEach((id) => {
+  ensureStatusBarDepItem($);
+  ['mvu', 'varstruct', 'storylogic', 'worldctrl', 'feixun', 'cggallery', 'storydb', 'ejs', 'worldbook', 'statusbar'].forEach((id) => {
     const $tag = $('#dep-' + id + '-tag');
     if ($tag.length && !$tag.hasClass('ok') && !$tag.hasClass('fail')) {
       $('#dep-' + id).removeClass('ok').addClass('fail');
@@ -207,6 +263,7 @@ export function forceDepTimeout() {
   });
   $('#dep-summary-text').html('✗ 检测超时').removeClass('ok').addClass('err');
   $('#dep-master').removeClass('ok').addClass('err');
+  syncStatusBarFixHint($, $('#dep-statusbar-tag').hasClass('fail'));
   $('#dep-fix-hint').show();
   $('.dep-panel').removeClass('collapsed');
 }
@@ -237,19 +294,12 @@ export async function initializeUI(callbacks) {
   const { applyProfile, syncStoryModeToggle, renderAttrRows, updateModeCards, renderSummary } =
     callbacks;
 
-  const $verSelect = $('#ww-story-version');
-  $verSelect.empty();
-  if (state.cachedStoryMap) {
-    state.cachedStoryMap.forEach((verObj, majorIdx) => {
-      verObj.parts.forEach((title, partIdx) => {
-        $verSelect.append(
-          `<option value="${majorIdx},${partIdx}">v${verObj.version} Part ${partIdx + 1}: ${title}</option>`
-        );
-      });
-    });
-  }
-
   const yaml = state.cachedOpeningContent;
+  const storyVerMatch = yaml ? yaml.match(/^\s*UI_StoryVer:\s*"?([^"\r\n]+)"?/m) : null;
+  const storyStgMatch = yaml ? yaml.match(/^\s*UI_StoryStage:\s*"?([^"\r\n]+)"?/m) : null;
+  renderStoryVersionOptions(state.cachedStoryMap, storyVerMatch ? storyVerMatch[1] : undefined);
+  normalizeStoryStageSelect(storyStgMatch ? storyStgMatch[1] : undefined);
+
   if (yaml) {
     const modeM = yaml.match(/^\s*UI_Mode:\s*"?([^"\r\n]+)"?/m);
     if (modeM && !state.mode) {
@@ -326,10 +376,16 @@ export async function initializeUI(callbacks) {
     if (targetChar) $('#ww-target-char').val(targetChar[1]);
     const extraPlot = yaml.match(/^\s*补充剧情:\s*"?([^"\r\n]*)"?/m);
     if (extraPlot) $('#ww-plot-extra').val(extraPlot[1]);
-    const storyVer = yaml.match(/^\s*UI_StoryVer:\s*"?([^"\r\n]+)"?/m);
-    if (storyVer) $verSelect.val(storyVer[1]);
-    const storyStg = yaml.match(/^\s*UI_StoryStage:\s*"?([^"\r\n]+)"?/m);
-    if (storyStg) $('#ww-story-stage').val(storyStg[1]);
+    if (!state.autoCompanionUserTouched) {
+      const autoCompM = yaml.match(/^\s*UI_AutoUnlockCompanion:\s*(true|false)/m);
+      if (autoCompM) {
+        syncAutoCompanionPreference(autoCompM[1] === 'true');
+      } else {
+        syncAutoCompanionPreference(state.autoUnlockCompanion, { persist: false });
+      }
+    }
+  } else if (!state.autoCompanionUserTouched) {
+    syncAutoCompanionPreference(state.autoUnlockCompanion, { persist: false });
   }
 
   $('#f-name').val(await resolveUserName());

@@ -34,6 +34,7 @@ import {
   addAttrRow,
   delAttrRow,
   syncStoryModeToggle,
+  bindStoryControls,
 } from './ui/pages-form.js';
 import {
   collectProfile,
@@ -153,7 +154,7 @@ async function bootOpeningApp() {
     'nav-prev': () => handleNavPrev(pageCbs),
     'nav-next': () => handleNavNext(pageCbs),
     'confirm-agreement': () => confirmAgreement(),
-    'open-presets-gallery': () => openPresetsGallery(),
+    'open-presets-gallery': () => openPresetsGallery(disposables, renderSummary),
     'close-presets-gallery': () => closePresetsGallery(),
     'filter-preset-region': (_, el) => handleFilterPresetRegion(el),
     'launch-preset-opening': (_, el) =>
@@ -193,9 +194,7 @@ async function bootOpeningApp() {
     disposables.listen(el, 'input', clearInvalid);
     disposables.listen(el, 'change', clearInvalid);
   });
-  disposables.listen(document.getElementById('ww-is-story-mode'), 'change', () => {
-    syncStoryModeToggle();
-  });
+  bindStoryControls(disposables, renderSummary);
 
   if (alreadyBegun) {
     collapseToBegun(false);

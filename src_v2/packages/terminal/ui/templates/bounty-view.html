@@ -1,20 +1,20 @@
-<!-- 发现页「地区委托」独立模板片段：与索拉论坛完全一致的发现页入口、顶栏菜单、沉浸柔光天幕与右下角悬浮刷新球 -->
+<!-- 发现页「地区委托」独立模板片段：复用发现页入口、沉浸柔光天幕、公共锁屏与悬浮刷新按钮 -->
 <template id="fx-tpl-bounty-discover-cell">
-  <div class="fx-me-group fx-discover-forum-group">
-    <button type="button" class="fx-me-cell fx-discover-forum-cell" id="fx-discover-open-bounty">
-      <span class="fx-discover-forum-ico" aria-hidden="true" style="color:#e59a24; font-size:17px;">
+  <div class="fx-me-group fx-discover-bounty-group">
+    <button type="button" class="fx-me-cell fx-discover-bounty-cell" id="fx-discover-open-bounty">
+      <span class="fx-bty-discover-ico" aria-hidden="true">
         <i class="fa-solid fa-scroll"></i>
       </span>
       <span class="fx-me-label">地区委托</span>
       <span class="fx-bty-lock-tag" id="fx-discover-bounty-lock" style="display:none;"><i class="fa-solid fa-lock"></i> 后日谈开放</span>
-      <span class="fx-discover-forum-badge" id="fx-discover-bounty-badge" style="display:none;"></span>
+      <span class="fx-bty-discover-badge" id="fx-discover-bounty-badge" style="display:none;"></span>
       <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
   </div>
 </template>
 
 <template id="fx-tpl-bounty-hdr-btns">
-  <button type="button" class="fx-hdr-icon-btn fx-frm-hdr-btn" id="fx-bounty-more-btn" data-popover-target="#fx-bounty-popover" title="更多" style="display:none;">
+  <button type="button" class="fx-hdr-icon-btn" id="fx-bounty-more-btn" data-popover-target="#fx-bounty-popover" title="更多" style="display:none;">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <circle cx="5" cy="12" r="1.75"/>
       <circle cx="12" cy="12" r="1.75"/>
@@ -60,12 +60,7 @@
             </div>
             <div class="fx-bty-bal-pill" id="fx-bty-bal-pill">50,000</div>
           </div>
-          <div class="fx-bty-dock-bar" id="fx-bty-dock-bar">
-            <div class="fx-bty-dock" id="fx-bty-dock"></div>
-            <button type="button" class="fx-bty-dock-expand-btn" id="fx-bty-dock-expand-btn" title="展开全部地区" style="display:none;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-          </div>
+          <div id="fx-bty-dock-host"></div>
         </div>
 
         <div class="fx-bty-sheet">
@@ -77,32 +72,30 @@
         </div>
       </div>
 
-      <div class="fx-fab-stack" id="fx-bty-fab-stack">
-        <button type="button" class="fx-fab-primary" id="fx-bty-fab-refresh" title="刷新当地委托">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-            <path d="M21 3v6h-6"/>
-          </svg>
-        </button>
-      </div>
+      <button type="button" class="fx-fab-btn" id="fx-bty-fab-refresh" title="刷新当地委托">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <path d="M21 3v6h-6"/>
+        </svg>
+      </button>
 
-      <div id="fx-bty-postlude-mask" class="fx-bty-lock-mask" style="display:none;">
-        <div class="fx-bty-lock-ring">
-          <i class="fa-solid fa-lock" style="font-size:20px; color:var(--fx-time);"></i>
+      <div id="fx-bty-postlude-mask" class="fx-lock-mask fx-bty-lock-mask" style="display:none;">
+        <div class="fx-lock-ring">
+          <i class="fa-solid fa-lock"></i>
         </div>
-        <div class="fx-bty-lock-title-row">
-          <span class="fx-bty-lock-line"></span>
-          <span class="fx-bty-lock-title">地区委托暂未开放</span>
-          <span class="fx-bty-lock-line"></span>
+        <div class="fx-lock-title-row">
+          <span class="fx-lock-line"></span>
+          <span class="fx-lock-title">地区委托暂未开放</span>
+          <span class="fx-lock-line"></span>
         </div>
-        <div class="fx-bty-lock-desc">当前处于主线剧情阶段，无法使用地区委托<br>进入后日谈模式后再来承接当地委托</div>
-        <button type="button" class="fx-bty-lock-btn" id="fx-bty-mask-back-btn">返回</button>
+        <div class="fx-lock-desc">当前处于主线剧情阶段，无法使用地区委托<br>进入后日谈模式后再来承接当地委托</div>
+        <button type="button" class="fx-lock-btn" id="fx-bty-mask-back-btn">返回</button>
       </div>
     </div>
   </div>
 
-  <!-- 二级视图：委托设置（复用 .fx-set-scope 统一组件） -->
-  <div class="fx-view fx-set-scope" id="fx-view-set-bounty" data-theme="light" data-swipe-back="1">
+  <!-- 二级视图：委托设置（复用 .fx-set-scope 与 .fx-set-view 统一组件） -->
+  <div class="fx-view fx-set-scope fx-set-view" id="fx-view-set-bounty" data-theme="light" data-swipe-back="1">
     <div class="fx-set-sub-scroll fx-set-body">
       <div class="fx-set-sec">
         <div class="fx-set-group-hdr"><span>刷新与承接</span></div>
@@ -172,7 +165,7 @@
           </div>
           <div class="fx-set-row">
             <div class="lbl"><b>世界书注入深度</b><small>默认深度 4，数字越小正文 AI 注意力越强；无进行中委托时自动卸载</small></div>
-            <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-bty-cfg-syncdepth" class="fx-num-edit" min="0" max="20" step="1" value="4" style="width:52px"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-bty-cfg-syncdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-bty-cfg-syncdepth">▼</button></span></span></div>
+            <div class="ctl"><span class="fx-num-wrap"><input type="number" id="fx-bty-cfg-syncdepth" class="fx-num-edit fx-num-edit-md" min="0" max="20" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-bty-cfg-syncdepth">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-bty-cfg-syncdepth">▼</button></span></span></div>
           </div>
           <div class="fx-set-row">
             <div class="lbl"><b>正文可见摘要</b><small>核对实际提供给主线剧情的进行中委托与附赠奖励清单</small></div>

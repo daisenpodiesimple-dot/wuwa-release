@@ -29,7 +29,7 @@ const EXPORT_ROOT = path.join(DIST_CARD_DIR, 'tavern_import');
 const EXPORT_SCRIPTS_DIR = path.join(EXPORT_ROOT, 'scripts');
 const EXPORT_REGEX_DIR = path.join(EXPORT_ROOT, 'regex');
 
-const SCRIPT_ORDER = ['var_schema', 'plot_logic', 'worldbook_ctrl', 'feixun', 'sync_hub'];
+const SCRIPT_ORDER = ['var_schema', 'plot_logic', 'worldbook_ctrl', 'feixun', 'status_bar', 'sync_hub'];
 
 const args = process.argv.slice(2);
 const hasFlag = (flag) => args.includes(flag);

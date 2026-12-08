@@ -1,27 +1,27 @@
 /* ===== 聊天照片卡（复用动态氛围光晕）、仿微信位置卡、照片/位置发送弹窗与灯箱 ===== */
 
-/* 聊天区照片卡（复用动态样式，微调适配聊天气泡区） */
-.fx-msg-bubble-media {
+/* 聊天区照片卡（复用公共照片与光晕卡样式，微调适配聊天气泡区） */
+#fx-main-panel .fx-msg-wrapper .fx-msg-bubble.fx-msg-bubble-media {
   display: flex;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  overflow: visible !important;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
   max-width: 100%;
   white-space: normal;
 }
 .fx-msg-wrapper.mine .fx-msg-bubble-media { justify-content: flex-end; }
 .fx-msg-wrapper.other .fx-msg-bubble-media { justify-content: flex-start; }
-.fx-chat-scene-photo {
-  margin-top: 0 !important;
-  width: 232px !important;
-  max-width: 100% !important;
-  min-height: 128px !important;
-  cursor: default !important;
+#fx-main-panel .fx-scene-photo.fx-chat-scene-photo {
+  margin-top: 0;
+  width: 232px;
+  max-width: 100%;
+  min-height: 128px;
+  cursor: default;
 }
-.fx-chat-photo-real { margin-top: 0 !important; max-width: 224px !important; cursor: default !important; }
-.fx-chat-photo-real .fx-mom-photo-img { max-width: 224px !important; max-height: 236px !important; }
+#fx-main-panel .fx-photo-box.fx-chat-photo-real { margin-top: 0; max-width: 224px; cursor: default; }
+#fx-main-panel .fx-chat-photo-real .fx-photo-img { max-width: 224px; max-height: 236px; }
 
 /* 聊天区位置卡片（仿微信顶部单行地名 + 精致抽象矢量地图） */
 .fx-loc-card {
@@ -106,8 +106,8 @@
 .fx-loc-pin-svg { position: relative; z-index: 2; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22)); }
 
 /* 发送照片 / 位置轻弹窗内表单样式 */
-.fx-cp-shell { max-width: 372px !important; }
-.fx-cp-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 14px !important; }
+#fx-main-panel .fx-modal-content.fx-cp-shell { max-width: 372px; }
+#fx-main-panel .fx-modal-body.fx-cp-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 14px; }
 .fx-cp-field { display: flex; flex-direction: column; gap: 6px; }
 .fx-cp-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fx-cp-lbl { font-size: 12px; font-weight: 600; color: var(--fx-time); }

@@ -39,6 +39,7 @@ const SCRIPT_DISPLAY_FALLBACK = {
   plot_logic: '剧情逻辑',
   worldbook_ctrl: '世界书控制',
   feixun: '终端',
+  status_bar: '浪潮状态栏',
   sync_hub: '云端同步',
 };
 
@@ -205,11 +206,50 @@ export async function bootSyncHub() {
       const manifest = await fetchReleaseManifest();
       if (disposed) return null;
 
-      const regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      // 必须先完成角色脚本树同步（确保新版状态栏脚本就位），再决定是否同步/置空旧版正则
+      let scriptTreeRes = {
+        updated: false,
+        addedCount: 0,
+        updatedCount: 0,
+        removedCount: 0,
+        skippedReason: 'no-meta',
+      };
+      let scriptTreeFailed = false;
+      try {
+        scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
+      } catch (err) {
+        scriptTreeFailed = true;
+        const errMsg = err && err.message ? err.message : String(err);
+        scriptTreeRes = { ...scriptTreeRes, skippedReason: 'failed', error: errMsg };
+        console.warn('[WuWa SyncHub] 角色脚本同步失败，已跳过正则同步以防止旧版状态栏丢失:', errMsg);
+      }
       if (disposed) return null;
-      const scriptTreeRes = await syncManagedScriptTrees(manifest.scriptTrees, { force: manual, manual });
+
+      const blockedReasons = new Set(['api-unavailable', 'char-changed', 'failed', 'no-meta']);
+      const skipBlockReason = scriptTreeFailed
+        ? 'failed'
+        : !scriptTreeRes
+          ? 'incomplete'
+          : blockedReasons.has(scriptTreeRes.skippedReason)
+            ? scriptTreeRes.skippedReason
+            : '';
+      const shouldSkipRegexForScriptTree = Boolean(manifest.scriptTrees) && Boolean(skipBlockReason);
+
+      let regexRes;
+      if (shouldSkipRegexForScriptTree) {
+        console.warn(
+          `[WuWa SyncHub] 跳过正则同步（脚本树未完成: ${skipBlockReason}），保留旧卡原有正则防止状态栏丢失`
+        );
+        regexRes = { updated: false, changedCount: 0, skippedReason: `script-tree-${skipBlockReason}` };
+      } else {
+        regexRes = await syncManagedRegexes(manifest.regex, { force: manual, manual });
+      }
       if (disposed) return null;
-      const varChanged = await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
+
+      const varChanged =
+        shouldSkipRegexForScriptTree && skipBlockReason === 'char-changed'
+          ? false
+          : await syncVarSchemaIfNeeded(manifest.varSchema, { force: manual });
       if (disposed) return null;
 
       let selfUpdated = false;
@@ -244,13 +284,16 @@ export async function bootSyncHub() {
       const uniqueUpdated = Array.from(new Set(updatedItems));
 
       const fullChangelog = String(manifest.changelog || manifest.worldbook?.changelog || cachedChangelog || '').trim();
-      const wbRes = await checkAndSyncWorldbook(manifest.worldbook, {
-        manual,
-        updatedItems: uniqueUpdated,
-        changelog: fullChangelog,
-      });
+      const isCharChangedAbort = shouldSkipRegexForScriptTree && skipBlockReason === 'char-changed';
+      const wbRes = isCharChangedAbort
+        ? { status: 'aborted-char-switch', popupShown: false }
+        : await checkAndSyncWorldbook(manifest.worldbook, {
+            manual,
+            updatedItems: uniqueUpdated,
+            changelog: fullChangelog,
+          });
 
-      if (!wbRes.popupShown && !disposed) {
+      if (!wbRes.popupShown && !disposed && !isCharChangedAbort) {
         if (wbRes.status === 'auto-installed') {
           // 首次进入自动导入世界书已完成，不额外弹出更新日志窗打扰开局
         } else if (uniqueUpdated.length > 0) {
@@ -268,12 +311,16 @@ export async function bootSyncHub() {
               onMuteChange: !manual ? (muted) => setAutoChangelogEnabled(!muted) : null,
             });
           }
+        } else if (manual && shouldSkipRegexForScriptTree && skipBlockReason === 'failed') {
+          toast('warning', '角色脚本同步失败，已跳过正则更新以保留旧版状态栏');
+        } else if (manual && shouldSkipRegexForScriptTree && skipBlockReason === 'api-unavailable') {
+          toast('warning', '当前酒馆助手缺少脚本管理接口，已跳过脚本与正则同步以保留原有状态栏');
         } else if (manual && (wbRes.status === 'up-to-date' || wbRes.status === 'rebound-up-to-date')) {
           toast('success', '当前已是最新版本');
         }
       }
 
-      return { scriptRes, regexRes, varChanged, wbRes, updatedItems: uniqueUpdated };
+      return { scriptRes, scriptTreeRes, regexRes, varChanged, wbRes, updatedItems: uniqueUpdated };
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
       console.warn('[WuWa SyncHub] 检查更新失败:', msg);

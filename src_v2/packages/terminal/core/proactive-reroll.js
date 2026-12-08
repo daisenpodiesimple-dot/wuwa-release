@@ -6,13 +6,11 @@
 import { escHtml } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
-  getJQ,
   notify,
   generateUUID,
   getPlayerName,
   getNextMsgId,
   apiInsertOrAssignVariables,
-  hostConfirm,
 } from './host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock } from './state.js';
 import {
@@ -116,9 +114,10 @@ export async function fxRerollProactiveMessage(charKey, msgId) {
     ? []
     : findAffectedSummaries(charKey, nonErrorRemoved.map((m) => m.msgId));
   if (affectedSums.length > 0) {
-    const ok = hostConfirm(
-      `重 roll 本轮主动消息将同时作废 ${affectedSums.length} 条关联的记忆归档，确定继续吗？`
-    );
+    const msg = `重 roll 本轮主动消息将同时作废 ${affectedSums.length} 条关联的记忆归档，确定继续吗？`;
+    const ok = typeof uiHooks.confirmDialog === 'function'
+      ? Boolean(await uiHooks.confirmDialog({ title: '重新生成主动消息', message: msg, danger: true }))
+      : false;
     if (!ok) return;
   }
 
@@ -133,16 +132,8 @@ export async function fxRerollProactiveMessage(charKey, msgId) {
   const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
   fxPurgePendingLogs(charKey, removedIdSet);
 
-  const p$ = getJQ();
-  if (p$ && uiState.currentChatChar === charKey) {
-    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').each(function () {
-      const $row = p$(this);
-      const rid = $row.attr('data-row-msgid') || $row.attr('data-msgid');
-      if (rid && removedIdSet.has(rid)) $row.remove();
-    });
-    while (p$('#fx-chat-area').children().last().hasClass('fx-time-divider')) {
-      p$('#fx-chat-area').children().last().remove();
-    }
+  if (uiState.currentChatChar === charKey) {
+    uiHooks.removeChatRowsFromDom?.(removedIdSet, { exitBatchMode: false });
   }
 
   await withStoreLock(async () => {

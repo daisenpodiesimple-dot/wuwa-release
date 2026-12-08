@@ -126,6 +126,83 @@ export function getCurrentDepth() {
   return 0;
 }
 
+export function getChatMessageCount() {
+  try {
+    const fn =
+      typeof getLastMessageId === 'function' ? getLastMessageId : getHostWin()?.getLastMessageId;
+    if (typeof fn === 'function') {
+      const lastId = Number(fn());
+      if (Number.isFinite(lastId) && lastId >= 0) return lastId + 1;
+    }
+    const getMsgsFn =
+      typeof getChatMessages === 'function' ? getChatMessages : getHostWin()?.getChatMessages;
+    if (typeof getMsgsFn === 'function') {
+      const latest = getMsgsFn(-1);
+      if (Array.isArray(latest) && latest[0] && typeof latest[0].message_id === 'number') {
+        return Math.max(0, latest[0].message_id + 1);
+      }
+    }
+    const ctx = getHostWin()?.SillyTavern?.getContext?.() || globalThis.SillyTavern?.getContext?.();
+    if (ctx && Array.isArray(ctx.chat)) return ctx.chat.length;
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+export function getSendTextareaEl() {
+  try {
+    const hostDoc = getHostWin()?.document;
+    const hostEl = hostDoc?.querySelector?.('#send_textarea');
+    if (hostEl) return hostEl;
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof document !== 'undefined') {
+      return document.querySelector?.('#send_textarea') || null;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function getSendTextareaValue() {
+  const el = getSendTextareaEl();
+  return el && typeof el.value === 'string' ? el.value : '';
+}
+
+export function setSendTextareaValue(nextValue, { focus = true } = {}) {
+  const el = getSendTextareaEl();
+  if (!el) return { ok: false, reason: '未找到酒馆输入框 (#send_textarea)' };
+  const valStr = String(nextValue ?? '');
+  el.value = valStr;
+
+  const EvCtor = el.ownerDocument?.defaultView?.Event || globalThis.Event || null;
+  if (typeof el.dispatchEvent === 'function') {
+    for (const type of ['input', 'change']) {
+      try {
+        const ev = EvCtor ? new EvCtor(type, { bubbles: true }) : { type, bubbles: true };
+        el.dispatchEvent(ev);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (focus) {
+    try {
+      el.focus?.();
+      if (typeof el.setSelectionRange === 'function') {
+        el.setSelectionRange(valStr.length, valStr.length);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return { ok: true, value: valStr };
+}
+
 export function getMvuInstance() {
   return globalThis.Mvu || getHostWin()?.Mvu || null;
 }

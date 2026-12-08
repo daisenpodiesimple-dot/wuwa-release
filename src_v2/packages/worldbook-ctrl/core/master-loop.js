@@ -33,6 +33,7 @@ import {
   cleanupResidualAutoBlue,
   syncAutoBlueStrategies,
 } from './blue-strategy-sync.js';
+import { checkTempJumpBlueExpiry } from './jump-summary-bridge.js';
 import { logicScanInput, logicScanFloorZero } from './pro-scan-overrides.js';
 import { logicScanContext } from './pro-queue-engine.js';
 
@@ -110,6 +111,12 @@ async function runPeriodicModeSync() {
  * 3 秒全局心跳循环
  */
 export async function masterLoop() {
+  try {
+    await checkTempJumpBlueExpiry();
+  } catch (e) {
+    console.warn('[WuWa TempJump] 到期回收检查异常:', e);
+  }
+
   if (!SWITCHER_STATE.autoMode) {
     await floatScanAndRefresh(currentData);
     await runPeriodicModeSync();
@@ -184,7 +191,8 @@ export async function turnOffAutoModeCleanup() {
     const opsByBook = {};
     allItems.forEach((item) => {
       const strategy = item.strategy || {};
-      if (strategy.type === 'constant' && runtimeState.autoBlueUids.includes(item.uid)) {
+      const isTempBlue = (runtimeState.tempJumpBlue?.uids || []).includes(item.uid);
+      if (strategy.type === 'constant' && runtimeState.autoBlueUids.includes(item.uid) && !isTempBlue) {
         if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
         opsByBook[item.bookName].push({
           uid: item.uid,

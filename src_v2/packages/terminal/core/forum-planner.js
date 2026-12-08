@@ -16,7 +16,7 @@ import {
   FORUM_WORLD_KEYWORD_POOLS,
   resolveForumIdFromHint,
 } from '../data/forum-config.js';
-import { apiGetVariables, apiGetLastMessageId } from './host-env.js';
+import { apiGetLastMessageId } from './host-env.js';
 import {
   getCurrentGameTime,
   getCurrentWorldPlace,
@@ -27,6 +27,8 @@ import {
 import { getUnlockedMomentFriends } from './moments-planner.js';
 import { getForumConfig, getForumStore } from './forum-store.js';
 import { getOrderedForumPosts } from './feed-time-pager.js';
+import { readMvuSnapshot } from './services/mvu-bridge.js';
+import { clampInt, fnv1aHex, shuffleArray } from './services/text-id-kit.js';
 
 /** 独立低概率：若当前世界存在 NPC 漂泊者，以约 18% 概率混入本次参考角色池（避免每刷必现） */
 const ROVER_CAMEO_PROB = 0.18;
@@ -75,22 +77,13 @@ export function getUnlockedForumIds(statusMap = null) {
   return FORUM_CHANNELS.map((c) => c.id).filter((id) => Boolean(st[id]?.unlocked));
 }
 
-function shuffleCopy(list) {
-  const arr = list.slice();
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 /**
  * 为本次生成随机抽取若干对应地区的已知角色（默认 3 位，供 [Pro] 注入与原生关键词扫描）：
  * - 不再限定仅好友列表，涵盖该区全部建档与自定义角色（已结识好友略微加权以便触发竞猜）
  * - 若当前世界存在 NPC 漂泊者，额外以独立低概率（18%）纳入候选，避免每刷必现
  */
 export function sampleForumRefChars(targetForumIds, count = 3, statusMap = null) {
-  const n = Math.max(0, Math.min(6, Number(count) || 0));
+  const n = clampInt(count, 0, 6, 0);
   if (n === 0) return [];
   const st = statusMap || getForumUnlockStatus();
   const fids = Array.isArray(targetForumIds) && targetForumIds.length > 0
@@ -113,7 +106,7 @@ export function sampleForumRefChars(targetForumIds, count = 3, statusMap = null)
   });
   const pool = Array.from(poolSet);
 
-  const mvuRoles = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data?.['角色'] || {};
+  const mvuRoles = readMvuSnapshot().statData?.['角色'] || {};
   const left = pool.slice();
   const picked = [];
   while (picked.length < n && left.length > 0) {
@@ -136,7 +129,6 @@ export function sampleForumRefChars(targetForumIds, count = 3, statusMap = null)
     picked.push(left.splice(idx, 1)[0]);
   }
 
-  // NPC 漂泊者存在时给予独立低概率乱入机会
   const roverStatus = getRoverStatus();
   if (roverStatus?.['是否存在']) {
     const roverKey = roverStatus['性别'] === '男' ? '漂泊者（男）' : '漂泊者（女）';
@@ -161,24 +153,24 @@ export function sampleForumWorldKeywords(targetForumIds, ipFilter = '', count = 
     const subPool = ipFilter && Array.isArray(poolObj[ipFilter]) ? poolObj[ipFilter] : null;
     const basePool = Array.isArray(poolObj.all) ? poolObj.all : [];
     if (subPool && subPool.length > 0) {
-      collected.push(...shuffleCopy(subPool).slice(0, Math.max(3, count - 1)));
-      const extra = shuffleCopy(basePool.filter((k) => !collected.includes(k))).slice(0, Math.max(1, count - collected.length));
+      collected.push(...shuffleArray(subPool).slice(0, Math.max(3, count - 1)));
+      const extra = shuffleArray(basePool.filter((k) => !collected.includes(k))).slice(0, Math.max(1, count - collected.length));
       collected.push(...extra);
     } else {
-      collected.push(...shuffleCopy(basePool).slice(0, count));
+      collected.push(...shuffleArray(basePool).slice(0, count));
     }
   } else {
     const perForum = Math.max(2, Math.ceil(count / fids.length));
     fids.forEach((fid) => {
       const basePool = FORUM_WORLD_KEYWORD_POOLS[fid]?.all || [];
-      collected.push(...shuffleCopy(basePool).slice(0, perForum));
+      collected.push(...shuffleArray(basePool).slice(0, perForum));
     });
   }
-  return shuffleCopy(Array.from(new Set(collected))).slice(0, Math.max(3, Math.min(7, count)));
+  return shuffleArray(Array.from(new Set(collected))).slice(0, clampInt(count, 3, 7, 5));
 }
 
 export function getForumWorldContext() {
-  const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
+  const mvuStat = readMvuSnapshot().statData || {};
   const world = mvuStat['世界'] || {};
   const plot = mvuStat['剧情'] || {};
   const place = getCurrentWorldPlace();
@@ -195,17 +187,6 @@ export function getForumWorldContext() {
   return { floorId, time, place, weather, events, playerPubInfo };
 }
 
-function hashTicketStr(str) {
-  let h1 = 2166136261;
-  let h2 = 2246822507;
-  for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 16777619);
-    h2 = Math.imul(h2 ^ c, 3266489909);
-  }
-  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
-}
-
 export function buildForumPlan(mode = 'feed', opts = {}) {
   const store = getForumStore();
   const unlockStatus = getForumUnlockStatus();
@@ -216,7 +197,7 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
 
   let targetForumIds = [];
   let forumFilter = opts.forumFilter || 'all';
-  let ipFilter = String(opts.ipFilter || '').trim();
+  const ipFilter = String(opts.ipFilter || '').trim();
   const extraTopic = String(opts.extraTopic || '').trim().slice(0, 120);
 
   if (targetPost) {
@@ -228,7 +209,6 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
     targetForumIds = unlockedForums.slice();
   }
 
-  // 匹配与本次目标论坛相符的待消费正文话题种子（未指定 forum 的种子按当前世界地点推断或归入所有已解锁区）
   const placeForumId = resolveForumIdFromHint(worldCtx.place);
   const seeds = (store.pendingSeeds || [])
     .filter((sd) => {
@@ -239,26 +219,16 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
     })
     .slice(0, 4);
 
-  const lastReply = targetPost
-    ? (targetPost.replies || []).slice(-1)[0]
-    : null;
+  const lastReply = targetPost ? (targetPost.replies || []).slice(-1)[0] : null;
   const lastSubCount = (targetPost?.replies || []).reduce((acc, r) => acc + (r.subs ? r.subs.length : 0), 0);
 
   const ticketPayload = JSON.stringify([
-    mode,
-    worldCtx.floorId,
-    worldCtx.time,
-    worldCtx.place,
-    targetForumIds,
-    ipFilter,
-    extraTopic,
-    seeds.map((x) => x.hash),
-    targetPostId || 'FEED',
-    targetPost ? (targetPost.replies || []).length : 0,
-    lastReply?.id || '',
-    lastSubCount,
+    mode, worldCtx.floorId, worldCtx.time, worldCtx.place,
+    targetForumIds, ipFilter, extraTopic, seeds.map((x) => x.hash),
+    targetPostId || 'FEED', targetPost ? (targetPost.replies || []).length : 0,
+    lastReply?.id || '', lastSubCount,
   ]);
-  const ticket = hashTicketStr(ticketPayload);
+  const ticket = `${fnv1aHex(ticketPayload)}${fnv1aHex(`#${ticketPayload}`)}`;
 
   return {
     mode,

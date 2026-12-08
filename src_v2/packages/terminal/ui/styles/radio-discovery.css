@@ -1,0 +1,231 @@
+/* ==========================================================================
+   先约电台 Home 策展货架、多维标签找歌面板、可见微胶囊标签与歌单详情页
+   严格作用域在 #fx-main-panel #fx-view-radio
+   ========================================================================== */
+
+/* Home Quick Tag Bar & Section Shelves */
+#fx-main-panel #fx-view-radio .home-tag-bar {
+  display: flex; align-items: center; gap: 7px; overflow-x: auto; overflow-y: hidden;
+  padding: 2px 14px 12px; margin: 0 -14px 4px; touch-action: pan-x pan-y; scrollbar-width: none;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+}
+#fx-main-panel #fx-view-radio .home-tag-bar.is-hdragging,
+#fx-main-panel #fx-view-radio .home-tag-bar.is-dragging { cursor: grabbing; }
+#fx-main-panel #fx-view-radio .home-tag-bar::-webkit-scrollbar { display: none; }
+#fx-main-panel #fx-view-radio .home-tag-pill {
+  height: 28px; padding: 0 11px; border-radius: 999px; flex-shrink: 0; white-space: nowrap;
+  background: var(--fx-list-item-bg); border: 1px solid var(--am-divider);
+  color: var(--am-text); font-size: 12px; font-weight: 500;
+  transition: transform 0.14s var(--spring-snappy), background 0.16s ease;
+}
+#fx-main-panel #fx-view-radio .home-tag-pill:hover { background: var(--am-hover); }
+#fx-main-panel #fx-view-radio .home-tag-pill:active { transform: scale(0.94); }
+#fx-main-panel #fx-view-radio .home-tag-pill.is-vocal {
+  background: rgba(250, 45, 72, 0.1); border-color: rgba(250, 45, 72, 0.2); color: #d92640;
+}
+#fx-main-panel #fx-view-radio .home-tag-pill.is-inst {
+  background: rgba(48, 128, 214, 0.1); border-color: rgba(48, 128, 214, 0.2); color: #2568b8;
+}
+#fx-main-panel #fx-view-radio .home-tag-pill.is-role {
+  background: rgba(182, 118, 24, 0.11); border-color: rgba(182, 118, 24, 0.2); color: #9a5d0a;
+}
+#fx-main-panel[data-theme="dark"] #fx-view-radio .home-tag-pill.is-vocal { color: #ff7a8d; background: rgba(250, 45, 72, 0.18); }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .home-tag-pill.is-inst { color: #7cc0ff; background: rgba(88, 166, 255, 0.16); }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .home-tag-pill.is-role { color: #f6c96c; background: rgba(242, 184, 75, 0.16); }
+
+#fx-main-panel #fx-view-radio .home-section { margin-bottom: 16px; }
+#fx-main-panel #fx-view-radio .home-section .h-shelf { margin-bottom: 0; }
+#fx-main-panel #fx-view-radio .home-section[hidden] { display: none !important; }
+#fx-main-panel #fx-view-radio .am-section-more {
+  font-size: 12px; font-weight: 500; color: var(--am-accent); padding: 2px 4px; flex-shrink: 0;
+}
+#fx-main-panel #fx-view-radio .am-section-more:active { opacity: 0.7; }
+
+/* Playlist Cards (1:1 Official Covers) */
+#fx-main-panel #fx-view-radio .playlist-shelf .h-shelf-card { width: 132px; }
+#fx-main-panel #fx-view-radio .playlist-card {
+  cursor: pointer; content-visibility: auto; contain-intrinsic-size: 196px;
+  transition: transform 0.18s var(--spring-snappy);
+}
+#fx-main-panel #fx-view-radio .playlist-card:active { transform: scale(0.96); }
+#fx-main-panel #fx-view-radio .playlist-cover-wrap {
+  position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
+  background: var(--am-bg-elevated); border: 1px solid var(--am-divider); margin-bottom: 6px;
+}
+#fx-main-panel #fx-view-radio .playlist-shelf .playlist-cover-wrap { width: 132px; height: 132px; }
+#fx-main-panel #fx-view-radio .playlist-cover-wrap img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center; transition: transform 0.3s ease;
+}
+#fx-main-panel #fx-view-radio .playlist-card:hover .playlist-cover-wrap img { transform: scale(1.03); }
+#fx-main-panel #fx-view-radio .featured-playlist-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px;
+}
+
+/* Track Row Micro Tag Chips (Light + Dark Restrained Apple Music Style) */
+#fx-main-panel #fx-view-radio .track-row-tags {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px;
+}
+#fx-main-panel #fx-view-radio .rt-tag-chip {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 500; line-height: 1; white-space: nowrap; flex-shrink: 0;
+  transition: transform 0.14s var(--spring-snappy), opacity 0.14s ease;
+}
+#fx-main-panel #fx-view-radio .rt-tag-chip:active { transform: scale(0.93); }
+#fx-main-panel #fx-view-radio .rt-tag-mood,
+#fx-main-panel #fx-view-radio .rt-tag-meta {
+  background: rgba(118, 128, 144, 0.11); color: var(--am-text-secondary);
+}
+#fx-main-panel #fx-view-radio .rt-tag-vocal { background: rgba(250, 45, 72, 0.10); color: #d92640; }
+#fx-main-panel #fx-view-radio .rt-tag-inst { background: rgba(48, 128, 214, 0.10); color: #2568b8; }
+#fx-main-panel #fx-view-radio .rt-tag-theme { background: rgba(182, 118, 24, 0.12); color: #9a5d0a; }
+#fx-main-panel #fx-view-radio .rt-tag-story { background: rgba(124, 92, 206, 0.11); color: #6344b5; }
+#fx-main-panel #fx-view-radio .rt-tag-char { background: rgba(22, 136, 114, 0.10); color: #126d5b; }
+
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-mood,
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-meta {
+  background: rgba(255, 255, 255, 0.09); color: rgba(226, 232, 240, 0.78);
+}
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-vocal { background: rgba(250, 45, 72, 0.18); color: #ff7a8d; }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-inst { background: rgba(88, 166, 255, 0.16); color: #7cc0ff; }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-theme { background: rgba(242, 184, 75, 0.16); color: #f6c96c; }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-story { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .rt-tag-char { background: rgba(52, 211, 153, 0.15); color: #6ee7b7; }
+
+/* Detail View Ambient Glow & Vocal Filter Bar */
+#fx-main-panel #fx-view-radio .detail-ambient {
+  position: absolute; top: 0; left: 0; right: 0; height: 270px; z-index: 0; pointer-events: none;
+  background-size: cover; background-position: center; opacity: 0; transition: opacity 0.32s ease;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 0%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 0%, transparent 100%);
+}
+#fx-main-panel #fx-view-radio .detail-ambient.is-active { opacity: 0.24; }
+#fx-main-panel[data-theme="dark"] #fx-view-radio .detail-ambient.is-active { opacity: 0.52; }
+#fx-main-panel #fx-view-radio .detail-scroll { position: relative; z-index: 1; }
+#fx-main-panel #fx-view-radio .detail-filter-bar {
+  display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px;
+}
+#fx-main-panel #fx-view-radio .detail-filter-pill {
+  height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  background: var(--fx-list-item-bg); border: 1px solid var(--am-divider); color: var(--am-text-secondary);
+}
+#fx-main-panel #fx-view-radio .detail-filter-pill.active {
+  background: var(--am-accent); border-color: var(--am-accent); color: #ffffff; font-weight: 600;
+}
+#fx-main-panel #fx-view-radio .detail-group-title {
+  font-size: 14px; font-weight: 700; color: var(--am-text); margin: 16px 2px 10px;
+}
+#fx-main-panel #fx-view-radio .detail-group-title:first-child { margin-top: 2px; }
+
+/* Search Multi-Dimensional Filter Panel */
+#fx-main-panel #fx-view-radio .search-filter-panel {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+}
+#fx-main-panel #fx-view-radio .search-primary-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 1px 0 2px;
+}
+#fx-main-panel #fx-view-radio .search-primary-row .search-chip,
+#fx-main-panel #fx-view-radio .search-primary-row .search-more-btn {
+  padding: 0 8px; font-size: 11px;
+}
+#fx-main-panel #fx-view-radio .search-primary-row .search-chip-sep { margin: 0 1px; }
+#fx-main-panel #fx-view-radio .search-chip-scroll {
+  display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden;
+  padding: 1px 14px 2px; margin: 0 -14px; touch-action: pan-x pan-y; scrollbar-width: none;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+}
+#fx-main-panel #fx-view-radio .search-chip-scroll.is-hdragging,
+#fx-main-panel #fx-view-radio .search-chip-scroll.is-dragging { cursor: grabbing; }
+#fx-main-panel #fx-view-radio .search-chip-scroll::-webkit-scrollbar { display: none; }
+#fx-main-panel #fx-view-radio .search-chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+#fx-main-panel #fx-view-radio .search-chip,
+#fx-main-panel #fx-view-radio .search-more-btn {
+  height: 26px; padding: 0 10px; border-radius: 999px; flex-shrink: 0; white-space: nowrap;
+  font-size: 11.5px; font-weight: 500; background: var(--fx-list-item-bg);
+  border: 1px solid var(--am-divider); color: var(--am-text-secondary);
+  transition: transform 0.14s var(--spring-snappy), background 0.16s ease, color 0.16s ease;
+}
+#fx-main-panel #fx-view-radio .search-chip:active,
+#fx-main-panel #fx-view-radio .search-more-btn:active { transform: scale(0.94); }
+#fx-main-panel #fx-view-radio .search-chip.active {
+  background: var(--am-accent); border-color: var(--am-accent); color: #ffffff; font-weight: 600;
+}
+#fx-main-panel #fx-view-radio .search-more-btn.active {
+  background: var(--am-accent-soft); border-color: rgba(250, 45, 72, 0.25); color: var(--am-accent); font-weight: 600;
+}
+#fx-main-panel #fx-view-radio .search-chip-sep {
+  width: 1px; height: 14px; background: var(--am-divider); flex-shrink: 0; margin: 0 2px;
+}
+#fx-main-panel #fx-view-radio .search-more-drawer {
+  display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border-radius: 12px;
+  max-height: 214px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  background: var(--fx-list-item-bg); border: 1px solid var(--am-divider);
+}
+#fx-main-panel #fx-view-radio .search-more-drawer::-webkit-scrollbar { display: none; }
+#fx-main-panel #fx-view-radio .search-dim-row { display: flex; align-items: flex-start; gap: 6px; }
+#fx-main-panel #fx-view-radio .search-dim-label {
+  width: 28px; flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--am-text-secondary); line-height: 23px;
+}
+#fx-main-panel #fx-view-radio .search-more-drawer .search-chip-wrap { gap: 4px; }
+#fx-main-panel #fx-view-radio .search-more-drawer .search-chip { height: 23px; padding: 0 7.5px; font-size: 11px; }
+#fx-main-panel #fx-view-radio .search-active-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 2px;
+}
+#fx-main-panel #fx-view-radio .search-active-chip {
+  height: 23px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: var(--am-accent-soft); color: var(--am-accent);
+}
+#fx-main-panel #fx-view-radio .search-reset-btn {
+  height: 23px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--am-text-secondary); margin-left: auto;
+}
+#fx-main-panel #fx-view-radio .search-mood-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px;
+}
+#fx-main-panel #fx-view-radio .search-mood-tile {
+  height: 42px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--fx-list-item-bg); border: 1px solid var(--am-divider);
+  transition: background 0.16s ease, transform 0.14s var(--spring-snappy);
+}
+#fx-main-panel #fx-view-radio .search-mood-tile:hover { background: var(--am-hover); }
+#fx-main-panel #fx-view-radio .search-mood-tile:active { transform: scale(0.97); }
+#fx-main-panel #fx-view-radio .search-mood-name { font-size: 13px; font-weight: 600; color: var(--am-text); }
+#fx-main-panel #fx-view-radio .search-mood-count { font-size: 11.5px; color: var(--am-text-secondary); font-variant-numeric: tabular-nums; }
+
+#fx-main-panel #fx-view-radio .search-result-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 0 2px;
+}
+#fx-main-panel #fx-view-radio .search-result-count { font-size: 12.5px; font-weight: 600; color: var(--am-text-secondary); }
+#fx-main-panel #fx-view-radio .search-result-actions { display: flex; align-items: center; gap: 6px; }
+#fx-main-panel #fx-view-radio .search-mini-pill {
+  height: 28px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--fx-list-item-bg); border: 1px solid var(--am-divider); color: var(--am-accent);
+}
+#fx-main-panel #fx-view-radio .search-mini-pill.primary { background: var(--am-accent-soft); border-color: rgba(250, 45, 72, 0.22); }
+#fx-main-panel #fx-view-radio .search-mini-pill svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+/* Now Playing Sheet Single-Line Scrollable Tag Strip */
+#fx-main-panel #fx-view-radio .np-tag-row {
+  display: flex; align-items: center; gap: 5px; overflow-x: auto; overflow-y: hidden;
+  margin-top: 6px; min-height: 20px; scrollbar-width: none; touch-action: pan-x pan-y; flex-shrink: 0;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+}
+#fx-main-panel #fx-view-radio .np-tag-row.is-hdragging,
+#fx-main-panel #fx-view-radio .np-tag-row.is-dragging { cursor: grabbing; }
+#fx-main-panel #fx-view-radio .np-tag-row::-webkit-scrollbar { display: none; }
+#fx-main-panel #fx-view-radio .np-tag-row.is-empty { display: none; }
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip {
+  height: 20px; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 500;
+  white-space: nowrap; flex-shrink: 0; color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.13); border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: background 0.16s ease, transform 0.14s var(--spring-snappy);
+}
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip:hover { background: rgba(255, 255, 255, 0.22); }
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip:active { transform: scale(0.94); }
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip.rt-tag-vocal,
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip.rt-tag-inst,
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip.rt-tag-theme,
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip.rt-tag-story,
+#fx-main-panel #fx-view-radio .np-tag-row .np-tag-chip.rt-tag-char {
+  background: rgba(255, 255, 255, 0.18); color: #ffffff;
+}

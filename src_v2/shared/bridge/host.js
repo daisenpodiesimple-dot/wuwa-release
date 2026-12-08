@@ -6,23 +6,26 @@
 import { ALLOWED_GLOBAL_KEYS } from '../contracts/registry.js';
 
 /**
- * 安全获取酒馆顶层同源宿主窗口（兼容 script iframe 与楼层正则沙盒 iframe）
+ * 安全获取酒馆顶层同源宿主窗口（兼容多层嵌套 iframe；仅在同源父窗口链中停留在拥有 SillyTavern 或 TavernHelper 的最顶层窗口）
  * @returns {Window & typeof globalThis}
  */
 export function getHostWindow() {
+  if (typeof window === 'undefined') return globalThis;
+  let cur = window;
+  let topAccessible = window;
+  let tavernHost = (cur.SillyTavern || cur.TavernHelper) ? cur : null;
   try {
-    if (
-      typeof window !== 'undefined' &&
-      window.parent &&
-      window.parent !== window &&
-      window.parent.document
-    ) {
-      return window.parent;
+    while (cur.parent && cur.parent !== cur && cur.parent.document) {
+      cur = cur.parent;
+      topAccessible = cur;
+      if (cur.SillyTavern || cur.TavernHelper) {
+        tavernHost = cur;
+      }
     }
   } catch {
-    // 若运行于严格跨域沙盒则安全回退当前窗口
+    // 若运行于严格跨域沙盒则安全停止于最近可达同源宿主
   }
-  return typeof window !== 'undefined' ? window : globalThis;
+  return tavernHost || topAccessible;
 }
 
 /**

@@ -1,9 +1,19 @@
 /**
  * @file story-db.js
- * @description 鸣潮剧情章节数据库单一真理源（v1.0 ~ v3.8）、解析器与章节推进纯计算辅助
+ * @description 鸣潮主线与伴星章节数据库真源：动态剥离伴星条目、暴露 WuWaShared 与步进演算接口
  */
 
+import { getHostWindow } from '../../../shared/bridge/host.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { publishWuWaShared, resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
+import { emitRuntimeEvent } from '../core/runtime-events.js';
+import {
+  buildMapsFromParsedItems,
+  cleanRawChapterTitle,
+  formatStoryDisplayString,
+  mergeCompanionMaps,
+  runComputeNextStoryStep,
+} from '../core/story-step-engine.js';
 
 export const rawStoryText = `
 v1.0 Part 1: 但觉今州胜旧州 (上)
@@ -94,248 +104,171 @@ v3.8 Part 1: 予以明日的花束 (上)
 v3.8 Part 2: 予以明日的花束 (下)
 `;
 
-/**
- * 解析章节纯文本为版本数组
- * @param {string} text
- * @returns {Array<{ version: string, parts: string[] }>}
- */
-export function parseStory(text) {
+export function parseStoryAndCompanions(text) {
   const lines = String(text || '').trim().split('\n');
-  const versions = [];
-  let currentVer = null;
-  const regex = /v\s*(\d+\.\d+)\s+Part\s+(\d+)\s*[:：]\s*(.+)/i;
-  const regexSimple = /v\s*(\d+\.\d+)\s+Part\s+(\d+)\s*$/i;
-  const regexNoPart = /v\s*(\d+\.\d+)\s*[:：]\s*(.+)/i;
+  const items = [];
+  const regex = /^v\s*(\d+)\.(\d+)\s+Part\s+(\d+)\s*[:：]\s*(.+)$/i;
+  const regexSimple = /^v\s*(\d+)\.(\d+)\s+Part\s+(\d+)\s*$/i;
+  const regexNoPart = /^v\s*(\d+)\.(\d+)\s*[:：]\s*(.+)$/i;
 
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    let verNum;
-    let partNum;
-    let title;
-    let match = line.match(regex);
-    if (match) {
-      verNum = match[1];
-      partNum = parseInt(match[2], 10);
-      title = match[3].trim();
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let m = line.match(regex);
+    let majorStr, minorStr, partNum, title;
+    if (m) {
+      [, majorStr, minorStr, partNum, title] = m;
+    } else if ((m = line.match(regexSimple))) {
+      [, majorStr, minorStr, partNum] = m;
+      title = '未知章节';
+    } else if ((m = line.match(regexNoPart))) {
+      [, majorStr, minorStr, title] = m;
+      partNum = 1;
     } else {
-      match = line.match(regexSimple);
-      if (match) {
-        verNum = match[1];
-        partNum = parseInt(match[2], 10);
-        title = '未知章节';
-      } else {
-        match = line.match(regexNoPart);
-        if (match) {
-          verNum = match[1];
-          partNum = 1;
-          title = match[2].trim();
-        }
-      }
+      continue;
     }
-    if (match) {
-      if (!currentVer || currentVer.version !== verNum) {
-        currentVer = { version: verNum, parts: [] };
-        versions.push(currentVer);
-      }
-      while (currentVer.parts.length < partNum - 1) {
-        currentVer.parts.push('未知过渡章节');
-      }
-      currentVer.parts.push(title);
-    }
+    items.push({
+      major: parseInt(majorStr, 10),
+      minor: parseInt(minorStr, 10),
+      verStr: `${majorStr}.${minorStr}`,
+      partNum: parseInt(partNum, 10),
+      cleanTitle: cleanRawChapterTitle(title),
+      entryName: line,
+    });
   }
-  return versions;
+  return buildMapsFromParsedItems(items);
 }
 
-export const LOCAL_STORY_MAP = parseStory(rawStoryText);
+export function parseStory(text) {
+  return parseStoryAndCompanions(text).storyMap;
+}
+
+const LOCAL_PARSED = parseStoryAndCompanions(rawStoryText);
+export const LOCAL_STORY_MAP = LOCAL_PARSED.storyMap;
+export const LOCAL_COMPANION_MAP = LOCAL_PARSED.companionMap;
+
+export function parseWorldbookEntriesToStoryMap(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return { storyMap: [], companionMap: [], rawText: '' };
+  }
+  const items = [];
+  for (const entry of entries) {
+    const rawName = String(entry?.name || entry?.comment || '').trim();
+    if (!rawName.includes('✍️') || /\(繁\)|（繁）/.test(rawName)) continue;
+    const match = rawName.match(/✍️\s*v(\d+)\.(\d+)[\s_]*[Pp](?:art\s*)?(\d+)\s*(?:[：:]|\s+)\s*(.+)$/);
+    if (!match) continue;
+    const partNum = parseInt(match[3], 10);
+    if (!Number.isFinite(partNum) || partNum < 1) continue;
+    items.push({
+      major: parseInt(match[1], 10),
+      minor: parseInt(match[2], 10),
+      verStr: `${match[1]}.${match[2]}`,
+      partNum,
+      cleanTitle: cleanRawChapterTitle(match[4]),
+      entryName: rawName,
+    });
+  }
+  return buildMapsFromParsedItems(items);
+}
+
+export function getStoryDisplayString(stateOrMajor, partIdx, isPostScript, customMap) {
+  let state, storyMap, companionMap;
+  if (stateOrMajor && typeof stateOrMajor === 'object') {
+    state = stateOrMajor;
+    storyMap = Array.isArray(partIdx) ? partIdx : getStoryMap();
+    companionMap = Array.isArray(isPostScript) ? isPostScript : getCompanionMap();
+  } else {
+    state = { majorVerIdx: stateOrMajor, partIdx, isPostScript: Boolean(isPostScript) };
+    storyMap = Array.isArray(customMap) ? customMap : getStoryMap();
+    companionMap = getCompanionMap();
+  }
+  return formatStoryDisplayString(state, storyMap, companionMap);
+}
+
+export function computeNextStoryStep(stateOrMap, storyMapOrMajor, companionMapOrPart, optsOrPs) {
+  let state, storyMap, companionMap, opts;
+  if (Array.isArray(stateOrMap)) {
+    storyMap = stateOrMap;
+    state = { majorVerIdx: storyMapOrMajor, partIdx: companionMapOrPart, isPostScript: Boolean(optsOrPs) };
+    companionMap = getCompanionMap();
+    opts = {};
+  } else {
+    state = stateOrMap || {};
+    storyMap = Array.isArray(storyMapOrMajor) ? storyMapOrMajor : getStoryMap();
+    companionMap = Array.isArray(companionMapOrPart) ? companionMapOrPart : getCompanionMap();
+    opts = optsOrPs && typeof optsOrPs === 'object' ? optsOrPs : {};
+  }
+  return runComputeNextStoryStep(state, storyMap, companionMap, opts);
+}
 
 export const SharedData = {
   STORY_MAP: LOCAL_STORY_MAP,
-  rawStoryText,
+  COMPANION_MAP: LOCAL_COMPANION_MAP,
+  LOCAL_STORY_MAP,
+  rawStoryText: LOCAL_PARSED.rawText,
+  getStoryDisplayString,
+  computeNextStoryStep,
   isReady: true,
 };
 
-/**
- * 从世界书条目列表动态解析 `✍️` 剧情章节树（跳过 `(繁)` 镜像、自动剥离简繁前缀与末尾 `[@作者]` 署名）
- * 同时兼容新版标准命名（`✍️v3.8 P1：予以明日的花束 (上) [@作者]`）与历史旧版世界书命名
- * @param {Array<{ name?: string, comment?: string }>} entries
- * @returns {{ storyMap: Array<{ version: string, parts: string[] }>, rawText: string }}
- */
-export function parseWorldbookEntriesToStoryMap(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) {
-    return { storyMap: [], rawText: '' };
-  }
-
-  /** @type {Map<string, { major: number, minor: number, partsMap: Map<number, string> }>} */
-  const verGroups = new Map();
-
-  for (const entry of entries) {
-    const rawName = String(entry?.name || entry?.comment || '').trim();
-    if (!rawName.includes('✍️')) continue;
-    // 跳过繁体镜像副本，避免同一章节重复计入
-    if (/\(繁\)|（繁）/.test(rawName)) continue;
-
-    const match = rawName.match(/✍️\s*v(\d+)\.(\d+)[\s_]*[Pp](?:art\s*)?(\d+)\s*(?:[：:]|\s+)\s*(.+)$/);
-    if (!match) continue;
-
-    const major = parseInt(match[1], 10);
-    const minor = parseInt(match[2], 10);
-    const verStr = `${match[1]}.${match[2]}`;
-    const partNum = parseInt(match[3], 10);
-    if (!Number.isFinite(partNum) || partNum < 1) continue;
-
-    let cleanTitle = match[4]
-      .replace(/^(?:\(简\)|（简）)\s*/, '')
-      .replace(/^🌙\s*/, '')
-      .replace(/\s*\[@[^\]]+\]\s*$/, '')
-      .replace(/(?:[\s_]+@[^\s\]]+|@[^\s\])）]+)\s*$/, '')
-      .replace(/\s*（(上|中|下)）/g, ' ($1)')
-      .trim();
-
-    if (!cleanTitle) cleanTitle = '未知章节';
-
-    let group = verGroups.get(verStr);
-    if (!group) {
-      group = { major, minor, partsMap: new Map() };
-      verGroups.set(verStr, group);
-    }
-    group.partsMap.set(partNum, cleanTitle);
-  }
-
-  const sortedVers = [...verGroups.entries()].sort(
-    (a, b) => a[1].major * 1000 + a[1].minor - (b[1].major * 1000 + b[1].minor)
-  );
-
-  const storyMap = [];
-  const lines = [];
-  for (const [version, group] of sortedVers) {
-    const maxPart = Math.max(...group.partsMap.keys());
-    const parts = [];
-    for (let p = 1; p <= maxPart; p++) {
-      const t = group.partsMap.get(p) || '未知过渡章节';
-      parts.push(t);
-      lines.push(`v${version} Part ${p}: ${t}`);
-    }
-    storyMap.push({ version, parts });
-  }
-
-  return { storyMap, rawText: lines.join('\n') };
-}
-
-/**
- * 将本地兜底剧情数据库发布至全局 `WuWaShared`（0ms 冷启动兜底，不覆盖已加载的世界书权威源）
- * @returns {number}
- */
 export function exposeStoryDatabase() {
   return publishWuWaShared(SharedData, { force: false });
 }
 
-/**
- * 扫描当前角色卡绑定世界书并刷新权威 `WuWaShared.STORY_MAP`
- * @param {() => Promise<{ bookName: string, entries: Array<Record<string, any>> } | null>} readerFn
- * @returns {Promise<boolean>} 是否成功从世界书解析出章节树
- */
-export async function syncStoryMapFromWorldbook(readerFn) {
-  if (typeof readerFn !== 'function') return false;
-  const wb = await readerFn();
-  if (!wb || !Array.isArray(wb.entries)) return false;
-
-  const { storyMap, rawText } = parseWorldbookEntriesToStoryMap(wb.entries);
-  if (storyMap.length === 0) return false;
-
+export function refreshStoryMapFromWorldbook(entries, extraMeta = {}) {
+  const { storyMap, companionMap: scanned, rawText } = parseWorldbookEntriesToStoryMap(entries);
+  if (storyMap.length === 0) return null;
+  const companionMap = mergeCompanionMaps(scanned, LOCAL_COMPANION_MAP);
   publishWuWaShared(
     {
       STORY_MAP: storyMap,
+      COMPANION_MAP: companionMap,
+      LOCAL_STORY_MAP,
       rawStoryText: rawText,
-      bookName: wb.bookName,
+      getStoryDisplayString,
+      computeNextStoryStep,
+      bookName: extraMeta.bookName || '',
       source: 'worldbook',
       isReady: true,
     },
     { force: true }
   );
-  return true;
+  emitRuntimeEvent('story-map-updated', { storyMap, companionMap, bookName: extraMeta.bookName || '' });
+  return { storyMap, companionMap, rawText };
 }
 
-/**
- * 获取当前最新可用的章节映射表
- * @returns {Array<{ version: string, parts: string[] }>}
- */
+export async function syncStoryMapFromWorldbook(readerFn) {
+  if (typeof readerFn !== 'function') return false;
+  const wb = await readerFn();
+  if (!wb || !Array.isArray(wb.entries)) return false;
+  return Boolean(refreshStoryMapFromWorldbook(wb.entries, { bookName: wb.bookName }));
+}
+
 export function getStoryMap() {
   return resolveActiveStoryMap(LOCAL_STORY_MAP);
 }
 
-/**
- * 生成显示用的剧情章节标题字符串（100% 复刻原版格式）
- * @param {number} majorVerIdx
- * @param {number} partIdx
- * @param {boolean} isPostScript
- * @param {Array<{ version: string, parts: string[] }>} [customMap]
- * @returns {string}
- */
-export function getStoryDisplayString(majorVerIdx, partIdx, isPostScript, customMap) {
-  const storyMap = customMap || getStoryMap();
-  if (!storyMap || storyMap.length === 0) return 'Database Missing';
-
-  let mIdx = parseInt(majorVerIdx, 10);
-  if (!Number.isFinite(mIdx) || mIdx < 0) mIdx = 0;
-  if (mIdx >= storyMap.length) mIdx = storyMap.length - 1;
-  const currentVerObj = storyMap[mIdx];
-  if (!currentVerObj) return 'Data Error';
-
-  let pIdx = parseInt(partIdx, 10);
-  if (!Number.isFinite(pIdx) || pIdx < 0) pIdx = 0;
-  if (pIdx >= currentVerObj.parts.length) pIdx = currentVerObj.parts.length - 1;
-  const rawTitle = currentVerObj.parts[pIdx];
-  const verStr = currentVerObj.version;
-  const partVal = pIdx + 1;
-
-  if (isPostScript) {
-    const cleanTitle = rawTitle.replace(/\s*[（(](上|中|下)[）)]/g, '');
-    return `v${verStr} 后日谈: ${cleanTitle} (已完结)`;
-  }
-  return `v${verStr} Part ${partVal}: ${rawTitle}`;
-}
-
-/**
- * 计算按顺序推进一格后的目标章节状态（纯函数）
- * @param {Array<{ version: string, parts: string[] }>} storyMap
- * @param {number} majorVerIdx
- * @param {number} partIdx
- * @param {boolean} isPostScript
- */
-export function computeNextStoryStep(storyMap, majorVerIdx, partIdx, isPostScript) {
-  let nextMajor = majorVerIdx;
-  let nextPart = partIdx;
-  let nextPS = Boolean(isPostScript);
-  let hitFinalEnd = false;
-
-  const currentVerData = storyMap[nextMajor];
-  if (currentVerData) {
-    const totalParts = currentVerData.parts.length;
-    if (nextPS) {
-      if (nextPart >= totalParts - 1) {
-        nextPS = false;
-        nextMajor += 1;
-        nextPart = 0;
-        if (nextMajor >= storyMap.length) {
-          nextMajor = storyMap.length - 1;
-          nextPS = true;
-          hitFinalEnd = true;
-        }
-      } else {
-        nextPS = false;
-        nextPart += 1;
+export function getCompanionMap() {
+  const key = ALLOWED_GLOBAL_KEYS.WUWA_SHARED;
+  const targets = [
+    typeof globalThis !== 'undefined' ? globalThis : null,
+    typeof window !== 'undefined' ? window : null,
+    typeof parent !== 'undefined' ? parent : null,
+    typeof top !== 'undefined' ? top : null,
+    getHostWindow(),
+  ];
+  let best = LOCAL_COMPANION_MAP;
+  for (const t of targets) {
+    try {
+      const shared = t?.[key];
+      const list = shared?.COMPANION_MAP;
+      if (Array.isArray(list) && list.length > 0) {
+        if (shared.source === 'worldbook') return list;
+        if (list.length > best.length) best = list;
       }
-    } else if (nextPart >= totalParts - 1) {
-      nextPS = true;
-    } else {
-      nextPart += 1;
+    } catch {
+      // ignore cross-origin
     }
   }
-
-  return {
-    majorVerIdx: nextMajor,
-    partIdx: nextPart,
-    isPostScript: nextPS,
-    hitFinalEnd,
-  };
+  return best;
 }

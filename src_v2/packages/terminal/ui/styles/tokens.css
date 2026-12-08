@@ -1,0 +1,155 @@
+/* ==========================================================================
+   终端全局 Design Tokens：唯一权威 Z-Index 层级梯、动效缓动/时长、语义表面色板
+   ========================================================================== */
+
+:root,
+#fx-main-panel {
+  /* 0. 消息行内局部层 (10-19) */
+  --fx-z-batch: 15;
+
+  /* 1. 视图与子详情层 (20-29) */
+  --fx-z-detail: 26;
+
+  /* 2. 常驻导航与顶栏骨架 (30-39) */
+  --fx-z-tabs: 30;
+  --fx-z-header: 32;
+  --fx-z-status-banner: 34;
+
+  /* 3. 视图内浮动按钮 (40-49) */
+  --fx-z-fab: 42;
+  --fx-z-scroll-btn: 44;
+
+  /* 4. 先约电台全屏视图层 (50-59) */
+  --fx-z-radio-view: 50;
+  --fx-z-radio-mini: 52;
+  --fx-z-radio-np: 56;
+
+  /* 5. 顶栏气泡菜单与灵动岛（严格低于底部 Sheet / Modal）(60-69) */
+  --fx-z-popover: 60;
+  --fx-z-island-backdrop: 64;
+  --fx-z-island: 66;
+
+  /* 6. 底部 Sheet、弹窗与输入浮层（高于未改造电台灵动岛 90/95/120）(100-140) */
+  --fx-z-sheet: 100;
+  --fx-z-sheet-nested: 106;
+  --fx-z-modal: 112;
+  --fx-z-mention: 118;
+  --fx-z-emoji: 124;
+  --fx-z-emoji-hover: 136;
+  --fx-z-emoji-fav: 138;
+
+  /* 7. 灯箱、面板 Toast 与未授权锁屏（锁屏严格置顶）(150-180) */
+  --fx-z-lightbox: 150;
+  --fx-z-toast: 165;
+  --fx-z-unauth: 180;
+
+  /* 8. 宿主文档级悬浮层级 (9998-10200) */
+  --fx-z-host-backdrop: 9998;
+  --fx-z-host-ball: 9999;
+  --fx-z-host-panel: 10000;
+  --fx-z-host-ball-elevated: 10020;
+  --fx-z-host-viewer: 10200;
+}
+
+:root,
+#fx-main-panel,
+#cg-viewer,
+#fx-panel-reset-pill {
+  /* 动效曲线与时长令牌（含向后兼容别名） */
+  --fx-ease-std: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-ease-spring: cubic-bezier(0.22, 1.12, 0.32, 1);
+  --fx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fx-ease-soft: var(--fx-ease-std);
+  --fx-ease-exit: cubic-bezier(0.32, 0, 0.67, 0);
+  --fx-dur-fast: 0.2s;
+  --fx-dur-base: 0.28s;
+  --fx-dur-mid: 0.32s;
+  --fx-dur-slow: 0.36s;
+
+  /* 圆角令牌 */
+  --fx-radius-panel: 16px;
+  --fx-radius-card: 12px;
+  --fx-radius-pill: 999px;
+}
+
+#fx-main-panel {
+  /* 浅色语义表面、文本、边框与功能色板 */
+  --fx-bg: #f5f6fa;
+  --fx-solid-bg: #f5f6fa;
+  --fx-surface: #ffffff;
+  --fx-surface-elevated: #ffffff;
+  --fx-surface-muted: rgba(15, 23, 42, 0.04);
+  --fx-text: #333333;
+  --fx-text-sub: #5c6a7d;
+  --fx-text-muted: #8a94a4;
+  --fx-time: #a0aec0;
+  --fx-border: rgba(200, 200, 200, 0.55);
+  --fx-hairline: rgba(0, 0, 0, 0.06);
+  --fx-header-bg: #ffffff;
+  --fx-input-bg: #ffffff;
+  --fx-input-field: #f7f8fb;
+  --fx-list-item-bg: #ffffff;
+  --fx-list-item-hover: #f0f4ff;
+  --fx-bubble-mine: #e6f2ff;
+  --fx-bubble-mine-border: #bae3ff;
+  --fx-bubble-mine-text: #2b6cb0;
+  --fx-bubble-other: #ffffff;
+  --fx-bubble-other-border: rgba(220, 220, 220, 0.7);
+  --fx-bubble-other-text: #2d3748;
+  --fx-accent: #4a9eff;
+  --fx-accent-hover: #3b8ef0;
+  --fx-accent-soft: rgba(74, 158, 255, 0.12);
+  --fx-danger: #e53e3e;
+  --fx-danger-soft: rgba(229, 62, 62, 0.1);
+  --fx-success: #2f9e8f;
+  --fx-warning: #d97706;
+  --fx-mask-bg: rgba(0, 0, 0, 0.52);
+  --fx-lock-bg: rgba(250, 250, 252, 0.68);
+  --fx-panel-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  --fx-card-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  --fx-toast-bg: rgba(20, 24, 34, 0.88);
+  --fx-toast-text: #f8fafc;
+  --fx-toast-border: rgba(255, 255, 255, 0.12);
+  --fx-toast-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+}
+
+#fx-main-panel[data-theme="dark"] {
+  /* 深色语义表面、文本、边框与功能色板 */
+  --fx-bg: #1e2026;
+  --fx-solid-bg: #1e2026;
+  --fx-surface: #16181d;
+  --fx-surface-elevated: #262c36;
+  --fx-surface-muted: rgba(255, 255, 255, 0.05);
+  --fx-text: #e2e8f0;
+  --fx-text-sub: #9aa5b6;
+  --fx-text-muted: #67728a;
+  --fx-time: #718096;
+  --fx-border: rgba(255, 255, 255, 0.1);
+  --fx-hairline: rgba(255, 255, 255, 0.07);
+  --fx-header-bg: #16181d;
+  --fx-input-bg: #1a202c;
+  --fx-input-field: #2d3748;
+  --fx-list-item-bg: #262c36;
+  --fx-list-item-hover: #323a48;
+  --fx-bubble-mine: #2c5282;
+  --fx-bubble-mine-border: #2a4365;
+  --fx-bubble-mine-text: #ebf8ff;
+  --fx-bubble-other: #2d3748;
+  --fx-bubble-other-border: rgba(74, 85, 104, 0.55);
+  --fx-bubble-other-text: #e2e8f0;
+  --fx-accent: #5ca8ff;
+  --fx-accent-hover: #70b4ff;
+  --fx-accent-soft: rgba(92, 168, 255, 0.16);
+  --fx-danger: #fc8181;
+  --fx-danger-soft: rgba(239, 68, 68, 0.16);
+  --fx-success: #4fd1c5;
+  --fx-warning: #fbbf24;
+  --fx-mask-bg: rgba(0, 0, 0, 0.62);
+  --fx-lock-bg: rgba(30, 32, 38, 0.68);
+  --fx-panel-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+  --fx-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --fx-toast-bg: rgba(28, 32, 42, 0.94);
+  --fx-toast-text: #f1f5f9;
+  --fx-toast-border: rgba(255, 255, 255, 0.14);
+  --fx-toast-shadow: 0 6px 24px rgba(0, 0, 0, 0.48);
+}

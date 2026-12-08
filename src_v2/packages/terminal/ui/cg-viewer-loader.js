@@ -19,7 +19,15 @@ export const viewerTransformState = {
   panY: 0,
   blobUrl: null,
   abort: null,
+  zoomTimer: null,
 };
+
+function clearZoomTimer() {
+  if (viewerTransformState.zoomTimer) {
+    clearTimeout(viewerTransformState.zoomTimer);
+    viewerTransformState.zoomTimer = null;
+  }
+}
 
 export function revokeViewerBlob() {
   if (viewerTransformState.blobUrl) {
@@ -29,6 +37,7 @@ export function revokeViewerBlob() {
 }
 
 export function abortViewerFetch() {
+  clearZoomTimer();
   if (viewerTransformState.abort) {
     try { viewerTransformState.abort.abort(); } catch { /* ignore */ }
     viewerTransformState.abort = null;
@@ -62,11 +71,13 @@ export function cgViewerApplyTransform() {
 }
 
 export function cgViewerResetZoom() {
+  clearZoomTimer();
   viewerTransformState.zoom = 1;
   viewerTransformState.panX = 0;
   viewerTransformState.panY = 0;
   const img = getHostDoc()?.getElementById('cg-viewer-img');
   if (img) {
+    img.style.transition = 'none';
     img.style.transform = 'translate(0,0) scale(1)';
     img.style.cursor = 'zoom-in';
   }
@@ -77,13 +88,17 @@ export function cgViewerSetZoom(z) {
   if (!img) return;
   const clamped = Math.max(1, Math.min(CG_ZOOM_MAX, z || 1));
   if (clamped === 1) { cgViewerResetZoom(); return; }
+  clearZoomTimer();
   viewerTransformState.zoom = clamped;
   viewerTransformState.panX = 0;
   viewerTransformState.panY = 0;
   img.style.transition = 'transform .18s ease';
   img.style.cursor = 'grab';
   cgViewerApplyTransform();
-  setTimeout(() => { if (img) img.style.transition = 'none'; }, 200);
+  viewerTransformState.zoomTimer = setTimeout(() => {
+    viewerTransformState.zoomTimer = null;
+    if (img.isConnected !== false) img.style.transition = 'none';
+  }, 200);
 }
 
 export function cgViewerZoomAt(z, mx, my) {
@@ -93,6 +108,7 @@ export function cgViewerZoomAt(z, mx, my) {
   if (!img || !overlay) return;
   const clamped = Math.max(1, Math.min(CG_ZOOM_MAX, z || 1));
   if (clamped === 1) { cgViewerResetZoom(); return; }
+  clearZoomTimer();
   const r0 = img.getBoundingClientRect();
   const relX = r0.width ? (mx - r0.left) / r0.width : 0.5;
   const relY = r0.height ? (my - r0.top) / r0.height : 0.5;

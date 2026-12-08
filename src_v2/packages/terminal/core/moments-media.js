@@ -3,40 +3,20 @@
  * @description 好友动态本机图片与封面图 IndexedDB 存储、Canvas 压缩与 Blob URL 生命周期管理
  */
 
-import { getHostDoc, getIndexedDB } from './host-env.js';
+import { getHostDoc } from './host-env.js';
+import { openIdbStore, TERMINAL_IDB_STORES } from './services/idb-kit.js';
+import { createManagedBlobUrlPool } from './services/http-cache.js';
 
-const MOMENTS_MEDIA_DB = 'feixunMomentsMediaDB';
-const MOMENTS_MEDIA_STORE = 'media';
+const MOMENTS_MEDIA_DB = TERMINAL_IDB_STORES.MOMENTS_MEDIA.dbName;
+const MOMENTS_MEDIA_STORE = TERMINAL_IDB_STORES.MOMENTS_MEDIA.storeName;
 const COVER_KEY = 'moments_cover_img';
 
-let mediaDbPromise = null;
-const blobUrlCache = new Map();
-
-function openMomentsMediaDB() {
-  if (mediaDbPromise) return mediaDbPromise;
-  mediaDbPromise = new Promise((resolve, reject) => {
-    const idb = getIndexedDB();
-    if (!idb) {
-      reject(new Error('浏览器不支持本机图片存储'));
-      return;
-    }
-    const req = idb.open(MOMENTS_MEDIA_DB, 1);
-    req.addEventListener('upgradeneeded', (ev) => {
-      const db = /** @type {IDBOpenDBRequest} */ (ev.target).result;
-      if (!db.objectStoreNames.contains(MOMENTS_MEDIA_STORE)) {
-        db.createObjectStore(MOMENTS_MEDIA_STORE);
-      }
-    });
-    req.addEventListener('success', (ev) => {
-      resolve(/** @type {IDBOpenDBRequest} */ (ev.target).result);
-    });
-    req.addEventListener('error', () => {
-      mediaDbPromise = null;
-      reject(req.error || new Error('打开图片数据库失败'));
-    });
-  });
-  return mediaDbPromise;
-}
+const mediaStore = openIdbStore({
+  dbName: MOMENTS_MEDIA_DB,
+  version: 1,
+  storeName: MOMENTS_MEDIA_STORE,
+});
+const mediaBlobPool = createManagedBlobUrlPool();
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -105,34 +85,21 @@ export async function compressLocalImageFile(file, opts = {}) {
 }
 
 export async function saveMomentMediaBlob(mediaId, blob) {
-  const db = await openMomentsMediaDB();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction([MOMENTS_MEDIA_STORE], 'readwrite');
-    tx.objectStore(MOMENTS_MEDIA_STORE).put(blob, mediaId);
-    tx.addEventListener('complete', () => resolve());
-    tx.addEventListener('error', () => reject(tx.error || new Error('保存图片失败')));
-  });
-  revokeMomentBlobUrl(mediaId);
-  const url = URL.createObjectURL(blob);
-  blobUrlCache.set(mediaId, url);
-  return url;
+  await mediaStore.put(mediaId, blob);
+  return mediaBlobPool.create(mediaId, blob);
 }
 
 export async function loadMomentMediaUrl(mediaId) {
   if (!mediaId) return '';
-  if (blobUrlCache.has(mediaId)) return blobUrlCache.get(mediaId);
+  if (mediaBlobPool.has(mediaId)) return mediaBlobPool.get(mediaId) || '';
   try {
-    const db = await openMomentsMediaDB();
-    const blob = await new Promise((resolve) => {
-      const tx = db.transaction([MOMENTS_MEDIA_STORE], 'readonly');
-      const req = tx.objectStore(MOMENTS_MEDIA_STORE).get(mediaId);
-      req.addEventListener('success', () => resolve(req.result || null));
-      req.addEventListener('error', () => resolve(null));
-    });
+    const blob = await mediaStore.get(mediaId);
     if (!blob) return '';
-    const url = typeof blob === 'string' ? blob : URL.createObjectURL(blob);
-    blobUrlCache.set(mediaId, url);
-    return url;
+    if (typeof blob === 'string') {
+      mediaBlobPool.track(mediaId, blob);
+      return blob;
+    }
+    return mediaBlobPool.create(mediaId, blob);
   } catch {
     return '';
   }
@@ -142,33 +109,18 @@ export async function deleteMomentMedia(mediaId) {
   if (!mediaId) return;
   revokeMomentBlobUrl(mediaId);
   try {
-    const db = await openMomentsMediaDB();
-    await new Promise((resolve) => {
-      const tx = db.transaction([MOMENTS_MEDIA_STORE], 'readwrite');
-      tx.objectStore(MOMENTS_MEDIA_STORE).delete(mediaId);
-      tx.addEventListener('complete', () => resolve());
-      tx.addEventListener('error', () => resolve());
-    });
+    await mediaStore.delete(mediaId);
   } catch {
     // ignore
   }
 }
 
 export function revokeMomentBlobUrl(mediaId) {
-  const prev = blobUrlCache.get(mediaId);
-  if (prev && prev.startsWith('blob:')) {
-    try { URL.revokeObjectURL(prev); } catch { /* ignore */ }
-  }
-  blobUrlCache.delete(mediaId);
+  mediaBlobPool.revoke(mediaId);
 }
 
 export function revokeAllMomentBlobs() {
-  for (const url of blobUrlCache.values()) {
-    if (url && url.startsWith('blob:')) {
-      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
-    }
-  }
-  blobUrlCache.clear();
+  mediaBlobPool.revokeAll();
 }
 
 export async function saveMomentsCoverFile(file) {

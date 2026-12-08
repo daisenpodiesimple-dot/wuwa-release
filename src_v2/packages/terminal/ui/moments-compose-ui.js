@@ -1,43 +1,25 @@
 /**
  * @file moments-compose-ui.js
- * @description 好友动态发帖抽屉（配图+图注+可见名单）、封面管理 ActionSheet、正文摘要与新互动弹窗
+ * @description 好友动态发帖抽屉、封面/地区 Bottom Sheet、搜索与发帖提交（基于 dialog / toast / DisposableStore）
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
-import { MOMENTS_REFRESH_GROUPS, matchesRefreshRegion, inferRegionFromPlace } from '../data/char-regions.js';
-import { getJQ, notify } from '../core/host-env.js';
+import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
+import { inferRegionFromPlace } from '../data/char-regions.js';
+import { getHostDoc, getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
-import {
-  makeUniqueMomentId,
-  getMomentsConfig,
-  getMomentsStore,
-  markMomentNotificationsRead,
-  addPlayerMomentPost,
-} from '../core/moments-store.js';
+import { makeUniqueMomentId, getMomentsConfig, getMomentsStore, addPlayerMomentPost } from '../core/moments-store.js';
 import { getUnlockedMomentFriends, resolveMomentActorName } from '../core/moments-planner.js';
-import {
-  compressLocalImageFile,
-  saveMomentMediaBlob,
-  saveMomentsCoverFile,
-  clearMomentsCover,
-} from '../core/moments-media.js';
+import { compressLocalImageFile, saveMomentMediaBlob, saveMomentsCoverFile, clearMomentsCover } from '../core/moments-media.js';
 import { requestMomentReactions } from '../core/moments-engine.js';
-import { ensureMomentsPageForIndex } from '../core/feed-time-pager.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
+import { closeAllHdrPopovers } from './kit/overlay.js';
+import { openSheet, closeSheet } from './kit/dialog.js';
+import { showToast } from './kit/toast.js';
 import {
-  openFxModal,
-  closeFxModal,
-  openFxSheet,
-  closeFxSheet,
-  bindToggleSearchBar,
-} from './kit/overlay.js';
-import {
-  updateDiscoverBadge,
-  buildDigestModalContent,
-  buildNotifModalHtml,
-} from './moments-render.js';
+  buildRefreshRegionSheetHtml, buildComposePlaceSheetHtml, openMomentsDigestDialog, openMomentsNotifDialog,
+} from './moments-tab-helpers.js';
 
 let pendingPhotoBlob = null;
 let pendingPhotoPreviewUrl = '';
@@ -46,22 +28,42 @@ let composeRegionTag = '';
 let latestWorldPlace = '';
 let regionSheetMode = 'refresh';
 let hasCustomCover = false;
+let composeStore = null;
 
-export function setMomentsHasCustomCover(flag) {
-  hasCustomCover = Boolean(flag);
-}
+export const setMomentsHasCustomCover = (flag) => { hasCustomCover = Boolean(flag); };
+export const getMomentsHasCustomCover = () => hasCustomCover;
+export const openMomentsDigestModal = () => openMomentsDigestDialog();
 
-export function getMomentsHasCustomCover() {
-  return hasCustomCover;
+const storeTimers = new WeakMap();
+
+/** 登记受 DisposableStore 托管的延时回调，并在触发后自清理集合引用 */
+function trackTimer(store, fn, ms) {
+  let timers = typeof store?.add === 'function' ? storeTimers.get(store) : null;
+  if (typeof store?.add === 'function' && !timers) {
+    timers = new Set();
+    storeTimers.set(store, timers);
+    let disposed = false;
+    store.add(() => {
+      disposed = true;
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      storeTimers.delete(store);
+    });
+    if (disposed) return null;
+  }
+  const tid = setTimeout(() => {
+    timers?.delete(tid);
+    fn();
+  }, ms);
+  timers?.add(tid);
+  return tid;
 }
 
 function updateComposePlaceButtonUI() {
   const p$ = getJQ();
   if (!p$) return;
-  const active = Boolean(composePlaceText || composeRegionTag);
-  const label = composePlaceText || composeRegionTag || '地点';
-  p$('#fx-mom-place-label').text(label);
-  p$('#fx-mom-toggle-place').toggleClass('is-active', active);
+  p$('#fx-mom-place-label').text(composePlaceText || composeRegionTag || '地点');
+  p$('#fx-mom-toggle-place').toggleClass('is-active', Boolean(composePlaceText || composeRegionTag));
 }
 
 export function syncComposeWorldPlace(worldPlace) {
@@ -83,8 +85,7 @@ export function clearPendingPhoto() {
   }
   const p$ = getJQ();
   if (!p$) return;
-  p$('#fx-mom-photo-input').val('');
-  p$('#fx-mom-photo-caption').val('');
+  p$('#fx-mom-photo-input').val(''); p$('#fx-mom-photo-caption').val('');
   p$('#fx-mom-compose-photo-img').attr('src', '');
   p$('#fx-mom-compose-photo-panel').hide();
   p$('#fx-mom-pick-photo').removeClass('is-active');
@@ -98,20 +99,11 @@ export function clearPendingScene() {
   p$('#fx-mom-pick-scene').removeClass('is-active');
 }
 
-export function openMomentsDigestModal() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const { meta, html } = buildDigestModalContent();
-  p$('#fx-mom-digest-meta').text(meta);
-  p$('#fx-mom-digest-body').html(html);
-  openFxModal('#fx-mom-digest-modal');
-}
-
 export function openCoverActionSheet() {
   const p$ = getJQ();
   if (!p$) return;
   p$('#fx-mom-sheet-remove').toggle(hasCustomCover);
-  openFxSheet('#fx-mom-cover-sheet');
+  openSheet('#fx-mom-cover-sheet');
 }
 
 export function openRefreshRegionSheet() {
@@ -119,31 +111,8 @@ export function openRefreshRegionSheet() {
   if (!p$) return;
   regionSheetMode = 'refresh';
   p$('#fx-mom-region-title').text('选择刷新地区');
-  const friends = getUnlockedMomentFriends();
-  const pw = getCurrentPlotWeight();
-  const total = friends.length;
-
-  const groupsHtml = MOMENTS_REFRESH_GROUPS.map((grp) => {
-    const chipsHtml = grp.options
-      .map((opt) => {
-        const cnt = friends.filter((k) => matchesRefreshRegion(k, opt.id, pw)).length;
-        const disabled = cnt === 0 ? 'disabled' : '';
-        const cls = opt.isParent ? 'fx-mom-reg-chip is-parent' : 'fx-mom-reg-chip';
-        return `<button type="button" class="${cls}" data-refresh-region="${escHtml(opt.id)}" ${disabled}><span class="fx-mom-reg-name">${escHtml(opt.label)}</span><span class="fx-mom-reg-cnt">${cnt}</span></button>`;
-      })
-      .join('');
-    const gridCls = grp.options.length === 2 ? 'fx-mom-reg-grid is-cols-2' : 'fx-mom-reg-grid';
-    return `<div class="fx-mom-reg-group"><div class="fx-mom-reg-title">${escHtml(grp.groupLabel)}</div><div class="${gridCls}">${chipsHtml}</div></div>`;
-  }).join('');
-
-  const html =
-    `<button type="button" class="fx-mom-reg-random" data-refresh-region="random" ${total === 0 ? 'disabled' : ''}>` +
-    `<span class="fx-mom-reg-rand-left"><i class="fa-solid fa-shuffle"></i><span>完全随机</span></span>` +
-    `<span class="fx-mom-reg-cnt">全部好友 ${total}</span>` +
-    `</button>${groupsHtml}`;
-
-  p$('#fx-mom-region-body').html(html);
-  openFxSheet('#fx-mom-region-sheet');
+  p$('#fx-mom-region-body').html(buildRefreshRegionSheetHtml(getUnlockedMomentFriends(), getCurrentPlotWeight()));
+  openSheet('#fx-mom-region-sheet');
 }
 
 export function openComposePlaceSheet() {
@@ -151,51 +120,19 @@ export function openComposePlaceSheet() {
   if (!p$) return;
   regionSheetMode = 'place';
   p$('#fx-mom-region-title').text('选择动态地点');
-  const friends = getUnlockedMomentFriends();
-  const pw = getCurrentPlotWeight();
   const liveWorldPlace = getCurrentWorldPlace() || latestWorldPlace;
   if (liveWorldPlace) latestWorldPlace = liveWorldPlace;
-
-  const worldBtn = liveWorldPlace
-    ? `<button type="button" class="fx-mom-reg-random" data-compose-place="world">` +
-        `<span class="fx-mom-reg-rand-left"><i class="fa-solid fa-location-dot"></i><span>${escHtml(liveWorldPlace)}</span></span>` +
-        `<span class="fx-mom-reg-cnt">当前地点</span>` +
-      `</button>`
-    : '';
-  const clearBtn =
-    `<button type="button" class="fx-mom-reg-chip" style="width:100%; justify-content:center;" data-compose-place="none">不显示地点（全图随机回应）</button>`;
-
-  const customRow =
-    `<div class="fx-mom-custom-place-row">` +
-      `<input type="text" class="fx-mom-photo-cap-input" id="fx-mom-custom-place-input" maxlength="60" value="${escHtml(composePlaceText)}" placeholder="输入自定义位置（如：今州城·攀花饭馆）">` +
-      `<button type="button" class="fx-mom-place-ok" data-compose-place="custom">确定</button>` +
-    `</div>`;
-
-  const groupsHtml = MOMENTS_REFRESH_GROUPS.map((grp) => {
-    const chipsHtml = grp.options
-      .map((opt) => {
-        const cnt = friends.filter((k) => matchesRefreshRegion(k, opt.id, pw)).length;
-        const activeCls = composeRegionTag === opt.id ? ' is-parent' : '';
-        return `<button type="button" class="fx-mom-reg-chip${activeCls}" data-compose-place="region" data-region-id="${escHtml(opt.id)}"><span class="fx-mom-reg-name">${escHtml(opt.label)}</span><span class="fx-mom-reg-cnt">${cnt}</span></button>`;
-      })
-      .join('');
-    const gridCls = grp.options.length === 2 ? 'fx-mom-reg-grid is-cols-2' : 'fx-mom-reg-grid';
-    return `<div class="fx-mom-reg-group"><div class="fx-mom-reg-title">${escHtml(grp.groupLabel)}</div><div class="${gridCls}">${chipsHtml}</div></div>`;
-  }).join('');
-
-  p$('#fx-mom-region-body').html(
-    `${worldBtn}${customRow}${groupsHtml}${clearBtn}`
-  );
-  openFxSheet('#fx-mom-region-sheet');
+  p$('#fx-mom-region-body').html(buildComposePlaceSheetHtml(getUnlockedMomentFriends(), getCurrentPlotWeight(), {
+    liveWorldPlace, composePlaceText, composeRegionTag,
+  }));
+  openSheet('#fx-mom-region-sheet');
 }
 
 export function updateComposeAudienceUI(friends) {
   const p$ = getJQ();
   if (!p$) return;
   p$('#fx-mom-aud-summary').text(friends.length > 0 ? `可见好友 ${friends.length} 位` : '暂无已解锁好友');
-  p$('#fx-mom-aud-list').text(
-    friends.length > 0 ? friends.map(resolveMomentActorName).join('、') : '解锁好友后，发布动态时大家就能看到。'
-  );
+  p$('#fx-mom-aud-list').text(friends.length > 0 ? friends.map(resolveMomentActorName).join('、') : '解锁好友后，发布动态时大家就能看到。');
 }
 
 export function toggleComposeDrawer(forceOpen) {
@@ -204,11 +141,25 @@ export function toggleComposeDrawer(forceOpen) {
   const $shell = p$('#fx-mom-compose-shell');
   const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !$shell.hasClass('is-open');
   if (nextOpen) {
-    openFxSheet($shell);
-    setTimeout(() => p$('#fx-mom-compose-text')[0]?.focus(), 180);
+    openSheet($shell, {
+      disposables: composeStore,
+      onClose: () => {
+        p$('#fx-mom-compose-audience').removeClass('is-expanded');
+        fxCloseEmojiPanel(false);
+      },
+    });
+    trackTimer(composeStore, () => { try { p$('#fx-mom-compose-text')[0]?.focus?.(); } catch { /* ignore */ } }, 180);
   } else {
-    closeFxSheet($shell);
+    closeSheet($shell);
   }
+}
+
+function clearAndCloseComposeDrawer(p$) {
+  clearPendingPhoto();
+  clearPendingScene();
+  resetComposePlace();
+  p$('#fx-mom-compose-text').val('')[0]?.dispatchEvent?.(new Event('input', { bubbles: true }));
+  toggleComposeDrawer(false);
 }
 
 export function applyMomentsSearchFilter() {
@@ -219,225 +170,168 @@ export function applyMomentsSearchFilter() {
   const postMap = new Map((getMomentsStore().posts || []).map((x) => [x.id, x]));
   p$('#fx-mom-stream .fx-mom-card').each(function () {
     if (!q) { p$(this).show(); return; }
-    const pid = p$(this).attr('data-post-id');
-    const post = postMap.get(pid);
+    const post = postMap.get(p$(this).attr('data-post-id'));
     const parts = [p$(this).text()];
     if (post) {
-      parts.push(
-        post.author, resolveMomentActorName(post.author), post.text,
-        post.place, post.regionTag, post.scene, post.imageCaption, post.time
-      );
+      parts.push(post.author, resolveMomentActorName(post.author), post.text, post.place, post.regionTag, post.scene, post.imageCaption, post.time);
       (post.likes || []).forEach((k) => parts.push(k, resolveMomentActorName(k)));
-      (post.comments || []).forEach((c) => {
-        parts.push(
-          c.author, resolveMomentActorName(c.author),
-          c.replyTo, c.replyTo ? resolveMomentActorName(c.replyTo) : '',
-          c.text, c.time
-        );
-      });
+      (post.comments || []).forEach((c) => parts.push(c.author, resolveMomentActorName(c.author), c.replyTo, c.replyTo ? resolveMomentActorName(c.replyTo) : '', c.text, c.time));
     }
     p$(this).toggle(parts.filter(Boolean).join(' ').toLowerCase().includes(q));
   });
 }
 
+function bindComposeSearch(doc, store, renderMomentsView, onSyncScrollHeader) {
+  const btnEl = doc.getElementById('fx-moments-search-btn');
+  const barEl = doc.getElementById('fx-mom-search-bar');
+  const inputEl = doc.getElementById('fx-mom-search-input');
+  const clearEl = doc.getElementById('fx-mom-search-clear');
+  if (!btnEl || !barEl || !inputEl) return;
+  const syncClear = () => { if (clearEl?.style) clearEl.style.display = inputEl.value ? 'inline' : 'none'; };
+
+  store.listen(btnEl, 'click', (e) => {
+    e.stopPropagation();
+    closeAllHdrPopovers(false);
+    const willOpen = !barEl.classList.contains('is-open');
+    barEl.classList.toggle('is-open', willOpen);
+    btnEl.classList.toggle('is-active', willOpen);
+    onSyncScrollHeader?.(true);
+    if (willOpen) trackTimer(store, () => { try { inputEl.focus?.(); } catch { /* ignore */ } }, 160);
+    else { const had = Boolean(inputEl.value); inputEl.value = ''; syncClear(); if (had) renderMomentsView(); }
+  });
+  store.listen(inputEl, 'input', () => { syncClear(); renderMomentsView(); });
+  if (clearEl) {
+    store.listen(clearEl, 'click', () => {
+      inputEl.value = ''; syncClear(); renderMomentsView();
+      try { inputEl.focus?.(); } catch { /* ignore */ }
+    });
+  }
+}
+
 export function bindMomentsComposeAndOverlays({
-  openSharedEmojiPicker,
-  renderMomentsView,
-  setCardReactBusyInPlace,
-  onSelectRefreshRegion,
-  onSyncScrollHeader,
+  openSharedEmojiPicker, renderMomentsView, setCardReactBusyInPlace, onSelectRefreshRegion, onSyncScrollHeader, disposables = null,
 }) {
   const p$ = getJQ();
-  if (!p$) return;
+  const doc = getHostDoc();
+  if (!p$ || !doc) return;
 
-  p$('#fx-mom-compose-shell').on('fx:closed', () => {
-    p$('#fx-mom-compose-audience').removeClass('is-expanded');
-    fxCloseEmojiPanel(false);
-  });
+  composeStore?.dispose?.();
+  const store = new DisposableStore();
+  composeStore = store;
+  if (disposables?.add) disposables.add(() => store.dispose());
+  store.add(() => { clearPendingPhoto(); if (composeStore === store) composeStore = null; });
+  const onIdClick = (id, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, 'click', fn); };
+  const closeSheetById = (id) => closeSheet(doc.getElementById(id) || `#${id}`);
 
-  p$('#fx-mom-region-body')
-    .on('click', '[data-refresh-region]', function () {
-      if (regionSheetMode !== 'refresh' || p$(this).prop('disabled')) return;
-      const regionId = p$(this).attr('data-refresh-region') || 'random';
-      closeFxSheet('#fx-mom-region-sheet');
-      if (typeof onSelectRefreshRegion === 'function') onSelectRefreshRegion(regionId);
-    })
-    .on('click', '[data-compose-place]', function () {
-      if (regionSheetMode !== 'place') return;
-      const mode = p$(this).attr('data-compose-place');
-      const customTxt = String(p$('#fx-mom-custom-place-input').val() || '').trim();
-      if (mode === 'none') {
-        resetComposePlace();
-      } else if (mode === 'custom') {
-        if (!customTxt) { notify('warning', '请先输入位置名称'); return; }
-        composePlaceText = customTxt;
-        composeRegionTag = inferRegionFromPlace(customTxt);
-        updateComposePlaceButtonUI();
-      } else if (mode === 'world') {
-        composePlaceText = latestWorldPlace;
-        composeRegionTag = inferRegionFromPlace(latestWorldPlace);
-        updateComposePlaceButtonUI();
-      } else if (mode === 'region') {
-        const rid = String(p$(this).attr('data-region-id') || '').trim();
-        composeRegionTag = rid;
-        composePlaceText = customTxt || rid;
-        updateComposePlaceButtonUI();
+  const regionBody = doc.getElementById('fx-mom-region-body');
+  if (regionBody) {
+    store.listen(regionBody, 'click', (ev) => {
+      const target = asElement(ev.target);
+      const refBtn = target?.closest?.('[data-refresh-region]');
+      if (refBtn && regionSheetMode === 'refresh' && !refBtn.disabled) {
+        closeSheetById('fx-mom-region-sheet');
+        onSelectRefreshRegion?.(refBtn.getAttribute('data-refresh-region') || 'random');
+        return;
       }
-      closeFxSheet('#fx-mom-region-sheet');
-    })
-    .on('keydown', '#fx-mom-custom-place-input', function (ev) {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        p$('#fx-mom-region-body [data-compose-place="custom"]').trigger('click');
+      const placeBtn = target?.closest?.('[data-compose-place]');
+      if (!placeBtn || regionSheetMode !== 'place') return;
+      const mode = placeBtn.getAttribute('data-compose-place');
+      const customTxt = String(p$('#fx-mom-custom-place-input').val() || '').trim();
+      if (mode === 'none') resetComposePlace();
+      else if (mode === 'custom') {
+        if (!customTxt) { showToast('请先输入位置名称', { type: 'warning' }); return; }
+        composePlaceText = customTxt; composeRegionTag = inferRegionFromPlace(customTxt); updateComposePlaceButtonUI();
+      } else if (mode === 'world') {
+        composePlaceText = latestWorldPlace; composeRegionTag = inferRegionFromPlace(latestWorldPlace); updateComposePlaceButtonUI();
+      } else if (mode === 'region') {
+        const rid = String(placeBtn.getAttribute('data-region-id') || '').trim();
+        composeRegionTag = rid; composePlaceText = customTxt || rid; updateComposePlaceButtonUI();
+      }
+      closeSheetById('fx-mom-region-sheet');
+    });
+    store.listen(regionBody, 'keydown', (ev) => {
+      if (ev.key === 'Enter' && asElement(ev.target)?.id === 'fx-mom-custom-place-input') {
+        ev.preventDefault(); regionBody.querySelector('[data-compose-place="custom"]')?.click?.();
       }
     });
+  }
 
-  p$('#fx-moments-compose-fab').on('click', () => toggleComposeDrawer(true));
-
-  bindToggleSearchBar({
-    btnSel: '#fx-moments-search-btn',
-    barSel: '#fx-mom-search-bar',
-    inputSel: '#fx-mom-search-input',
-    clearSel: '#fx-mom-search-clear',
-    focusDelay: 160,
-    onSearch: () => { renderMomentsView(); },
-    onToggle: () => { if (typeof onSyncScrollHeader === 'function') onSyncScrollHeader(); },
+  onIdClick('fx-moments-compose-fab', () => toggleComposeDrawer(true));
+  bindComposeSearch(doc, store, renderMomentsView, onSyncScrollHeader);
+  onIdClick('fx-mom-pop-digest', () => openMomentsDigestDialog());
+  onIdClick('fx-mom-pop-cover', () => openCoverActionSheet());
+  onIdClick('fx-mom-hero', (e) => {
+    if (asElement(e.target)?.closest?.('.fx-mom-hero-user, #fx-mom-cover-input')) return;
+    if (hasCustomCover) openCoverActionSheet(); else doc.getElementById('fx-mom-cover-input')?.click?.();
   });
-
-  p$('#fx-mom-pop-digest').on('click', () => openMomentsDigestModal());
-  p$('#fx-mom-pop-cover').on('click', () => openCoverActionSheet());
-
-  p$('#fx-mom-hero').on('click', (e) => {
-    if (p$(e.target).closest('.fx-mom-hero-user, #fx-mom-cover-input').length) return;
-    if (hasCustomCover) openCoverActionSheet();
-    else p$('#fx-mom-cover-input')[0]?.click();
-  });
-  p$('#fx-mom-sheet-pick').on('click', () => {
-    closeFxSheet('#fx-mom-cover-sheet');
-    p$('#fx-mom-cover-input')[0]?.click();
-  });
-  p$('#fx-mom-sheet-remove').on('click', async () => {
-    closeFxSheet('#fx-mom-cover-sheet');
-    await clearMomentsCover();
-    hasCustomCover = false;
-    p$('#fx-mom-cover-img').attr('src', '').hide();
-    p$('#fx-mom-set-cover-thumb').attr('src', '').hide();
-    notify('info', '已移除背景图片');
-  });
-  p$('#fx-mom-cover-input').on('change', async function () {
-    const file = this.files && this.files[0];
-    this.value = '';
-    if (!file) return;
-    try {
-      const url = await saveMomentsCoverFile(file);
-      hasCustomCover = true;
-      p$('#fx-mom-cover-img').attr('src', url).show();
-      p$('#fx-mom-set-cover-thumb').attr('src', url).show();
-      notify('success', '背景图片已更新');
-    } catch (err) {
-      notify('error', err?.message || '背景更新失败');
-    }
+  onIdClick('fx-mom-sheet-pick', () => { closeSheetById('fx-mom-cover-sheet'); doc.getElementById('fx-mom-cover-input')?.click?.(); });
+  onIdClick('fx-mom-sheet-remove', async () => {
+    closeSheetById('fx-mom-cover-sheet'); await clearMomentsCover(); hasCustomCover = false;
+    p$('#fx-mom-cover-img').attr('src', '').hide(); p$('#fx-mom-set-cover-thumb').attr('src', '').hide();
+    showToast('已移除背景图片', { type: 'info' });
   });
 
-  p$('#fx-mom-notif-pill').on('click', async () => {
-    p$('#fx-mom-notif-body').html(buildNotifModalHtml());
-    openFxModal('#fx-mom-notif-modal');
-    await markMomentNotificationsRead();
-    updateDiscoverBadge();
-  });
-  p$('#fx-mom-notif-body').on('click', '[data-jump-post]', function () {
-    const pid = p$(this).attr('data-jump-post');
-    closeFxModal('#fx-mom-notif-modal');
-    const idx = (getMomentsStore().posts || []).findIndex((x) => x && x.id === pid);
-    if (idx >= 0) {
-      ensureMomentsPageForIndex(idx);
-      renderMomentsView();
-    }
-    const card = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${pid}"]`)[0];
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      p$(card).removeClass('is-flash');
-      void card.offsetWidth;
-      p$(card).addClass('is-flash');
-    }
-  });
+  const coverInputEl = doc.getElementById('fx-mom-cover-input');
+  if (coverInputEl) {
+    store.listen(coverInputEl, 'change', async () => {
+      const file = coverInputEl.files?.[0]; coverInputEl.value = ''; if (!file) return;
+      try {
+        const url = await saveMomentsCoverFile(file); hasCustomCover = true;
+        p$('#fx-mom-cover-img').attr('src', url).show(); p$('#fx-mom-set-cover-thumb').attr('src', url).show();
+        showToast('背景图片已更新', { type: 'success' });
+      } catch (err) { showToast(err?.message || '背景更新失败', { type: 'error' }); }
+    });
+  }
 
-  p$('#fx-mom-aud-toggle').on('click', () => p$('#fx-mom-compose-audience').toggleClass('is-expanded'));
-  p$('#fx-mom-compose-cancel').on('click', () => {
-    clearPendingPhoto();
-    clearPendingScene();
-    resetComposePlace();
-    p$('#fx-mom-compose-text').val('').trigger('input');
-    toggleComposeDrawer(false);
-  });
-  p$('#fx-mom-pick-photo').on('click', () => p$('#fx-mom-photo-input')[0]?.click());
-  p$('#fx-mom-pick-scene').on('click', () => {
+  onIdClick('fx-mom-notif-pill', () => openMomentsNotifDialog({ p$, renderMomentsView, parentStore: store }));
+  onIdClick('fx-mom-aud-toggle', () => p$('#fx-mom-compose-audience').toggleClass('is-expanded'));
+  onIdClick('fx-mom-compose-cancel', () => clearAndCloseComposeDrawer(p$));
+  onIdClick('fx-mom-pick-photo', () => doc.getElementById('fx-mom-photo-input')?.click?.());
+  onIdClick('fx-mom-pick-scene', () => {
     const $panel = p$('#fx-mom-compose-scene-panel');
-    if ($panel.is(':visible')) {
-      clearPendingScene();
-    } else {
-      clearPendingPhoto();
-      $panel.css('display', 'flex');
-      p$('#fx-mom-pick-scene').addClass('is-active');
-      setTimeout(() => p$('#fx-mom-scene-input')[0]?.focus(), 30);
+    if ($panel.is(':visible')) clearPendingScene();
+    else {
+      clearPendingPhoto(); $panel.css('display', 'flex'); p$('#fx-mom-pick-scene').addClass('is-active');
+      trackTimer(store, () => { try { doc.getElementById('fx-mom-scene-input')?.focus?.(); } catch { /* ignore */ } }, 30);
     }
   });
-  p$('#fx-mom-scene-remove').on('click', () => clearPendingScene());
-  p$('#fx-mom-photo-input').on('change', async function () {
-    const file = this.files && this.files[0];
-    this.value = '';
-    if (!file) return;
-    try {
-      clearPendingScene();
-      clearPendingPhoto();
-      const { blob, previewUrl } = await compressLocalImageFile(file, { maxSide: 720, quality: 0.85 });
-      pendingPhotoBlob = blob;
-      pendingPhotoPreviewUrl = previewUrl;
-      p$('#fx-mom-compose-photo-img').attr('src', previewUrl);
-      p$('#fx-mom-compose-photo-panel').css('display', 'flex');
-      p$('#fx-mom-pick-photo').addClass('is-active');
-    } catch (err) {
-      notify('error', err?.message || '图片处理失败');
-    }
-  });
-  p$('#fx-mom-photo-remove').on('click', () => clearPendingPhoto());
-  p$('#fx-mom-toggle-emoji').on('click', function (e) {
-    e.stopPropagation();
-    openSharedEmojiPicker([], p$('#fx-mom-compose-text')[0], this);
-  });
-  p$('#fx-mom-toggle-place').on('click', () => {
-    openComposePlaceSheet();
-  });
+  onIdClick('fx-mom-scene-remove', () => clearPendingScene());
 
-  p$('#fx-mom-compose-publish').on('click', async () => {
+  const photoInputEl = doc.getElementById('fx-mom-photo-input');
+  if (photoInputEl) {
+    store.listen(photoInputEl, 'change', async () => {
+      const file = photoInputEl.files?.[0]; photoInputEl.value = ''; if (!file) return;
+      try {
+        clearPendingScene(); clearPendingPhoto();
+        const { blob, previewUrl } = await compressLocalImageFile(file, { maxSide: 720, quality: 0.85 });
+        pendingPhotoBlob = blob; pendingPhotoPreviewUrl = previewUrl;
+        p$('#fx-mom-compose-photo-img').attr('src', previewUrl);
+        p$('#fx-mom-compose-photo-panel').css('display', 'flex'); p$('#fx-mom-pick-photo').addClass('is-active');
+      } catch (err) { showToast(err?.message || '图片处理失败', { type: 'error' }); }
+    });
+  }
+  onIdClick('fx-mom-photo-remove', () => clearPendingPhoto());
+  onIdClick('fx-mom-toggle-emoji', (e) => { e.stopPropagation(); openSharedEmojiPicker([], doc.getElementById('fx-mom-compose-text'), doc.getElementById('fx-mom-toggle-emoji')); });
+  onIdClick('fx-mom-toggle-place', () => openComposePlaceSheet());
+  onIdClick('fx-mom-compose-publish', async () => {
     const text = String(p$('#fx-mom-compose-text').val() || '').trim();
     const imageCaption = String(p$('#fx-mom-photo-caption').val() || '').trim();
     const scene = pendingPhotoBlob ? '' : String(p$('#fx-mom-scene-input').val() || '').trim();
-    if (!text && !pendingPhotoBlob && !scene) { notify('warning', '请填写动态内容或添加配图'); return; }
+    if (!text && !pendingPhotoBlob && !scene) { showToast('请填写动态内容或添加配图', { type: 'warning' }); return; }
     try {
-      let imageId = '';
-      if (pendingPhotoBlob) {
-        imageId = makeUniqueMomentId('img');
-        await saveMomentMediaBlob(imageId, pendingPhotoBlob);
-      }
+      const imageId = pendingPhotoBlob ? makeUniqueMomentId('img') : '';
+      if (pendingPhotoBlob) await saveMomentMediaBlob(imageId, pendingPhotoBlob);
       const place = composePlaceText || composeRegionTag || '';
-      const regionTag = composeRegionTag || inferRegionFromPlace(place);
-      const audience = getUnlockedMomentFriends();
-      const post = await addPlayerMomentPost({ text, place, regionTag, imageId, imageCaption, scene, audience });
-      clearPendingPhoto();
-      clearPendingScene();
-      resetComposePlace();
-      p$('#fx-mom-compose-text').val('').trigger('input');
-      toggleComposeDrawer(false);
-      syncMomentsToWorldbookIfNeeded().catch(() => {});
-      uiState.momentsStatusText = '动态已发布';
-      renderMomentsView();
+      const post = await addPlayerMomentPost({
+        text, place, regionTag: composeRegionTag || inferRegionFromPlace(place),
+        imageId, imageCaption, scene, audience: getUnlockedMomentFriends(),
+      });
+      clearAndCloseComposeDrawer(p$);
+      syncMomentsToWorldbookIfNeeded().catch(() => {}); uiState.momentsStatusText = '动态已发布'; renderMomentsView();
       if (getMomentsConfig().auto_react_player && post.audience.length > 0) {
         setCardReactBusyInPlace(post.id, true);
         await requestMomentReactions(post.id, { force: true });
       }
-    } catch (err) {
-      notify('error', err?.message || '发布动态失败');
-    }
+    } catch (err) { showToast(err?.message || '发布动态失败', { type: 'error' }); }
   });
 }
