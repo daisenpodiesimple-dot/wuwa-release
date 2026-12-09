@@ -46,7 +46,7 @@
 | 子域 | 索引文档 | 文件数 | 总行数 | 职责范围 |
 |---|---|---:|---:|---|
 | `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 42 | 11294L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
-| `radio` | [./index/radio.md](./index/radio.md) | 27 | 8561L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
+| `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
 | `forum` | [./index/forum.md](./index/forum.md) | 18 | 4847L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
 | `moments` | [./index/moments.md](./index/moments.md) | 12 | 3594L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
 | `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5445L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
@@ -73,7 +73,7 @@
 - `src_v2/tests/index-gen.test.mjs` (248L)
 - `src_v2/tests/oracle-sidequest-adapt.test.mjs` (942L)
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
-- `src_v2/tests/radio-shuffle-and-cover.test.mjs` (280L)
+- `src_v2/tests/radio-shuffle-and-cover.test.mjs` (301L)
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
 - `src_v2/tests/terminal-ai-task.test.mjs` (376L)
 - `src_v2/tests/terminal-core-fixes.test.mjs` (714L)

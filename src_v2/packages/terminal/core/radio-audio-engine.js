@@ -241,7 +241,7 @@ export function createRadioAudioEngine(opts = {}) {
     historyPos = history.length - 1;
   };
 
-  function loadCurrent(autoPlay, fadeInMs = 0, origin = 'user', direction = 'jump', { fromEnded = false } = {}) {
+  function loadCurrent(autoPlay, fadeInMs = 0, origin = 'user', direction = 'jump', { fromEnded = false, reloaded = false } = {}) {
     const track = engine.getCurrentTrack();
     if (!track) return;
     activeOrigin = origin || 'user';
@@ -258,7 +258,7 @@ export function createRadioAudioEngine(opts = {}) {
     audio.src = currentSrcUrl; audio.load();
     prog.buf = 0;
     emit('bufferupdate', { bufferedRatio: 0, currentTime: 0, duration: 0 });
-    emit('trackchange', track, { origin: activeOrigin, direction, fromEnded: Boolean(fromEnded) }); syncMediaMeta(track);
+    emit('trackchange', track, { origin: activeOrigin, direction, fromEnded: Boolean(fromEnded), autoPlay: Boolean(autoPlay), reloaded: Boolean(reloaded) }); syncMediaMeta(track);
     if (autoPlay) engine.play({ origin: activeOrigin, fadeInMs: useFade ? fadeInMs : 0 });
   }
 
@@ -349,7 +349,7 @@ export function createRadioAudioEngine(opts = {}) {
       loadCurrent(true, 0, origin, dir); emit('queuechange', { queue, index: currentIndex });
     },
     retryCurrent() { if (engine.getCurrentTrack()) loadCurrent(true, 0, 'user'); },
-    reloadCurrentSource(preservePlay = false) { if (engine.getCurrentTrack()) loadCurrent(Boolean(preservePlay && isPlaying), 0, 'system'); },
+    reloadCurrentSource(preservePlay = false) { if (engine.getCurrentTrack()) loadCurrent(Boolean(preservePlay && isPlaying), 0, 'system', 'jump', { reloaded: true }); },
     play({ origin = 'user', fadeInMs = 0 } = {}) {
       const track = engine.getCurrentTrack();
       if (!track) return;

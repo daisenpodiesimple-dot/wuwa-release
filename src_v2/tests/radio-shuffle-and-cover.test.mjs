@@ -155,7 +155,7 @@ test('切换新列表重置已播历史 + 列表点击随机播放从打乱第 1
   }
 });
 
-test('自然播放结束切下一首时：仅在终端未显示时通过 showBallNotify 弹出专辑图/歌名/艺术家通知', () => {
+test('播新曲时（自动选曲/自然切歌/外部切歌）：仅在终端未显示时弹悬浮球通知，静默预载与重载不误弹', () => {
   const cleanup = createMockAudioEnv();
   const prevShow = uiHooks.showBallNotify;
   const prevVisible = uiHooks.isPanelVisible;
@@ -179,29 +179,50 @@ test('自然播放结束切下一首时：仅在终端未显示时通过 showBal
     });
     const engine = wiring.getAudioEngine();
     const tracks = makeTracks('bgm', 4);
-    engine.setQueue(tracks, 0, true);
-    assert.equal(notifies.length, 0, '手动起播列表不应弹出自然切歌悬浮球通知');
 
-    // 手动按下一曲不弹自然切歌通知
-    engine.next(false, { origin: 'user' });
-    assert.equal(notifies.length, 0, '手动切下一曲不应触发自然播完通知');
+    // 1) 未播放状态下，静默预载默认队列（autoPlay=false）不应弹窗
+    engine.setQueue(tracks, 0, false);
+    assert.equal(notifies.length, 0, '静默预载列表不应弹出悬浮球通知');
 
-    // 终端隐藏 + 歌曲自然播完切下一首 -> 必须弹悬浮球通知（含封面/歌名/艺术家）
+    // 2) 未播放状态下，AI 自动选曲开播新曲（终端收起）-> 必须弹悬浮球通知
     panelVisible = false;
-    engine.audio.emitEvent('ended');
-    assert.equal(engine.getCurrentTrack().id, 'bgm_2');
-    assert.equal(notifies.length, 1);
+    engine.loadTrack(tracks[1], { autoplay: true, fadeInMs: 0, queue: tracks, origin: 'auto' });
+    assert.equal(engine.getCurrentTrack().id, 'bgm_1');
+    assert.equal(notifies.length, 1, '未播放状态下自动选曲起播必须弹出悬浮球通知');
     assert.equal(notifies[0].kind, 'radio');
     assert.equal(notifies[0].targetType, 'radio');
-    assert.equal(notifies[0].title, 'bgm Track 2');
-    assert.equal(notifies[0].body, '艺术家 2');
-    assert.match(notifies[0].imageUrl, /covers\/bgm_2\.webp$/);
+    assert.equal(notifies[0].title, 'bgm Track 1');
+    assert.equal(notifies[0].body, '艺术家 1');
+    assert.match(notifies[0].imageUrl, /covers\/bgm_1\.webp$/);
 
-    // 终端已打开时自然播完切下一首 -> 不应弹出悬浮球通知
-    panelVisible = true;
+    // 3) 正在播放状态下，AI 自动选曲切到另一首新曲（终端收起）-> 必须弹悬浮球通知
+    engine.loadTrack(tracks[2], { autoplay: true, fadeInMs: 0, fadeOutMs: 0, queue: tracks, origin: 'auto' });
+    assert.equal(engine.getCurrentTrack().id, 'bgm_2');
+    assert.equal(notifies.length, 2, '播放中自动选曲切换新曲也必须弹出悬浮球通知');
+    assert.equal(notifies[1].title, 'bgm Track 2');
+
+    // 4) 终端隐藏 + 歌曲自然播完切下一首 -> 必须弹悬浮球通知
     engine.audio.emitEvent('ended');
     assert.equal(engine.getCurrentTrack().id, 'bgm_3');
-    assert.equal(notifies.length, 1, '终端界面显示时不应弹出悬浮球切歌通知');
+    assert.equal(notifies.length, 3);
+    assert.equal(notifies[2].title, 'bgm Track 3');
+
+    // 5) 切换媒体源重载当前曲 -> 不应误弹切歌通知
+    engine.reloadCurrentSource(true);
+    assert.equal(notifies.length, 3, '重载同一首音源不应误弹悬浮球通知');
+
+    // 6) 单曲列表循环自身播完重播 -> 不应反复弹窗刷屏
+    panelVisible = true;
+    engine.setQueue([tracks[0]], 0, true);
+    panelVisible = false;
+    engine.audio.emitEvent('ended');
+    assert.equal(notifies.length, 3, '单曲列表自然重播同一首不应重复弹窗');
+
+    // 7) 终端已打开时，无论自动选曲还是自然播完都不应弹出悬浮球通知
+    panelVisible = true;
+    engine.loadTrack(tracks[1], { autoplay: true, fadeInMs: 0, fadeOutMs: 0, queue: tracks, origin: 'auto' });
+    engine.audio.emitEvent('ended');
+    assert.equal(notifies.length, 3, '终端界面显示时不应弹出悬浮球切歌通知');
   } finally {
     disposables.dispose();
     registerTerminalUiHooks({ showBallNotify: prevShow, isPanelVisible: prevVisible });

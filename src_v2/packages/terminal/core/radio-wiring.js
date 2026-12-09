@@ -28,7 +28,7 @@ export function mountRadioIntegration({
   }
 
   let [disposed, booted, uiMounted, catalogInited, wasPlaying] = [false, false, false, false, false];
-  let [floorCheckTimer, radioHost, radioApp] = [null, null, null];
+  let [floorCheckTimer, radioHost, radioApp, lastTrackId] = [null, null, null, ''];
 
   const ensureCatalogInit = () => {
     if (catalogInited || disposed) return;
@@ -126,8 +126,11 @@ export function mountRadioIntegration({
   disposables.add(
     audioEngine.on('trackchange', (track, meta) => {
       if (!booted || disposed || !track) return;
+      const prevTrackId = lastTrackId;
+      lastTrackId = track.id || '';
       if ((meta?.origin || 'user') === 'user') autoBgm.markUserManualAction({ reason: 'track' });
-      if (meta?.fromEnded && !uiHooks.isPanelVisible?.()) {
+      const isSameSingleLoop = Boolean(meta?.fromEnded && prevTrackId && prevTrackId === track.id);
+      if (meta?.autoPlay && !meta?.reloaded && !isSameSingleLoop && !uiHooks.isPanelVisible?.()) {
         uiHooks.showBallNotify?.({
           kind: 'radio',
           title: track.title || '先约电台',
