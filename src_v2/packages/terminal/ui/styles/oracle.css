@@ -91,6 +91,9 @@
   flex-direction: column;
   gap: 18px;
 }
+.fx-ora-stream .fx-msg-bubble {
+  font-size: var(--fx-font-size, 13px);
+}
 .fx-ora-stream .fx-msg-wrapper.other {
   max-width: 84%;
 }
