@@ -47,7 +47,7 @@
 | `ui/shell/lazy-mount.js` (237L) | 终端首屏静态 DOM 按需懒挂载控… | `createLazyMountController:60` | sh:dom |
 | `ui/shell/shell-header.js` (242L) | 终端顶部栏（.fx-header）… | `bindShellHeader:227, invokeHeaderBackOverride:205` (+5) | sh:dom |
 | `ui/shell/shell-router.js` (301L) | 终端声明式视图路由器：统一导航栈、… | `clearThinkPolling:18, closeAllViews:254` (+11) | — |
-| `ui/styles-bundle.js` (165L) | 终端核心样式注入与子应用按需样式加… | `ensureSubAppStyle:94, injectCgCardStyles:75` (+3) | — |
+| `ui/styles-bundle.js` (166L) | 终端核心样式注入与子应用按需样式加… | `ensureSubAppStyle:95, injectCgCardStyles:76` (+3) | — |
 | `ui/tab-swipe.js` (309L) | 终端统一左右切页与右滑返回手势绑定… | `bindRootTabSwipe:114, bindSwipeBackViews:198` | sh:dom |
 | `ui/templates/index.js` (128L) | 终端 HTML 模板按需切片索引（… | `getDiscoverPlaceholderHtml:95, getFeaturesPlaceholderHtml:116` (+3) | — |
 ## HTML 模板 (2)

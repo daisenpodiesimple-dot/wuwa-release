@@ -19,6 +19,7 @@ import cgGalleryCss from './styles/cg-gallery.css';
 import mainlineSmsCss from './styles/mainline-sms.css';
 import momentsCss from './styles/moments.css';
 import forumCss from './styles/forum.css';
+import regionImmersiveCss from './styles/region-immersive.css';
 import forumDetailCss from './styles/forum-detail.css';
 import chatComposerCss from './styles/chat-composer.css';
 import chatMediaCardsCss from './styles/chat-media-cards.css';
@@ -56,8 +57,8 @@ const CORE_INCLUDED_SUB_APPS = new Set(['modals', 'settings']);
 
 const SUB_APP_CSS_MAP = {
   moments: [momentsCss],
-  forum: [forumCss, forumDetailCss],
-  bounty: [bountyCss],
+  forum: [regionImmersiveCss, forumCss, forumDetailCss],
+  bounty: [regionImmersiveCss, bountyCss],
   oracle: [oracleCss],
   cg: [cgGalleryCss],
   radio: [radioTokensCss, radioLibraryCss, radioDiscoveryCss, radioNowPlayingCss, radioIslandCss],

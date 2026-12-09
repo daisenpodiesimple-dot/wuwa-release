@@ -1,0 +1,77 @@
+/* 论坛与地区委托共用，随任一页面首次进入加载。 */
+
+/* 沉浸式透明悬浮顶栏（独立合成层防止移动端滚顶回弹时闪烁） */
+#fx-main-panel.fx-forum-immersive .fx-header {
+  position: absolute; top: 0; left: 0; right: 0; z-index: var(--fx-z-header, 32);
+  background: transparent; border-bottom-color: transparent;
+  transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+#fx-main-panel.fx-forum-immersive.fx-forum-scrolled .fx-header,
+#fx-main-panel.fx-forum-immersive.fx-forum-in-detail .fx-header,
+#fx-main-panel.fx-forum-immersive.fx-has-global-status .fx-header {
+  background: var(--fx-header-bg); border-bottom-color: var(--fx-hairline, rgba(0, 0, 0, 0.06));
+}
+#fx-main-panel.fx-forum-immersive #fx-global-status {
+  position: absolute; top: calc(var(--fx-hdr-h, 66px) - 2px); left: 0; right: 0; z-index: var(--fx-z-tabs, 30);
+  padding-top: 12px;
+}
+#fx-main-panel .fx-hdr-icon-btn.fx-frm-hdr-btn { width: 32px; height: 32px; }
+
+/* 5 层柔光渐变天幕 */
+.fx-frm-atmo-backdrop { position: absolute; top: 0; left: 0; right: 0; height: 296px; pointer-events: none; z-index: 0; overflow: hidden; }
+.fx-frm-atmo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.48s var(--frm-ease-effects, ease); }
+.fx-frm-atmo-layer.is-active { opacity: 1; }
+
+.fx-frm-atmo-all {
+  background: radial-gradient(120% 78% at 14% 0%, rgba(126, 178, 255, 0.34) 0%, transparent 64%),
+    radial-gradient(96% 72% at 88% 8%, rgba(154, 198, 245, 0.28) 0%, transparent 62%),
+    linear-gradient(180deg, #dde9fa 0%, #eaf1fb 52%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-huanglong {
+  background: radial-gradient(115% 84% at 18% 0%, rgba(54, 176, 152, 0.38) 0%, transparent 66%),
+    radial-gradient(88% 72% at 88% 12%, rgba(212, 180, 112, 0.26) 0%, transparent 62%),
+    linear-gradient(180deg, #cceae3 0%, #e4f3ef 54%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-rinascita {
+  background: radial-gradient(112% 84% at 14% 0%, rgba(76, 134, 242, 0.40) 0%, transparent 65%),
+    radial-gradient(94% 76% at 88% 8%, rgba(235, 192, 112, 0.34) 0%, transparent 62%),
+    linear-gradient(180deg, #d3e3fc 0%, #eaeef9 55%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-lahai {
+  background: radial-gradient(112% 82% at 16% 0%, rgba(124, 108, 240, 0.38) 0%, transparent 66%),
+    radial-gradient(92% 74% at 88% 10%, rgba(92, 188, 248, 0.30) 0%, transparent 62%),
+    linear-gradient(180deg, #dcdafc 0%, #ececfc 54%, var(--fx-bg) 100%);
+}
+.fx-frm-atmo-blackshores {
+  background: radial-gradient(116% 84% at 16% 0%, rgba(50, 146, 206, 0.38) 0%, transparent 66%),
+    radial-gradient(90% 72% at 86% 12%, rgba(96, 168, 212, 0.26) 0%, transparent 60%),
+    linear-gradient(180deg, #cfe3f2 0%, #e4eff7 54%, var(--fx-bg) 100%);
+}
+
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-all {
+  background: radial-gradient(115% 82% at 16% 0%, rgba(78, 134, 224, 0.34) 0%, transparent 65%),
+    radial-gradient(90% 70% at 88% 10%, rgba(88, 128, 188, 0.22) 0%, transparent 62%),
+    linear-gradient(180deg, #1b2434 0%, #171c27 54%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-huanglong {
+  background: radial-gradient(115% 84% at 18% 0%, rgba(42, 162, 140, 0.38) 0%, transparent 66%),
+    radial-gradient(88% 72% at 88% 12%, rgba(196, 158, 86, 0.20) 0%, transparent 62%),
+    linear-gradient(180deg, #132c28 0%, #152122 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-rinascita {
+  background: radial-gradient(115% 84% at 16% 0%, rgba(68, 126, 232, 0.42) 0%, transparent 66%),
+    radial-gradient(90% 74% at 88% 10%, rgba(218, 174, 92, 0.25) 0%, transparent 62%),
+    linear-gradient(180deg, #162440 0%, #171d2c 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-lahai {
+  background: radial-gradient(115% 84% at 16% 0%, rgba(124, 108, 240, 0.42) 0%, transparent 66%),
+    radial-gradient(90% 74% at 88% 10%, rgba(72, 176, 242, 0.24) 0%, transparent 62%),
+    linear-gradient(180deg, #211d40 0%, #191a2a 55%, var(--fx-bg) 100%);
+}
+#fx-main-panel[data-theme="dark"] .fx-frm-atmo-blackshores {
+  background: radial-gradient(116% 84% at 16% 0%, rgba(44, 142, 206, 0.42) 0%, transparent 66%),
+    radial-gradient(88% 72% at 86% 12%, rgba(84, 162, 204, 0.22) 0%, transparent 60%),
+    linear-gradient(180deg, #112638 0%, #141d29 55%, var(--fx-bg) 100%);
+}
+
