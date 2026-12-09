@@ -44,8 +44,8 @@
 |---|---|---|---|
 | `core/action-handlers.js` (249L) | 状态栏根容器统一事件委托动作映射（… | `bindHeaderInteractions:63, clearHeaderInteractionState:33, createActionDelegates:147` | sh:host(+1) |
 | `core/dom-scope.js` (108L) | 状态栏 Shadow DOM 查询… | `byId:66, getHostDocument:107, getSbRoot:33` (+8) | sh:host(+2) |
-| `core/floor-injector.js` (348L) | 状态栏宿主楼层探测、生成期双门控旧… | `LIVE_HOST_ID:12, PREVIEW_MOUNT_ID:13, applySwipeGuardAttrs:35` (+4) | sh:host(+1)·ev:V1_MIGRATED(+1) |
-| `core/generation-gate.js` (197L) | 状态栏生成期与 MVU 变量更新期… | `DEFAULT_GATE_TIMINGS:7, GATE_STATES:6, createGenerationGate:34` (+3) | — |
+| `core/floor-injector.js` (349L) | 状态栏宿主楼层探测、生成期双门控旧… | `LIVE_HOST_ID:12, PREVIEW_MOUNT_ID:13, applySwipeGuardAttrs:35` (+4) | sh:host(+1)·ev:V1_MIGRATED(+1) |
+| `core/generation-gate.js` (307L) | 状态栏生成期与 MVU 变量更新期… | `DEFAULT_GATE_TIMINGS:7, GATE_STATES:6, createGenerationGate:57` (+4) | — |
 | `core/mvu-editors-char-private.js` (144L) | 角色牵绊归属切换、初夜/性爱状态、… | `deleteLog:132, editCharSecret:78, editFirstNightStatus:39` (+3) | sh:mvu-keys |
 | `core/mvu-editors-char.js` (296L) | 统一角色表（牵绊 / 同伴）MVU… | `addCharGift:255, deleteCharacter:289, deleteLog:12` (+16) | sh:mvu-keys |
 | `core/mvu-editors-economy.js` (161L) | 状态栏经济与信物（贝币 / 债务 … | `addPlayerRecord:145, editUserCredits:40, managePlayerRecord:154` | sh:economy-constants |
@@ -96,7 +96,7 @@
 
 ### 关联单测
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
-- `src_v2/tests/statusbar-generation-gate.test.mjs` (1070L)
+- `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3189L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

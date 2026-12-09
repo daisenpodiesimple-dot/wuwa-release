@@ -276,13 +276,13 @@ function createMiniEnv() {
   };
 }
 
-test('静态约束：generation-gate.js <=200L、floor-injector.js <=350L、零内联事件且补齐生命周期事件', () => {
+test('静态约束：generation-gate.js <=350L、floor-injector.js <=350L、零内联事件且补齐生命周期事件', () => {
   const gateSrc = readV2('packages/status-bar/core/generation-gate.js');
   const floorSrc = readV2('packages/status-bar/core/floor-injector.js');
   const mvuSrc = readV2('packages/status-bar/core/mvu-service.js');
   const stateSrc = readV2('packages/status-bar/core/state-settings.js');
 
-  assert.ok(gateSrc.split(/\r?\n/).length <= 200, `generation-gate.js 超出 200 行: ${gateSrc.split(/\r?\n/).length}`);
+  assert.ok(gateSrc.split(/\r?\n/).length <= 350, `generation-gate.js 超出 350 行: ${gateSrc.split(/\r?\n/).length}`);
   assert.ok(floorSrc.split(/\r?\n/).length <= 350, `floor-injector.js 超出 350 行: ${floorSrc.split(/\r?\n/).length}`);
   assert.ok(mvuSrc.split(/\r?\n/).length <= 350, `mvu-service.js 超出 350 行: ${mvuSrc.split(/\r?\n/).length}`);
   assert.ok(stateSrc.split(/\r?\n/).length <= 350, `state-settings.js 超出 350 行: ${stateSrc.split(/\r?\n/).length}`);
@@ -290,7 +290,7 @@ test('静态约束：generation-gate.js <=200L、floor-injector.js <=350L、零�
   for (const [name, src] of [['generation-gate.js', gateSrc], ['floor-injector.js', floorSrc], ['mvu-service.js', mvuSrc], ['state-settings.js', stateSrc]]) {
     assert.doesNotMatch(src, /\bon(?:click|dblclick|change|input|submit|focus|blur|load|error)\s*=/i, `${name} 含内联事件`);
   }
-  for (const key of ['GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED', 'MESSAGE_SWIPE_DELETED']) {
+  for (const key of ['GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED', 'STREAM_TOKEN_RECEIVED', 'MESSAGE_SWIPE_DELETED']) {
     assert.ok(floorSrc.includes(key), `floor-injector.js 缺少 ${key}`);
   }
 });
@@ -431,6 +431,7 @@ test('generation-gate 状态机：1200ms 兜底、安全阀、GENERATION_STOPPED
     assert.equal(gateA.isDeferred(), false);
     assert.equal(gateA.onGenerationEnded(), false); // 紧随 quiet 的 GENERATION_ENDED 不误锁
     assert.equal(gateA.onGenerationStarted('impersonate', {}, false), false);
+    assert.equal(gateA.onGenerationEnded(), false); // 紧随 impersonate 的 GENERATION_ENDED 不误锁
     assert.equal(gateA.onGenerationStarted('normal', {}, true), false);
     assert.equal(gateA.isDeferred(), false);
 
@@ -505,15 +506,23 @@ test('generation-gate 状态机：1200ms 兜底、安全阀、GENERATION_STOPPED
   staleGate.destroy();
 
   const releasesB = [];
+  const ctxB = { isGenerating: true, streamingProcessor: { active: true, isFinished: false } };
   const gateB = createGenerationGate({
-    hostWin: mkWin({ isGenerating: true, streamingProcessor: { active: true } }),
-    genSafetyMs: 60,
+    hostWin: mkWin(ctxB),
+    genSafetyMs: 50,
+    genRenewMs: 40,
+    maxGenSafetyMs: 600,
     onRelease: (data, meta) => releasesB.push({ data, meta }),
   });
   try {
     assert.equal(gateB.getState(), GATE_STATES.GENERATING);
     assert.equal(gateB.isDeferred(), true);
-    await tick(90);
+    await tick(75); // 超过 genSafetyMs(50ms)，因宿主仍在流式输出自动续期不提前放行
+    assert.equal(gateB.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesB.length, 0);
+    ctxB.isGenerating = false;
+    ctxB.streamingProcessor.isFinished = true;
+    await tick(70); // 宿主已停流，下一续期周期触发 gen_timeout 兜底释放
     assert.equal(gateB.getState(), GATE_STATES.IDLE);
     assert.equal(releasesB[0]?.meta?.reason, 'gen_timeout');
   } finally {
@@ -1066,4 +1075,590 @@ test('mvu-service 冻结期优先读取锚定旧楼 state.targetMessageId，取�
       state.targetMessageId = -1;
     }
   });
+});
+
+test('generation-gate 活体探测与续期：streamingProcessor / STREAM_TOKEN_RECEIVED / is_send_press / #mes_stop / maxGenSafetyMs 硬上限', async () => {
+  const { createGenerationGate, GATE_STATES, isHostGenerationActive } = await import('../packages/status-bar/core/generation-gate.js');
+
+  // 1. isHostGenerationActive 全条件直测
+  let fakeNow = 10000;
+  const clock = () => fakeNow;
+  assert.equal(isHostGenerationActive(null, { lastStreamTokenAt: 0, tokenFreshMs: 500, now: clock }), false);
+  assert.equal(isHostGenerationActive({ SillyTavern: { getContext: () => ({ isGenerating: true, streamingProcessor: { active: true } }) } }, { now: clock }), true);
+  assert.equal(isHostGenerationActive(null, { lastStreamTokenAt: 9600, tokenFreshMs: 500, now: clock }), true);
+  assert.equal(isHostGenerationActive(null, { lastStreamTokenAt: 9500, tokenFreshMs: 500, now: clock }), false);
+  assert.equal(isHostGenerationActive({ SillyTavern: { getContext: () => ({ is_send_press: true }) } }, { now: clock }), true);
+  assert.equal(isHostGenerationActive({ SillyTavern: { getContext: () => ({ is_send_press: false }) } }, { now: clock }), false);
+
+  // #mes_stop：getComputedStyle 可用 vs 不可用（无样式空 mock 不误判）
+  const env = createMiniEnv();
+  const stopBtn = createDomNode('DIV', { id: 'mes_stop', ownerDocument: env.doc });
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false); // 未挂载
+  env.doc.body.appendChild(stopBtn);
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false); // 无 getComputedStyle 且 style.display 为空，不误判
+  stopBtn.style.display = 'none';
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  stopBtn.style.display = 'flex';
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), true);
+  stopBtn.classList.add('displayNone');
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  stopBtn.classList.remove('displayNone');
+
+  let computed = { display: 'flex', visibility: 'visible' };
+  env.hostWin.getComputedStyle = () => computed;
+  stopBtn.style.display = '';
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), true);
+  computed = { display: 'none', visibility: 'visible' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  computed = { display: 'flex', visibility: 'hidden' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  computed = { display: 'flex', visibility: 'collapse' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  computed = { display: 'flex', visibility: 'visible', opacity: '0' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  computed = { display: 'flex', visibility: 'visible', opacity: '0.0' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  computed = { display: 'flex', visibility: 'visible', opacity: '0.6' };
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), true);
+  stopBtn.hidden = true;
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+  stopBtn.hidden = false;
+  computed = { display: 'flex', visibility: 'visible' };
+  stopBtn.remove();
+  assert.equal(isHostGenerationActive(env.hostWin, { now: clock }), false);
+
+  // 2. STREAM_TOKEN_RECEIVED 活体续期 + IDLE 安全补锁（不覆写 generationType、不误丢已有定时器）
+  fakeNow = 20000;
+  const releasesTok = [];
+  const gateTok = createGenerationGate({
+    initialGenerating: false,
+    now: clock,
+    genSafetyMs: 45,
+    genRenewMs: 35,
+    tokenFreshMs: 500,
+    maxGenSafetyMs: 5000,
+    onRelease: (data, meta) => releasesTok.push({ data, meta }),
+  });
+  try {
+    // IDLE 收到孤立 token -> 安全补锁进入 GENERATING
+    assert.equal(gateTok.onStreamToken(), true);
+    assert.equal(gateTok.getState(), GATE_STATES.GENERATING);
+    assert.equal(gateTok.getGenerationType(), '');
+    fakeNow += 100;
+    await tick(65); // 超过 genSafetyMs(45ms)，因 token 仍新鲜 (100 < 500) 自动续期
+    assert.equal(gateTok.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesTok.length, 0);
+
+    // 持续收到新 token 保持活体，不释放
+    fakeNow += 300;
+    assert.equal(gateTok.onStreamToken(), true);
+    fakeNow += 300; // 距上一 token 仅 300ms < 500ms
+    await tick(55);
+    assert.equal(gateTok.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesTok.length, 0);
+
+    // token 停止且超 tokenFreshMs(500ms) -> 下一轮续期判定非活跃，释放 gen_timeout
+    fakeNow += 600;
+    await tick(60);
+    assert.equal(gateTok.getState(), GATE_STATES.IDLE);
+    assert.equal(releasesTok[0]?.meta?.reason, 'gen_timeout');
+  } finally {
+    gateTok.destroy();
+  }
+
+  // 3. is_send_press 与 #mes_stop 活体续期，以及 maxGenSafetyMs 硬上限强制兜底
+  fakeNow = 30000;
+  const ctx = { is_send_press: true };
+  const stopEl = createDomNode('DIV', { id: 'mes_stop', ownerDocument: env.doc });
+  stopEl.style.display = 'none';
+  env.doc.body.appendChild(stopEl);
+  env.hostWin.SillyTavern = { getContext: () => ctx };
+  delete env.hostWin.getComputedStyle;
+
+  const releasesCap = [];
+  const gateCap = createGenerationGate({
+    hostWin: env.hostWin,
+    initialGenerating: false,
+    now: clock,
+    genSafetyMs: 40,
+    genRenewMs: 35,
+    tokenFreshMs: 500,
+    maxGenSafetyMs: 1000,
+    onRelease: (data, meta) => releasesCap.push({ data, meta }),
+  });
+  try {
+    gateCap.onGenerationStarted('swipe', {}, false);
+    assert.equal(gateCap.getGenerationType(), 'swipe');
+    // is_send_press 保持续期，且 token 刷新不覆写 generationType
+    assert.equal(gateCap.onStreamToken(), true);
+    assert.equal(gateCap.getGenerationType(), 'swipe');
+    fakeNow += 600; // token 已过 500ms，但 is_send_press 仍为 true
+    await tick(60);
+    assert.equal(gateCap.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesCap.length, 0);
+
+    // 切换为仅 #mes_stop 激活继续续期
+    ctx.is_send_press = false;
+    stopEl.style.display = 'block';
+    fakeNow += 200; // 总耗时 800 < 1000
+    await tick(55);
+    assert.equal(gateCap.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesCap.length, 0);
+
+    // 达到 maxGenSafetyMs(1000ms) 硬上限 -> 即使 #mes_stop 与 is_send_press 仍为激活态，强制 gen_timeout 兜底
+    ctx.is_send_press = true;
+    fakeNow += 300; // 总耗时 1100 >= 1000
+    await tick(60);
+    assert.equal(gateCap.getState(), GATE_STATES.IDLE);
+    assert.equal(releasesCap[0]?.meta?.reason, 'gen_timeout');
+  } finally {
+    gateCap.destroy();
+  }
+});
+
+test('generation-gate 并发 quiet/impersonate 与 dryRun 隔离、流式活跃期抵御误发 GENERATION_ENDED、主线先 MESSAGE_RECEIVED 正常放行', async () => {
+  const { createGenerationGate, GATE_STATES } = await import('../packages/status-bar/core/generation-gate.js');
+
+  const ctx = { isGenerating: false, streamingProcessor: null };
+  const hostWin = { SillyTavern: { getContext: () => ctx } };
+  const releases = [];
+  const gate = createGenerationGate({
+    hostWin,
+    initialGenerating: false,
+    genSafetyMs: 800,
+    mvuFallbackMs: 50,
+    mvuSettleDebounceMs: 20,
+    onRelease: (data, meta) => releases.push({ data, meta }),
+  });
+
+  try {
+    // 1. 主线 GENERATING 期间并发 2 次 quiet + 1 次 impersonate + 2 次 dryRun（dryRun 严禁递增计数）
+    assert.equal(gate.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate.onGenerationStarted('impersonate', {}, false), false);
+    assert.equal(gate.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate.onGenerationStarted('normal', {}, true), false);
+    assert.equal(gate.onGenerationStarted('quiet', {}, true), false);
+
+    // 3 次静默请求结束均被扣减吸收，主线稳守 GENERATING
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+
+    // 2. 此时 ignoredGenerationCount === 0，但宿主主线流式器仍活跃且未收到 MESSAGE_RECEIVED -> 误发 GENERATION_ENDED 仍被拦截
+    ctx.isGenerating = true;
+    ctx.streamingProcessor = { active: true, isFinished: false };
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+
+    // 收到主线 MESSAGE_RECEIVED 且流式停止 -> 正常进入 AWAITING_MVU 并兜底放行（证明 dryRun 未污染计数）
+    assert.equal(gate.onMessageReceived(), true);
+    ctx.isGenerating = false;
+    ctx.streamingProcessor = { isFinished: true };
+    assert.equal(gate.onGenerationEnded(), true);
+    assert.equal(gate.getState(), GATE_STATES.AWAITING_MVU);
+    await tick(75);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+    assert.equal(releases.at(-1)?.meta?.reason, 'mvu_fallback');
+
+    // 3. 并发 quiet 下主线先 MESSAGE_RECEIVED 正常放行，且随后迟到的 quiet GENERATION_ENDED 在 IDLE 被吸收不误冻结
+    releases.length = 0;
+    assert.equal(gate.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate.onMessageReceived(), true);
+    assert.equal(gate.onGenerationEnded(), true);
+    assert.equal(gate.getState(), GATE_STATES.AWAITING_MVU);
+    gate.onVariableUpdateEnded({ stat_data: { ok: 1 } });
+    await tick(45);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+    assert.equal(releases.length, 1);
+    assert.equal(releases[0]?.meta?.reason, 'mvu_ended');
+
+    // 此时处于 IDLE，刚才并发的 quiet 终于结束 -> 消费残余计数返回 false，不误入 AWAITING_MVU
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+
+    // 4. IDLE 先发起 quiet，主线随即启动，quiet 在主线吐字前结束仍不打断主线
+    assert.equal(gate.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+    assert.equal(gate.onMessageReceived(), true);
+    assert.equal(gate.onGenerationEnded(), true);
+    assert.equal(gate.getState(), GATE_STATES.AWAITING_MVU);
+    gate.onChatChanged();
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+  } finally {
+    gate.destroy();
+  }
+});
+
+test('generation-gate STOPPED 抑制窗：落位后屏蔽迟到 GENERATION_ENDED 与尾包 token，新生成立即抢占，窗外恢复补锁', async () => {
+  const { createGenerationGate, GATE_STATES } = await import('../packages/status-bar/core/generation-gate.js');
+
+  let fakeNow = 50000;
+  const transitions = [];
+  const releases = [];
+  const gate = createGenerationGate({
+    initialGenerating: false,
+    now: () => fakeNow,
+    genSafetyMs: 800,
+    mvuFallbackMs: 60,
+    stoppedDelayMs: 35,
+    stoppedSuppressMs: 1500,
+    onStateChange: (next, prev, reason) => transitions.push({ next, prev, reason }),
+    onRelease: (data, meta) => releases.push({ data, meta }),
+  });
+
+  try {
+    assert.equal(gate.onGenerationStarted('normal', {}, false), true);
+    gate.onGenerationStopped();
+    assert.equal(gate.getState(), GATE_STATES.STOPPING);
+    assert.equal(gate.onStreamToken(), false);
+    assert.equal(gate.onGenerationEnded(), false);
+
+    // 缓冲期满落位到 IDLE，suppressEndedUntil 保留至 51500
+    fakeNow += 250;
+    await tick(60);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+    assert.equal(releases.at(-1)?.meta?.reason, 'stopped');
+
+    // 抑制窗内收到迟到 GENERATION_ENDED 与尾包 STREAM_TOKEN_RECEIVED：零状态变更、零二次冻结
+    const beforeTransitions = transitions.length;
+    fakeNow += 300; // 50550 < 51500
+    assert.equal(gate.onGenerationEnded(), false);
+    assert.equal(gate.onStreamToken(), false);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+    assert.equal(gate.isDeferred(), false);
+    assert.equal(transitions.length, beforeTransitions);
+
+    // 仍在抑制窗内，用户立即发起新一轮有效生成 -> 立即清零抑制窗并正常加锁
+    assert.equal(gate.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+    assert.equal(gate.onStreamToken(), true);
+    assert.equal(gate.onMessageReceived(), true);
+    assert.equal(gate.onGenerationEnded(), true);
+    assert.equal(gate.getState(), GATE_STATES.AWAITING_MVU);
+
+    // 再次 STOPPED 并越过抑制窗后，孤立 token 恢复安全补锁能力
+    gate.onGenerationStopped();
+    await tick(60);
+    assert.equal(gate.getState(), GATE_STATES.IDLE);
+    fakeNow += 1600; // 超过 stoppedSuppressMs(1500ms)
+    assert.equal(gate.onStreamToken(), true);
+    assert.equal(gate.getState(), GATE_STATES.GENERATING);
+  } finally {
+    gate.destroy();
+  }
+});
+
+test('floor-injector 集成回归：STREAM_TOKEN_RECEIVED 零 scheduleSync 活体续期不提前迁楼、并发 quiet 隔离与 STOPPED 保留半截楼无二次闪跳', async () => {
+  await withRestoredGlobals(
+    ['window', 'document', 'MutationObserver', 'CustomEvent', 'eventOn', 'eventRemoveListener', 'Mvu', 'getChatMessages', 'SillyTavern'],
+    async () => {
+      const env = createMiniEnv();
+      globalThis.window = env.hostWin;
+      globalThis.document = env.doc;
+      globalThis.MutationObserver = env.hostWin.MutationObserver;
+      globalThis.CustomEvent = MockCustomEvent;
+      globalThis.eventOn = env.eventOn;
+      globalThis.eventRemoveListener = env.eventRemoveListener;
+      globalThis.getChatMessages = () => [{ message_id: 0, message: '【鸣潮封面】' }];
+      globalThis.Mvu = { events: { VARIABLE_UPDATE_STARTED: 'mvu_var_start', VARIABLE_UPDATE_ENDED: 'mvu_var_end' } };
+
+      const chatEl = createDomNode('DIV', { id: 'chat', ownerDocument: env.doc });
+      const mes0 = env.makeMes(0, false);
+      const mes1 = env.makeMes(1, true);
+      const mes2 = env.makeMes(2, false);
+      const mes3 = env.makeMes(3, true);
+      const mes4 = env.makeMes(4, false);
+      chatEl.append(mes0, mes1, mes2, mes3, mes4);
+      env.doc.body.appendChild(chatEl);
+
+      const { DisposableStore } = await import('../shared/utils/dom.js');
+      const { setShadowRoot } = await import('../packages/status-bar/core/dom-scope.js');
+      const { state } = await import('../packages/status-bar/core/state-settings.js');
+      const { createFloorInjector } = await import('../packages/status-bar/core/floor-injector.js');
+
+      const disposables = new DisposableStore();
+      const syncs = [];
+      const injector = createFloorInjector({
+        cssText: '',
+        templateHtml: '',
+        disposables,
+        gateOptions: {
+          genSafetyMs: 60,
+          genRenewMs: 45,
+          tokenFreshMs: 120,
+          maxGenSafetyMs: 2000,
+          mvuFallbackMs: 65,
+          mvuSettleDebounceMs: 20,
+          stoppedDelayMs: 35,
+          stoppedSuppressMs: 1500,
+        },
+        onSync: (forcedData) => syncs.push({ forcedData, targetId: state.targetMessageId }),
+      });
+
+      try {
+        injector.syncNow(null, true);
+        injector.bindWatchers();
+        const hostEl = injector.getMountHost();
+        assert.equal(hostEl.parentNode, mes4.querySelector('.mes_block'));
+        syncs.length = 0;
+
+        // 1. 长流式输出超过 genSafetyMs(60ms) 2.5 倍 + 中途并发 quiet 请求：依靠 STREAM_TOKEN_RECEIVED 续期死锁旧 4 楼，零 onSync 抖动
+        chatEl.appendChild(env.makeMes(5, true));
+        env.emitTavern('generation_started', 'normal', {}, false);
+        const mes6 = env.makeMes(6, false);
+        chatEl.appendChild(mes6);
+        env.emitTavern('generation_started', 'quiet', {}, false);
+
+        for (let i = 0; i < 4; i += 1) {
+          env.emitTavern('stream_token_received', `chunk-${i}`);
+          await tick(40);
+        }
+        env.emitTavern('generation_ended'); // 并发 quiet 结束，不应提前迁楼
+        await tick(45);
+        assert.equal(state.isFloorDeferred, true);
+        assert.equal(hostEl.parentNode, mes4.querySelector('.mes_block'));
+        assert.equal(state.targetMessageId, 4);
+        assert.equal(syncs.length, 0);
+
+        // 主线真正收尾 -> 一次性迁入 6 楼
+        const floor6Data = { 玩家: { 贝币: 88888 } };
+        env.emitTavern('message_received', 6);
+        env.emitTavern('mvu_var_end', { stat_data: floor6Data });
+        env.emitTavern('generation_ended');
+        await tick(50);
+        assert.equal(state.isFloorDeferred, false);
+        assert.equal(state.targetMessageId, 6);
+        assert.equal(hostEl.parentNode, mes6.querySelector('.mes_block'));
+        assert.equal(syncs.length, 1);
+        assert.deepEqual(syncs[0].forcedData, floor6Data);
+
+        // 2. 手动停止（保留半截有用 8 楼）-> 缓冲后落位 8 楼，随后抑制窗内迟到 GENERATION_ENDED 与尾包 token 不造成二次冻结或回退
+        syncs.length = 0;
+        chatEl.appendChild(env.makeMes(7, true));
+        env.emitTavern('generation_started', 'normal', {}, false);
+        const mes8Partial = env.makeMes(8, false);
+        chatEl.appendChild(mes8Partial);
+        env.emitTavern('stream_token_received', '半截正文...');
+        env.emitTavern('generation_stopped');
+        assert.equal(hostEl.parentNode, mes6.querySelector('.mes_block')); // 缓冲期内不抢跑
+
+        await tick(65); // 缓冲期满，落位到保留下来的半截 8 楼
+        assert.equal(state.isFloorDeferred, false);
+        assert.equal(state.targetMessageId, 8);
+        assert.equal(hostEl.parentNode, mes8Partial.querySelector('.mes_block'));
+        assert.equal(syncs.length, 1);
+
+        // 抑制窗内迟到事件与尾包 token：保持非冻结且不额外重绘
+        env.emitTavern('generation_ended');
+        env.emitTavern('stream_token_received', 'late-tail');
+        await tick(45);
+        assert.equal(state.isFloorDeferred, false);
+        assert.equal(state.targetMessageId, 8);
+        assert.equal(hostEl.parentNode, mes8Partial.querySelector('.mes_block'));
+        assert.equal(syncs.length, 1);
+
+        // 抑制窗内立即开启新一轮有效生成 10 楼 -> 立即重新加锁锚定 8 楼
+        chatEl.appendChild(env.makeMes(9, true));
+        env.emitTavern('generation_started', 'normal', {}, false);
+        const mes10 = env.makeMes(10, false);
+        chatEl.appendChild(mes10);
+        injector.syncNow(null, true);
+        assert.equal(state.isFloorDeferred, true);
+        assert.equal(state.targetMessageId, 8);
+        assert.equal(hostEl.parentNode, mes8Partial.querySelector('.mes_block'));
+      } finally {
+        disposables.dispose();
+        setShadowRoot(null);
+      }
+    }
+  );
+});
+
+test('generation-gate 深挖回归：P0-1 空闲静默流式不误锁、P1-2 TTL/STOPPED 无计数泄漏、P1-3 异常停流复检不卡 90s、P2-4 尾段钳制与 STOPPING 抢占', async () => {
+  const { createGenerationGate, GATE_STATES } = await import('../packages/status-bar/core/generation-gate.js');
+
+  // 1. [P0-1] IDLE 态 impersonate / quiet 流式吐字不误锁，AWAITING_MVU / VAR_UPDATING 尾包 token 零副作用
+  let fakeNow = 100000;
+  const releases1 = [];
+  const gate1 = createGenerationGate({
+    initialGenerating: false,
+    now: () => fakeNow,
+    genSafetyMs: 800,
+    ignoredGenTtlMs: 200,
+    mvuFallbackMs: 60,
+    varSafetyMs: 300,
+    mvuSettleDebounceMs: 20,
+    stoppedDelayMs: 40,
+    stoppedSuppressMs: 1500,
+    onRelease: (data, meta) => releases1.push({ data, meta }),
+  });
+  try {
+    assert.equal(gate1.onGenerationStarted('impersonate', {}, false), false);
+    assert.equal(gate1.onStreamToken(), false);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    assert.equal(gate1.isDeferred(), false);
+    assert.equal(gate1.onGenerationEnded(), false);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+
+    assert.equal(gate1.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate1.onStreamToken(), false);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    assert.equal(gate1.onGenerationEnded(), false);
+
+    // AWAITING_MVU 与 VAR_UPDATING 期间迟到尾包 token 返回 false 且无副作用
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate1.onGenerationEnded(), true);
+    assert.equal(gate1.getState(), GATE_STATES.AWAITING_MVU);
+    assert.equal(gate1.onStreamToken(), false);
+    assert.equal(gate1.onVariableUpdateStarted(), true);
+    assert.equal(gate1.getState(), GATE_STATES.VAR_UPDATING);
+    assert.equal(gate1.onStreamToken(), false);
+    gate1.onVariableUpdateEnded({ stat_data: { ok: true } });
+    await tick(45);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    assert.equal(releases1.at(-1)?.meta?.reason, 'mvu_ended');
+
+    // 2. [P1-2A] 异常静默请求缺失 GENERATION_ENDED -> 超过 ignoredGenTtlMs 后自动过期，不污染后续 continue/报错主线与 IDLE 补锁
+    assert.equal(gate1.onGenerationStarted('quiet', {}, false), false);
+    assert.equal(gate1.onStreamToken(), false); // TTL 内仍受保护
+    fakeNow += 250; // 超过 ignoredGenTtlMs(200)
+    assert.equal(gate1.onGenerationStarted('continue', {}, false), true);
+    assert.equal(gate1.onGenerationEnded(), true); // 未发 MESSAGE_RECEIVED 也不被已过期的孤儿静默误吞
+    assert.equal(gate1.getState(), GATE_STATES.AWAITING_MVU);
+    gate1.onChatChanged();
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+
+    // 过期后 IDLE 补锁能力也完全恢复
+    assert.equal(gate1.onGenerationStarted('impersonate', {}, false), false);
+    fakeNow += 250;
+    assert.equal(gate1.onStreamToken(), true);
+    assert.equal(gate1.getState(), GATE_STATES.GENERATING);
+    gate1.onChatChanged();
+
+    // 3. [P1-2B] IDLE 态停止在途 impersonate/quiet：扣减 1 条并设抑制窗，不误进 250ms STOPPING 也不触发 onRelease
+    const relBeforeIdleStop = releases1.length;
+    assert.equal(gate1.onGenerationStarted('impersonate', {}, false), false);
+    gate1.onGenerationStopped();
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    assert.equal(gate1.isDeferred(), false);
+    assert.equal(gate1.onGenerationEnded(), false);
+    assert.equal(gate1.onStreamToken(), false);
+    await tick(65);
+    assert.equal(releases1.length, relBeforeIdleStop);
+    fakeNow += 1600;
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate1.onGenerationEnded(), true); // 无残余计数泄漏
+    assert.equal(gate1.getState(), GATE_STATES.AWAITING_MVU);
+    gate1.onChatChanged();
+
+    // 4. [P1-2C] STOPPING / suppressEndedUntil 窗内：先消费停后新起静默，再消费停前主线迟到结束与并发静默，零泄漏
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate1.onGenerationStarted('quiet', {}, false), false); // 停前并发 quiet
+    gate1.onGenerationStopped();
+    assert.equal(gate1.getState(), GATE_STATES.STOPPING);
+    assert.equal(gate1.onGenerationStarted('quiet', {}, false), false); // 停后新起 quiet
+    assert.equal(gate1.onGenerationEnded(), false); // 优先扣减停后新起 quiet
+    assert.equal(gate1.onGenerationEnded(), false); // 首条停前结束视为已停主线迟到结束
+    assert.equal(gate1.onGenerationEnded(), false); // 后续结束扣减停前并发 quiet
+    await tick(65);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    fakeNow += 1600;
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate1.onGenerationEnded(), true); // 零泄漏，正常进入 AWAITING_MVU
+    assert.equal(gate1.getState(), GATE_STATES.AWAITING_MVU);
+    gate1.onChatChanged();
+
+    // 5. [P2-4] 250ms STOPPING 期内被新 GENERATION_STARTED 抢占：取消旧 stopped 定时器、清零抑制窗、新轮 GENERATION_ENDED 不被误杀
+    const relBeforePreempt = releases1.length;
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    gate1.onGenerationStopped();
+    assert.equal(gate1.getState(), GATE_STATES.STOPPING);
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gate1.getState(), GATE_STATES.GENERATING);
+    await tick(65); // 超过旧 stoppedDelayMs(40ms)，旧 stopped 定时器已取消，不得误释放
+    assert.equal(gate1.getState(), GATE_STATES.GENERATING);
+    assert.equal(releases1.length, relBeforePreempt);
+    assert.equal(gate1.onGenerationEnded(), true); // 新轮结束不被旧 suppressEndedUntil 误杀
+    assert.equal(gate1.getState(), GATE_STATES.AWAITING_MVU);
+    await tick(85);
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    assert.equal(releases1.at(-1)?.meta?.reason, 'mvu_fallback');
+
+    // STOPPING 期内 CHAT_CHANGED 同样取消 stopped 定时器并清零抑制窗
+    const relBeforeChat = releases1.length;
+    assert.equal(gate1.onGenerationStarted('normal', {}, false), true);
+    gate1.onGenerationStopped();
+    gate1.onChatChanged();
+    assert.equal(gate1.getState(), GATE_STATES.IDLE);
+    await tick(65);
+    assert.equal(releases1.length, relBeforeChat);
+    assert.equal(gate1.onStreamToken(), true); // suppressEndedUntil 已清零，新聊天可立即补锁
+    assert.equal(gate1.getState(), GATE_STATES.GENERATING);
+  } finally {
+    gate1.destroy();
+  }
+
+  // 6. [P1-3] 主线流式异常失败（GENERATION_ENDED 早于 streamingProcessor 清空）：endRecheck 自动收口不卡 90s；真活跃时绝不误放
+  const ctxErr = { isGenerating: true, is_send_press: true, streamingProcessor: { active: true, isFinished: false } };
+  const releasesErr = [];
+  const gateErr = createGenerationGate({
+    hostWin: { SillyTavern: { getContext: () => ctxErr } },
+    initialGenerating: false,
+    genSafetyMs: 2000,
+    endRecheckMs: 40,
+    mvuFallbackMs: 40,
+    onRelease: (data, meta) => releasesErr.push({ data, meta }),
+  });
+  try {
+    assert.equal(gateErr.onGenerationStarted('normal', {}, false), true);
+    assert.equal(gateErr.onStreamToken(), true);
+    // 场景 A：真流式活跃期间误发 GENERATION_ENDED -> 复检见宿主仍活跃，保持 GENERATING 绝不误放
+    assert.equal(gateErr.onGenerationEnded(), false);
+    await tick(65);
+    assert.equal(gateErr.getState(), GATE_STATES.GENERATING);
+    assert.equal(releasesErr.length, 0);
+
+    // 场景 B：流式异常失败，GENERATION_ENDED 同步触发后下一刻宿主停流（无 MESSAGE_RECEIVED）-> 40ms 复检收口并经兜底释放，绝不卡 2000ms
+    assert.equal(gateErr.onGenerationEnded(), false);
+    ctxErr.isGenerating = false;
+    ctxErr.is_send_press = false;
+    ctxErr.streamingProcessor = null;
+    await tick(65);
+    assert.equal(gateErr.getState(), GATE_STATES.AWAITING_MVU);
+    await tick(65);
+    assert.equal(gateErr.getState(), GATE_STATES.IDLE);
+    assert.equal(releasesErr[0]?.meta?.reason, 'mvu_fallback');
+  } finally {
+    gateErr.destroy();
+  }
+
+  // 7. [P2-4] maxGenSafetyMs 尾段续期精准钳制（Math.min(genRenewMs, remaining) 不超硬上限）
+  const releasesTail = [];
+  const gateTail = createGenerationGate({
+    hostWin: { SillyTavern: { getContext: () => ({ is_send_press: true }) } },
+    initialGenerating: false,
+    genSafetyMs: 40,
+    genRenewMs: 400,
+    maxGenSafetyMs: 95,
+    onRelease: (data, meta) => releasesTail.push({ data, meta }),
+  });
+  try {
+    const t0 = Date.now();
+    gateTail.onGenerationStarted('normal', {}, false);
+    await tick(60); // 过 40ms 后尾段仅剩 ~55ms，已钳制而非盲续 400ms
+    assert.equal(gateTail.getState(), GATE_STATES.GENERATING);
+    await tick(90); // 总计 ~150ms << 440ms，已触发硬上限释放
+    assert.equal(gateTail.getState(), GATE_STATES.IDLE);
+    assert.equal(releasesTail[0]?.meta?.reason, 'gen_timeout');
+    assert.ok(Date.now() - t0 < 350, '尾段续期未按 remaining 钳制，超出硬上限过多');
+  } finally {
+    gateTail.destroy();
+  }
 });

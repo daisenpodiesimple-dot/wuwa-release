@@ -19,8 +19,8 @@ const EMPTY_FLOOR = Object.freeze({ mode: 'empty', mesEl: null, mesText: null, t
 const TAVERN_EVENT_SPECS = [
   ['CHAT_CHANGED', 'chat_id_changed', 'chat'], ['GENERATION_STARTED', 'generation_started', 'gen_start'],
   ['GENERATION_ENDED', 'generation_ended', 'gen_end'], ['GENERATION_STOPPED', 'generation_stopped', 'gen_stop'],
-  ['MESSAGE_RENDERED', 'message_rendered', 'sync'], ['MESSAGE_RECEIVED', 'message_received', 'msg_recv'],
-  ['MESSAGE_SWIPED', 'message_swiped', 'sync'], ['MESSAGE_SWIPE_DELETED', 'message_swipe_deleted', 'sync'],
+  ['STREAM_TOKEN_RECEIVED', 'stream_token_received', 'stream_token'], ['MESSAGE_RECEIVED', 'message_received', 'msg_recv'],
+  ['MESSAGE_RENDERED', 'message_rendered', 'sync'], ['MESSAGE_SWIPED', 'message_swiped', 'sync'], ['MESSAGE_SWIPE_DELETED', 'message_swipe_deleted', 'sync'],
   ['MESSAGE_UPDATED', 'message_updated', 'sync'], ['MESSAGE_EDITED', 'message_edited', 'sync'],
   ['MESSAGE_DELETED', 'message_deleted', 'sync'], ['CHARACTER_MESSAGE_RENDERED', 'character_message_rendered', 'sync'],
 ];
@@ -292,6 +292,7 @@ export function createFloorInjector({ cssText = '', applyStyles = null, template
     for (const [evName, kind] of resolveTavernEventEntries(hostWin)) {
       subscribeTavernEvent(evName, (...args) => {
         if (destroyed) return;
+        if (kind === 'stream_token') { generationGate.onStreamToken(); return; }
         if (kind === 'gen_start') { if (generationGate.onGenerationStarted(args[0], args[1], args[2]) && isInPlaceGenerationType(args[0])) syncNow(null, false); return; }
         if (kind === 'gen_end') { generationGate.onGenerationEnded(); return; }
         if (kind === 'gen_stop') { generationGate.onGenerationStopped(); return; }

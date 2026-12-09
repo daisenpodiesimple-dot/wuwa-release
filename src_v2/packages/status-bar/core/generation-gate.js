@@ -1,10 +1,14 @@
 /**
  * @file generation-gate.js
- * @description 状态栏生成期与 MVU 变量更新期双门控纯状态机（无 DOM 耦合，支持测试覆写超时）
+ * @description 状态栏生成期与 MVU 变量更新期双门控纯状态机（含活体续期、并发静默隔离与 STOPPED 抑制窗）
  */
 
 export const GATE_STATES = Object.freeze({ IDLE: 'idle', GENERATING: 'generating', AWAITING_MVU: 'awaiting_mvu', VAR_UPDATING: 'var_updating', STOPPING: 'stopping' });
-export const DEFAULT_GATE_TIMINGS = Object.freeze({ genSafetyMs: 90000, mvuFallbackMs: 1200, varSafetyMs: 8000, mvuSettleDebounceMs: 80, stoppedDelayMs: 250 });
+export const DEFAULT_GATE_TIMINGS = Object.freeze({
+  genSafetyMs: 90000, genRenewMs: 30000, tokenFreshMs: 30000, maxGenSafetyMs: 600000,
+  ignoredGenTtlMs: 90000, endRecheckMs: 150,
+  mvuFallbackMs: 1200, varSafetyMs: 8000, mvuSettleDebounceMs: 80, stoppedDelayMs: 250, stoppedSuppressMs: 1500,
+});
 
 const IGNORED_GENERATION_TYPES = new Set(['quiet', 'impersonate']);
 const IN_PLACE_GENERATION_TYPES = new Set(['swipe', 'continue', 'regenerate']);
@@ -29,28 +33,65 @@ export function isHostStreaming(hostWin) {
   return sp.abortController?.signal?.aborted !== true;
 }
 
+export function isHostGenerationActive(hostWin, opts = {}) {
+  const { lastStreamTokenAt = 0, tokenFreshMs = DEFAULT_GATE_TIMINGS.tokenFreshMs, now = Date.now } = opts || {};
+  if (isHostStreaming(hostWin)) return true;
+  const nowFn = typeof now === 'function' ? now : Date.now;
+  if (lastStreamTokenAt > 0 && nowFn() - lastStreamTokenAt < tokenFreshMs) return true;
+  if (resolveStContext(hostWin)?.is_send_press === true) return true;
+  try {
+    const el = hostWin?.document?.getElementById?.('mes_stop');
+    if (el?.isConnected && el.hidden !== true && !el.classList?.contains?.('displayNone')) {
+      if (typeof hostWin?.getComputedStyle === 'function') {
+        const cs = hostWin.getComputedStyle(el);
+        const opaque = cs && (cs.opacity === '' || cs.opacity == null || Number(cs.opacity) !== 0);
+        if (opaque && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.visibility !== 'collapse') return true;
+      } else if (el.style?.display && el.style.display !== 'none') return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
 const normMs = (val, fb) => (typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : fb);
 
 export function createGenerationGate(options = {}) {
-  const genSafetyMs = normMs(options.genSafetyMs, DEFAULT_GATE_TIMINGS.genSafetyMs);
-  const mvuFallbackMs = normMs(options.mvuFallbackMs, DEFAULT_GATE_TIMINGS.mvuFallbackMs);
-  const varSafetyMs = normMs(options.varSafetyMs, DEFAULT_GATE_TIMINGS.varSafetyMs);
-  const mvuSettleDebounceMs = normMs(options.mvuSettleDebounceMs, DEFAULT_GATE_TIMINGS.mvuSettleDebounceMs);
-  const stoppedDelayMs = normMs(options.stoppedDelayMs, DEFAULT_GATE_TIMINGS.stoppedDelayMs);
+  const hostWin = options.hostWin;
+  const now = typeof options.now === 'function' ? options.now : () => Date.now();
+  const ms = (k) => normMs(options[k], DEFAULT_GATE_TIMINGS[k]);
+  const genSafetyMs = ms('genSafetyMs'), genRenewMs = ms('genRenewMs'), tokenFreshMs = ms('tokenFreshMs'), maxGenSafetyMs = ms('maxGenSafetyMs');
+  const ignoredGenTtlMs = ms('ignoredGenTtlMs'), endRecheckMs = ms('endRecheckMs');
+  const mvuFallbackMs = ms('mvuFallbackMs'), varSafetyMs = ms('varSafetyMs'), mvuSettleDebounceMs = ms('mvuSettleDebounceMs');
+  const stoppedDelayMs = ms('stoppedDelayMs'), stoppedSuppressMs = ms('stoppedSuppressMs');
   const { onStateChange = null, onRelease = null, onIdleMvuUpdate = null } = options;
 
   let phase = GATE_STATES.IDLE, generationType = '', destroyed = false;
   let varUpdateInFlight = false, messageReceivedInGen = false, varCompletedInGen = false;
-  let generationWasStopped = false, ignoredGenerationActive = false, pendingSettledData = null;
-  const timers = { gen: null, fallback: null, varSafe: null, debounce: null, stopped: null };
+  let suppressEndedUntil = 0, stoppedSeq = 0, stoppedEndedConsumed = false, eventSeq = 0;
+  let genStartedAt = 0, lastStreamTokenAt = 0, streamTokenSeq = 0, pendingSettledData = null;
+  const ignoredStarts = [];
+  const timers = { gen: null, endRecheck: null, fallback: null, varSafe: null, debounce: null, stopped: null };
 
   const clearTimer = (key) => { if (timers[key] !== null) { clearTimeout(timers[key]); timers[key] = null; } };
   const clearAllTimers = () => { for (const k of Object.keys(timers)) clearTimer(k); };
-  const armTimer = (key, ms, fn) => { clearTimer(key); timers[key] = setTimeout(() => { timers[key] = null; fn(); }, ms); };
+  const armTimer = (key, delay, fn) => { clearTimer(key); timers[key] = setTimeout(() => { timers[key] = null; fn(); }, delay); };
   const resetFlags = () => {
     varUpdateInFlight = messageReceivedInGen = varCompletedInGen = false;
-    generationWasStopped = ignoredGenerationActive = false;
+    genStartedAt = lastStreamTokenAt = 0;
     pendingSettledData = null;
+  };
+  const clearStoppedGuard = () => { suppressEndedUntil = 0; stoppedSeq = 0; stoppedEndedConsumed = false; };
+  const pruneIgnored = (ts = now()) => { while (ignoredStarts.length > 0 && ts - ignoredStarts[0].at >= ignoredGenTtlMs) ignoredStarts.shift(); };
+  const consumeIgnoredAfter = (minSeq) => {
+    const idx = ignoredStarts.findIndex((item) => item.seq > minSeq);
+    if (idx === -1) return false;
+    ignoredStarts.splice(idx, 1);
+    return true;
+  };
+  const handleSuppressedEnded = (ts) => {
+    pruneIgnored(ts);
+    if (consumeIgnoredAfter(stoppedSeq)) return;
+    if (!stoppedEndedConsumed) { stoppedEndedConsumed = true; return; }
+    if (ignoredStarts.length > 0) ignoredStarts.shift();
   };
 
   function setPhase(nextPhase, reason = '') {
@@ -64,33 +105,45 @@ export function createGenerationGate(options = {}) {
   function releaseNow(data, reason) {
     if (destroyed) return;
     clearAllTimers(); resetFlags();
+    if (reason !== 'stopped') clearStoppedGuard();
     setPhase(GATE_STATES.IDLE, reason);
     onRelease?.(data || null, { reason });
+  }
+
+  function onGenSafetyTick() {
+    if (destroyed || phase !== GATE_STATES.GENERATING) return;
+    const remaining = maxGenSafetyMs - (now() - genStartedAt);
+    if (remaining > 0 && isHostGenerationActive(hostWin, { lastStreamTokenAt, tokenFreshMs, now })) {
+      armTimer('gen', Math.min(genRenewMs, remaining), onGenSafetyTick);
+      return;
+    }
+    releaseNow(null, 'gen_timeout');
   }
 
   function enterGenerating(normType, reason, silent = false) {
     clearAllTimers(); resetFlags();
     generationType = normType;
+    genStartedAt = now();
     if (silent) phase = GATE_STATES.GENERATING;
     else setPhase(GATE_STATES.GENERATING, reason);
-    armTimer('gen', genSafetyMs, () => { if (!destroyed && phase === GATE_STATES.GENERATING) releaseNow(null, 'gen_timeout'); });
+    armTimer('gen', Math.min(genSafetyMs, maxGenSafetyMs), onGenSafetyTick);
   }
 
   function enterVarUpdating(reason) {
-    clearTimer('fallback'); clearTimer('debounce');
+    clearTimer('endRecheck'); clearTimer('fallback'); clearTimer('debounce');
     varUpdateInFlight = true; varCompletedInGen = false; pendingSettledData = null;
     setPhase(GATE_STATES.VAR_UPDATING, reason);
     armTimer('varSafe', varSafetyMs, () => { if (!destroyed && phase === GATE_STATES.VAR_UPDATING) releaseNow(null, 'var_timeout'); });
   }
 
   function enterAwaitingMvu(reason) {
-    clearTimer('gen'); clearTimer('stopped');
+    clearTimer('gen'); clearTimer('endRecheck'); clearTimer('stopped');
     setPhase(GATE_STATES.AWAITING_MVU, reason);
     armTimer('fallback', mvuFallbackMs, () => { if (!destroyed && phase === GATE_STATES.AWAITING_MVU) releaseNow(null, 'mvu_fallback'); });
   }
 
   function scheduleMvuRelease(statData, nextPhase = null) {
-    clearTimer('gen'); clearTimer('fallback'); clearTimer('varSafe');
+    clearTimer('gen'); clearTimer('endRecheck'); clearTimer('fallback'); clearTimer('varSafe');
     varUpdateInFlight = false; varCompletedInGen = false;
     pendingSettledData = statData;
     if (nextPhase) setPhase(nextPhase, 'mvu_early_ended');
@@ -101,17 +154,52 @@ export function createGenerationGate(options = {}) {
     });
   }
 
-  const initGen = options.initialGenerating !== undefined ? Boolean(options.initialGenerating) : isHostStreaming(options.hostWin);
+  function finalizeGenerationEnded() {
+    clearTimer('gen'); clearTimer('endRecheck');
+    if (varUpdateInFlight) { enterVarUpdating('generation_ended_with_var_inflight'); return true; }
+    if (varCompletedInGen) { scheduleMvuRelease(pendingSettledData, GATE_STATES.AWAITING_MVU); return true; }
+    enterAwaitingMvu('generation_ended');
+    return true;
+  }
+
+  function scheduleEndRecheck() {
+    const tokenSeqAtEnd = streamTokenSeq;
+    armTimer('endRecheck', endRecheckMs, () => {
+      if (destroyed || phase !== GATE_STATES.GENERATING || streamTokenSeq !== tokenSeqAtEnd) return;
+      if (isHostGenerationActive(hostWin, { lastStreamTokenAt: 0, tokenFreshMs: 0, now })) return;
+      finalizeGenerationEnded();
+    });
+  }
+
+  const initGen = options.initialGenerating !== undefined ? Boolean(options.initialGenerating) : isHostStreaming(hostWin);
   if (initGen) enterGenerating('', 'initial_streaming', true);
 
   function onGenerationStarted(type, _opts, dryRun) {
     if (destroyed || dryRun === true) return false;
     const normType = typeof type === 'string' ? type.trim().toLowerCase() : '';
+    const ts = now();
+    pruneIgnored(ts);
     if (IGNORED_GENERATION_TYPES.has(normType)) {
-      if (phase === GATE_STATES.IDLE) ignoredGenerationActive = true;
+      ignoredStarts.push({ at: ts, seq: ++eventSeq });
       return false;
     }
+    clearStoppedGuard();
     enterGenerating(normType, 'generation_started');
+    return true;
+  }
+
+  function onStreamToken() {
+    if (destroyed || (phase !== GATE_STATES.GENERATING && phase !== GATE_STATES.IDLE)) return false;
+    const ts = now();
+    if (phase === GATE_STATES.IDLE) {
+      pruneIgnored(ts);
+      if (ts < suppressEndedUntil || ignoredStarts.length > 0) return false;
+      lastStreamTokenAt = ts; genStartedAt = ts; streamTokenSeq += 1;
+      setPhase(GATE_STATES.GENERATING, 'stream_token');
+      if (timers.gen === null) armTimer('gen', Math.min(genSafetyMs, maxGenSafetyMs), onGenSafetyTick);
+      return true;
+    }
+    lastStreamTokenAt = ts; streamTokenSeq += 1;
     return true;
   }
 
@@ -122,17 +210,28 @@ export function createGenerationGate(options = {}) {
   }
 
   function onGenerationEnded() {
-    if (destroyed || phase === GATE_STATES.STOPPING) return false;
+    if (destroyed) return false;
+    const ts = now();
+    if (phase === GATE_STATES.STOPPING) { handleSuppressedEnded(ts); return false; }
+    pruneIgnored(ts);
     if (phase === GATE_STATES.IDLE) {
-      if (generationWasStopped) { generationWasStopped = false; return false; }
-      if (ignoredGenerationActive) { ignoredGenerationActive = false; return false; }
+      if (ts < suppressEndedUntil) { handleSuppressedEnded(ts); return false; }
+      if (ignoredStarts.length > 0) { ignoredStarts.shift(); return false; }
     }
-    if (phase === GATE_STATES.VAR_UPDATING) return true;
-    clearTimer('gen');
-    if (varUpdateInFlight) { enterVarUpdating('generation_ended_with_var_inflight'); return true; }
-    if (varCompletedInGen) { scheduleMvuRelease(pendingSettledData, GATE_STATES.AWAITING_MVU); return true; }
-    enterAwaitingMvu('generation_ended');
-    return true;
+    if (phase === GATE_STATES.GENERATING) {
+      const streaming = isHostStreaming(hostWin);
+      if (ignoredStarts.length > 0 && (streaming || !messageReceivedInGen)) {
+        ignoredStarts.shift();
+        if (streaming) scheduleEndRecheck();
+        return false;
+      }
+      if (streaming && !messageReceivedInGen) { scheduleEndRecheck(); return false; }
+    }
+    if (phase === GATE_STATES.AWAITING_MVU || phase === GATE_STATES.VAR_UPDATING) {
+      if (ignoredStarts.length > 0) { ignoredStarts.shift(); return false; }
+      if (phase === GATE_STATES.VAR_UPDATING) return true;
+    }
+    return finalizeGenerationEnded();
   }
 
   function onVariableUpdateStarted() {
@@ -167,8 +266,17 @@ export function createGenerationGate(options = {}) {
 
   function onGenerationStopped() {
     if (destroyed) return;
+    const ts = now();
+    pruneIgnored(ts);
+    if (phase === GATE_STATES.IDLE && ignoredStarts.length > 0) {
+      ignoredStarts.shift();
+      suppressEndedUntil = ts + stoppedSuppressMs;
+      stoppedSeq = ++eventSeq; stoppedEndedConsumed = false;
+      return;
+    }
     clearAllTimers(); resetFlags();
-    generationWasStopped = true;
+    suppressEndedUntil = ts + stoppedSuppressMs;
+    stoppedSeq = ++eventSeq; stoppedEndedConsumed = false;
     setPhase(GATE_STATES.STOPPING, 'generation_stopped');
     armTimer('stopped', stoppedDelayMs, () => { if (!destroyed && phase === GATE_STATES.STOPPING) releaseNow(null, 'stopped'); });
   }
@@ -176,6 +284,7 @@ export function createGenerationGate(options = {}) {
   function onChatChanged() {
     if (destroyed) return;
     clearAllTimers(); resetFlags();
+    ignoredStarts.length = 0; clearStoppedGuard();
     setPhase(GATE_STATES.IDLE, 'chat_changed');
   }
 
@@ -183,6 +292,7 @@ export function createGenerationGate(options = {}) {
     if (destroyed) return;
     destroyed = true;
     clearAllTimers(); resetFlags();
+    ignoredStarts.length = 0; clearStoppedGuard();
     phase = GATE_STATES.IDLE; generationType = '';
   }
 
@@ -190,7 +300,7 @@ export function createGenerationGate(options = {}) {
     isDeferred: () => !destroyed && phase !== GATE_STATES.IDLE,
     getState: () => (destroyed ? GATE_STATES.IDLE : phase),
     getGenerationType: () => (destroyed ? '' : generationType),
-    onGenerationStarted, onMessageReceived, onGenerationEnded, onVariableUpdateStarted,
+    onGenerationStarted, onStreamToken, onMessageReceived, onGenerationEnded, onVariableUpdateStarted,
     onVariableUpdateEnded, onGenerationStopped, onChatChanged, destroy,
   };
 }
