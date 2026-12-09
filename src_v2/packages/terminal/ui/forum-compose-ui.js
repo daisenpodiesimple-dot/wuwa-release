@@ -127,7 +127,7 @@ export function openRefreshSheet(presetTopic = '') {
   const slotEl = doc?.getElementById('fx-frm-refresh-count-slot');
   if (slotEl) {
     slotEl.innerHTML = buildRefreshCountSliderHtml({
-      id: 'fx-frm-refresh-count', label: '本次刷新帖子数', unit: '篇', min: 1, max: 6, value: defaultCount,
+      id: 'fx-frm-refresh-count', label: '本次刷新帖子数', min: 1, max: 6, value: defaultCount,
     });
     refreshSliderHandle?.dispose?.();
     refreshSliderHandle = bindRefreshCountSlider(slotEl, { min: 1, max: 6, defaultValue: defaultCount, disposables: composeStore });

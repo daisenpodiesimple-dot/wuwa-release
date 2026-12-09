@@ -372,7 +372,7 @@ export function mountAndBindBountyUI(disposables = null) {
     const def = getBountyConfig().bounties_per_refresh;
     const slotEl = doc.getElementById('fx-bty-refresh-count-slot');
     if (slotEl) {
-      slotEl.innerHTML = buildRefreshCountSliderHtml({ id: 'fx-bty-refresh-count', label: '本次刷新委托数', unit: '', min: 1, max: 6, value: def });
+      slotEl.innerHTML = buildRefreshCountSliderHtml({ id: 'fx-bty-refresh-count', label: '本次刷新委托数', min: 1, max: 6, value: def });
       refreshSliderHandle?.dispose?.();
       refreshSliderHandle = bindRefreshCountSlider(slotEl, { min: 1, max: 6, defaultValue: def, disposables: store });
     }

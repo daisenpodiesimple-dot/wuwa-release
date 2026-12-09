@@ -16,7 +16,7 @@
 - **`ui/styles/kit-shared.css` (338L, 23.9 KB)** **[DENSE: 23.9 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (197L, 13.3 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:110`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
-- **`ui/styles/modals-settings.css` (319L, 25.1 KB)** **[DENSE: 25.1 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
+- **`ui/styles/modals-settings.css` (313L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
 - **`ui/styles/moments.css` (277L, 19.2 KB)** **[DENSE: 19.2 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
 - **`ui/styles/motion.css` (337L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
 - **`ui/styles/oracle.css` (335L, 12.3 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-msg-*`

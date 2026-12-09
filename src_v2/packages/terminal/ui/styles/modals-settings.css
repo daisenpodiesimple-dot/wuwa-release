@@ -279,12 +279,6 @@
 .fx-refresh-count-box .fx-set-srow { padding: 0; }
 .fx-refresh-count-box .s-lbl { font-size: calc(12.5px * var(--fx-font-scale, 1)); }
 .fx-refresh-count-box .fx-set-slider { pointer-events: auto; margin: 9px 0 2px; }
-.fx-refresh-count-unit {
-  font-size: calc(11.5px * var(--fx-font-scale, 1));
-  color: var(--s-sub);
-  padding-right: 4px;
-  user-select: none;
-}
 .fx-bty-ref-loc {
   display: flex;
   align-items: center;

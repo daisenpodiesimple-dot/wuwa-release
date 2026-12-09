@@ -38,7 +38,7 @@
 | `ui/kit/media.js` (372L) | 终端公共媒体与视图辅助：1:1 头… | `bindGlobalInlineEmojiRetry:360, createImmersiveScrollController:134` (+4) | sh:dom |
 | `ui/kit/overlay-stack.js` (260L) | 终端统一 LIFO 浮层栈管理（Z… | `OVERLAY_LAYER_TOKENS:10, bindOverlayStackEscape:258` (+8) | sh:dom |
 | `ui/kit/overlay.js` (217L) | 终端浮层兼容门面：顶栏 Popov… | `CLOSE_X_SVG:10, bindGlobalOverlayHandlers:125` (+13) | — |
-| `ui/kit/settings-form.js` (317L) | 声明式设置表单绑定器（开关 / 下… | `bindRefreshCountSlider:276, buildRefreshCountSliderHtml:231` (+4) | sh:dom |
+| `ui/kit/settings-form.js` (315L) | 声明式设置表单绑定器（开关 / 下… | `bindRefreshCountSlider:274, buildRefreshCountSliderHtml:231` (+4) | sh:dom |
 | `ui/kit/toast.js` (123L) | 终端面板内统一轻提示胶囊（基于 `… | `createToastController:14, hideToast:121` (+2) | sh:dom |
 | `ui/kit/view-routes.js` (161L) | 终端声明式视图路由注册表与顶栏按钮… | `ALL_CTX_HDR_BTNS_SEL:27, OVERLAY_VIEW_MAP:10` (+2) | — |
 | `ui/shell-drag-ball.js` (380L) | 终端可拖拽悬浮球、未读红点徽章同步… | `fxApplyPanelPosition:191, fxApplyTerminalIcon:50` (+6) | sh:dom |

@@ -231,7 +231,6 @@ export function createSettingsBinder(opts = {}) {
 export function buildRefreshCountSliderHtml({
   id = 'fx-refresh-count',
   label = '本次生成数量',
-  unit = '条',
   min = 1,
   max = 6,
   step = 1,
@@ -250,7 +249,6 @@ export function buildRefreshCountSliderHtml({
           `<span class="s-lbl">${escHtml(label)}<span class="s-hint">（仅本次生效）</span></span>` +
           `<span class="fx-num-wrap">` +
             `<input type="number" id="${escHtml(numId)}" class="fx-num-edit" data-refresh-count-num="1" min="${safeMin}" max="${safeMax}" step="${safeStep}" value="${cur}">` +
-            (unit ? `<span class="fx-refresh-count-unit">${escHtml(unit)}</span>` : '') +
             `<span class="fx-num-btns">` +
               `<button type="button" class="fx-num-btn fx-num-up" data-refresh-step="1" aria-label="增加">▲</button>` +
               `<button type="button" class="fx-num-btn fx-num-dn" data-refresh-step="-1" aria-label="减少">▼</button>` +

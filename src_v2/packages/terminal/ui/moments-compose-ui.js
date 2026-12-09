@@ -116,7 +116,7 @@ export function openRefreshRegionSheet() {
   p$('#fx-mom-region-title').text('选择刷新地区');
   const defaultCount = getMomentsConfig().posts_per_refresh;
   const sliderHtml = buildRefreshCountSliderHtml({
-    id: 'fx-mom-refresh-count', label: '本次刷新动态数', unit: '条', min: 1, max: 6, value: defaultCount,
+    id: 'fx-mom-refresh-count', label: '本次刷新动态数', min: 1, max: 6, value: defaultCount,
   });
   p$('#fx-mom-region-body').html(sliderHtml + buildRefreshRegionSheetHtml(getUnlockedMomentFriends(), getCurrentPlotWeight()));
   refreshSliderHandle?.dispose?.();

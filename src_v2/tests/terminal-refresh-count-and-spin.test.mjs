@@ -119,8 +119,9 @@ test('委托/动态/论坛默认单次刷新数量均为 4，范围放宽至 1~6
 
 test('公共单次数量滑块组件：HTML 渲染、滑块拖动、数字输入与步进按钮联动且正确钳制 1~6', () => {
   const html = buildRefreshCountSliderHtml({
-    id: 'fx-test-ref', label: '本次刷新动态数', unit: '条', min: 1, max: 6, value: 4,
+    id: 'fx-test-ref', label: '本次刷新动态数', min: 1, max: 6, value: 4,
   });
+  assert.doesNotMatch(html, /fx-refresh-count-unit/);
   assert.match(html, /class="fx-set-slider"/);
   assert.match(html, /min="1" max="6"/);
   assert.match(html, /value="4"/);
