@@ -1,6 +1,6 @@
 /* ==========================================================================
    先约电台 灵动岛 (#islandBackdrop / #dynamicIsland) 纯 GPU 合成动效
-   收起态：92x26 胶囊；展开态：固定槽位纯 transform/opacity 合成展开
+   收起态：92x26 胶囊；展开态按歌词有无选择高度，展开动效使用 transform/opacity
    ========================================================================== */
 
 #fx-main-panel.island-compact #fx-header-time { max-width: calc(50% - 58px); }
@@ -13,7 +13,7 @@
 
 #fx-main-panel .dynamic-island {
   --island-exp-w: min(340px, calc(100% - 20px));
-  --island-exp-h: 186px;
+  --island-exp-h: 150px;
   position: absolute; top: 4px; left: 50%; width: var(--island-exp-w); height: var(--island-exp-h);
   transform: translate3d(calc(-50% + var(--island-swipe-x, 0px)), 0, 0);
   z-index: var(--fx-z-island, 66); contain: layout style; pointer-events: none;
@@ -21,6 +21,7 @@
   transition: transform 0.3s var(--spring-snappy);
 }
 #fx-main-panel .dynamic-island.is-swiping { transition: none; }
+#fx-main-panel .dynamic-island.has-lyric { --island-exp-h: 186px; }
 #fx-main-panel .dynamic-island.is-instant,
 #fx-main-panel .dynamic-island.is-instant .island-compact-view,
 #fx-main-panel .dynamic-island.is-instant .island-expanded-view {
@@ -116,7 +117,7 @@
   font-size: 12.5px; color: rgba(255, 255, 255, 0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
 }
 
-/* 歌词固定槽位（仅 transform/opacity 淡入，0 高度回流） */
+/* 有歌词时显示独立一行，无歌词时收起并缩短展开卡片。 */
 #fx-main-panel .island-lyric-row {
   position: relative; z-index: 2; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px;
   border-radius: 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1);
@@ -128,6 +129,7 @@
   transition: opacity 0.22s ease, transform 0.26s var(--spring-smooth), background-color 0.18s ease, visibility 0s linear 0s;
 }
 #fx-main-panel .dynamic-island:not(.state-expanded) .island-lyric-row { visibility: hidden; pointer-events: none; }
+#fx-main-panel .dynamic-island:not(.has-lyric) .island-lyric-row { display: none; }
 #fx-main-panel .island-lyric-row:hover { background: rgba(255, 255, 255, 0.14); }
 #fx-main-panel .island-lyric-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; background: rgb(var(--album-accent-rgb)); }
 #fx-main-panel .island-lyric-text {

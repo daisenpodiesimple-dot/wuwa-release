@@ -6,7 +6,7 @@
 #fx-main-panel #fx-view-radio,
 #fx-main-panel #dynamicIsland,
 #fx-main-panel #islandBackdrop {
-  --font-sans: inherit;
+  --font-sans: var(--fx-ui-font, inherit);
   --am-accent: #fa2d48;
   --am-accent-hover: #ff4761;
   --am-accent-soft: rgba(250, 45, 72, 0.12);
