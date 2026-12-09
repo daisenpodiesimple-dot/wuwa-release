@@ -37,6 +37,7 @@
 .fx-me-avatar-wrap:not(.has-avatar):hover { border-color: var(--fx-accent, #4a9eff); }
 .fx-me-avatar-wrap.has-avatar:hover { opacity: 0.9; }
 #fx-me-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#fx-main-panel .fx-me-avatar-wrap.has-avatar #fx-me-avatar-img { display: block; }
 .fx-me-avatar-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fx-time); font-size: 10px; }
 .fx-me-avatar-empty i { font-size: 16px; }
 .fx-me-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }

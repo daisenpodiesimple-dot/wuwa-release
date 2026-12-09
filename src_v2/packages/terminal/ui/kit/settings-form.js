@@ -250,7 +250,7 @@ export function buildRefreshCountSliderHtml({
           `<span class="s-lbl">${escHtml(label)}<span class="s-hint">（仅本次生效）</span></span>` +
           `<span class="fx-num-wrap">` +
             `<input type="number" id="${escHtml(numId)}" class="fx-num-edit" data-refresh-count-num="1" min="${safeMin}" max="${safeMax}" step="${safeStep}" value="${cur}">` +
-            `<span class="fx-refresh-count-unit">${escHtml(unit)}</span>` +
+            (unit ? `<span class="fx-refresh-count-unit">${escHtml(unit)}</span>` : '') +
             `<span class="fx-num-btns">` +
               `<button type="button" class="fx-num-btn fx-num-up" data-refresh-step="1" aria-label="增加">▲</button>` +
               `<button type="button" class="fx-num-btn fx-num-dn" data-refresh-step="-1" aria-label="减少">▼</button>` +
