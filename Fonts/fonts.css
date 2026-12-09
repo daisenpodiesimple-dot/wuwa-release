@@ -1,4 +1,7 @@
 @font-face { font-family: "WuWaFangXinShu"; src: url("./fangxinshu.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
-@font-face { font-family: "WuWaIOS"; src: url("./super-pingfang.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
 @font-face { font-family: "WuWaSourceHanSans"; src: url("./source-han-sans-sc.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
 @font-face { font-family: "WuWaSourceHanSerif"; src: url("./source-han-serif-sc.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "WuWaIOS"; src: url("./sf-pro-sc-300.woff2") format("woff2"); font-style: normal; font-weight: 300; font-display: swap; }
+@font-face { font-family: "WuWaIOS"; src: url("./sf-pro-sc-400.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "WuWaIOS"; src: url("./sf-pro-sc-500.woff2") format("woff2"); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: "WuWaIOS"; src: url("./sf-pro-sc-600.woff") format("woff"); font-style: normal; font-weight: 600; font-display: swap; }

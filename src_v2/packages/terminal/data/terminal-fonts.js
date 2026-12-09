@@ -24,9 +24,36 @@ export const TERMINAL_FONTS = Object.freeze([
     "id": "ios",
     "name": "IOS原生",
     "family": "WuWaIOS",
-    "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/super-pingfang.woff2?v=d85d896f82cd",
-    "bytes": 4117356,
-    "hash": "d85d896f82cdd66547d6dbf4797599dd35b303f61804f048215857082bc259ed"
+    "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/sf-pro-sc-400.woff2?v=cf412b986d46",
+    "bytes": 610456,
+    "hash": "cf412b986d4607304e5f5bdd019b52ea7b6092d0f7635743c52382911c09259b",
+    "weight": 400,
+    "variants": [
+      {
+        "weight": 300,
+        "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/sf-pro-sc-300.woff2?v=eea1651260d3",
+        "bytes": 609932,
+        "hash": "eea1651260d30f26431982b2a93d4a690de8e08354a8753d6d2b95624225c8a1"
+      },
+      {
+        "weight": 400,
+        "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/sf-pro-sc-400.woff2?v=cf412b986d46",
+        "bytes": 610456,
+        "hash": "cf412b986d4607304e5f5bdd019b52ea7b6092d0f7635743c52382911c09259b"
+      },
+      {
+        "weight": 500,
+        "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/sf-pro-sc-500.woff2?v=9057bf241f9e",
+        "bytes": 617048,
+        "hash": "9057bf241f9e933536d9197579fa36ca62801b02589c5d50d4df3ff69af94313"
+      },
+      {
+        "weight": 600,
+        "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/sf-pro-sc-600.woff?v=6bfe9995a70b",
+        "bytes": 803768,
+        "hash": "6bfe9995a70b76d847ae6c3c3b3b4b9e72f4ee74e43b68683ffbb1b48415e375"
+      }
+    ]
   },
   {
     "id": "source-han-sans",

@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { TERMINAL_FONTS } from '../packages/terminal/data/terminal-fonts.js';
 
 test('GitHub 字体清单的字节数和版本哈希与实际入库文件一致', async () => {
-  for (const font of TERMINAL_FONTS.filter(f => f.url)) {
+  for (const font of TERMINAL_FONTS.filter(f => f.url).flatMap(f => f.variants || [f])) {
     const name = new URL(font.url).pathname.split('/').at(-1);
     const data = await readFile(new URL(`../../Fonts/${name}`, import.meta.url));
     assert.equal(data.length,font.bytes,name);
@@ -18,13 +18,13 @@ const bytes = new TextEncoder().encode('verified-font-data');
 const item = { id: 'test', family: 'TestFont', bytes: bytes.length,
   hash: createHash('sha256').update(bytes).digest('hex'), url: 'https://example.test/font.woff2' };
 function fixture({ brokenCache = false, writeFails = false, request: customRequest } = {}) {
-  const entries = new Map(brokenCache ? [[`test:${item.hash}`, new Uint8Array(bytes.length).buffer]] : []);
+  const entries = new Map(brokenCache ? [[`test:400:${item.hash}`, new Uint8Array(bytes.length).buffer]] : []);
   const added = new Set(); let requests = 0;
   const cache = { get: async k => entries.get(k), put: async (k,v) => {
     if (writeFails) throw Error('quota'); entries.set(k,v); return true;
   }, delete: async k => entries.delete(k), clear: async () => { entries.clear(); return true; } };
   const host = { crypto: webcrypto, document: { fonts: { add: f => added.add(f), delete: f => added.delete(f) } },
-    FontFace: class { constructor(family, buffer) { this.family = family; this.buffer = buffer; }
+    FontFace: class { constructor(family, buffer, options) { this.family = family; this.buffer = buffer; this.weight = options.weight; }
       async load() { return this; } },
   };
   const request = customRequest || (async (_, opts) => {
@@ -42,6 +42,27 @@ test('字体校验后缓存二进制，命中持久化缓存时不重新请求',
   const second = createFontLoader({ host: f.host, cache: f.cache, request: async () => { throw Error('offline'); } });
   await second.load(item); assert.equal(f.added.size, 2);
   second.dispose(); f.loader.dispose(); assert.equal(f.added.size, 0);
+});
+
+test('多字重以真实描述符全部就绪后注册，进度合并且分别缓存', async () => {
+  const f=fixture(), progress=[];
+  const multi={...item,variants:[300,400,500,600].map(weight=>({weight}))};
+  await f.loader.load(multi,{onProgress:(loaded,total)=>progress.push([loaded,total])});
+  assert.deepEqual([...f.added].map(face=>face.weight),['300','400','500','600']);
+  assert.equal(f.entries.size,4);assert.equal(f.requestCount(),4);
+  assert.deepEqual(progress.at(-1),[bytes.length*4,bytes.length*4]);
+  for(let i=1;i<progress.length;i++) assert.ok(progress[i][0]>=progress[i-1][0]);
+  f.loader.dispose();assert.equal(f.added.size,0);
+});
+
+test('部分字重失败时不向文档注册半套字体', async () => {
+  let calls=0;
+  const f=fixture({request:async(_,opts)=>{
+    if(++calls===2)throw Error('offline');
+    const blob=new Blob([bytes]);await opts.validateBlob(blob);return blob;
+  }});
+  await assert.rejects(f.loader.load({...item,variants:[{weight:400},{weight:600}]}),/offline/);
+  assert.equal(f.added.size,0);assert.equal(f.entries.size,1);f.loader.dispose();
 });
 
 test('损坏缓存按键淘汰再下载，配额不足仍可应用字体', async () => {

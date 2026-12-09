@@ -24,18 +24,17 @@ export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FON
       const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
       if (hex !== item.hash) throw new Error('font_hash');
     }
-    const face = new host.FontFace(item.family, buffer, { weight: '400', style: 'normal', display: 'swap' });
+    const face = new host.FontFace(item.family, buffer, { weight: String(item.weight || 400), style: 'normal', display: 'swap' });
     await face.load();
     assertActive(signal);
     return face;
   }
-  return {
-    async load(item, { signal, onProgress = () => {} } = {}) {
+  async function loadVariant(item, { signal, onProgress = () => {} } = {}) {
       const epoch = generation;
       const check = () => { assertActive(signal); if (epoch !== generation) throw new Error('font_cache_cleared'); };
       check();
       if (typeof host.FontFace !== 'function' || !host.document?.fonts) throw new Error('font_unsupported');
-      const key = `${item.id}:${item.hash}`;
+      const key = `${item.id}:${item.weight || 400}:${item.hash}`;
       if (faces.has(key)) return faces.get(key);
       let face;
       const saved = await cache.get(key).catch(() => null);
@@ -59,9 +58,30 @@ export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FON
         await cache.put(key, buffer).catch(() => false);
       }
       check();
-      host.document.fonts.add(face);
       faces.set(key, face);
       return face;
+  }
+  return {
+    async load(item, { signal, onProgress = () => {} } = {}) {
+      const epoch = generation;
+      const check = () => { assertActive(signal); if (epoch !== generation) throw new Error('font_cache_cleared'); };
+      const variants = item.variants?.length ? item.variants.map(v => ({ ...item, ...v, variants: undefined })) : [item];
+      const total = variants.reduce((sum, v) => sum + v.bytes, 0);
+      const ready = [];
+      let completed = 0;
+      for (const variant of variants) {
+        check();
+        ready.push(await loadVariant(variant, { signal,
+          onProgress: (loaded) => onProgress(completed + Math.min(loaded, variant.bytes), total),
+        }));
+        check();
+        completed += variant.bytes;
+        onProgress(completed, total);
+      }
+      check();
+      // 全部字重就绪后统一注册，避免切换途中只显示一部分字重。
+      for (const face of ready) host.document.fonts.add(face);
+      return ready[0];
     },
     async clear() { generation++; return cache.clear(); },
     dispose() {
