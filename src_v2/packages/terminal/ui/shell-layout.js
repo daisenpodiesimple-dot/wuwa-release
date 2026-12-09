@@ -27,7 +27,16 @@ const APPEAR_SLOTS = [
   ['--fx-bg', '#1e2026', '30, 32, 38', '#f5f6fa', '245, 246, 250', 0], ['--fx-header-bg', '#16181d', '22, 24, 29', '#ffffff', '255, 255, 255', 1],
   ['--fx-input-bg', '#1a202c', '26, 32, 44', '#ffffff', '255, 255, 255', 1], ['--fx-list-item-bg', '#262c36', '38, 44, 54', '#ffffff', '255, 255, 255', 0],
 ];
+const dirtyTabs = new Set();
 let closeHideTimer = null;
+
+export function markTabsDirty(...keys) {
+  for (const k of keys) if (k) dirtyTabs.add(String(k));
+}
+
+export function clearDirtyTabs() {
+  dirtyTabs.clear();
+}
 
 const clampInt = (val, min, max, fb) => Math.max(min, Math.min(max, Math.round(typeof val === 'number' ? val : fb)));
 
@@ -52,7 +61,8 @@ export function fxApplyAppearanceConfig(override) {
     '--fx-panel-alpha': String(alpha), '--fx-solid-bg': isDark ? '#1e2026' : '#f5f6fa',
     '--fx-radio-bg': isDark ? (alpha >= 1 ? '#0c0c0f' : `rgba(12, 12, 15, ${alpha})`) : (alpha >= 1 ? '#ffffff' : `rgba(255, 255, 255, ${alpha})`),
     '--fx-font-size': `${fontSize}px`, '--fx-font-scale': (fontSize / 13).toFixed(4),
-    '--fx-panel-vh': `${heightVh}vh`, '--fx-panel-max-h': `${heightVh}vh`,
+    '--fx-panel-vh': `${heightVh}vh`, '--fx-panel-dvh': `${heightVh}dvh`,
+    '--fx-panel-max-h': `${heightVh}vh`, '--fx-panel-max-dh': `${heightVh}dvh`,
   };
   for (const [prop, dHex, dRgb, lHex, lRgb, useSub] of APPEAR_SLOTS) {
     vars[prop] = alpha >= 1 ? (isDark ? dHex : lHex) : `rgba(${isDark ? dRgb : lRgb}, ${useSub ? subAlpha : alpha})`;
@@ -88,25 +98,40 @@ export function applyUnifiedTheme(nextTheme, persist = true) {
   }
 }
 
-function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth }) {
+function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, params }) {
   const p$ = getJQ();
   if (!p$ || !def) return;
+  uiHooks.ensureRouteMounted?.(def.id);
+  dirtyTabs.delete(def.id);
+  if (def.rootTab) dirtyTabs.delete(def.rootTab);
+  if (def.discoverSubView) dirtyTabs.delete(def.discoverSubView);
   const $panel = p$('#fx-main-panel');
   const swipeDir = uiState.pendingTabSwipeDir;
   uiState.pendingTabSwipeDir = '';
   const tabAnim = swipeDir === 'next' ? 'fx-anim-tab-next' : swipeDir === 'prev' ? 'fx-anim-tab-prev' : 'fx-anim-tab-in';
-  const animCls = isFirstNav || !viewChanged ? '' : current.depth > prevDepth ? 'fx-anim-slide-in' : current.depth < prevDepth ? 'fx-anim-slide-back' : tabAnim;
+  const skipEnterAnim = Boolean(params?.skipEnterAnim || def.id === 'radio:main');
+  const animCls = isFirstNav || !viewChanged || skipEnterAnim ? '' : current.depth > prevDepth ? 'fx-anim-slide-in' : current.depth < prevDepth ? 'fx-anim-slide-back' : tabAnim;
   syncFloatingBallElevation(uiState.activeOverlayView === 'set-general' && $panel.is(':visible'));
   p$('.fx-bottom-tab').each(function () { p$(this).toggleClass('active', p$(this).attr('data-root-tab') === uiState.activeRootTab); });
-  p$('.fx-view').not('.is-radio-overlay').removeClass('active fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev');
-  if (!def.keepBatchMode && uiState.batchMode) fxExitBatchMode();
-  const $v = p$(`#${def.domId}`).addClass('active');
-  if (animCls) { void $v[0]?.offsetWidth; $v.addClass(animCls); }
+  p$('.is-swipe-underlay').removeClass('is-swipe-underlay');
+  const animClasses = 'fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev';
+  const $v = p$(`#${def.domId}`);
+  if (viewChanged || isFirstNav) {
+    p$('.fx-view').removeClass(`active ${animClasses}`);
+    if (!def.keepBatchMode && uiState.batchMode) fxExitBatchMode();
+    $v.addClass('active');
+    if (animCls) { void $v[0]?.offsetWidth; $v.addClass(animCls); }
+  } else {
+    p$('.fx-view').not(`#${def.domId}`).removeClass(`active ${animClasses}`);
+    if (!def.keepBatchMode && uiState.batchMode) fxExitBatchMode();
+    $v.addClass('active');
+  }
   const hideBd = Boolean(getFxGlobalConfig().hide_backdrop);
   $panel.toggleClass('fx-no-backdrop', hideBd);
   setHeaderState({
     title: typeof def.getTitle === 'function' ? def.getTitle() : def.title, hideTitle: Boolean(def.hideTitle),
     animateTitle: viewChanged, visibleSelectors: def.hdrBtns || [], allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
+    actions: typeof def.getActions === 'function' ? def.getActions() : def.actions,
     floatCloseVisible: hideBd, searchPair: def.searchPair || null, immersiveCls: def.immersiveCls || '',
     panelCls: def.panelCls || '', inNarrowHeader: Boolean(def.inNarrowHeader),
   });
@@ -129,6 +154,7 @@ export function openOverlayView(viewKey, { beforeSync = null, afterSync = null }
   if (!p$ || !viewKey) return;
   uiState.overlayReturnView = uiState.activeOverlayView === 'set-features' && FEATURE_SUB_OVERLAYS.has(viewKey) ? 'set-features' : null;
   uiState.activeOverlayView = viewKey;
+  uiHooks.ensureRouteMounted?.(`overlay:${viewKey}`);
   if (typeof beforeSync === 'function') beforeSync();
   const meta = OVERLAY_VIEW_MAP[viewKey];
   const scrollEl = meta ? p$(`#${meta.id} .fx-set-sub-scroll`)[0] : null;
@@ -138,7 +164,7 @@ export function openOverlayView(viewKey, { beforeSync = null, afterSync = null }
 }
 
 export function handleHeaderBack() {
-  if ((hasBlockingOverlay() && closeTopOverlay({ includeTransient: false })) || invokeHeaderBackOverride() || uiHooks.handleRadioBack?.()) return;
+  if ((hasBlockingOverlay() && closeTopOverlay({ includeTransient: false })) || invokeHeaderBackOverride()) return;
   ensureRouterWired();
   const [prevRoute, hadOverlay] = [getCurrentRoute(), Boolean(uiState.activeOverlayView)];
   if (!routerGoBack()) { uiState.chatReturnTarget = null; uiState.currentChatChar = null; uiHooks.renderContactList(); return; }
@@ -150,7 +176,7 @@ export function handleHeaderBack() {
       if (unreads[ck]) { unreads[ck] = 0; saveUnreadCounts(unreads).then(() => updateFloatingBallBadge()).catch(() => {}); }
       uiHooks.renderChatMessages(ck, false, 1, false);
     } else if (uiState.activeSubView === 'list') uiHooks.buildContactList();
-  } else if (prevRoute?.routeId === 'feixun:chat' && cur?.routeId === 'feixun:list') uiHooks.renderContactList();
+  } else if (prevRoute?.routeId === 'feixun:chat' && cur?.routeId === 'feixun:list') { updateCurrentTimeBarUI(); uiHooks.buildContactList(); }
 }
 
 export function switchSubView(subView) {
@@ -175,7 +201,7 @@ function syncUnauthMask(p$, skip = false) {
 }
 
 export function switchRootTab(nextTab) {
-  uiHooks.closeRadioIfOpen?.('back');
+  uiHooks.closeRadioIfOpen?.('immediate');
   const target = ['feixun', 'cg', 'discover', 'me'].includes(nextTab) ? nextTab : 'feixun';
   syncUnauthMask(getJQ(), false);
   clearThinkPolling();
@@ -190,24 +216,59 @@ export function switchRootTab(nextTab) {
   if (uiState.activeRootTab === target && !hadOverlay && (target !== 'discover' || !uiState.activeDiscoverSubView)) return;
   uiState.activeRootTab = target;
   if (target === 'discover') uiState.activeDiscoverSubView = null;
+  if (target === 'cg') uiHooks.ensureRouteMounted?.('cg:main');
+  dirtyTabs.delete(target);
   syncHeaderAndViews();
   if (target === 'cg') refreshAffections().then(() => uiHooks.renderCgTab());
+}
+
+function flushDirtyTabsOnOpen(activeTab, didRenderContactList) {
+  if (dirtyTabs.delete('header')) updateCurrentTimeBarUI();
+  if (dirtyTabs.delete('ball')) updateFloatingBallBadge();
+  if (dirtyTabs.delete('discover-badge')) { uiHooks.updateDiscoverBadge?.(); uiHooks.refreshOracleDiscoverDot?.(); }
+  if (dirtyTabs.delete('checkpoints')) uiHooks.renderCheckpointsMonitor?.();
+  if (activeTab === 'feixun' && dirtyTabs.delete('feixun') && !didRenderContactList) {
+    if (uiState.activeSubView === 'chat' && uiState.currentChatChar) uiHooks.updateChatRelBarUI?.(uiState.currentChatChar);
+    else uiHooks.buildContactList?.();
+  } else if (didRenderContactList) {
+    dirtyTabs.delete('feixun');
+  }
+  if (uiState.activeOverlayView === 'wallet' && dirtyTabs.delete('wallet')) uiHooks.renderWalletView?.();
+  dirtyTabs.delete(activeTab);
 }
 
 export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnauth = false } = {}) {
   const p$ = getJQ();
   if (!p$) return;
+  const $panel = p$('#fx-main-panel');
+  const wasClosing = Boolean(closeHideTimer) || $panel.hasClass('fx-anim-down');
   if (closeHideTimer) { clearTimeout(closeHideTimer); closeHideTimer = null; }
-  uiHooks.closeRadioIfOpen?.('back');
+  $panel.removeClass('fx-anim-down');
+  uiHooks.closeRadioIfOpen?.('immediate');
   dismissBallNotify();
   syncUnauthMask(p$, skipUnauth);
   if (cgCharacter && cgState.cgMap.角色[cgCharacter]) {
     cgState.curChar = cgCharacter; cgState.curForm = (cgState.cgMap.角色[cgCharacter].形态 || ['默认'])[0];
   }
   const cfg = getFxGlobalConfig();
-  const $panel = p$('#fx-main-panel');
   const wasHidden = $panel.is(':hidden');
-  if (wasHidden) {
+  clearThinkPolling();
+  uiState.activeOverlayView = null;
+  uiState.overlayReturnView = null;
+  const targetTab = ['feixun', 'cg', 'discover', 'me'].includes(tab) ? tab : 'feixun';
+  uiState.activeRootTab = targetTab;
+  uiHooks.ensureRouteMounted?.(targetTab === 'cg' ? 'cg:main' : targetTab === 'discover' ? 'discover:main' : targetTab === 'me' ? 'me:main' : 'feixun:list');
+  uiHooks.onTerminalPanelOpen?.();
+  let didRenderContactList = false;
+  if (targetTab === 'feixun' && (wasHidden || wasClosing)) {
+    uiState.currentChatChar = null;
+    uiHooks.renderContactList();
+    didRenderContactList = true;
+  } else {
+    syncHeaderAndViews();
+    if (targetTab === 'cg') refreshAffections().then(() => uiHooks.renderCgTab());
+  }
+  if (wasHidden || wasClosing) {
     p$('#fx-backdrop').toggleClass('fx-backdrop-show', !cfg.hide_backdrop);
     p$('#fx-float-close-btn').css('display', cfg.hide_backdrop ? 'inline-flex' : 'none');
     $panel.removeClass('fx-anim-up fx-anim-down').css('display', 'flex');
@@ -215,11 +276,8 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
     void $panel[0].offsetWidth;
     $panel.addClass('fx-anim-up');
   }
-  clearThinkPolling();
-  uiState.activeOverlayView = null;
-  uiState.activeRootTab = ['feixun', 'cg', 'discover', 'me'].includes(tab) ? tab : 'feixun';
-  if (uiState.activeRootTab === 'feixun' && wasHidden) { uiState.currentChatChar = null; uiHooks.renderContactList(); }
-  else { syncHeaderAndViews(); if (uiState.activeRootTab === 'cg') refreshAffections().then(() => uiHooks.renderCgTab()); }
+  flushDirtyTabsOnOpen(targetTab, didRenderContactList);
+  uiHooks.setRadioPanelVisible?.(true);
   updateGlobalBannerUI();
 }
 
@@ -233,12 +291,11 @@ export async function openTerminalToChat(targetKey, opts = {}) {
 }
 
 export async function executeCloseTerminal() {
-  onTerminalClose();
   sharedQueue.maskedCharKey = null; uiState.pendingMomentsScrollTop = null; uiState.pendingForumReturnState = null;
   syncFloatingBallElevation(false);
-  await dispatchFeixunSync();
+  fxExitBatchMode();
   const p$ = getJQ();
-  if (!p$) return;
+  if (!p$) { onTerminalClose({ immediate: true }); await dispatchFeixunSync(); return; }
   closeAllHdrPopovers(true);
   const $panel = p$('#fx-main-panel').removeClass('fx-anim-up').addClass('fx-anim-down');
   p$('#fx-backdrop').removeClass('fx-backdrop-show');
@@ -247,10 +304,12 @@ export async function executeCloseTerminal() {
   closeHideTimer = setTimeout(() => {
     closeHideTimer = null;
     $panel.hide().removeClass('fx-anim-down').removeAttr('data-radio-open');
-    p$('#fx-view-radio').removeClass('active is-exiting fx-radio-exit-back');
+    onTerminalClose({ immediate: true });
+    uiHooks.setRadioPanelVisible?.(false);
+    p$('#fx-view-radio').removeClass('active is-exiting is-swiping-back fx-radio-exit-back');
+    uiState.currentChatChar = null;
   }, 270);
-  uiState.currentChatChar = null;
-  fxExitBatchMode();
+  await dispatchFeixunSync();
 }
 
 export function bindShellDragAndBall(disposables) {

@@ -1,0 +1,32 @@
+# 构建产物
+dist_card/
+dist_r2/
+
+# 本地归档、备份、同步镜像与临时目录
+_archive/
+WorldInfoWriter/
+tavern_sync/
+Character/
+scratch/
+FeixunAssets/
+表情包/
+0001-.patch
+
+# 私有脚本与敏感配置
+.zcode/
+AI_PUSH_GUIDE.md
+*r2-config*.json
+*cf-config*.json
+
+# 静态图片与音频素材目录
+Abby/
+Avatars/
+Bozai/
+CharacterEmojis/
+FactionLogos/
+GuguHetun/
+JourneyArt/
+OpeningLogos/
+StandingIllus/
+TerminalIcons/
+opening-music/

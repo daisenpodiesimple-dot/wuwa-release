@@ -1,9 +1,9 @@
 /**
  * @file state-settings.js
- * @description 状态栏响应式运行状态、全局设置持久化、宿主 toastr 零全局污染提示与 Shadow DOM 样式变量应用
+ * @description 状态栏响应式运行状态、防抖串行全局设置持久化、宿主 toastr 提示与样式变量应用
  */
 
-import { getHostWindow } from '../../../shared/bridge/host.js';
+import { showHostToast } from '../../../shared/bridge/tavern-api.js';
 import { STATUS_BAR_GLOBAL_SETTINGS_KEY } from '../../../shared/contracts/mvu-keys.js';
 import { byId, getHostDocument, getSbRoot, q, resolveApiFn } from './dom-scope.js';
 
@@ -17,8 +17,6 @@ export const state = {
   targetMessageId: -1,
   isFloatHudOpen: false,
   tabRendered: { 'page-user': false, 'page-story': false, 'page-chars': false, 'page-opt': false, 'page-settings': false },
-  renderDebounceTimer: null,
-  portraitShowTimer: null,
 
   // 设置面板持久化字段（共 14 项）
   optTagOpen: '<selection>',
@@ -39,38 +37,42 @@ export const state = {
 
 const TOAST_LEVELS = new Set(['info', 'success', 'warning', 'error']);
 const TOAST_CALL_OPTIONS = { timeOut: 4000, positionClass: 'toast-top-center', preventDuplicates: true };
+const SAVE_DEBOUNCE_MS = 250;
 
 /** @type {null | ((forcedData?: Record<string, any> | null) => void)} */
 let rerenderHook = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let saveSettingsTimer = null;
+let settingsDirty = false;
+/** @type {Promise<void>} */
+let saveWriteChain = Promise.resolve();
+let profileRevision = 0;
 
 export function registerRerenderHook(fn) {
-  rerenderHook = fn;
+  rerenderHook = typeof fn === 'function' ? fn : null;
 }
 
 export function triggerRerender(forcedData = null) {
   if (typeof rerenderHook === 'function') rerenderHook(forcedData);
 }
 
+export function bumpProfileRevision() {
+  profileRevision += 1;
+  return profileRevision;
+}
+
+export function getProfileRevision() {
+  return profileRevision;
+}
+
 export function markAllTabsDirty() {
   state.tabRendered = { 'page-user': false, 'page-story': false, 'page-chars': false, 'page-opt': false, 'page-settings': false };
 }
-
-function getHostToastr() {
-  try {
-    const hw = getHostWindow();
-    return hw?.toastr || globalThis.toastr || undefined;
-  } catch { return undefined; }
-}
-
-/** 保留兼容导出；不再覆写宿主全局 toastr.options，改在单次 toast 调用中传参 */
-export function initHostToastrDefaults() {}
 
 /**
  * 提示通知封装（单次选项传参零全局污染；兼容 toast(msg, type, title) 与 toast.warning(msg)）
  */
 export function toast(msg, type = 'info', title = '') {
-  const hostToastr = getHostToastr();
-  if (!hostToastr) return;
   let fn = type;
   let text = msg;
   if (TOAST_LEVELS.has(msg) && typeof type === 'string' && !TOAST_LEVELS.has(type)) {
@@ -78,7 +80,7 @@ export function toast(msg, type = 'info', title = '') {
     text = type;
   }
   const level = TOAST_LEVELS.has(fn) ? fn : 'info';
-  hostToastr[level]?.(text, title || undefined, { ...TOAST_CALL_OPTIONS });
+  showHostToast(level, String(text ?? ''), title || '', { ...TOAST_CALL_OPTIONS });
 }
 toast.info = (msg, title = '') => toast(msg, 'info', title);
 toast.success = (msg, title = '') => toast(msg, 'success', title);
@@ -134,35 +136,49 @@ export async function loadSettings() {
   }
 }
 
-export function saveSettings() {
-  try {
-    // 使用 replaceVariables 完全替换，避免 insertOrAssignVariables 的深度合并导致删除不生效
-    const gv = resolveApiFn('getVariables');
-    const rv = resolveApiFn('replaceVariables');
-    if (!gv || !rv) return;
-    const vars = gv({ type: 'global' });
-    if (vars && typeof vars.then === 'function') {
-      vars
-        .then((resolved) => {
-          const next = resolved && typeof resolved === 'object' ? resolved : {};
-          next[STATUS_BAR_GLOBAL_SETTINGS_KEY] = buildPersistedSettingsPayload();
-          rv(next, { type: 'global' });
-        })
-        .catch((e) => console.warn('[StatusBar] saveSettings failed:', e));
-      return;
-    }
-    const target = vars && typeof vars === 'object' ? vars : {};
-    target[STATUS_BAR_GLOBAL_SETTINGS_KEY] = buildPersistedSettingsPayload();
-    rv(target, { type: 'global' });
-  } catch (e) {
-    console.warn('[StatusBar] saveSettings failed:', e);
-  }
+function enqueueSettingsWrite() {
+  settingsDirty = false;
+  const payload = buildPersistedSettingsPayload();
+  saveWriteChain = saveWriteChain
+    .catch(() => {})
+    .then(async () => {
+      const gv = resolveApiFn('getVariables');
+      const rv = resolveApiFn('replaceVariables');
+      if (!gv || !rv) return;
+      const resolved = await gv({ type: 'global' });
+      const next = resolved && typeof resolved === 'object' ? resolved : {};
+      next[STATUS_BAR_GLOBAL_SETTINGS_KEY] = payload;
+      await rv(next, { type: 'global' });
+    })
+    .catch((e) => {
+      console.warn('[StatusBar] saveSettings failed:', e);
+    });
+  return saveWriteChain;
 }
 
-export function getInjSuffix() {
-  return state.isInjectionEnabled
-    ? '\n\n(提示词注入开关【已开】：修改将直接通知AI。如需静默修改请在设置界面关闭开关)'
-    : '\n\n(当前为静默调整，不会通知AI。⚠️ 注意：如果是重置角色条目、重大改动，请务必先在设置界面打开开关，否则AI可能会无视修改！)';
+/**
+ * 保存全局设置（250ms 尾缘防抖 + 串行写队列，防止滑块/输入高频轰炸全局存储）
+ */
+export function saveSettings() {
+  settingsDirty = true;
+  if (saveSettingsTimer !== null) clearTimeout(saveSettingsTimer);
+  saveSettingsTimer = setTimeout(() => {
+    saveSettingsTimer = null;
+    void enqueueSettingsWrite();
+  }, SAVE_DEBOUNCE_MS);
+}
+
+/**
+ * 立即落盘尚未写入的防抖设置（供 `teardown()` / `pagehide` 调用）
+ * @returns {Promise<void>}
+ */
+export function flushSettings() {
+  if (saveSettingsTimer !== null) {
+    clearTimeout(saveSettingsTimer);
+    saveSettingsTimer = null;
+  }
+  if (settingsDirty) return enqueueSettingsWrite();
+  return saveWriteChain;
 }
 
 export function injectChangePrompt(msg, force = false) {

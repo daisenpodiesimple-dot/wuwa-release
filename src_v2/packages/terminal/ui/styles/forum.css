@@ -65,13 +65,7 @@
   --fx-fab-shadow: 0 8px 22px rgba(33, 107, 155, 0.36);
 }
 
-.fx-discover-forum-group { margin-top: 0; }
-.fx-discover-forum-ico { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fx-discover-forum-badge {
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
-  background: #f56565; color: #fff; font-size: 11px; font-weight: 700;
-  align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0;
-}
+/* 发现页入口样式已上提至核心表 me-tab.css */
 
 /* 地区未解锁锁态与未读小红点 */
 #fx-main-panel .fx-frm-grid-card.is-locked { opacity: 0.56; }
@@ -148,14 +142,13 @@
 .fx-frm-list-screen {
   position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
   transition: transform 0.34s var(--frm-ease-out), filter 0.34s var(--frm-ease-effects);
-  will-change: transform;
 }
 .fx-frm-list-screen.is-receded { transform: translate3d(-24px, 0, 0) scale(0.985); filter: brightness(0.92); }
 #fx-main-panel[data-theme="dark"] .fx-frm-list-screen.is-receded { filter: brightness(0.75); }
 
 /* 5 层柔光渐变天幕 */
 .fx-frm-atmo-backdrop { position: absolute; top: 0; left: 0; right: 0; height: 296px; pointer-events: none; z-index: 0; overflow: hidden; }
-.fx-frm-atmo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.48s var(--frm-ease-effects); will-change: opacity; }
+.fx-frm-atmo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.48s var(--frm-ease-effects); }
 .fx-frm-atmo-layer.is-active { opacity: 1; }
 
 .fx-frm-atmo-all {
@@ -213,7 +206,7 @@
 .fx-frm-scroll {
   position: relative; z-index: 5; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
   padding-top: var(--fx-hdr-h, 68px); display: flex; flex-direction: column; scroll-behavior: smooth;
-  overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain; contain: layout style; -webkit-overflow-scrolling: touch;
 }
 .fx-frm-scroll::-webkit-scrollbar { width: 4px; }
 .fx-frm-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.28); border-radius: 999px; }
@@ -269,7 +262,6 @@
   position: relative; width: 60px; height: 60px; border-radius: 20px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18), inset 0 1px 0 var(--frm-avatar-rim);
-  will-change: transform;
 }
 .fx-frm-hero-avatar::after {
   content: ""; position: absolute; inset: -5px; border-radius: 24px;
@@ -318,3 +310,16 @@
 #fx-main-panel .fx-popover-item.is-active,
 #fx-main-panel .fx-popover-item.is-active i:first-child { color: var(--fx-accent); }
 #fx-main-panel .fx-popover-item.is-active .fx-pop-check { opacity: 1; }
+
+@media (hover: none) and (pointer: coarse) {
+  #fx-main-panel .fx-frm-search-bar .fx-top-search-input,
+  .fx-frm-logo-orb,
+  #fx-main-panel .fx-frm-dock-pill:where(*, :hover, :active, :focus) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  #fx-main-panel .fx-frm-search-bar .fx-top-search-input { background-color: var(--frm-surface); }
+  #fx-main-panel .fx-frm-dock-pill:where(*, :hover, :active, :focus) { background: rgba(255, 255, 255, 0.85); }
+  #fx-main-panel[data-theme="dark"] .fx-frm-dock-pill:where(*, :hover, :active, :focus) { background: rgba(34, 38, 48, 0.88); }
+  #fx-main-panel .fx-frm-dock-pill.is-active { background: var(--frm-surface); }
+}

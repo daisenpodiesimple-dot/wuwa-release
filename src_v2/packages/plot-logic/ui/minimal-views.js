@@ -5,42 +5,19 @@
 
 import { REGIONS } from '../data/catalog.js';
 import { buildRegionProgressStats, groupSideQuestsByAnchor } from './branch-tree-model.js';
-import {
-  btn,
-  cleanChapterTitle,
-  createStatePill,
-  el,
-  getRegionMeta,
-  resolveMainProgressInfo,
-} from './ui-helpers.js';
-
-const REGION_ROMAN = Object.freeze({
-  jin: 'I',
-  rina: 'II',
-  lahai: 'III',
-  meng: 'IV',
-  extra: 'V',
-});
-
-function toPillTone(state) {
-  if (state === 'done') return 'is-done';
-  if (state === 'available') return 'is-available';
-  if (state === 'future') return 'is-future';
-  return 'is-current';
-}
+import { btn, cleanChapterTitle, createStatePill, el, toPillTone } from './dom-kit.js';
+import { getRegionMeta } from './media-loader.js';
+import { resolveMainProgressInfo } from './progress-model.js';
 
 function isActiveProgressState(state) {
   return state === 'current' || state === 'postscript' || state === 'bookmarked';
 }
 
-function buildMinimalActRow(doc, row, progress, { isBranch = false, canAct }) {
-  const item = el(doc, 'div', `min-act-row ${progress.cls}${isBranch ? ' is-branch' : ''}`);
+function buildMinimalActRow(doc, row, progress, { canAct }) {
+  const item = el(doc, 'div', `min-act-row ${progress.cls}`);
   const meta = el(doc, 'div', 'min-act-info');
-  if (isBranch) {
-    meta.append(el(doc, 'span', 'min-tree-glyph', '└ 支线'));
-  }
   meta.append(
-    el(doc, 'span', 'min-act-code', isBranch ? row.kindLabel || '纪闻' : `P${row.p}`),
+    el(doc, 'span', 'min-act-code', `P${row.p}`),
     el(doc, 'span', 'min-act-title', cleanChapterTitle(row.title)),
     createStatePill(doc, progress)
   );
@@ -52,11 +29,7 @@ function buildMinimalActRow(doc, row, progress, { isBranch = false, canAct }) {
   return item;
 }
 
-function buildMinimalSideRow(doc, item, { canAct }) {
-  if (item.isForkRow) {
-    const row = item.row;
-    return buildMinimalActRow(doc, row, item.progress, { isBranch: true, canAct });
-  }
+function buildMinimalSideRow(doc, item) {
   const rowEl = el(doc, 'div', `min-branch-row ${item.stateCls}`);
   const info = el(doc, 'div', 'min-branch-info');
   const kindText = item.kindLabel || (item.questType === 'character' ? '伴星' : '支线');
@@ -123,32 +96,23 @@ function buildMinimalVersionRowCard(doc, group, sideItems, opts) {
   head.append(info, headActions);
   card.append(head);
 
-  const inlineForkIds = new Set();
   if (group.isStack && isExpanded) {
     const isJustExpanded = Boolean(justExpandedVersion && justExpandedVersion === group.version);
     const actList = el(doc, 'div', `min-ver-acts${isJustExpanded ? ' is-just-expanded' : ''}`);
-    const lastId = group.acts[group.acts.length - 1]?.id;
-    group.acts.forEach((act, idx) => {
+    for (const act of group.acts) {
       actList.append(buildMinimalActRow(doc, act, resolveMainProgressInfo(act, activeInfo, bookmarkRowId), { canAct }));
-      if (idx < group.acts.length - 1 && act.id !== lastId) {
-        for (const f of group.forks.filter((fk) => fk.anchorId === act.id)) {
-          inlineForkIds.add(f.row.id);
-          actList.append(buildMinimalActRow(doc, f.row, resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId), { isBranch: true, canAct }));
-        }
-      }
-    });
+    }
     card.append(actList);
   }
 
-  const remainingSides = sideItems.filter((item) => !(item.isForkRow && inlineForkIds.has(item.row.id)));
-  if (remainingSides.length > 0) {
+  if (sideItems.length > 0) {
     const branchExpanded = expandedBranches.has(group.version);
-    const hasOverflow = remainingSides.length > 2;
-    const shownSides = hasOverflow && !branchExpanded ? remainingSides.slice(0, 2) : remainingSides;
-    const hiddenCount = remainingSides.length - shownSides.length;
+    const hasOverflow = sideItems.length > 2;
+    const shownSides = hasOverflow && !branchExpanded ? sideItems.slice(0, 2) : sideItems;
+    const hiddenCount = sideItems.length - shownSides.length;
     const tree = el(doc, 'div', 'min-branch-tree');
     for (const side of shownSides) {
-      tree.append(buildMinimalSideRow(doc, side, { canAct }));
+      tree.append(buildMinimalSideRow(doc, side));
     }
     if (hasOverflow) {
       const moreBtn = btn(
@@ -209,7 +173,7 @@ export function renderMinimalAtlasView({ doc, railSlot, rows = [], sideQuests = 
       regionId: stat.id,
     });
     const left = el(doc, 'span', 'min-atlas-left');
-    left.append(el(doc, 'span', 'min-atlas-roman', REGION_ROMAN[stat.id] || '·'));
+    left.append(el(doc, 'span', 'min-atlas-roman', stat.region?.roman || getRegionMeta(stat.id).roman || '·'));
     const idCol = el(doc, 'span', 'min-atlas-id');
     const titleRow = el(doc, 'span', 'min-atlas-title-row');
     titleRow.append(el(doc, 'strong', '', stat.name));
@@ -313,14 +277,8 @@ export function renderMinimalRouteView(ctx) {
     regHead.append(el(doc, 'h2', '', getRegionMeta(reg.id).name), el(doc, 'span', '', `${regGroups.length} 个版本`));
     const routeList = el(doc, 'div', 'min-route-list');
     for (const grp of regGroups) {
-      const forkItems = (grp.forks || []).map((f) => ({
-        isForkRow: true,
-        row: f.row,
-        progress: resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId),
-      }));
-      const mergedSides = [...forkItems, ...(sideByAnchor[grp.version] || [])];
       routeList.append(
-        buildMinimalVersionRowCard(doc, grp, mergedSides, {
+        buildMinimalVersionRowCard(doc, grp, sideByAnchor[grp.version] || [], {
           expanded,
           expandedBranches,
           activeInfo,
@@ -337,6 +295,3 @@ export function renderMinimalRouteView(ctx) {
 
   railSlot.replaceChildren(wrap);
 }
-
-export const renderMinimalAtlasOverview = renderMinimalAtlasView;
-export const renderMinimalRouteTree = renderMinimalRouteView;

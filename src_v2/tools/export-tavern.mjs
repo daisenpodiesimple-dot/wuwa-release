@@ -84,7 +84,69 @@ function readBuiltScriptCode(targetSpec, manifestScripts) {
   throw new Error(`未找到脚本 ${targetSpec.name} 的构建产物，请先运行 npm run v2:build`);
 }
 
-function buildTavernScriptObject(targetSpec, code) {
+function loadOfficialScriptIdsFromCard(workspaceRoot) {
+  const byFile = new Map();
+  const byName = new Map();
+  const indexPath = path.join(workspaceRoot, 'tavern_sync', 'Character', 'WuWa Solaris-3 MVU Edition', 'index.yaml');
+  if (!fs.existsSync(indexPath)) return { byFile, byName };
+
+  try {
+    const raw = fs.readFileSync(indexPath, 'utf8');
+    const lines = raw.split(/\r?\n/);
+    let inScripts = false;
+    let scriptsIndent = -1;
+    let current = null;
+
+    const flush = () => {
+      if (!current || !current.id) return;
+      if (current.file) byFile.set(current.file, current.id);
+      if (current.name) byName.set(current.name, current.id);
+    };
+
+    for (const line of lines) {
+      if (!inScripts) {
+        const m = line.match(/^(\s*)脚本库:\s*$/);
+        if (m) {
+          inScripts = true;
+          scriptsIndent = m[1].length;
+        }
+        continue;
+      }
+      if (/^\s*$/.test(line)) continue;
+      const indent = line.match(/^(\s*)/)[1].length;
+      if (indent <= scriptsIndent && !line.trimStart().startsWith('-')) {
+        flush();
+        current = null;
+        break;
+      }
+      if (indent === scriptsIndent + 2) {
+        const itemMatch = line.match(/^\s*-\s+名称:\s*(.+?)\s*$/);
+        if (itemMatch) {
+          flush();
+          current = { name: itemMatch[1].replace(/^['"]|['"]$/g, '').trim(), id: '', file: '' };
+          continue;
+        }
+      }
+      if (!current) continue;
+      const idMatch = line.match(/^\s+id:\s*([0-9a-fA-F-]{36})\s*$/);
+      if (idMatch) {
+        current.id = idMatch[1];
+        continue;
+      }
+      const fileMatch = line.match(/^\s+文件:\s*(.+?)\s*$/);
+      if (fileMatch) {
+        const cleanFile = fileMatch[1].replace(/^['"]|['"]$/g, '').trim().replace(/^脚本[\\/]/, '');
+        current.file = cleanFile.endsWith('.js') ? cleanFile : `${cleanFile}.js`;
+      }
+    }
+    flush();
+  } catch {
+    // 非本地卡片环境忽略
+  }
+  return { byFile, byName };
+}
+
+function buildTavernScriptObject(targetSpec, code, officialIds) {
   const buttons = Array.isArray(targetSpec.tavernButtons)
     ? targetSpec.tavernButtons.map((b) => ({
         name: String(b.name || ''),
@@ -92,11 +154,17 @@ function buildTavernScriptObject(targetSpec, code) {
       }))
     : [];
 
+  const resolvedId =
+    (typeof targetSpec.managedScriptId === 'string' && targetSpec.managedScriptId.trim()) ||
+    (targetSpec.localCardScriptFile && officialIds?.byFile.get(targetSpec.localCardScriptFile)) ||
+    officialIds?.byName.get(String(targetSpec.displayName || targetSpec.name)) ||
+    crypto.randomUUID();
+
   return {
     type: 'script',
     enabled: true,
     name: String(targetSpec.displayName || targetSpec.name),
-    id: crypto.randomUUID(),
+    id: resolvedId,
     content: code,
     info: `本地构建导出（${targetSpec.name} v${targetSpec.version || '2.0.0'}）`,
     button: {
@@ -210,10 +278,11 @@ function main() {
     fs.mkdirSync(EXPORT_REGEX_DIR, { recursive: true });
   }
 
+  const officialIds = loadOfficialScriptIdsFromCard(WORKSPACE_ROOT);
   const exportedScripts = [];
   for (const spec of scriptSpecs) {
     const code = readBuiltScriptCode(spec, manifestScripts);
-    const scriptObj = buildTavernScriptObject(spec, code);
+    const scriptObj = buildTavernScriptObject(spec, code, officialIds);
     exportedScripts.push(scriptObj);
 
     const fileName = `酒馆助手脚本-${sanitizeFileName(scriptObj.name)}.json`;

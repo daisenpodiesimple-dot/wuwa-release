@@ -472,6 +472,7 @@ test('Bug #2：computeJumpContextPlan 与同版/跨版前置分幕临时总结�
     { depth: 20 }
   );
 
+  runtimeState.disposed = false;
   SWITCHER_STATE.simpTradMode = 'simp';
   SWITCHER_STATE.autoMode = true;
   publishWuwaWbCtrl();

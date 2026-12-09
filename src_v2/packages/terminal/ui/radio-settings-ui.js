@@ -62,7 +62,7 @@ export function isRadioSettingsOverlayOpen() {
   if (getCurrentRoute()?.routeId === 'overlay:set-radio') return true;
   if (uiState.activeOverlayView === 'set-radio') return true;
   const el = getHostDoc()?.getElementById?.('fx-view-set-radio');
-  return Boolean(el && el.classList.contains('active') && !el.classList.contains('fx-anim-slide-out'));
+  return Boolean(el && el.classList.contains('active'));
 }
 
 export function closeRadioSettingsOverlay(opts = {}) {
@@ -72,7 +72,7 @@ export function closeRadioSettingsOverlay(opts = {}) {
   const immediate = Boolean(opts === true || opts?.immediate);
 
   if (immediate) {
-    $view.removeClass('active fx-anim-slide-in fx-anim-slide-back fx-anim-slide-out is-radio-overlay');
+    $view.removeClass('active fx-anim-slide-in fx-anim-slide-back');
     if (uiState.activeOverlayView === 'set-radio') {
       uiState.activeOverlayView = null;
       uiState.overlayReturnView = null;
@@ -89,7 +89,7 @@ export function closeRadioSettingsOverlay(opts = {}) {
     syncHeaderAndViews();
     return true;
   }
-  $view.removeClass('active fx-anim-slide-in fx-anim-slide-back fx-anim-slide-out');
+  $view.removeClass('active fx-anim-slide-in fx-anim-slide-back');
   return true;
 }
 
@@ -261,21 +261,27 @@ export function bindRadioSettingsEvents({ getAudioEngine, getAutoBgm, getRadioAp
 
   store.listen(viewEl.querySelector('#fx-radio-btn-clear-cache'), 'click', (ev) => { handleClearRadioCache(p$, ev.currentTarget).catch(() => {}); });
 
-  store.listen(viewEl.querySelector('#fx-radio-btn-test-pick'), async (ev) => {
+  store.listen(viewEl.querySelector('#fx-radio-btn-test-pick'), 'click', async (ev) => {
     const autoBgm = depsRef.getAutoBgm();
     if (!autoBgm || typeof autoBgm.triggerManualPick !== 'function') { showToast('电台尚未初始化完成', { type: 'warning' }); return; }
     const btn = ev.currentTarget;
-    if (btn) btn.disabled = true;
+    const origText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '选曲中...'; }
     try {
       const res = await autoBgm.triggerManualPick();
-      if (res?.ok && res.track) return;
+      if (res?.ok && res.track) {
+        const cnt = Array.isArray(res.tracks) ? res.tracks.length : 1;
+        showToast(`已匹配配乐：${res.track.title}${cnt > 1 ? ` 等 ${cnt} 首` : ''}`, { type: 'success' });
+        return;
+      }
       if (res?.reason === 'queue_full') showToast('排队任务已满，请稍后再试', { type: 'warning' });
+      else if (res?.reason === 'busy') showToast('正在挑选配乐中，请稍候', { type: 'info' });
       else if (res?.reason === 'empty_catalog') showToast('当前曲库为空，无法选曲', { type: 'warning' });
       else if (!res?.notified && res?.reason !== 'cancelled') showToast(res?.error || res?.reason || '未选到匹配曲目', { type: 'warning' });
-    } finally { if (btn) btn.disabled = false; }
+    } finally { if (btn) { btn.disabled = false; btn.textContent = origText; } }
   });
 
-  store.listen(viewEl.querySelector('#fx-reset-radio-defaults'), async () => {
+  store.listen(viewEl.querySelector('#fx-reset-radio-defaults'), 'click', async () => {
     const ok = await confirmDialog({ title: '恢复默认设置', message: '确定将电台设置恢复为默认值吗？', danger: true, confirmText: '确定', cancelText: '取消' });
     if (!ok) return;
     if (activeBinder) await activeBinder.reset();

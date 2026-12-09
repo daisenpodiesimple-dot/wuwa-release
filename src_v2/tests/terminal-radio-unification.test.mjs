@@ -226,9 +226,21 @@ test('radio-settings-ui: 通过 shell-router 导航关闭与控件绑定且无�
   ['fx-radio-btn-refresh', 'fx-radio-btn-clear-cache', 'fx-radio-btn-test-pick', 'fx-reset-radio-defaults'].forEach((id) => mk('button', { id }));
 
   const store = new DisposableStore();
-  radioSetUi.bindRadioSettingsEvents({ disposables: store });
+  let manualPickCalls = 0;
+  radioSetUi.bindRadioSettingsEvents({
+    disposables: store,
+    getAutoBgm: () => ({ triggerManualPick: async () => { manualPickCalls += 1; return { ok: true, track: { title: '今州长夜' }, tracks: [{ title: '今州长夜' }] }; } }),
+  });
   assert.ok(doc.getElementById('fx-me-open-radio'));
   assert.equal(doc._l.some((x) => x.t === 'keydown' && x.cap), false);
+
+  const pickBtn = doc.getElementById('fx-radio-btn-test-pick');
+  assert.equal(pickBtn._l.some((x) => x.t === 'click'), true, '按当前剧情试选配乐按钮必须绑定 click 事件');
+  pickBtn.dispatchEvent({ type: 'click', currentTarget: pickBtn });
+  assert.equal(manualPickCalls, 1, '点击按当前剧情试选配乐按钮应触发 triggerManualPick');
+
+  const resetBtn = doc.getElementById('fx-reset-radio-defaults');
+  assert.equal(resetBtn._l.some((x) => x.t === 'click'), true, '电台恢复默认设置按钮必须绑定 click 事件');
 
   const numInt = doc.getElementById('val-radiointerval');
   numInt.value = '99'; numInt.dispatchEvent({ type: 'change' });
@@ -238,7 +250,7 @@ test('radio-settings-ui: 通过 shell-router 导航关闭与控件绑定且无�
 
   radioSetUi.openRadioSettingsView({ from: 'radio' });
   assert.equal(getCurrentRoute()?.routeId, 'overlay:set-radio');
-  assert.equal(doc.getElementById('fx-header-title').textContent, '先约电台');
+  assert.equal(doc.getElementById('fx-header-title').textContent, '电台设置');
   assert.equal(radioSetUi.isRadioSettingsOverlayOpen(), true);
   assert.equal(radioSetUi.closeRadioSettingsOverlay(), true);
   assert.notEqual(getCurrentRoute()?.routeId, 'overlay:set-radio');

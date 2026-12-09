@@ -4,12 +4,13 @@
  */
 
 import { escHtml, asElement, isImgElement, DisposableStore } from '../../../shared/utils/dom.js';
-import { AFF_THRESHOLD } from '../data/cg-embedded-map.js';
-import { getHostDoc, getJQ } from '../core/host-env.js';
+import { AFF_THRESHOLD, LS_UNLOCK, LS_VIRTUAL } from '../data/cg-embedded-map.js';
+import { getHostDoc, getHostWin, getJQ, apiGetVariables } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
 import {
-  cgState, imgUrl, getCgCached, clearCgImgCache, readCheatUnlock, writeCheatUnlock, isSceneUnlocked,
-  getCharStats, isPreviewOpen, unlockAllForCharacter, closePreviewForCharacter, matchCGCharacter, getAffection, checkCgUpdates,
+  cgState, cacheEpoch, uKey, imgUrl, getCgCached, clearCgImgCache, readCheatUnlock, writeCheatUnlock,
+  isSceneUnlocked, getCharStats, isPreviewOpen, unlockAllForCharacter, closePreviewForCharacter,
+  matchCGCharacter, getAffection, checkCgUpdates,
 } from '../core/cg-store.js';
 import { openTerminalPanel } from './shell-layout.js';
 import { setHeaderState } from './shell/shell-header.js';
@@ -17,6 +18,88 @@ import { bindHorizontalDragScroll } from './kit/gestures.js';
 import { bindToggleSearchBar } from './kit/overlay.js';
 import { renderEmptyState } from './kit/list-widgets.js';
 import { showToast } from './kit/toast.js';
+
+const CG_TAB_BLOB_CACHE_LIMIT = 40;
+const memBlobCache = new Map();
+let [gridHydrateGen, chipScrollRafId] = [0, 0];
+
+const getRafHost = () => { const hw = getHostWin(); return typeof hw?.requestAnimationFrame === 'function' ? hw : globalThis; };
+const cancelChipScrollRaf = () => {
+  if (!chipScrollRafId) return;
+  try { getRafHost().cancelAnimationFrame?.(chipScrollRafId); } catch { /* ignore */ }
+  chipScrollRafId = 0;
+};
+
+function memBlobCacheGet(url, epoch = cacheEpoch()) {
+  const key = `${epoch}:${url}`;
+  const val = memBlobCache.get(key);
+  if (!val) return '';
+  memBlobCache.delete(key);
+  memBlobCache.set(key, val);
+  return val;
+}
+
+function memBlobCacheSet(url, val, epoch = cacheEpoch()) {
+  if (!url || typeof val !== 'string' || !val.startsWith('blob:')) return;
+  const key = `${epoch}:${url}`;
+  if (memBlobCache.has(key)) memBlobCache.delete(key);
+  memBlobCache.set(key, val);
+  while (memBlobCache.size > CG_TAB_BLOB_CACHE_LIMIT) memBlobCache.delete(memBlobCache.keys().next().value);
+}
+
+function scheduleActiveChipScroll(tabsEl) {
+  cancelChipScrollRaf();
+  const host = getRafHost();
+  if (typeof host.requestAnimationFrame !== 'function') return;
+  chipScrollRafId = host.requestAnimationFrame(() => {
+    chipScrollRafId = 0;
+    if (!tabsEl.isConnected) return;
+    const activeChip = Array.from(tabsEl.querySelectorAll('.cg-chip')).find((el) => /** @type {HTMLElement} */ (el).dataset.char === cgState.curChar);
+    if (!activeChip) return;
+    const [tr, vr] = [activeChip.getBoundingClientRect(), tabsEl.getBoundingClientRect()];
+    if (vr.width > 0 && (tr.left < vr.left || tr.right > vr.right)) {
+      try { activeChip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch { activeChip.scrollIntoView(true); }
+    }
+  });
+}
+
+function readCgTabSnapshot() {
+  try {
+    const v = apiGetVariables({ type: 'chat' });
+    if (v && typeof v === 'object') {
+      cgState.cheatUnlock = Boolean(v.cg_cheat_unlock);
+      return {
+        real: v[LS_UNLOCK] && typeof v[LS_UNLOCK] === 'object' ? v[LS_UNLOCK] : {},
+        virt: v[LS_VIRTUAL] && typeof v[LS_VIRTUAL] === 'object' ? v[LS_VIRTUAL] : {},
+        cheat: cgState.cheatUnlock,
+      };
+    }
+  } catch { /* ignore */ }
+  return { real: {}, virt: {}, cheat: Boolean(cgState.cheatUnlock) };
+}
+
+function getFilteredSortedChars(allChars) {
+  const q = cgState.searchQuery;
+  const list = q ? allChars.filter((c) => c.includes(q) || ((cgState.cgMap.角色[c]?.触发词) || [c]).join('').includes(q)) : allChars.slice();
+  return list.sort((a, b) => getAffection(b) - getAffection(a));
+}
+
+function applyOptimisticVirtSnapshot(snapshot, charName, wantOpen) {
+  const info = cgState.cgMap.角色?.[charName];
+  if (!info) return;
+  const virt = { ...(snapshot.virt || {}) };
+  const limit = cgState.cgMap.编号上限 || 2;
+  for (const form of info.形态 || []) {
+    for (const cat of ['SFW', 'NSFW']) {
+      const k = uKey(charName, form, cat);
+      if (!wantOpen) { delete virt[k]; continue; }
+      const row = { ...(virt[k] || {}) };
+      for (const s of cgState.cgMap.场景?.[cat] || []) if (!row[s]) row[s] = limit;
+      virt[k] = row;
+    }
+  }
+  snapshot.virt = virt;
+}
 
 function syncCgHeader() {
   if (uiState.activeRootTab !== 'cg' || uiState.activeOverlayView || !uiHooks.isPanelVisible?.()) return;
@@ -28,157 +111,147 @@ function syncCgHeader() {
   });
 }
 
-async function hydrateGridThumbnails() {
-  const doc = getHostDoc();
-  if (!doc) return;
-  for (const node of doc.querySelectorAll('#cg-grid img[data-cg-src]')) {
-    const img = /** @type {HTMLImageElement} */ (node);
-    const url = img.dataset.cgSrc;
-    if (!url || url.startsWith('data:')) continue;
-    const cached = await getCgCached(url);
-    if (cached && img.isConnected && img.src !== cached) img.src = cached;
-  }
+async function resolveAndApplyImgSrc(img, url, epoch = cacheEpoch(), fallbackToUrl = false, gen = gridHydrateGen) {
+  const cached = await getCgCached(url);
+  if (gen !== gridHydrateGen || !img.isConnected) return;
+  if (cached) memBlobCacheSet(url, cached, epoch);
+  const nextSrc = cached || (fallbackToUrl ? url : '');
+  if (nextSrc && img.src !== nextSrc) img.src = nextSrc;
 }
 
-function buildModePanelHtml(allChars, chars) {
+async function hydrateGridThumbnails(epoch = cacheEpoch()) {
+  const doc = getHostDoc();
+  if (!doc) return;
+  const gen = ++gridHydrateGen;
+  await Promise.all(Array.from(doc.querySelectorAll('#cg-grid img[data-cg-src]')).map((node) => {
+    const img = /** @type {HTMLImageElement} */ (node);
+    const url = img.dataset.cgSrc;
+    if (!url || url.startsWith('data:') || (img.src.startsWith('blob:') && memBlobCacheGet(url, epoch) === img.src)) return null;
+    return resolveAndApplyImgSrc(img, url, epoch, false, gen);
+  }));
+}
+
+function buildModePanelHtml(allChars, chars, snapshot) {
   const noMatchHtml = renderEmptyState({ desc: '无匹配角色', className: 'cg-empty', compact: true });
   const moreTipHtml = chars.length ? '<div class="cg-more-tip">更多角色持续更新中……</div>' : '';
   const isProg = cgState.curMode === 'progress';
   let headHtml = '';
   if (isProg) {
     let [tu, tt] = [0, 0];
-    for (const c of allChars) { const s = getCharStats(c); tu += s.已解锁; tt += s.总数; }
+    for (const c of allChars) { const s = getCharStats(c, snapshot.real); tu += s.已解锁; tt += s.总数; }
     const pct = tt > 0 ? Math.round((tu / tt) * 100) : 0;
     headHtml = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-chart-simple"></i> 原解锁进度</span><span class="cg-panel-pct">${pct}%</span><span class="cg-panel-sub">${tu}/${tt} 场景</span><i class="fa-solid fa-chevron-right cg-panel-arrow"></i></div>`;
   } else {
-    let opened = 0;
-    for (const c of allChars) if (isPreviewOpen(c)) opened++;
+    const opened = allChars.filter((c) => isPreviewOpen(c, snapshot.virt)).length;
     headHtml = `<div class="cg-panel-bar" id="cg-panel-bar"><span class="cg-panel-title"><i class="fa-solid fa-key"></i> 满好感解锁</span><span class="cg-panel-sub">已开 ${opened} 人 · 好感≥${AFF_THRESHOLD}</span><i class="fa-solid fa-chevron-right cg-panel-arrow"></i></div>`;
   }
   const rowsHtml = chars.length ? chars.map((c) => {
-    const [s, aff] = [getCharStats(c), getAffection(c)];
+    const [s, aff] = [getCharStats(c, snapshot.real), getAffection(c)];
     if (isProg) {
       const cp = s.总数 > 0 ? Math.round((s.已解锁 / s.总数) * 100) : 0;
       return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-aff"><i class="fa-solid fa-heart"></i> ${aff}</span><span class="cg-char-bar"><i style="width:${cp}%"></i></span><span class="cg-char-num">${s.已解锁}/${s.总数}</span></div>`;
     }
-    const [canUnlock, open] = [aff >= AFF_THRESHOLD, isPreviewOpen(c)];
+    const [canUnlock, open] = [aff >= AFF_THRESHOLD, isPreviewOpen(c, snapshot.virt)];
     return `<div class="cg-char-row" data-char="${escHtml(c)}"><span class="cg-char-name">${escHtml(c)}</span><span class="cg-char-num">原解锁 ${s.已解锁}/${s.总数}</span><span class="cg-aff-badge${canUnlock ? ' hi' : ' lo'}"><i class="fa-solid fa-heart"></i> ${aff}</span><i class="cg-prev-ic fa-solid ${canUnlock ? 'fa-lock-open' : 'fa-lock'}" title="${canUnlock ? '满好感解锁' : '好感度不足，无法开启'}"></i><label class="cg-toggle" title="${open ? '关闭满好感解锁' : canUnlock ? '开启满好感解锁' : '好感度不足，无法开启'}"><input type="checkbox" data-char="${escHtml(c)}" ${open ? 'checked' : ''} ${canUnlock || open ? '' : 'disabled'}><span class="cg-slider"></span></label></div>`;
   }).join('') : noMatchHtml;
   return `${headHtml}<div class="cg-panel-drawer"><div class="cg-panel-drawer-inner"><div class="cg-char-list">${rowsHtml}${moreTipHtml}</div></div></div>`;
 }
 
+function syncModeSegButtons(doc) {
+  doc.querySelectorAll('#cg-mode-seg button').forEach((b) => /** @type {HTMLElement} */ (b).classList.toggle('active', /** @type {HTMLElement} */ (b).dataset.mode === cgState.curMode));
+}
+
+function renderModePanelSection(doc, allChars, chars, snapshot) {
+  const panel = doc.getElementById('cg-mode-panel');
+  if (!panel) return;
+  syncModeSegButtons(doc);
+  const prevList = cgState.panelExpanded ? panel.querySelector('.cg-char-list') : null;
+  const listScroll = prevList ? prevList.scrollTop : 0;
+  panel.innerHTML = buildModePanelHtml(allChars, chars, snapshot);
+  panel.classList.toggle('is-open', Boolean(cgState.panelExpanded));
+  const listAfter = panel.querySelector('.cg-char-list');
+  if (listAfter && listScroll) listAfter.scrollTop = listScroll;
+}
+
+function renderCgGridSection(doc, snapshot) {
+  const grid = doc.getElementById('cg-grid');
+  if (!grid) return;
+  const [max, epoch] = [cgState.cgMap.编号上限 || 2, cacheEpoch()];
+  const sepHtml = (tag) => `<div class="cg-sep"><span class="cg-sep-line"></span><span class="cg-sep-tag">${tag}</span><span class="cg-sep-line"></span></div>`;
+  const sectionHtml = (cat) => (cgState.cgMap.场景[cat] || []).map((s) => {
+    if (!isSceneUnlocked(cgState.curChar, cgState.curForm, cat, s, snapshot)) {
+      return `<div class="cg-item locked"><i class="fa-solid fa-lock"></i><span>locked</span><div class="cg-item-label">${escHtml(s)}</div></div>`;
+    }
+    const url = imgUrl(cgState.curChar, cgState.curForm, cat, s, 1);
+    const src = memBlobCacheGet(url, epoch) || url;
+    return `<div class="cg-item unlocked" data-char="${escHtml(cgState.curChar)}" data-form="${escHtml(cgState.curForm)}" data-cat="${cat}" data-scene="${escHtml(s)}" data-n="1"><img data-cg-src="${escHtml(url)}" src="${escHtml(src)}" alt="${escHtml(s)}" loading="lazy" decoding="async">${max > 1 ? `<div class="cg-switch">1/${max}</div>` : ''}<div class="cg-item-label">${escHtml(s)}</div></div>`;
+  }).join('');
+  const gridKey = `${cgState.curChar || ''}::${cgState.curForm || ''}`;
+  const gridChanged = grid.dataset.cgRenderKey !== gridKey;
+  grid.dataset.cgRenderKey = gridKey;
+  const hasScenes = ((cgState.cgMap.场景?.SFW?.length || 0) + (cgState.cgMap.场景?.NSFW?.length || 0)) > 0;
+  grid.innerHTML = hasScenes ? (sepHtml('SFW') + sectionHtml('SFW') + sepHtml('NSFW') + sectionHtml('NSFW')) : renderEmptyState({ desc: '暂无场景', className: 'cg-empty', compact: true });
+  grid.classList.toggle('cg-grid-anim', gridChanged);
+  hydrateGridThumbnails(epoch);
+}
+
+function refreshModePanelScoped(doc, { charName = '', wantOpen = false } = {}) {
+  const allChars = cgState.characters || Object.keys(cgState.cgMap.角色 || {});
+  const chars = getFilteredSortedChars(allChars);
+  if (!cgState.curChar || !chars.length) { renderCgTab(); return; }
+  const snapshot = readCgTabSnapshot();
+  if (charName) applyOptimisticVirtSnapshot(snapshot, charName, wantOpen);
+  renderModePanelSection(doc, allChars, chars, snapshot);
+  if (charName && charName === cgState.curChar && !snapshot.cheat) renderCgGridSection(doc, snapshot);
+}
+
 export function renderCgTab() {
   const doc = getHostDoc();
   if (!doc || !doc.getElementById('fx-view-cg')) return;
-
-  try { cgState.cheatUnlock = readCheatUnlock(); } catch { /* ignore */ }
+  const snapshot = readCgTabSnapshot();
+  const cheatSwitch = /** @type {HTMLInputElement | null} */ (doc.getElementById('cg-cheat-switch'));
+  if (cheatSwitch) cheatSwitch.checked = cgState.cheatUnlock;
   const allChars = cgState.characters || Object.keys(cgState.cgMap.角色 || {});
   if (!cgState.curChar) cgState.curChar = allChars[0] || null;
   if (!cgState.curChar) return;
-
-  doc.querySelectorAll('#cg-mode-seg button').forEach((b) => {
-    const btn = /** @type {HTMLElement} */ (b);
-    btn.classList.toggle('active', btn.dataset.mode === cgState.curMode);
-  });
-
-  const q = cgState.searchQuery;
-  const chars = (q
-    ? allChars.filter((c) => {
-        const trigs = ((cgState.cgMap.角色[c]?.触发词) || [c]).join('');
-        return c.includes(q) || trigs.includes(q);
-      })
-    : allChars.slice()
-  ).sort((a, b) => getAffection(b) - getAffection(a));
+  const chars = getFilteredSortedChars(allChars);
   if (!chars.includes(cgState.curChar)) cgState.curChar = chars.length ? chars[0] : null;
-
-  const tabsShell = doc.getElementById('cg-char-tabs-shell');
-  const tabsEl = doc.getElementById('cg-char-tabs');
-  const expandBtn = doc.getElementById('cg-char-tabs-expand');
-  const contribEl = doc.getElementById('cg-contrib');
-  const ft = doc.getElementById('cg-form-tabs');
-  const panel = doc.getElementById('cg-mode-panel');
-  const grid = doc.getElementById('cg-grid');
+  const [tabsShell, tabsEl, expandBtn] = [doc.getElementById('cg-char-tabs-shell'), doc.getElementById('cg-char-tabs'), doc.getElementById('cg-char-tabs-expand')];
+  const [contribEl, ft, panel, grid] = [doc.getElementById('cg-contrib'), doc.getElementById('cg-form-tabs'), doc.getElementById('cg-mode-panel'), doc.getElementById('cg-grid')];
   if (!tabsEl || !ft || !panel || !grid) return;
 
   if (!cgState.curChar) {
+    syncModeSegButtons(doc);
     const emptyHtml = renderEmptyState({ desc: '没有匹配的角色', className: 'cg-empty', compact: true });
-    tabsEl.innerHTML = '';
+    tabsEl.innerHTML = ''; ft.innerHTML = ''; ft.style.display = 'none';
     if (expandBtn) expandBtn.style.display = 'none';
     tabsShell?.classList.remove('is-expanded');
     if (contribEl) { contribEl.style.display = 'none'; contribEl.innerHTML = ''; }
-    ft.innerHTML = '';
-    ft.style.display = 'none';
-    panel.innerHTML = emptyHtml;
-    grid.innerHTML = emptyHtml;
+    panel.innerHTML = emptyHtml; grid.innerHTML = emptyHtml;
     syncCgHeader();
     return;
   }
 
   const info = cgState.cgMap.角色[cgState.curChar];
   if (!cgState.curForm || !(info.形态 || []).includes(cgState.curForm)) cgState.curForm = (info.形态 || ['默认'])[0];
-
-  const listScroll = (panel.querySelector('.cg-char-list') || { scrollTop: 0 }).scrollTop;
-  panel.innerHTML = buildModePanelHtml(allChars, chars);
-  panel.classList.toggle('is-open', Boolean(cgState.panelExpanded));
-  const listAfter = panel.querySelector('.cg-char-list');
-  if (listAfter && listScroll) listAfter.scrollTop = listScroll;
-
+  renderModePanelSection(doc, allChars, chars, snapshot);
   tabsEl.innerHTML = chars.map((c) => `<button type="button" class="cg-chip${c === cgState.curChar ? ' active' : ''}" data-char="${escHtml(c)}" draggable="false">${escHtml(c)}</button>`).join('');
   if (expandBtn) {
     expandBtn.style.display = chars.length > 3 ? 'inline-flex' : 'none';
     expandBtn.title = uiState.cgCharTabsExpanded ? '收起角色列表' : `展开全部角色（共 ${chars.length} 位）`;
   }
   tabsShell?.classList.toggle('is-expanded', Boolean(uiState.cgCharTabsExpanded && chars.length > 3));
-
-  let activeChip = null;
-  tabsEl.querySelectorAll('.cg-chip').forEach((el) => { if (/** @type {HTMLElement} */ (el).dataset.char === cgState.curChar) activeChip = el; });
-  if (activeChip) {
-    const [tr, vr] = [activeChip.getBoundingClientRect(), tabsEl.getBoundingClientRect()];
-    if (vr.width > 0 && (tr.left < vr.left || tr.right > vr.right)) {
-      try { activeChip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch { activeChip.scrollIntoView(true); }
-    }
-  }
-
+  scheduleActiveChipScroll(tabsEl);
   const contribs = (info.贡献人 || []).filter(Boolean);
   if (contribEl) {
-    if (contribs.length) {
-      contribEl.style.display = '';
-      contribEl.innerHTML = '<span class="cg-contrib-label"><i class="fa-solid fa-palette"></i> 贡献者：</span>' +
-        contribs.map((n) => `<span class="cg-contrib-name">${escHtml(n)}</span>`).join('<span class="cg-contrib-dot">·</span>');
-    } else {
-      contribEl.style.display = 'none';
-      contribEl.innerHTML = '';
-    }
+    contribEl.style.display = contribs.length ? '' : 'none';
+    contribEl.innerHTML = contribs.length ? '<span class="cg-contrib-label"><i class="fa-solid fa-palette"></i> 贡献者：</span>' + contribs.map((n) => `<span class="cg-contrib-name">${escHtml(n)}</span>`).join('<span class="cg-contrib-dot">·</span>') : '';
   }
-
   const forms = info.形态 || ['默认'];
   ft.style.display = forms.length > 1 ? '' : 'none';
   ft.innerHTML = forms.map((f) => `<button type="button" class="cg-chip${f === cgState.curForm ? ' active' : ''}" data-form="${escHtml(f)}" draggable="false">${escHtml(f)}</button>`).join('');
-
-  const max = cgState.cgMap.编号上限 || 2;
-  const sepHtml = (tag) => `<div class="cg-sep"><span class="cg-sep-line"></span><span class="cg-sep-tag">${tag}</span><span class="cg-sep-line"></span></div>`;
-  const sectionHtml = (cat) => (cgState.cgMap.场景[cat] || []).map((s) => {
-    if (!isSceneUnlocked(cgState.curChar, cgState.curForm, cat, s)) {
-      return `<div class="cg-item locked"><i class="fa-solid fa-lock"></i><span>locked</span><div class="cg-item-label">${escHtml(s)}</div></div>`;
-    }
-    const url = imgUrl(cgState.curChar, cgState.curForm, cat, s, 1);
-    return `<div class="cg-item unlocked" data-char="${escHtml(cgState.curChar)}" data-form="${escHtml(cgState.curForm)}" data-cat="${cat}" data-scene="${escHtml(s)}" data-n="1"><img data-cg-src="${escHtml(url)}" src="${escHtml(url)}" alt="${escHtml(s)}" loading="lazy">${max > 1 ? `<div class="cg-switch">1/${max}</div>` : ''}<div class="cg-item-label">${escHtml(s)}</div></div>`;
-  }).join('');
-
-  const gridKey = `${cgState.curChar || ''}::${cgState.curForm || ''}`;
-  const gridChanged = grid.dataset.cgRenderKey !== gridKey;
-  grid.dataset.cgRenderKey = gridKey;
-  const hasScenes = ((cgState.cgMap.场景?.SFW?.length || 0) + (cgState.cgMap.场景?.NSFW?.length || 0)) > 0;
-  grid.innerHTML = hasScenes
-    ? (sepHtml('SFW') + sectionHtml('SFW') + sepHtml('NSFW') + sectionHtml('NSFW'))
-    : renderEmptyState({ desc: '暂无场景', className: 'cg-empty', compact: true });
-  if (gridChanged) {
-    grid.classList.remove('cg-grid-anim');
-    void grid.offsetWidth;
-    grid.classList.add('cg-grid-anim');
-  }
+  renderCgGridSection(doc, snapshot);
   syncCgHeader();
-  hydrateGridThumbnails();
 }
 
 export function openCGGallery(charName) {
@@ -187,20 +260,18 @@ export function openCGGallery(charName) {
 }
 
 export function bindCgTabEvents(disposables) {
-  const p$ = getJQ();
-  const doc = getHostDoc();
+  const [p$, doc] = [getJQ(), getHostDoc()];
   if (!p$ || !doc) return;
   const store = disposables || new DisposableStore();
-
+  store.add(() => { cancelChipScrollRaf(); memBlobCache.clear(); gridHydrateGen++; });
   cgState.cheatUnlock = readCheatUnlock();
   if (cgState.cheatUnlock) { p$('#cg-cheat-row').css('display', 'flex'); p$('#cg-cheat-switch').prop('checked', true); }
 
   store.listen(doc.getElementById('cg-check-update'), 'click', (e) => { e.stopPropagation(); checkCgUpdates(); });
-  store.listen(doc.getElementById('cg-clear-cache'), 'click', (e) => { e.stopPropagation(); clearCgImgCache(); });
-
+  store.listen(doc.getElementById('cg-clear-cache'), 'click', (e) => { e.stopPropagation(); memBlobCache.clear(); clearCgImgCache(); });
   bindToggleSearchBar({
     btnSel: '#cg-header-search-btn', barSel: '#cg-search-bar', inputSel: '#cg-search-input', clearSel: '#cg-search-clear',
-    focusDelay: 40, onToggle: () => syncCgHeader(),
+    focusDelay: 40, disposables: store, onToggle: () => syncCgHeader(),
     onSearch: (raw) => {
       const v = String(raw || '').replace(/\s+/g, '').toLowerCase();
       if (v === '上上下下左右左右ba' || v === '↑↑↓↓←→←→ba' || v === 'ssxxzyzyba' || v === 'uuddlrlrba') {
@@ -218,15 +289,15 @@ export function bindCgTabEvents(disposables) {
     cgState.cheatUnlock = Boolean(this.checked);
     await writeCheatUnlock(cgState.cheatUnlock);
     showToast(cgState.cheatUnlock ? '已开启作弊模式：全部 CG 已解锁' : '已关闭作弊模式', { type: cgState.cheatUnlock ? 'success' : 'info' });
-    renderCgTab();
+    if (cgState.curChar) renderCgGridSection(doc, readCgTabSnapshot());
+    else renderCgTab();
     if (!cgState.cheatUnlock) p$('#cg-cheat-row').hide();
   });
-
   store.listen(doc.getElementById('cg-mode-seg'), 'click', (e) => {
-    const btn = asElement(e.target)?.closest?.('button');
-    if (!btn) return;
-    cgState.curMode = btn.getAttribute('data-mode') || 'progress';
-    renderCgTab();
+    const nextMode = asElement(e.target)?.closest?.('button')?.getAttribute('data-mode');
+    if (!nextMode || nextMode === cgState.curMode) return;
+    cgState.curMode = nextMode;
+    refreshModePanelScoped(doc);
   });
 
   const modePanelEl = doc.getElementById('cg-mode-panel');
@@ -234,23 +305,18 @@ export function bindCgTabEvents(disposables) {
     const t = asElement(e.target);
     if (!t) return;
     if (t.closest('#cg-panel-bar')) { cgState.panelExpanded = !cgState.panelExpanded; modePanelEl.classList.toggle('is-open', cgState.panelExpanded); return; }
-    const row = t.closest('.cg-char-row');
-    const c = row && !t.closest('.cg-toggle') ? row.getAttribute('data-char') : null;
+    const c = !t.closest('.cg-toggle') ? t.closest('.cg-char-row')?.getAttribute('data-char') : null;
     if (c && cgState.cgMap.角色[c]) { cgState.curChar = c; cgState.curForm = (cgState.cgMap.角色[c].形态 || ['默认'])[0]; renderCgTab(); }
   });
   store.listen(modePanelEl, 'change', (e) => {
     const input = /** @type {HTMLInputElement | null} */ (asElement(e.target)?.closest?.('.cg-toggle input'));
     const c = input?.getAttribute('data-char');
     if (!input || !c) return;
-    if (input.checked) {
-      if (getAffection(c) < AFF_THRESHOLD) { input.checked = false; showToast(`${c} 的好感度不足 ${AFF_THRESHOLD}，无法开启`, { type: 'warning' }); return; }
-      unlockAllForCharacter(c, true);
-      showToast(`已开启 ${c} 的满好感解锁`, { type: 'success' });
-    } else {
-      closePreviewForCharacter(c);
-      showToast(`已关闭 ${c} 的满好感解锁`, { type: 'info' });
-    }
-    renderCgTab();
+    const wantOpen = Boolean(input.checked);
+    if (wantOpen && getAffection(c) < AFF_THRESHOLD) { input.checked = false; showToast(`${c} 的好感度不足 ${AFF_THRESHOLD}，无法开启`, { type: 'warning' }); return; }
+    if (wantOpen) unlockAllForCharacter(c, true); else closePreviewForCharacter(c);
+    showToast(`已${wantOpen ? '开启' : '关闭'} ${c} 的满好感解锁`, { type: wantOpen ? 'success' : 'info' });
+    refreshModePanelScoped(doc, { charName: c, wantOpen });
   });
 
   store.listen(doc.getElementById('cg-char-tabs-expand'), 'click', (e) => {
@@ -259,7 +325,6 @@ export function bindCgTabEvents(disposables) {
     doc.getElementById('cg-char-tabs-shell')?.classList.toggle('is-expanded', uiState.cgCharTabsExpanded);
     doc.getElementById('cg-char-tabs-expand')?.setAttribute('title', uiState.cgCharTabsExpanded ? '收起角色列表' : '展开全部角色');
   });
-
   const [charTabsEl, formTabsEl] = [doc.getElementById('cg-char-tabs'), doc.getElementById('cg-form-tabs')];
   store.listen(charTabsEl, 'click', (e) => {
     const c = asElement(e.target)?.closest?.('.cg-chip')?.getAttribute('data-char');
@@ -268,35 +333,43 @@ export function bindCgTabEvents(disposables) {
     if (uiState.cgCharTabsExpanded) { uiState.cgCharTabsExpanded = false; doc.getElementById('cg-char-tabs-shell')?.classList.remove('is-expanded'); }
     renderCgTab();
   });
-  store.listen(formTabsEl, 'click', (e) => {
-    const chip = asElement(e.target)?.closest?.('.cg-chip');
-    if (chip) { cgState.curForm = chip.getAttribute('data-form') || '默认'; renderCgTab(); }
-  });
-  bindHorizontalDragScroll(charTabsEl, store);
-  bindHorizontalDragScroll(formTabsEl, store);
+  store.listen(formTabsEl, 'click', (e) => { const f = asElement(e.target)?.closest?.('.cg-chip')?.getAttribute('data-form'); if (f) { cgState.curForm = f; renderCgTab(); } });
+  bindHorizontalDragScroll(charTabsEl, store); bindHorizontalDragScroll(formTabsEl, store);
 
   const gridEl = doc.getElementById('cg-grid');
-  if (gridEl) {
-    store.listen(gridEl, 'error', (e) => { if (isImgElement(e.target)) e.target.style.opacity = '0.15'; }, true);
-    store.listen(gridEl, 'click', (e) => {
-      const t = asElement(e.target);
-      if (!t) return;
-      const sw = t.closest('.cg-switch');
-      if (sw) {
-        e.stopPropagation();
-        const item = sw.closest('.cg-item');
-        if (!item) return;
-        const max = cgState.cgMap.编号上限 || 2;
-        const n = (parseInt(item.getAttribute('data-n') || '1', 10) >= max) ? 1 : parseInt(item.getAttribute('data-n') || '1', 10) + 1;
-        item.setAttribute('data-n', String(n));
-        const url = imgUrl(item.getAttribute('data-char'), item.getAttribute('data-form'), item.getAttribute('data-cat'), item.getAttribute('data-scene'), n);
-        const img = item.querySelector('img');
-        if (img) getCgCached(url).then((c) => { if (img.isConnected) img.src = c || url; });
-        sw.textContent = `${n}/${max}`;
-        return;
-      }
-      const card = t.closest('.cg-item.unlocked');
-      if (card) uiHooks.showCgViewer(imgUrl(card.getAttribute('data-char'), card.getAttribute('data-form'), card.getAttribute('data-cat'), card.getAttribute('data-scene'), parseInt(card.getAttribute('data-n') || '1', 10) || 1));
-    });
-  }
+  if (!gridEl) return;
+  const handleSwitch = (sw) => {
+    const item = sw.closest('.cg-item');
+    if (!item) return;
+    const max = cgState.cgMap.编号上限 || 2;
+    const n = (parseInt(item.getAttribute('data-n') || '1', 10) >= max) ? 1 : parseInt(item.getAttribute('data-n') || '1', 10) + 1;
+    item.setAttribute('data-n', String(n));
+    const url = imgUrl(item.getAttribute('data-char'), item.getAttribute('data-form'), item.getAttribute('data-cat'), item.getAttribute('data-scene'), n);
+    const img = item.querySelector('img');
+    if (img) {
+      img.dataset.cgSrc = url; delete img.dataset.cgBlobFallback;
+      const memHit = memBlobCacheGet(url);
+      if (memHit) img.src = memHit; else resolveAndApplyImgSrc(img, url, cacheEpoch(), true);
+    }
+    sw.textContent = `${n}/${max}`;
+  };
+  store.listen(gridEl, 'error', (e) => {
+    if (!isImgElement(e.target)) return;
+    const [img, cgSrc] = [e.target, e.target.dataset.cgSrc];
+    if (cgSrc && img.src.startsWith('blob:') && img.dataset.cgBlobFallback !== '1') {
+      img.dataset.cgBlobFallback = '1';
+      memBlobCache.delete(`${cacheEpoch()}:${cgSrc}`);
+      resolveAndApplyImgSrc(img, cgSrc, cacheEpoch(), true).catch(() => { if (img.isConnected) img.src = cgSrc; });
+      return;
+    }
+    img.style.opacity = '0.15';
+  }, true);
+  store.listen(gridEl, 'click', (e) => {
+    const t = asElement(e.target);
+    if (!t) return;
+    const sw = t.closest('.cg-switch');
+    if (sw) { e.stopPropagation(); handleSwitch(sw); return; }
+    const card = t.closest('.cg-item.unlocked');
+    if (card) uiHooks.showCgViewer(imgUrl(card.getAttribute('data-char'), card.getAttribute('data-form'), card.getAttribute('data-cat'), card.getAttribute('data-scene'), parseInt(card.getAttribute('data-n') || '1', 10) || 1));
+  });
 }

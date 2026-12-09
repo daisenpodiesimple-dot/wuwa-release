@@ -7,6 +7,7 @@ import { asElement, isImgElement } from '../../../shared/utils/dom.js';
 import { getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getHostWin, getHostDoc, getPlayerName, apiGetChatMessages } from './host-env.js';
 import { uiHooks } from './state.js';
+import { fnv1aHex } from './services/text-id-kit.js';
 import { cgState } from './cg-store.js';
 import { getFxGlobalConfig, getFxUserProfile } from './storage-config.js';
 import { fxEmojiImgLoadHandler, fxEmojiImgErrorHandler, fxEmojiManualRetry } from './emoji-system.js';
@@ -102,11 +103,21 @@ function resolveSlotModel(slotEl, statData, playerName, baseTimeStr) {
   };
 }
 
-export function renderAllMainlineSmsCards(force = false) {
+const floorSigCache = new WeakMap();
+const dirtyMesSet = new Set();
+let activeChatObserver = null;
+let isApplyingSmsDom = false;
+
+function computeFloorSig(textEl, mesId, theme, useRichCard, userAvatar) {
+  const rawText = textEl.textContent || '';
+  return `${mesId}|${theme}|${useRichCard ? 1 : 0}|${userAvatar}|${textEl.childElementCount}|${rawText.length}|${fnv1aHex(rawText)}`;
+}
+
+function renderSmsFloors(floors, force = false) {
+  if (!floors || floors.length === 0) return;
   try {
     const doc = getHostDoc();
     if (!doc || !doc.body) return;
-    const chatEl = doc.getElementById('chat') || doc.body;
     const useRichCard = getFxGlobalConfig().mainline_linkage?.inline_card !== false;
     const theme = cgState.theme === 'dark' ? 'dark' : 'light';
     const playerName = getPlayerName();
@@ -114,43 +125,98 @@ export function renderAllMainlineSmsCards(force = false) {
     const nowParsed = fxParseGameTime(nowTimeStr);
     const userAvatar = getFxUserProfile().avatar || '';
 
-    chatEl.querySelectorAll('.mes[mesid]').forEach((mesEl) => {
-      const textEl = mesEl.querySelector('.mes_text');
-      if (!textEl) return;
-      upgradeRawFxMsgNodes(textEl, doc);
-      upgradeRawEconomyNodes(textEl, doc, theme);
-      textEl.querySelectorAll('[data-fx-econ]').forEach((el) => el.setAttribute('data-fx-theme', theme));
-      const slots = Array.from(textEl.querySelectorAll('[data-fx-sms="slot"]'));
-      if (slots.length === 0) return;
+    isApplyingSmsDom = true;
+    try {
+      for (const mesEl of floors) {
+        if (!mesEl || mesEl.isConnected === false) continue;
+        const textEl = mesEl.querySelector('.mes_text');
+        if (!textEl) continue;
 
-      const mesId = parseInt(mesEl.getAttribute('mesid') || '-1', 10);
-      let statData = null;
-      if (mesId >= 0) {
-        try {
-          statData = extractFloorStatData(apiGetChatMessages(mesId, { role: 'all', hide_state: 'all', include_swipes: false })?.[0]);
-        } catch { /* ignore */ }
-      }
-      const floorBaseTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || nowTimeStr;
-      const items = slots.map((s) => {
-        if (force) invalidateRenderedSlot(s);
-        return resolveSlotModel(s, statData, playerName, floorBaseTime);
-      }).filter(Boolean);
-      if (items.length === 0) return;
+        const mesId = parseInt(mesEl.getAttribute('mesid') || '-1', 10);
+        const preSig = computeFloorSig(textEl, mesId, theme, useRichCard, userAvatar);
+        const cachedSig = floorSigCache.get(mesEl) || mesEl.dataset?.fxSmsFloorSig || '';
+        if (!force && cachedSig === preSig) continue;
 
-      const groups = [];
-      for (const item of items) {
-        const lastGrp = groups[groups.length - 1];
-        const prev = lastGrp ? lastGrp[lastGrp.length - 1] : null;
-        if (useRichCard && prev && prev.counterpartKey === item.counterpartKey && isDirectlyAdjacent(prev.node, item.node)) {
-          lastGrp.push(item);
-        } else {
-          groups.push([item]);
+        upgradeRawFxMsgNodes(textEl, doc);
+        upgradeRawEconomyNodes(textEl, doc, theme);
+        textEl.querySelectorAll('[data-fx-econ]').forEach((el) => el.setAttribute('data-fx-theme', theme));
+        const slots = Array.from(textEl.querySelectorAll('[data-fx-sms="slot"]'));
+
+        if (slots.length > 0) {
+          let statData = null;
+          if (mesId >= 0) {
+            try {
+              statData = extractFloorStatData(apiGetChatMessages(mesId, { role: 'all', hide_state: 'all', include_swipes: false })?.[0]);
+            } catch { /* ignore */ }
+          }
+          const floorBaseTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || nowTimeStr;
+          const items = slots.map((s) => {
+            if (force) invalidateRenderedSlot(s);
+            return resolveSlotModel(s, statData, playerName, floorBaseTime);
+          }).filter(Boolean);
+
+          if (items.length > 0) {
+            const groups = [];
+            for (const item of items) {
+              const lastGrp = groups[groups.length - 1];
+              const prev = lastGrp ? lastGrp[lastGrp.length - 1] : null;
+              if (useRichCard && prev && prev.counterpartKey === item.counterpartKey && isDirectlyAdjacent(prev.node, item.node)) {
+                lastGrp.push(item);
+              } else {
+                groups.push([item]);
+              }
+            }
+            groups.forEach((grp) => renderCardGroup(grp, theme, useRichCard, nowParsed, userAvatar));
+          }
         }
+
+        const postSig = computeFloorSig(textEl, mesId, theme, useRichCard, userAvatar);
+        floorSigCache.set(mesEl, postSig);
+        if (mesEl.dataset) mesEl.dataset.fxSmsFloorSig = postSig;
       }
-      groups.forEach((grp) => renderCardGroup(grp, theme, useRichCard, nowParsed, userAvatar));
-    });
+    } finally {
+      activeChatObserver?.takeRecords?.();
+      isApplyingSmsDom = false;
+    }
   } catch (err) {
     console.warn('[终端] 正文飞讯卡片水合失败', err);
+  }
+}
+
+export function renderAllMainlineSmsCards(force = false) {
+  try {
+    const doc = getHostDoc();
+    if (!doc || !doc.body) return;
+    const chatEl = doc.getElementById('chat');
+    if (!chatEl) return;
+    dirtyMesSet.clear();
+    renderSmsFloors(Array.from(chatEl.querySelectorAll('.mes[mesid]')), force);
+  } catch (err) {
+    console.warn('[终端] 正文飞讯卡片水合失败', err);
+  }
+}
+
+function collectDirtySmsFloors(records) {
+  for (const rec of records || []) {
+    const targetEl = asElement(rec.target);
+    if (targetEl?.closest('.fx-inline-sms, .fx-inline-econ')) continue;
+    for (const node of rec.addedNodes || []) {
+      const el = asElement(node);
+      if (!el) {
+        const mes = targetEl?.closest('.mes[mesid]');
+        if (mes) dirtyMesSet.add(mes);
+        continue;
+      }
+      if (el.matches('.fx-inline-sms, .fx-inline-econ') || el.closest('.fx-inline-sms, .fx-inline-econ')) continue;
+      if (el.matches('.mes[mesid]')) { dirtyMesSet.add(el); continue; }
+      const closestMes = el.closest('.mes[mesid]');
+      if (closestMes) { dirtyMesSet.add(closestMes); continue; }
+      el.querySelectorAll?.('.mes[mesid]').forEach((m) => dirtyMesSet.add(m));
+    }
+    if (rec.removedNodes && rec.removedNodes.length > 0) {
+      const mes = targetEl?.closest('.mes[mesid]');
+      if (mes) dirtyMesSet.add(mes);
+    }
   }
 }
 
@@ -189,16 +255,54 @@ export function initMainlineSmsCardObserver(disposables) {
   }, true);
 
   let debounceTimer = null;
-  const scheduleRender = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => { debounceTimer = null; renderAllMainlineSmsCards(false); }, 180);
+  let waitObs = null;
+  const flushDirty = () => {
+    debounceTimer = null;
+    if (dirtyMesSet.size === 0) return;
+    const floors = Array.from(dirtyMesSet);
+    dirtyMesSet.clear();
+    renderSmsFloors(floors, false);
   };
+  const scheduleDirtyFlush = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(flushDirty, 180);
+  };
+
   const MO = hw?.MutationObserver || globalThis.MutationObserver;
-  if (MO) {
-    const obs = new MO(scheduleRender);
-    obs.observe(doc.getElementById('chat') || doc.body, { childList: true, subtree: true });
-    disposables.add(() => { if (debounceTimer) clearTimeout(debounceTimer); obs.disconnect(); });
+  const attachChatObserver = (chatEl) => {
+    if (!MO || !chatEl || activeChatObserver) return;
+    const obs = new MO((records) => {
+      if (isApplyingSmsDom) return;
+      collectDirtySmsFloors(records);
+      if (dirtyMesSet.size > 0) scheduleDirtyFlush();
+    });
+    obs.observe(chatEl, { childList: true, subtree: true });
+    activeChatObserver = obs;
+    disposables.add(() => {
+      if (activeChatObserver === obs) activeChatObserver = null;
+      obs.disconnect();
+    });
+  };
+
+  const initialChat = doc.getElementById('chat');
+  if (initialChat) {
+    attachChatObserver(initialChat);
+  } else if (MO) {
+    waitObs = new MO(() => {
+      const chatEl = doc.getElementById('chat');
+      if (!chatEl) return;
+      waitObs.disconnect(); waitObs = null;
+      attachChatObserver(chatEl);
+      renderAllMainlineSmsCards(false);
+    });
+    waitObs.observe(doc.body, { childList: true, subtree: true });
+    disposables.add(() => { waitObs?.disconnect(); waitObs = null; });
   }
+
   const initTimer = setTimeout(() => renderAllMainlineSmsCards(false), 500);
-  disposables.add(() => clearTimeout(initTimer));
+  disposables.add(() => {
+    clearTimeout(initTimer);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    dirtyMesSet.clear();
+  });
 }

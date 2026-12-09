@@ -70,6 +70,7 @@ export async function saveBountyConfig(patch) {
 
 const bountyAutoRepo = createChatVarRepo(BOUNTY_AUTO_STATE_KEY, () => ({ last_floor: 0 }), {
   domain: STORE_LOCK_DOMAINS.BOUNTY,
+  clone: false,
   normalize: (raw) => ({ last_floor: raw && typeof raw === 'object' ? Number(raw.last_floor) || 0 : 0 }),
 });
 
@@ -116,11 +117,12 @@ function normalizeBountyStoreRead(raw) {
 
 const bountyStoreRepo = createChatVarRepo(BOUNTY_STORE_KEY, emptyBountyStore, {
   domain: STORE_LOCK_DOMAINS.BOUNTY,
+  clone: false,
   normalize: normalizeBountyStoreRead,
 });
 
-export function getBountyStore() {
-  return bountyStoreRepo.read();
+export function getBountyStore(opts) {
+  return bountyStoreRepo.read(opts);
 }
 
 export async function saveBountyStore(store) {
@@ -138,7 +140,7 @@ export async function saveBountyStore(store) {
 
 export async function mutateBountyStore(mutator) {
   return withDomainLock(STORE_LOCK_DOMAINS.BOUNTY, async () => {
-    const store = getBountyStore();
+    const store = getBountyStore({ clone: true });
     const res = await mutator(store);
     await saveBountyStore(store);
     return res;

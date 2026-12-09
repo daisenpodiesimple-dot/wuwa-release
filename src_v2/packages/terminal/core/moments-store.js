@@ -40,6 +40,7 @@ export function makeUniqueMomentId(prefix = 'mom') {
 
 const momentsAutoRepo = createChatVarRepo('fx_moments_auto_state', () => ({ last_floor: 0 }), {
   domain: STORE_LOCK_DOMAINS.MOMENTS,
+  clone: false,
   normalize: (raw) => ({
     last_floor: Number.isFinite(Number(raw?.last_floor)) ? Number(raw.last_floor) : 0,
   }),
@@ -76,6 +77,7 @@ export async function saveMomentsAutoState(st) {
 
 let healingQueued = false;
 let unregMomentReset = null;
+const healedMomentsRefs = new WeakSet();
 
 function releaseMomentHealReset() {
   healingQueued = false;
@@ -87,18 +89,29 @@ function releaseMomentHealReset() {
 
 function mutateMomentsStore(mutator) {
   return withDomainLock(STORE_LOCK_DOMAINS.MOMENTS, async () => {
-    const s = getMomentsStore();
+    const s = getMomentsStore({ forceHeal: true });
     const res = await mutator(s);
     if (res !== false) await saveMomentsStore(s);
     return s;
   });
 }
 
-export function getMomentsStore() {
+export function getMomentsStore(opts) {
   try {
     const raw = apiGetVariables({ type: 'chat' })?.fx_moments;
     if (raw && typeof raw === 'object') {
+      if (!opts?.forceHeal && healedMomentsRefs.has(raw)) {
+        return {
+          posts: Array.isArray(raw.posts) ? raw.posts : [],
+          checkedTickets: Array.isArray(raw.checkedTickets) ? raw.checkedTickets : [],
+          unreadCount: typeof raw.unreadCount === 'number' && raw.unreadCount > 0 ? Math.round(raw.unreadCount) : 0,
+          latestUnreadAuthor: typeof raw.latestUnreadAuthor === 'string' ? raw.latestUnreadAuthor : '',
+          notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
+        };
+      }
       const { mutated, store } = healMomentsStoreIds(raw);
+      if (!mutated) healedMomentsRefs.add(raw);
+      healedMomentsRefs.add(store);
       if (mutated && !healingQueued) {
         healingQueued = true;
         unregMomentReset = registerRuntimeResettable('moments-store', releaseMomentHealReset);
@@ -109,6 +122,7 @@ export function getMomentsStore() {
               if (latest && typeof latest === 'object') {
                 const healed = healMomentsStoreIds(latest);
                 if (healed.mutated) await saveMomentsStore(healed.store);
+                else healedMomentsRefs.add(latest);
               }
             });
           } finally {

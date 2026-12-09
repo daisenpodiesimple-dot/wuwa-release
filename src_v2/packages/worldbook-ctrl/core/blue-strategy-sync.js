@@ -7,14 +7,14 @@ import { toast, updateWorldbookQueued, dispatchHostEvent } from './host-env.js';
 import {
   SWITCHER_STATE,
   runtimeState,
-  uiHooks,
   saveAutoBlueUids,
   saveTempJumpBlue,
   isProtectedBlueUid,
   createEmptyTempJumpBlue,
+  scheduleUiRefresh,
 } from './state.js';
 import { matchSimpTradMode, isAutoBlueKeywordHit, extractSummaryVersion } from './entry-scanner.js';
-import { getNormalizedStoryMeta, getNormalizedSummaryMeta } from './wuwa-meta.js';
+import { getNormalizedStoryMeta, getNormalizedSummaryMeta } from './jump-selector.js';
 import { getTempJumpSummaryState, TEMP_SUMMARIES_CHANGED_EVENT } from './jump-summary-bridge.js';
 import { applyStrategyChanges } from './worldbook-ops.js';
 
@@ -34,8 +34,10 @@ export async function cleanupResidualAutoBlue(localData, roundWb = null) {
     const strategy = item.strategy || {};
     if (strategy.type === 'constant') {
       if (!matchSimpTradMode(item.simpTrad, mode)) return;
+      const nextStrategy = { ...strategy, type: 'selective' };
+      item.strategy = nextStrategy;
       if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
-      opsByBook[item.bookName].push({ uid: item.uid, strategy: { ...strategy, type: 'selective' } });
+      opsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
     }
   });
 
@@ -51,9 +53,9 @@ export async function cleanupResidualAutoBlue(localData, roundWb = null) {
 }
 
 /**
- * 自动蓝灯策略同步：剧情优先于梗概，仅保留唯一命中项为 constant
+ * 自动蓝灯策略同步：剧情优先于梗概，仅保留唯一命中项为 constant（支持写入 roundWb 合并提交）
  */
-export async function syncAutoBlueStrategies(localData, displayText) {
+export async function syncAutoBlueStrategies(localData, displayText, roundWb = null) {
   const stories = (localData && localData.stories) || [];
   const summaries = (localData && localData.summaries) || [];
   if (stories.length === 0 && summaries.length === 0) return false;
@@ -123,13 +125,18 @@ export async function syncAutoBlueStrategies(localData, displayText) {
     }
 
     if (!nextStrategy) return;
+    item.strategy = nextStrategy;
     if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
     opsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
   });
 
   const bookNames = Object.keys(opsByBook);
   for (const bookName of bookNames) {
-    await applyStrategyChanges(bookName, opsByBook[bookName], true);
+    if (roundWb) {
+      opsByBook[bookName].forEach((op) => roundWb.strategies.set(op.uid, op.strategy));
+    } else {
+      await applyStrategyChanges(bookName, opsByBook[bookName], true);
+    }
   }
 
   const changed =
@@ -201,10 +208,7 @@ export async function toggleStrategy(bookName, uid) {
 
     await saveAutoBlueUids();
     toast('success', '触发策略已切换');
-    setTimeout(() => {
-      uiHooks.loadDataAndRender();
-      uiHooks.refreshFloatingWindowContent();
-    }, 100);
+    scheduleUiRefresh(100, { loadPanel: true });
   } catch (e) {
     toast('error', '策略切换失败: ' + e.message);
   }

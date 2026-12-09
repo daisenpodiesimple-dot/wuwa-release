@@ -17,11 +17,13 @@ import {
   cleanChapterTitle,
   createStatePill,
   el,
-  extractVersionArcTitle,
-  getRegionMeta,
-  resolveMainProgressInfo,
   stripSceneColon,
-} from './ui-helpers.js';
+} from './dom-kit.js';
+import { getRegionMeta } from './media-loader.js';
+import {
+  extractVersionArcTitle,
+  resolveMainProgressInfo,
+} from './progress-model.js';
 
 const MAX_SEARCH_HITS = 24;
 
@@ -212,7 +214,7 @@ function renderSearchResults(doc, resultsEl, uiState) {
 
   for (const { row, progress, matchReason } of mainHits) {
     const hitBtn = btn(doc, '', `search-hit ${progress.cls}`, 'search-pick-main', { vi: row.vi, pi: row.pi });
-    const tag = `v${row.version} · ${row.isOptional ? row.kindLabel || '支线' : `P${row.p}`}`;
+    const tag = `v${row.version} · P${row.p}`;
     hitBtn.append(
       el(doc, 'span', 'ver-badge', tag),
       el(doc, 'strong', 'search-hit-title', cleanChapterTitle(row.title)),

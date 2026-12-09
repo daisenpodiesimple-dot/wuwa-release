@@ -45,8 +45,6 @@
     linear-gradient(180deg, rgba(244, 238, 226, 0.82) 0%, rgba(244, 238, 226, 0.52) 24%, rgba(244, 238, 226, 0.46) 54%, rgba(240, 232, 218, 0.68) 82%, rgba(235, 227, 212, 0.92) 100%);
 }
 
-.scene[data-view="atlas"] .atlas-seal { opacity: 0.22; filter: grayscale(0.4) brightness(0.5); }
-.scene[data-theme="light"][data-view="atlas"] .atlas-seal { opacity: 0.12; }
 .dust { z-index: 3; opacity: 0.24; }
 .scene[data-theme="light"] .dust { opacity: 0.1; }
 .scene[data-view="region"] .rover-veil,

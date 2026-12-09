@@ -14,6 +14,7 @@ import {
   saveMomentMediaBlob,
   loadMomentMediaUrl,
 } from '../core/moments-media.js';
+import { fetchBlob } from '../core/services/http-cache.js';
 import { fxBuildEmojiMirrorUrls } from '../core/emoji-loader.js';
 import {
   fxBlobUrlMap,
@@ -21,7 +22,6 @@ import {
   fxMemSet,
   fxGetCachedImage,
   fxDataUrlToBlobUrl,
-  readBlobAsDataUrl,
   fxPutCachedDataUrl,
 } from '../core/image-cache.js';
 import {
@@ -41,20 +41,9 @@ let activeAppearanceCtrl = null;
 
 function revokePreviewUrl(url, hostWin) {
   if (!url) return;
-  const curUrl = typeof URL !== 'undefined' ? URL : null;
-  if (curUrl && typeof curUrl.revokeObjectURL === 'function') {
-    try {
-      curUrl.revokeObjectURL(url);
-    } catch {
-      // ignore current-realm revoke error
-    }
-  }
-  const hostUrl = hostWin?.URL;
-  if (hostUrl && hostUrl !== curUrl && typeof hostUrl.revokeObjectURL === 'function') {
-    try {
-      hostUrl.revokeObjectURL(url);
-    } catch {
-      // ignore host-realm revoke error
+  for (const api of new Set([typeof URL !== 'undefined' ? URL : null, hostWin?.URL])) {
+    if (api && typeof api.revokeObjectURL === 'function') {
+      try { api.revokeObjectURL(url); } catch { /* ignore */ }
     }
   }
 }
@@ -94,8 +83,8 @@ async function resolveSkinAssetUrl(origUrl) {
   if (fxBlobUrlMap.has(origUrl)) return fxBlobUrlMap.get(origUrl);
   if (fxImgMemCache.has(origUrl)) {
     const b = fxDataUrlToBlobUrl(fxImgMemCache.get(origUrl));
-    fxBlobUrlMap.set(origUrl, b);
-    return b;
+    if (b) fxBlobUrlMap.set(origUrl, b);
+    return b || origUrl;
   }
   if (skinFetchInflight.has(origUrl)) return skinFetchInflight.get(origUrl);
 
@@ -105,31 +94,29 @@ async function resolveSkinAssetUrl(origUrl) {
       if (cached) {
         fxMemSet(origUrl, cached);
         const b = fxDataUrlToBlobUrl(cached);
-        fxBlobUrlMap.set(origUrl, b);
-        return b;
+        if (b) {
+          fxBlobUrlMap.set(origUrl, b);
+          return b;
+        }
       }
-    } catch {
-      // ignore cache read error
-    }
+    } catch { /* ignore cache read error */ }
 
-    const candidates = [origUrl, ...fxBuildEmojiMirrorUrls(origUrl)];
-    for (const candidate of candidates) {
-      try {
-        const resp = await fetch(candidate, { cache: 'default' });
-        if (!resp.ok) continue;
-        const blob = await resp.blob();
-        if (!blob || blob.size < 80) continue;
-        const dataUrl = await readBlobAsDataUrl(blob);
-        if (!dataUrl || !dataUrl.startsWith('data:image/')) continue;
-        fxMemSet(origUrl, dataUrl);
-        void fxPutCachedDataUrl(origUrl, dataUrl).catch(() => {});
-        const blobUrl = fxDataUrlToBlobUrl(dataUrl);
-        fxBlobUrlMap.set(origUrl, blobUrl);
-        return blobUrl;
-      } catch {
-        // try next mirror
+    try {
+      const blob = await fetchBlob(origUrl, {
+        timeoutMs: 12000,
+        cache: 'default',
+        minBytes: 80,
+        mirrors: () => fxBuildEmojiMirrorUrls(origUrl),
+      });
+      if (blob && (!blob.type || /^image\//i.test(blob.type) || blob.type === 'application/octet-stream')) {
+        await fxPutCachedDataUrl(origUrl, blob).catch(() => {});
+        const blobUrl = fxBlobUrlMap.get(origUrl) || fxDataUrlToBlobUrl(blob);
+        if (blobUrl) {
+          fxBlobUrlMap.set(origUrl, blobUrl);
+          return blobUrl;
+        }
       }
-    }
+    } catch { /* fallback to origUrl */ }
     return origUrl;
   })();
 
@@ -196,37 +183,22 @@ export function bindChatAppearance(disposables) {
    */
   function applySkinToTarget(target) {
     if (!target || !target.style) return;
-    const hasBg = Boolean(currentSkin.bgUrl);
-    const hasGameBubble = currentSkin.bubbleId !== 'none';
-
-    if (hasBg) {
+    if (currentSkin.bgUrl) {
       target.style.setProperty('--fx-game-scene', toCssUrl(currentSkin.bgUrl));
       target.dataset.fxHasWallpaper = 'true';
     } else {
       target.style.removeProperty('--fx-game-scene');
       delete target.dataset.fxHasWallpaper;
     }
-
-    if (hasGameBubble) {
-      target.dataset.fxBubble = currentSkin.bubbleId;
-      if (currentSkin.bubbleBase) target.style.setProperty('--fx-bubble-base', toCssUrl(currentSkin.bubbleBase));
-      else target.style.removeProperty('--fx-bubble-base');
-      if (currentSkin.bubbleLeft) target.style.setProperty('--fx-bubble-left', toCssUrl(currentSkin.bubbleLeft));
-      else target.style.removeProperty('--fx-bubble-left');
-      if (currentSkin.bubbleRight) target.style.setProperty('--fx-bubble-right', toCssUrl(currentSkin.bubbleRight));
-      else target.style.removeProperty('--fx-bubble-right');
-    } else {
-      delete target.dataset.fxBubble;
-      target.style.removeProperty('--fx-bubble-base');
-      target.style.removeProperty('--fx-bubble-left');
-      target.style.removeProperty('--fx-bubble-right');
+    const hasGameBubble = currentSkin.bubbleId !== 'none';
+    if (hasGameBubble) target.dataset.fxBubble = currentSkin.bubbleId;
+    else delete target.dataset.fxBubble;
+    for (const [cssVar, field] of [['--fx-bubble-base', 'bubbleBase'], ['--fx-bubble-left', 'bubbleLeft'], ['--fx-bubble-right', 'bubbleRight']]) {
+      if (hasGameBubble && currentSkin[field]) target.style.setProperty(cssVar, toCssUrl(currentSkin[field]));
+      else target.style.removeProperty(cssVar);
     }
-
-    if (currentSkin.boldText) {
-      target.dataset.fxBold = 'true';
-    } else {
-      delete target.dataset.fxBold;
-    }
+    if (currentSkin.boldText) target.dataset.fxBold = 'true';
+    else delete target.dataset.fxBold;
   }
 
   function applyAndBroadcast() {
@@ -310,30 +282,28 @@ export function bindChatAppearance(disposables) {
     }
   }
 
+  function applyPrefsAndSave(nextPrefs) {
+    fallbackBg = nextPrefs.background;
+    fallbackBubble = nextPrefs.bubble;
+    fallbackBold = Boolean(nextPrefs.boldText);
+    const ok = writeStorageJson(PREF_STORAGE_KEY, nextPrefs);
+    if (!ok) setNote('当前浏览器未能保存外观设置。');
+    return paint({ preserveNote: !ok });
+  }
+
   function saveAndPaint() {
-    const nextPrefs = {
+    void applyPrefsAndSave({
       background: bgSelect ? bgSelect.value : fallbackBg,
       bubble: bubbleSelect ? bubbleSelect.value : fallbackBubble,
       boldText: boldToggle ? Boolean(boldToggle.checked) : fallbackBold,
-    };
-    fallbackBg = nextPrefs.background;
-    fallbackBubble = nextPrefs.bubble;
-    fallbackBold = nextPrefs.boldText;
-    const ok = writeStorageJson(PREF_STORAGE_KEY, nextPrefs);
-    if (!ok) setNote('当前浏览器未能保存外观设置。');
-    void paint({ preserveNote: !ok });
+    });
   }
 
   async function reset() {
     if (bgSelect) bgSelect.value = DEFAULT_APPEARANCE_PREFS.background;
     if (bubbleSelect) bubbleSelect.value = DEFAULT_APPEARANCE_PREFS.bubble;
     if (boldToggle) boldToggle.checked = Boolean(DEFAULT_APPEARANCE_PREFS.boldText);
-    fallbackBg = DEFAULT_APPEARANCE_PREFS.background;
-    fallbackBubble = DEFAULT_APPEARANCE_PREFS.bubble;
-    fallbackBold = Boolean(DEFAULT_APPEARANCE_PREFS.boldText);
-    const ok = writeStorageJson(PREF_STORAGE_KEY, { ...DEFAULT_APPEARANCE_PREFS });
-    if (!ok) setNote('当前浏览器未能保存外观设置。');
-    await paint({ preserveNote: !ok });
+    await applyPrefsAndSave({ ...DEFAULT_APPEARANCE_PREFS });
   }
 
   const ctrl = { paint, reset };

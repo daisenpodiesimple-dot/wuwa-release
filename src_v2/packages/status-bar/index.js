@@ -1,116 +1,46 @@
 /**
  * @file index.js
- * @description 浪潮状态栏 V2 独立脚本装配入口（Shadow DOM 楼层注入、原地展开、事件委托与幂等生命周期）
+ * @description 浪潮状态栏 V2 独立脚本装配入口（Shadow DOM 楼层注入、按需懒渲染、事件委托与完整幂等生命周期）
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../shared/contracts/registry.js';
-import { getHostWindow, mountSingletonRuntime } from '../../shared/bridge/host.js';
-import { DisposableStore, escHtml } from '../../shared/utils/dom.js';
-import { getShadowRoot, getSbRoot, q, qa, byId } from './core/dom-scope.js';
+import { WUWA_EVENTS, dispatchHostEvent } from '../../shared/contracts/events.js';
+import { getHostWindow, mountSingletonRuntime, publishGlobalContract, unpublishGlobalContract } from '../../shared/bridge/host.js';
+import { bindRuntimeUnload } from '../../shared/bridge/lifecycle.js';
+import { DisposableStore } from '../../shared/utils/dom.js';
+import { isBondChar } from './data/portraits.js';
+import { getShadowRoot, getSbRoot, getHostDocument, hostRaf, q, qa, byId } from './core/dom-scope.js';
 import { createFloorInjector } from './core/floor-injector.js';
 import { bindHeaderInteractions, clearHeaderInteractionState, createActionDelegates } from './core/action-handlers.js';
 import { dispatchOpenPlotTrail } from './core/plot-entry.js';
 import * as settings from './core/state-settings.js';
-import { openPortraitDB, loadAllCustomPortraits } from './core/portrait-db.js';
+import { openPortraitDB, closePortraitDB, abortAllPortraitCaching, loadAllCustomPortraits } from './core/portrait-db.js';
 import { bindPortraitResize, matchPortrait, portraitToBlobUrl, predecodePortrait } from './core/portrait-pool-edges.js';
-import * as mvuMain from './core/mvu-editors.js';
-import * as profile from './core/profile-store.js';
-import tokensThemeCss from './ui/styles/00-tokens-theme.css';
-import dockHeaderCss from './ui/styles/01-dock-header.css';
-import panelsContentCss from './ui/styles/02-panels-content.css';
-import portraitFloatingCss from './ui/styles/03-portrait-floating.css';
-import editModalCss from './ui/styles/04-edit-modal.css';
+import { getData } from './core/mvu-service.js';
+import { resetProfileStore } from './core/profile-store.js';
+import {
+  activateTabPage, applyThemeClass, collapseCard, resetNavIndicatorCache, showTabRenderError,
+  syncFloatBtnActive, syncGearActive, syncHostVisualFlags, syncNavIndicator, syncUiChromeState,
+} from './core/nav-chrome.js';
+import {
+  markTabRenderedSig, resetRenderSignatures, shouldSkipFloatUpdate, shouldSkipHeaderRender, shouldSkipTabRender,
+} from './core/render-signatures.js';
+import { MAIN_CSS_TEXT, FLOAT_CSS_TEXT, applyShadowStyles } from './ui/styles/index.js';
 import templateHtml from './ui/template.html';
 import { renderHeader, syncHeaderLayoutMode, resetHeaderDockState } from './ui/header-dock.js';
 import { renderUserTab, renderStoryTab } from './ui/tab-user-story.js';
-import { renderCharsTab, syncPortraitActive, isBondChar, disposeCharsTab } from './ui/tab-chars.js';
+import { renderCharsTab, disposeCharsTab, resetCharsTabState } from './ui/tab-chars.js';
 import * as optSettings from './ui/tab-opt-settings.js';
 import { createFloatingHud } from './ui/floating-hud.js';
 import { disposeEditModal } from './ui/edit-modal.js';
 
 const { state } = settings;
-const THEME_LIST = ['theme-blue', 'theme-purple', 'theme-pink', 'theme-slate', 'theme-green', 'theme-yellow'];
-const PREWARM_TABS = ['page-user', 'page-story', 'page-chars', 'page-opt', 'page-settings'];
 const TAB_THEME_DEFAULT = { 'page-user': 'theme-blue', 'page-story': 'theme-purple', 'page-chars': 'theme-pink', 'page-opt': 'theme-green', 'page-settings': 'theme-yellow' };
 const READY_KEY = ALLOWED_GLOBAL_KEYS.WUWA_STATUS_BAR_READY || '__WUWA_STATUS_BAR_READY__';
-const FULL_CSS_TEXT = `${tokensThemeCss}\n${dockHeaderCss}\n${panelsContentCss}\n${portraitFloatingCss}\n${editModalCss}`;
 
-let disposables = null, floorInjector = null, floatingHud = null, isDisposed = false, mountSeq = 0;
-let idlePrewarmHandle = null, idlePrewarmUsesRic = false, didInitialPrewarm = false, lastNavIndicatorWidth = -1;
-
-const syncGearActive = (active) => byId('gear-settings-btn')?.classList.toggle('active', Boolean(active));
-const syncFloatBtnActive = (isOpen) => { state.isFloatHudOpen = Boolean(isOpen); byId('btn-toggle-float')?.classList.toggle('active', state.isFloatHudOpen); };
-
-function syncHostVisualFlags() {
-  const hostEl = getShadowRoot()?.host;
-  const sbRoot = getSbRoot();
-  let activeTheme = '';
-  if (sbRoot) {
-    for (const cls of THEME_LIST) {
-      const has = sbRoot.classList.contains(cls);
-      if (has) activeTheme = cls;
-      hostEl?.classList.toggle(cls, has);
-    }
-  }
-  if (hostEl) hostEl.classList.toggle('light-mode', !state.isDarkMode);
-  if (activeTheme) floatingHud?.setTheme?.(activeTheme);
-  else if (floatingHud?.isOpen?.()) floatingHud?.setTheme?.('theme-blue');
-}
-
-function applyThemeClass(themeClass) {
-  const valid = THEME_LIST.includes(themeClass) ? themeClass : 'theme-blue';
-  for (const target of [getSbRoot(), getShadowRoot()?.host]) {
-    if (!target) continue;
-    target.classList.remove(...THEME_LIST);
-    target.classList.add(valid);
-  }
-  floatingHud?.setTheme?.(valid);
-}
-
-/**
- * 同步导航分段滑块位置与显隐（收起态或设置页自动淡隐）
- */
-export function syncNavIndicator() {
-  const card = q('.tide-card'), nav = q('.tide-nav');
-  const ind = /** @type {HTMLElement | null} */ (nav?.querySelector('.nav-indicator') || null);
-  if (!nav || !ind) return;
-  const activeBtn = /** @type {HTMLElement | null} */ (nav.querySelector('.nav-btn.active'));
-  const show = Boolean(card?.classList.contains('expanded') && !byId('page-settings')?.classList.contains('active') && activeBtn);
-  const width = show ? activeBtn.offsetWidth : 0;
-  if (!show || !Number.isFinite(width) || width <= 0) {
-    ind.style.opacity = '0';
-    ind.classList.remove('is-visible');
-    nav.classList.remove('has-indicator');
-    return;
-  }
-  const left = Number.isFinite(activeBtn.offsetLeft) ? activeBtn.offsetLeft : 0;
-  nav.classList.add('has-indicator');
-  if (Math.abs(width - lastNavIndicatorWidth) > 0.5 || !ind.style.width) {
-    lastNavIndicatorWidth = width;
-    ind.style.width = `${width}px`;
-  }
-  ind.style.transform = `translateX(${left}px)`;
-  ind.style.opacity = '1';
-  ind.classList.add('is-visible');
-}
-
-function activateTabPage(id) {
-  const targetPage = byId(id);
-  for (const p of qa('.tab-page')) if (p !== targetPage) p.classList.remove('active');
-  if (targetPage && !targetPage.classList.contains('active')) targetPage.classList.add('active');
-}
-
-function collapseCard(card) {
-  card.classList.remove('expanded');
-  for (const b of qa('.nav-btn')) b.classList.remove('active');
-  syncGearActive(false);
-  syncUiChromeState();
-}
-
-function showTabRenderError(tabId, err) {
-  const pageEl = byId(tabId);
-  if (pageEl) pageEl.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px">UI Error: ${escHtml(err?.message || err)}</div>`;
-}
+let disposables = null, floorInjector = null, floatingHud = null, readyApiRef = null;
+let isDisposed = false, mountSeq = 0, didInitialPrewarm = false;
+let idlePrewarmHandle = null, idlePrewarmUsesRic = false;
 
 const TAB_RENDERERS = {
   'page-user': (sd) => renderUserTab(sd),
@@ -124,7 +54,8 @@ function doRenderTab(tabId, sd) {
   try {
     const p = TAB_RENDERERS[tabId]?.(sd);
     state.tabRendered[tabId] = true;
-    syncHostVisualFlags();
+    markTabRenderedSig(tabId, sd);
+    syncHostVisualFlags(floatingHud);
     if (p && typeof p.catch === 'function') p.catch((err) => showTabRenderError(tabId, err));
   } catch (err) {
     showTabRenderError(tabId, err);
@@ -150,23 +81,17 @@ async function prewarmActivePortrait(charName, seq) {
   } catch { /* ignore */ }
 }
 
-function scheduleIdlePrewarm(sd) {
+/** 仅在首次挂载后轻度预热当前角色立绘解码（按需懒渲染，不再重绘 4 个隐藏 Tab） */
+function scheduleInitialPortraitPrewarm() {
+  if (didInitialPrewarm || isDisposed) return;
+  didInitialPrewarm = true;
+  if (!state.showCharPortrait || !state.currentActiveChar) return;
   cancelIdlePrewarm();
-  if (isDisposed || PREWARM_TABS.every((id) => state.tabRendered[id])) return;
   const myMountSeq = mountSeq;
   const runPrewarm = () => {
     idlePrewarmHandle = null;
     idlePrewarmUsesRic = false;
-    if (isDisposed || myMountSeq !== mountSeq) return;
-    const data = sd || mvuMain.getData();
-    let didRenderChars = false;
-    for (const tabId of PREWARM_TABS) {
-      if (!isDisposed && !state.tabRendered[tabId]) {
-        doRenderTab(tabId, data);
-        if (tabId === 'page-chars' && state.tabRendered['page-chars']) didRenderChars = true;
-      }
-    }
-    if (!didRenderChars && !isDisposed && state.showCharPortrait && state.currentActiveChar) {
+    if (!isDisposed && myMountSeq === mountSeq && state.showCharPortrait && state.currentActiveChar) {
       void prewarmActivePortrait(state.currentActiveChar, myMountSeq);
     }
   };
@@ -175,31 +100,23 @@ function scheduleIdlePrewarm(sd) {
   idlePrewarmHandle = idlePrewarmUsesRic ? ric(runPrewarm, { timeout: 600 }) : setTimeout(runPrewarm, 180);
 }
 
-function syncUiChromeState() {
-  syncNavIndicator();
-  syncPortraitActive();
-  const activeChar = q('.tide-card')?.classList.contains('expanded') && byId('page-chars')?.classList.contains('active') ? state.currentActiveChar : null;
-  for (const c of qa('#head-party .ww-party-chip, #head-party .party-chip')) c.classList.toggle('is-active', Boolean(activeChar && c.dataset?.char === activeChar));
-}
+export { syncNavIndicator, dispatchOpenPlotTrail };
 
 export function render(forcedData) {
   try {
-    const sd = forcedData || mvuMain.getData();
-    renderHeader(sd);
-    const settingsReady = Boolean(state.tabRendered['page-settings']);
-    settings.markAllTabsDirty();
-    if (settingsReady) state.tabRendered['page-settings'] = true;
+    const sd = forcedData || getData();
+    if (!shouldSkipHeaderRender(sd)) renderHeader(sd);
     const activeTabId = q('.tab-page.active')?.id;
-    if (activeTabId && !(activeTabId === 'page-settings' && settingsReady)) doRenderTab(activeTabId, sd);
-    syncHostVisualFlags();
     const isExpanded = Boolean(q('.tide-card')?.classList.contains('expanded'));
-    if (isExpanded) syncNavIndicator();
-    floatingHud?.update(sd);
-    const isHostVisible = floorInjector?.getMountHost()?.style.display !== 'none';
-    if (isExpanded || (!didInitialPrewarm && isHostVisible)) {
-      if (isHostVisible) didInitialPrewarm = true;
-      scheduleIdlePrewarm(sd);
+    if (activeTabId && activeTabId !== 'page-settings') {
+      if (!shouldSkipTabRender(activeTabId, sd)) doRenderTab(activeTabId, sd);
+    } else if (activeTabId === 'page-settings' && !state.tabRendered['page-settings']) {
+      doRenderTab('page-settings', sd);
     }
+    syncHostVisualFlags(floatingHud);
+    if (isExpanded) syncNavIndicator();
+    if (floatingHud?.isOpen?.() && !shouldSkipFloatUpdate(sd)) floatingHud.update(sd);
+    if (!didInitialPrewarm && floorInjector?.getMountHost()?.style.display !== 'none') scheduleInitialPortraitPrewarm();
   } catch (e) { console.error('[StatusBar] Render Error:', e); }
 }
 
@@ -213,9 +130,10 @@ export function switchTab(id = 'page-user', btn = null, theme = '', opts = {}) {
   activateTabPage(id);
   for (const b of qa('.nav-btn')) if (b !== targetBtn) b.classList.remove('active');
   const baseTheme = theme || targetBtn?.dataset?.theme || TAB_THEME_DEFAULT[id] || 'theme-blue';
-  applyThemeClass(id === 'page-chars' && state.charSubTab === 'companion' ? 'theme-slate' : baseTheme);
+  applyThemeClass(id === 'page-chars' && state.charSubTab === 'companion' ? 'theme-slate' : baseTheme, floatingHud);
   syncGearActive(false);
-  if (!state.tabRendered[id]) doRenderTab(id, mvuMain.getData());
+  const sd = getData();
+  if (!shouldSkipTabRender(id, sd)) doRenderTab(id, sd);
   card.classList.add('expanded');
   targetBtn?.classList.add('active');
   syncUiChromeState();
@@ -223,17 +141,16 @@ export function switchTab(id = 'page-user', btn = null, theme = '', opts = {}) {
 
 export function openSettings(e) {
   if (e) e.stopPropagation();
-  const card = q('.tide-card');
-  const gear = byId('gear-settings-btn');
+  const card = q('.tide-card'), gear = byId('gear-settings-btn');
   if (!card) return;
   state.lastActiveTabBtn = null;
   if (gear?.classList.contains('active') && card.classList.contains('expanded')) { collapseCard(card); return; }
   activateTabPage('page-settings');
   for (const b of qa('.nav-btn')) b.classList.remove('active');
-  applyThemeClass('theme-yellow');
+  applyThemeClass('theme-yellow', floatingHud);
   card.classList.add('expanded');
   syncGearActive(true);
-  if (!state.tabRendered['page-settings']) doRenderTab('page-settings', mvuMain.getData());
+  if (!state.tabRendered['page-settings']) doRenderTab('page-settings', getData());
   syncUiChromeState();
 }
 
@@ -248,20 +165,12 @@ function toggleHeaderExpand() {
 
 function handleOpenFeixun(e) {
   e?.stopPropagation?.();
-  const hostWin = getHostWindow();
-  const EvCtor = hostWin?.CustomEvent || CustomEvent;
-  if (!hostWin.dispatchEvent(new EvCtor('wuwa:terminal', { cancelable: true, detail: { tab: 'feixun' } }))) return;
-  const ball = hostWin?.document?.getElementById('fx-floating-ball');
+  const { defaultPrevented } = dispatchHostEvent(WUWA_EVENTS.TERMINAL, { tab: 'feixun' }, { cancelable: true });
+  if (defaultPrevented) return;
+  const ball = getHostDocument()?.getElementById('fx-floating-ball');
   if (ball && typeof ball.click === 'function') ball.click();
   else settings.toast('终端脚本未就绪', 'warning');
 }
-
-function handleOpenPlotTrail(view = 'current', e = null) {
-  e?.stopPropagation?.();
-  return dispatchOpenPlotTrail(view);
-}
-
-export { dispatchOpenPlotTrail };
 
 export function toggleFloatHud(e) {
   e?.stopPropagation?.();
@@ -275,15 +184,13 @@ function jumpToTab(tabId, theme) {
   const hostEl = floorInjector?.getMountHost();
   if (!hostEl || !hostEl.isConnected || hostEl.style.display === 'none') return false;
   switchTab(tabId || 'page-user', null, theme || '', { forceExpand: true });
-  const raf = getHostWindow().requestAnimationFrame || requestAnimationFrame;
-  raf(() => { if (!isDisposed) floorInjector?.scrollIntoView(); });
+  hostRaf(() => { if (!isDisposed) floorInjector?.scrollIntoView(); });
   return true;
 }
 
 function jumpToChar(charName) {
   if (!charName) return false;
-  const sd = mvuMain.getData();
-  const role = sd?.角色?.[charName] ?? sd?.女性角色?.[charName];
+  const role = getData()?.角色?.[charName];
   if (!role || typeof role !== 'object') return false;
   state.charSubTabUserPicked = true;
   state.charSubTab = isBondChar(role) ? 'bond' : 'companion';
@@ -293,42 +200,34 @@ function jumpToChar(charName) {
   return true;
 }
 
-function setReadyGlobal(hostWin, api) {
-  const frozen = api ? Object.freeze(api) : undefined;
-  for (const win of [hostWin, typeof globalThis !== 'undefined' ? globalThis : null]) {
-    if (!win) continue;
-    try { if (frozen) win[READY_KEY] = frozen; else delete win[READY_KEY]; }
-    catch { try { win[READY_KEY] = frozen; } catch { /* ignore */ } }
-  }
-}
-
 export function teardown() {
   isDisposed = true;
   mountSeq++;
   cancelIdlePrewarm();
   didInitialPrewarm = false;
-  lastNavIndicatorWidth = -1;
-  for (const t of [state.renderDebounceTimer, state.portraitShowTimer]) if (t) clearTimeout(t);
-  state.renderDebounceTimer = state.portraitShowTimer = null;
+  resetNavIndicatorCache();
+  resetRenderSignatures();
+  settings.registerRerenderHook(null);
+  void settings.flushSettings();
   clearHeaderInteractionState();
   resetHeaderDockState();
-  for (const fn of [disposeCharsTab, disposeEditModal, () => floatingHud?.destroy()]) { try { fn(); } catch { /* ignore */ } }
+  for (const fn of [resetCharsTabState, disposeCharsTab, disposeEditModal, () => floatingHud?.destroy(), abortAllPortraitCaching, closePortraitDB, resetProfileStore]) {
+    try { fn?.(); } catch { /* ignore */ }
+  }
   floatingHud = null;
   syncFloatBtnActive(false);
   disposables?.dispose();
   disposables = floorInjector = null;
-  setReadyGlobal(getHostWindow(), null);
+  if (readyApiRef) { unpublishGlobalContract(READY_KEY, readyApiRef); readyApiRef = null; }
 }
 
 export async function mount() {
-  const mySeq = ++mountSeq;
-  const hostWin = getHostWindow();
+  const mySeq = ++mountSeq, hostWin = getHostWindow();
   isDisposed = false;
   await mountSingletonRuntime('status-bar', { teardown });
   if (isDisposed || mySeq !== mountSeq) return;
 
   const store = (disposables = new DisposableStore());
-  settings.initHostToastrDefaults();
   settings.registerRerenderHook(render);
   for (const step of [openPortraitDB, loadAllCustomPortraits, settings.loadSettings]) {
     try { await step(); } catch { /* ignore */ }
@@ -336,35 +235,35 @@ export async function mount() {
   }
 
   floorInjector = createFloorInjector({
-    cssText: FULL_CSS_TEXT, templateHtml, disposables: store,
+    cssText: MAIN_CSS_TEXT,
+    applyStyles: (sr) => applyShadowStyles(sr, MAIN_CSS_TEXT, 'status-bar-main'),
+    templateHtml,
+    disposables: store,
     onFloorChange: ({ visible, chatChanged }) => {
       if (isDisposed || (!chatChanged && visible !== false)) return;
       state.currentActiveChar = null;
       state.charSubTabUserPicked = false;
+      if (chatChanged) resetRenderSignatures();
       q('.tide-card')?.classList.remove('portrait-focus');
       floatingHud?.close();
     },
     onSync: (forcedData) => { if (!isDisposed) render(forcedData); },
   });
 
-  applyThemeClass('theme-blue');
+  applyThemeClass('theme-blue', floatingHud);
   activateTabPage('page-user');
   for (const b of qa('.nav-btn')) b.classList.remove('active');
   state.lastActiveTabBtn = /** @type {HTMLElement | null} */ (q('.nav-btn'));
-  [
-    settings.applyDayNight, settings.applyPortraitFitMode, settings.applyViewportHeight,
-    settings.applyOverlayOpacity, settings.applyUiOffset, settings.applyActionUiNav, settings.applyMinimal,
-  ].forEach((fn) => fn());
+  [settings.applyDayNight, settings.applyPortraitFitMode, settings.applyViewportHeight, settings.applyOverlayOpacity, settings.applyUiOffset, settings.applyActionUiNav, settings.applyMinimal].forEach((fn) => fn());
 
-  floatingHud = createFloatingHud({ cssText: FULL_CSS_TEXT, getStateData: () => mvuMain.getData(), onJumpTab: jumpToTab, onOpenFeixun: () => handleOpenFeixun(), onOpenPlotTrail: (view) => handleOpenPlotTrail(view), onCloseChange: (isOpen) => syncFloatBtnActive(isOpen) });
-  syncHostVisualFlags();
+  floatingHud = createFloatingHud({ cssText: FLOAT_CSS_TEXT, getStateData: getData, onJumpTab: jumpToTab, onOpenFeixun: () => handleOpenFeixun(), onOpenPlotTrail: (view) => dispatchOpenPlotTrail(view), onCloseChange: (isOpen) => syncFloatBtnActive(isOpen) });
+  syncHostVisualFlags(floatingHud);
 
   const root = /** @type {HTMLElement | null} */ (getSbRoot() || getShadowRoot());
   if (root) {
-    const delegates = createActionDelegates({ switchTab, openSettings, openFeixun: handleOpenFeixun, openPlotTrail: handleOpenPlotTrail, toggleFloatHud, syncHostVisualFlags, updateFloatingHud: () => floatingHud?.update(mvuMain.getData()), jumpToChar });
+    const delegates = createActionDelegates({ switchTab, openSettings, openFeixun: handleOpenFeixun, openPlotTrail: (view, e) => { e?.stopPropagation?.(); return dispatchOpenPlotTrail(view); }, toggleFloatHud, syncHostVisualFlags: () => syncHostVisualFlags(floatingHud), updateFloatingHud: () => floatingHud?.update(getData()), jumpToChar });
     for (const ev of ['click', 'input', 'change']) store.delegateActions(root, ev, delegates[ev]);
   }
-  profile.bindProfileModalEvents(store);
   bindPortraitResize(store);
   bindHeaderInteractions(store, { isDisposed: () => isDisposed, onToggleExpand: toggleHeaderExpand });
 
@@ -386,19 +285,14 @@ export async function mount() {
 
   floorInjector.syncNow(null, true);
   syncNavIndicator();
-  if (!didInitialPrewarm && floorInjector.getMountHost()?.style.display !== 'none') {
-    didInitialPrewarm = true;
-    scheduleIdlePrewarm();
-  }
+  if (!didInitialPrewarm && floorInjector.getMountHost()?.style.display !== 'none') scheduleInitialPortraitPrewarm();
   floorInjector.bindWatchers();
-  const hostDoc = hostWin?.document;
+  const hostDoc = getHostDocument();
   if (hostDoc?.readyState === 'loading') store.listen(hostDoc, 'DOMContentLoaded', () => floorInjector?.syncNow(null, true), { once: true });
-  for (const win of new Set([typeof window !== 'undefined' ? window : null, hostWin])) {
-    if (!win) continue;
-    for (const ev of ['pagehide', 'unload']) store.listen(win, ev, () => teardown());
-  }
+  bindRuntimeUnload(store, () => teardown());
 
-  setReadyGlobal(hostWin, { version: '2.1.0', rerender: render, switchTab, openSettings, toggleFloatHud, getMountHost: () => floorInjector?.getMountHost() || null });
+  readyApiRef = Object.freeze({ version: '2.1.0', rerender: render, switchTab, openSettings, toggleFloatHud, getMountHost: () => floorInjector?.getMountHost() || null });
+  publishGlobalContract(READY_KEY, readyApiRef);
 }
 
 void mount();

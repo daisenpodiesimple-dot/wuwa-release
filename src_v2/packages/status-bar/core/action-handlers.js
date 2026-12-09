@@ -3,16 +3,19 @@
  * @description 状态栏根容器统一事件委托动作映射（click / input / change）与顶栏单/双连击交互
  */
 
+import { getHostWindow } from '../../../shared/bridge/host.js';
 import { asElement } from '../../../shared/utils/dom.js';
-import { q } from './dom-scope.js';
+import { byId, getHostDocument, hostRaf, q, qa } from './dom-scope.js';
+import { cleanInputText } from './options-parser.js';
 import { dispatchOpenPlotTrail } from './plot-entry.js';
+import { saveSettings, state } from './state-settings.js';
 import * as mvuMain from './mvu-editors.js';
 import * as mvuEconomy from './mvu-editors-economy.js';
 import * as mvuPlot from './mvu-editors-plot.js';
 import * as mvuChar from './mvu-editors-char.js';
 import * as profile from './profile-store.js';
 import { toggleHeaderEnv } from '../ui/header-dock.js';
-import { switchCharSubTab, togglePortraitFocus, onSwitchPortrait } from '../ui/tab-chars.js';
+import { onSwitchPortrait, renderCharDetail, switchCharSubTab, togglePortraitFocus } from '../ui/tab-chars.js';
 import * as optSettings from '../ui/tab-opt-settings.js';
 import * as customPanel from '../ui/custom-portrait-panel.js';
 
@@ -72,7 +75,6 @@ export function bindHeaderInteractions(store, { isDisposed, onToggleExpand }) {
     if (editable) {
       e.stopPropagation();
       const field = editable.getAttribute('data-head-field') || '';
-      // 移动端 250ms 内双连击同字段直接触发编辑（不依赖原生 dblclick）
       if (headClickTimer && lastTapField === field) { clearTap(); triggerHeadFieldEdit(field); return; }
       clearTap();
       lastTapField = field;
@@ -92,6 +94,53 @@ export function bindHeaderInteractions(store, { isDisposed, onToggleExpand }) {
   });
 }
 
+function handleSelectChar(el) {
+  const charName = d(el, 'charName') || d(el, 'char');
+  if (!charName) return;
+  const detail = byId('char-detail');
+  if (state.currentActiveChar === charName && detail?.children?.length) return;
+  for (const p of qa('#char-nav .char-pill')) p.classList.remove('active');
+  el.classList.add('active');
+  state.currentActiveChar = charName;
+  const sd = mvuMain.getData();
+  void renderCharDetail(charName, sd?.角色?.[charName]);
+}
+
+function handleExpandCharNav(e, el) {
+  e?.stopPropagation?.();
+  state.isCharNavExpanded = !state.isCharNavExpanded;
+  byId('char-nav-shell')?.classList.toggle('is-expanded', state.isCharNavExpanded);
+  const total = qa('#char-nav .char-pill').length;
+  el.setAttribute('title', state.isCharNavExpanded ? '收起角色列表' : (total > 0 ? `展开全部角色（共 ${total} 人）` : '展开角色列表'));
+  const nav = byId('char-nav');
+  if (!nav) return;
+  hostRaf(() => {
+    const overflow = nav.scrollWidth > nav.clientWidth + 2;
+    nav.classList.toggle('is-overflowing', overflow && !state.isCharNavExpanded);
+    el.hidden = !(overflow || state.isCharNavExpanded);
+  });
+}
+
+function handlePickOption(e, el) {
+  e?.stopPropagation?.();
+  for (const b of qa('.opt-btn')) b.classList.remove('active');
+  el.classList.add('active');
+  const rawText = d(el, 'optText') || el.textContent || '';
+  if (!rawText) return;
+  try {
+    const hostWin = getHostWindow();
+    const doc = getHostDocument();
+    const inp = /** @type {HTMLTextAreaElement | null} */ (doc?.querySelector('#send_textarea') || null);
+    if (!inp) return;
+    const txt = cleanInputText(rawText);
+    const cur = inp.value.trim();
+    inp.value = cur ? `${cur}\n${txt}` : txt;
+    const Ev = hostWin?.Event || Event;
+    inp.dispatchEvent(new Ev('input', { bubbles: true }));
+    inp.focus();
+  } catch { /* ignore */ }
+}
+
 /**
  * 构建根容器 `data-action` 委托处理映射
  */
@@ -99,6 +148,9 @@ export function createActionDelegates(ctx) {
   const click = {
     'switch-tab': (_e, el) => ctx.switchTab(d(el, 'tab', 'page-user'), el, d(el, 'theme', 'theme-blue')),
     'jump-char': (e, el) => { e?.stopPropagation?.(); ctx.jumpToChar?.(d(el, 'char')); },
+    'select-char': (_e, el) => handleSelectChar(el),
+    'expand-char-nav': (e, el) => handleExpandCharNav(e, el),
+    'pick-option': (e, el) => handlePickOption(e, el),
     'open-plot-trail': (e, el) => {
       e?.stopPropagation?.();
       return (ctx.openPlotTrail || dispatchOpenPlotTrail)(d(el, 'view', 'current'), e);
@@ -113,8 +165,6 @@ export function createActionDelegates(ctx) {
       optSettings.toggleActionUi(e, () => ctx.switchTab('page-user', q('.nav-btn'), 'theme-blue'));
       ctx.updateFloatingHud?.();
     },
-    'pf-set-scheme': (_e, el) => profile.pfSetScheme(d(el, 'scheme', '官方')),
-    'pf-attr-del': (_e, el) => profile.pfAttrDel(el),
   };
 
   for (const [act, fn] of [
@@ -153,8 +203,7 @@ export function createActionDelegates(ctx) {
     ['add-foreshadow', mvuMain.addForeshadow], ['delete-all-foreshadows', mvuMain.deleteAllForeshadows],
     ['edit-location', mvuMain.editLocation], ['edit-weather', mvuMain.editWeather],
     ['edit-env-state', mvuMain.editEnvState], ['edit-time', mvuMain.editTime],
-    ['reset-tag-inputs', optSettings.resetTagInputs], ['profile-edit-close', profile.profileEditClose],
-    ['pf-add-attr', profile.pfAddAttr], ['profile-edit-save', profile.profileEditSave],
+    ['reset-tag-inputs', optSettings.resetTagInputs],
   ]) click[act] = () => fn();
 
   for (const [act, fn, k1, k2] of [
@@ -180,6 +229,16 @@ export function createActionDelegates(ctx) {
     'slider-overlay-opacity': (e) => optSettings.onOverlayOpacityChange(e),
     'slider-ui-offset': (e) => optSettings.onUiOffsetChange(e),
     'filter-custom-char': (e) => customPanel.filterCustomCharSelect(e),
+    'tag-open-input': (e, el) => {
+      state.optTagOpen = String(/** @type {HTMLInputElement} */ (el || e.target).value || '<selection>');
+      state.tabRendered['page-opt'] = false;
+      saveSettings();
+    },
+    'tag-close-input': (e, el) => {
+      state.optTagClose = String(/** @type {HTMLInputElement} */ (el || e.target).value || '</selection>');
+      state.tabRendered['page-opt'] = false;
+      saveSettings();
+    },
   };
   const change = {
     'change-portrait-fit': (e) => optSettings.changePortraitFitMode(e),

@@ -31,6 +31,8 @@ function getPersistentRuntimeBucket() {
       summaryQueue: [],
       isSummaryRunning: false,
       isSyncing: false,
+      pendingPhysicalResync: false,
+      pendingPhysicalSyncAfterMainGen: false,
       isMainGenerating: false,
       firedMainlineHashes: [],
       lastWbSyncSig: null,

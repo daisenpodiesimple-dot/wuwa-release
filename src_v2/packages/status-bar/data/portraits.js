@@ -61,6 +61,28 @@ export const OFFICIAL_ALT_PORTRAITS = {
 /** 个人档案编辑弹窗：六大共鸣属性 */
 export const PF_ATTR_OPTIONS = ['热熔', '气动', '导电', '冷凝', '衍射', '湮灭'];
 
+/** 状态栏统一主题类名列表（唯一真源） */
+export const THEME_LIST = [
+  'theme-blue',
+  'theme-purple',
+  'theme-pink',
+  'theme-slate',
+  'theme-green',
+  'theme-yellow',
+];
+
+/**
+ * 判定角色是否归属「牵绊」分组（唯一真源）
+ * @param {Record<string, any> | null | undefined} c
+ * @returns {boolean}
+ */
+export function isBondChar(c) {
+  if (!c || typeof c !== 'object') return false;
+  if (c.归属 === '牵绊') return true;
+  if (c.归属 === '同伴') return false;
+  return Boolean(c.私密资料 || c.性爱状态);
+}
+
 /**
  * 模糊查找 OFFICIAL_ALT_PORTRAITS（与 PORTRAIT_MAP 一致用 includes）
  * @param {string} name

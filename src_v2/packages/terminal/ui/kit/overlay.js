@@ -14,6 +14,11 @@ const LIGHTBOX_SEL = '.fx-mom-lightbox.is-open, .fx-lightbox-mask.is-open';
 const ALL_OVERLAY_SEL = `${BLOCKING_SEL}, ${LIGHTBOX_SEL}, .fx-hdr-popover.is-open, #cg-viewer.open`;
 
 let [registeredCloseEmoji, registeredCloseMention] = [null, null];
+const activeSearchTimers = new Set();
+const clearAllSearchTimers = () => {
+  for (const tid of activeSearchTimers) clearTimeout(tid);
+  activeSearchTimers.clear();
+};
 const emitClosed = ($el) => { try { if ($el?.length) $el.trigger('fx:closed'); } catch { /* ignore */ } };
 const syncPopoverPanelState = () => { const p$ = getJQ(); if (p$) p$('#fx-main-panel').toggleClass('fx-has-popover-open', p$('.fx-hdr-popover.is-open').length > 0); };
 const resolveJQTarget = (p$, t) => (p$ ? (typeof t === 'string' ? p$(t) : p$(t)) : null);
@@ -107,7 +112,11 @@ export function closeTopOverlay({ includeTransient = false } = {}) {
     return true;
   }
   if (!includeTransient) return false;
-  if (p$('#fx-emoji-panel').is(':visible')) { registeredCloseEmoji ? registeredCloseEmoji(false) : p$('#fx-emoji-panel').fadeOut(130); return true; }
+  if (p$('#fx-emoji-panel').is(':visible')) {
+    if (registeredCloseEmoji) registeredCloseEmoji(false);
+    else p$('#fx-emoji-panel').removeClass('is-open is-closing').hide();
+    return true;
+  }
   if (p$('#fx-mention-panel').is(':visible')) { registeredCloseMention ? registeredCloseMention() : p$('#fx-mention-panel').hide(); return true; }
   if (p$('.fx-hdr-popover.is-open').length) { closeAllHdrPopovers(false); return true; }
   return false;
@@ -130,7 +139,7 @@ export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null,
       else (($s.hasClass('fx-mom-sheet-mask') || $s.hasClass('fx-sheet-mask')) ? closeFxSheet : closeFxModal)($s);
     });
   if (!doc || !disposables) return;
-  disposables.add(() => { registeredCloseEmoji = null; registeredCloseMention = null; });
+  disposables.add(() => { registeredCloseEmoji = null; registeredCloseMention = null; clearAllSearchTimers(); });
   disposables.listen(doc, 'click', (ev) => {
     if (!p$('.fx-hdr-popover.is-open').length || p$(ev.target).closest('.fx-hdr-popover, [data-popover-target]').length) return;
     closeAllHdrPopovers(false); ev.preventDefault(); ev.stopPropagation();
@@ -141,19 +150,67 @@ export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null,
   });
 }
 
-export function bindToggleSearchBar({ btnSel, barSel, inputSel, clearSel, focusDelay = 120, onSearch = null, onToggle = null }) {
+export function bindToggleSearchBar({
+  btnSel, barSel, inputSel, clearSel, focusDelay = 120, debounceMs = 150, disposables = null, onSearch = null, onToggle = null,
+}) {
   const p$ = getJQ();
   if (!p$) return;
+  let debounceTimer = null;
+  let focusTimer = null;
+  const clearDebounce = () => {
+    if (!debounceTimer) return;
+    clearTimeout(debounceTimer);
+    activeSearchTimers.delete(debounceTimer);
+    debounceTimer = null;
+  };
+  const clearFocusTimer = () => {
+    if (!focusTimer) return;
+    clearTimeout(focusTimer);
+    activeSearchTimers.delete(focusTimer);
+    focusTimer = null;
+  };
+  const cleanupTimers = () => { clearDebounce(); clearFocusTimer(); };
+  disposables?.add?.(cleanupTimers);
+
   const syncClear = () => p$(clearSel).toggle(Boolean(p$(inputSel).val()));
+  const flushSearch = (val) => { clearDebounce(); onSearch?.(val); };
+
   p$('#fx-main-panel')
     .on('click', btnSel, (e) => {
       e.stopPropagation(); closeAllHdrPopovers(false);
       const willOpen = !p$(barSel).hasClass('is-open');
       p$(barSel).toggleClass('is-open', willOpen); p$(btnSel).toggleClass('is-active', willOpen);
       onToggle?.(willOpen);
-      if (willOpen) setTimeout(() => { try { p$(inputSel)[0]?.focus(); } catch { /* ignore */ } }, focusDelay);
-      else { const $inp = p$(inputSel); const had = Boolean($inp.val()); $inp.val(''); p$(clearSel).hide(); if (had) onSearch?.(''); }
+      if (willOpen) {
+        clearFocusTimer();
+        focusTimer = setTimeout(() => {
+          activeSearchTimers.delete(focusTimer); focusTimer = null;
+          try { p$(inputSel)[0]?.focus(); } catch { /* ignore */ }
+        }, focusDelay);
+        activeSearchTimers.add(focusTimer);
+      } else {
+        const $inp = p$(inputSel); const had = Boolean($inp.val());
+        $inp.val(''); p$(clearSel).hide();
+        clearDebounce();
+        if (had) onSearch?.('');
+      }
     })
-    .on('input', inputSel, function () { syncClear(); onSearch?.(String(this.value || '')); })
-    .on('click', clearSel, () => { const $inp = p$(inputSel).val(''); syncClear(); onSearch?.(''); try { $inp[0]?.focus(); } catch { /* ignore */ } });
+    .on('input', inputSel, function () {
+      syncClear();
+      const val = String(this.value || '');
+      if (debounceMs <= 0 || val === '') { flushSearch(val); return; }
+      clearDebounce();
+      debounceTimer = setTimeout(() => {
+        activeSearchTimers.delete(debounceTimer); debounceTimer = null;
+        onSearch?.(String(p$(inputSel).val() || ''));
+      }, debounceMs);
+      activeSearchTimers.add(debounceTimer);
+    })
+    .on('keydown', inputSel, function (e) {
+      if (e.key === 'Enter') flushSearch(String(this.value || ''));
+    })
+    .on('click', clearSel, () => {
+      const $inp = p$(inputSel).val(''); syncClear(); flushSearch('');
+      try { $inp[0]?.focus(); } catch { /* ignore */ }
+    });
 }

@@ -91,6 +91,7 @@ export function openGroupMgrModal(groupId) {
   if (!p$ || !groupId || !String(groupId).startsWith('group_')) return;
   const group = getFeixunGroups()[groupId];
   if (!group) return;
+  uiHooks.ensureModalsMounted?.();
   activeGrmGroupId = groupId;
   renderGroupMgrProfile(p$, groupId);
   renderGroupMgrOps(p$, groupId);

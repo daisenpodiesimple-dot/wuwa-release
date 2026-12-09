@@ -1,26 +1,9 @@
 /**
  * @file atlas-wave-svg.js
- * @description Atlas 总览轻量矢量液态海浪 + 水滴波纹 SVG（零大图重绘、零卡顿）
+ * @description Atlas 总览轻量矢量液态海浪 + 水滴波纹 SVG（带柔光边缘模糊滤镜 + 独立合成层防滚动重绘）
  */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(doc, tag, attrs = {}) {
-  const node = doc.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v != null) node.setAttribute(k, String(v));
-  }
-  return node;
-}
-
-function prependNode(parent, child) {
-  if (!parent || !child) return;
-  if (typeof parent.prepend === 'function') parent.prepend(child);
-  else if (typeof parent.insertBefore === 'function') parent.insertBefore(child, parent.firstChild || null);
-  else parent.appendChild?.(child);
-}
-
-const fmt = (num) => Number(num || 0).toFixed(2);
+import { fmtCoord as fmt, prependNode, svgEl } from './dom-kit.js';
 
 /**
  * 将点集转换为严格穿过每个控制点的平滑 Catmull-Rom 三次贝塞尔路径
@@ -119,31 +102,33 @@ export function bindAtlasWaveConnectors(rail, hostWin, disposables) {
   const crestPath = svg.querySelector('.atlas-wave-crest');
   const accentsGroup = svg.querySelector('.atlas-wave-accents');
   let rafId = 0;
+  let disposed = false;
 
   const redraw = () => {
     rafId = 0;
+    if (disposed || !rail.isConnected && !svg.parentNode) return;
+    // 先批量读布局，再批量写 SVG DOM
     const railRect = rail.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+    const scrollL = rail.scrollLeft || 0;
+    const scrollT = rail.scrollTop || 0;
+    const railSw = rail.scrollWidth || 0;
+    const railSh = rail.scrollHeight || 0;
     const orbPoints = territories.map((t) => {
       const orb = t.querySelector('.orb') || t;
       const r = orb.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
       return {
         w: r.width || 0,
-        x: (r.left || 0) - (railRect.left || 0) + (rail.scrollLeft || 0) + (r.width || 0) / 2,
-        y: (r.top || 0) - (railRect.top || 0) + (rail.scrollTop || 0) + (r.height || 0) / 2,
+        x: (r.left || 0) - (railRect.left || 0) + scrollL + (r.width || 0) / 2,
+        y: (r.top || 0) - (railRect.top || 0) + scrollT + (r.height || 0) / 2,
       };
     });
 
     const isMock = !railRect.width || orbPoints.every((p) => !p.w) || (orbPoints.length >= 2 && new Set(orbPoints.map((p) => Math.round(p.x))).size < 2);
     const dys = [0, 38, -12, 28];
     const pts = isMock ? territories.map((_, i) => ({ x: 160 + i * 280, y: 120 + dys[i % 4] })) : orbPoints.map(({ x, y }) => ({ x, y }));
-    const totalW = isMock ? Math.max(rail.scrollWidth || 0, 320 + (territories.length - 1) * 280) : Math.max(rail.scrollWidth || 0, railRect.width || 0, (pts[pts.length - 1]?.x || 0) + 120);
-    const totalH = isMock ? Math.max(rail.scrollHeight || 0, 320) : Math.max(rail.scrollHeight || 0, railRect.height || 0, Math.max(...pts.map((p) => p.y)) + 80);
+    const totalW = isMock ? Math.max(railSw, 320 + (territories.length - 1) * 280) : Math.max(railSw, railRect.width || 0, (pts[pts.length - 1]?.x || 0) + 120);
+    const totalH = isMock ? Math.max(railSh, 320) : Math.max(railSh, railRect.height || 0, Math.max(...pts.map((p) => p.y)) + 80);
 
-    svg.setAttribute('viewBox', `0 0 ${fmt(totalW)} ${fmt(totalH)}`);
-    svg.style.width = `${Math.round(totalW)}px`;
-    svg.style.height = `${Math.round(totalH)}px`;
-
-    // 构造海浪主脊控制点：左右自然延展并在节点间加入轻柔浪峰起伏
     const wavePts = [{ x: -24, y: pts[0].y + 18 }];
     pts.forEach((p, idx) => {
       if (idx > 0) {
@@ -163,6 +148,9 @@ export function bindAtlasWaveConnectors(rail, hostWin, disposables) {
     const rippleA = catmullRomToBezierPath(wavePts.map((p, i) => ({ x: p.x, y: p.y + (i % 2 === 0 ? 10 : -8) })));
     const rippleB = catmullRomToBezierPath(wavePts.map((p, i) => ({ x: p.x, y: p.y + (i % 2 === 0 ? 20 : 12) })));
 
+    svg.setAttribute('viewBox', `0 0 ${fmt(totalW)} ${fmt(totalH)}`);
+    svg.style.width = `${Math.round(totalW)}px`;
+    svg.style.height = `${Math.round(totalH)}px`;
     mistPath?.setAttribute('d', buildClosedRibbonPath(mistTop, mistBot));
     ribbonPath?.setAttribute('d', buildClosedRibbonPath(wavePts, ribbonBot));
     rippleAPath?.setAttribute('d', rippleA);
@@ -170,7 +158,6 @@ export function bindAtlasWaveConnectors(rail, hostWin, disposables) {
     crestGlowPath?.setAttribute('d', crestD);
     crestPath?.setAttribute('d', crestD);
 
-    // 节点水波同心椭圆环 + 浪尖水滴 & 晶莹水珠
     const accents = [];
     pts.forEach((p) => {
       accents.push(
@@ -197,10 +184,10 @@ export function bindAtlasWaveConnectors(rail, hostWin, disposables) {
   };
 
   const schedule = () => {
-    if (!rafId && hostWin?.requestAnimationFrame) rafId = hostWin.requestAnimationFrame(redraw);
+    if (disposed || rafId || !hostWin?.requestAnimationFrame) return;
+    rafId = hostWin.requestAnimationFrame(redraw);
   };
   redraw();
-  schedule();
 
   const RO = hostWin?.ResizeObserver;
   const obs = RO ? new RO(schedule) : null;
@@ -208,10 +195,13 @@ export function bindAtlasWaveConnectors(rail, hostWin, disposables) {
     obs.observe(rail);
     territories.forEach((t) => obs.observe(t));
   }
-  doc.fonts?.ready?.then?.(schedule)?.catch?.(() => {});
+  doc.fonts?.ready?.then?.(() => { if (!disposed) schedule(); })?.catch?.(() => {});
 
   const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
     if (rafId && hostWin?.cancelAnimationFrame) hostWin.cancelAnimationFrame(rafId);
+    rafId = 0;
     obs?.disconnect?.();
     svg.remove();
   };

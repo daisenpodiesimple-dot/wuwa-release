@@ -474,7 +474,10 @@ test('静态结构与规范：清理旧提示文案、三入口结构完整、�
   assert.match(panelsCss, /\.story-trail-pill\s*\{/);
   assert.match(panelsCss, /\.story-trail-badge\s*\{/);
 
-  const floatCss = readV2('packages/status-bar/ui/styles/03-portrait-floating.css');
+  const floatCss =
+    readV2('packages/status-bar/ui/styles/03-portrait-stage.css') +
+    '\n' +
+    readV2('packages/status-bar/ui/styles/05-floating-hud.css');
   assert.match(floatCss, /\[data-float-action="plot-trail"\]/);
   assert.match(floatCss, /\.ww-float-root\.is-mini[\s\S]*?\.ww-float-nav/);
 

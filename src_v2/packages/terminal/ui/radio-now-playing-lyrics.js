@@ -7,7 +7,7 @@ import { getHostWin } from '../core/host-env.js';
 import { DisposableStore } from '../../../shared/utils/dom.js';
 import {
   dampedSpringStep, createRafHelpers, buildLyricsListMarkup,
-  applyActiveLineDistances, applyCountdownDom, bindLyricsResizeObserver,
+  applyActiveLineDistances, applyCountdownDom, bindLyricsResizeObserver, bindLyricsMouseDrag,
 } from './radio-lyrics-helpers.js';
 
 const [LONG_PRESS_MS, DRAG_THRESHOLD_PX, LYRICS_INTERACTIVE_MS] = [350, 8, 4500];
@@ -20,12 +20,13 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
   const { scheduleRaf, cancelRaf } = createRafHelpers(hw);
 
   let [currentTrackId, lines, lineEls, countdownEl, countdownDots] = ['', [], [], null, []];
-  let [activeIdx, loadSeq, anchorStageHeight, lastStageHeight] = [-1, 0, 0, 0];
+  let [activeIdx, domSyncedIdx, loadSeq, anchorStageHeight, lastStageHeight] = [-1, -1, 0, 0, 0];
   let [lyricsInteractive, userBrowsing, interactiveTimer, cdSettleTimer] = [false, false, null, null];
-  let [isPointerHeld, isTouchHeld] = [false, false];
+  let [isPointerHeld, isTouchHeld, panelVisible, dirtyTimeSync] = [false, false, true, false];
   let [isProgrammaticScroll, ignoreScrollUntil, springRafId, springSeq] = [false, 0, null, 0];
-  let [pressMeta, touchY0, suppressClickUntil, destroyed] = [null, null, 0, false];
+  let [pressMeta, touchY0, touchPrevY, touchDirAccum, lastScrollTop, suppressClickUntil, destroyed] = [null, null, null, 0, 0, 0, false];
   let [lastCdActive, lastCdTarget, lastCdMask, lastPillText] = [false, -1, -1, ''];
+  let stopMouseMomentum = () => {};
 
   const clearTimer = (t) => { if (t) clearTimeout(t); return null; };
   const isHolding = () => isPointerHeld || isTouchHeld;
@@ -55,6 +56,7 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     isProgrammaticScroll = true;
     ignoreScrollUntil = performance.now() + 220;
     scrollEl.scrollTop = val;
+    lastScrollTop = scrollEl.scrollTop;
     isProgrammaticScroll = false;
   }
 
@@ -127,7 +129,7 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     stopSpring();
     cdSettleTimer = clearTimer(cdSettleTimer);
     markedDistIndices.clear();
-    [activeIdx, lineEls, countdownEl, countdownDots, lastCdActive, lastCdTarget, lastCdMask] = [-1, [], null, [], false, -1, -1];
+    [activeIdx, domSyncedIdx, lineEls, countdownEl, countdownDots, lastCdActive, lastCdTarget, lastCdMask] = [-1, -1, [], null, [], false, -1, -1];
     const { isEmpty, html } = buildLyricsListMarkup(lines, emptyTitle);
     scrollEl.innerHTML = html;
     if (isEmpty) { syncFullcoverAndIsland(); return; }
@@ -174,7 +176,7 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     scheduleInteractiveTimeout();
   }
 
-  function enterUserBrowsing() {
+  function enterUserBrowsing(direction = 'down') {
     if (!lines.length) return;
     if (!userBrowsing || !lyricsInteractive) {
       userBrowsing = true;
@@ -182,13 +184,15 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
       stopSpring();
       applyInteractiveClasses();
     }
-    callbacks.onHideControls?.();
+    if (direction === 'up') callbacks.onWakeControls?.();
+    else if (direction === 'down') callbacks.onHideControls?.();
     scheduleInteractiveTimeout();
   }
 
   function resetInteractive(scrollNow = false) {
     interactiveTimer = clearTimer(interactiveTimer);
-    [isPointerHeld, isTouchHeld, pressMeta, touchY0] = [false, false, null, null];
+    stopMouseMomentum();
+    [isPointerHeld, isTouchHeld, pressMeta, touchY0, touchPrevY, touchDirAccum] = [false, false, null, null, null, 0];
     const wasBrowsing = userBrowsing;
     if (!lyricsInteractive && !wasBrowsing) return;
     lyricsInteractive = false;
@@ -230,53 +234,85 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     if (destroyed || seq !== loadSeq || track.id !== currentTrackId) return;
     lines = Array.isArray(loaded) ? loaded : [];
     renderLines(lines.length ? '' : '暂无可用歌词');
-    updateByTime(audio.audio?.currentTime || 0, true);
+    if (panelVisible) updateByTime(audio.audio?.currentTime || 0, true);
+    else dirtyTimeSync = true;
     callbacks.onLyricsLoaded?.({ track, lines });
   }
 
   function updateByTime(currentTime, forceJump = false) {
+    const sheetOpen = Boolean(sheetEl?.classList?.contains('open'));
+    const needSheet = Boolean(panelVisible && sheetOpen && (sheetEl?.classList?.contains('mode-lyrics') || sheetEl?.classList?.contains('mode-fullcover')));
+    const needIsland = Boolean(panelVisible && !sheetOpen && islandUI?.getState?.() === 'expanded');
+    if (!forceJump && !needSheet && !needIsland) { dirtyTimeSync = true; return; }
+    dirtyTimeSync = false;
     if (!lines.length) { syncFullcoverAndIsland(); return; }
     const nextIdx = lyricsMgr.findActiveIndex(lines, currentTime);
-    updateCountdown(currentTime);
-    if (nextIdx === activeIdx && !forceJump) return;
+    if (needSheet && sheetEl?.classList?.contains('mode-lyrics')) updateCountdown(currentTime);
+    const idxChanged = nextIdx !== activeIdx;
+    const domChanged = (needSheet || forceJump) && nextIdx !== domSyncedIdx;
+    if (!idxChanged && !domChanged && !forceJump) return;
     if (forceJump && scrollEl) {
       scrollEl.classList.add('no-lyric-trans');
       scheduleRaf(() => scrollEl?.classList.remove('no-lyric-trans'));
     }
-    const prevIdx = activeIdx;
     activeIdx = nextIdx;
-    applyActiveLineDistances(lineEls, prevIdx, nextIdx, markedDistIndices);
+    if (needSheet || forceJump) {
+      applyActiveLineDistances(lineEls, domSyncedIdx, nextIdx, markedDistIndices);
+      domSyncedIdx = nextIdx;
+    }
     syncFullcoverAndIsland();
-    if (!userBrowsing && sheetEl?.classList.contains('mode-lyrics')) scrollActiveIntoView(forceJump);
+    if (!userBrowsing && sheetEl?.classList.contains('mode-lyrics') && (needSheet || forceJump)) scrollActiveIntoView(forceJump);
   }
 
   function bindEvents() {
     if (!scrollEl || !stageEl) return;
+    lastScrollTop = scrollEl.scrollTop || 0;
     store.listen(scrollEl, 'scroll', () => {
-      if (!isProgrammaticScroll && springRafId === null && performance.now() >= ignoreScrollUntil) enterUserBrowsing();
+      const curTop = scrollEl.scrollTop || 0;
+      const delta = curTop - lastScrollTop;
+      lastScrollTop = curTop;
+      if (!isProgrammaticScroll && springRafId === null && performance.now() >= ignoreScrollUntil && Math.abs(delta) >= 2) {
+        enterUserBrowsing(delta < 0 ? 'up' : 'down');
+      }
     }, { passive: true });
-    store.listen(scrollEl, 'wheel', () => enterUserBrowsing(), { passive: true });
+    store.listen(scrollEl, 'wheel', (e) => {
+      const dy = Number(e?.deltaY) || 0;
+      if (!lines.length || Math.abs(dy) < 1) return;
+      stopMouseMomentum();
+      enterUserBrowsing(dy < 0 ? 'up' : 'down');
+    }, { passive: true });
     store.listen(stageEl, 'touchstart', (e) => {
       if (e.touches?.length !== 1) return;
-      touchY0 = e.touches[0].clientY;
-      isTouchHeld = true;
-      interactiveTimer = clearTimer(interactiveTimer);
+      stopMouseMomentum();
+      touchY0 = touchPrevY = e.touches[0].clientY;
+      touchDirAccum = 0; isTouchHeld = true; interactiveTimer = clearTimer(interactiveTimer);
     }, { passive: true });
     store.listen(stageEl, 'touchmove', (e) => {
       if (touchY0 === null || e.touches?.length !== 1) return;
-      if (Math.abs(e.touches[0].clientY - touchY0) > DRAG_THRESHOLD_PX) enterUserBrowsing();
+      const curY = e.touches[0].clientY;
+      const step = curY - (touchPrevY ?? touchY0);
+      touchPrevY = curY;
+      if (step !== 0) touchDirAccum = touchDirAccum * step < 0 ? step : touchDirAccum + step;
+      if (Math.abs(touchDirAccum) > DRAG_THRESHOLD_PX) enterUserBrowsing(touchDirAccum > 0 ? 'up' : 'down');
     }, { passive: true });
-    const releaseTouch = () => { touchY0 = null; isTouchHeld = false; refreshInteractiveTimer(); };
+    const releaseTouch = () => { [touchY0, touchPrevY, touchDirAccum, isTouchHeld] = [null, null, 0, false]; refreshInteractiveTimer(); };
     store.listen(stageEl, 'touchend', releaseTouch, { passive: true });
     store.listen(stageEl, 'touchcancel', releaseTouch, { passive: true });
+
+    stopMouseMomentum = bindLyricsMouseDrag({
+      hw, stageEl, scrollEl, store, dragThresholdPx: DRAG_THRESHOLD_PX,
+      setScrollTopSilent: (val) => setScrollTopSafe(val),
+      onDragStart: () => { stopSpring(); pressMeta?.lineEl?.classList.remove('is-pressed'); },
+      onDirection: (dir) => enterUserBrowsing(dir),
+      onDragEnd: (didDrag) => { if (didDrag) suppressClickUntil = performance.now() + 260; },
+    }).stopMomentum;
 
     bindLyricsResizeObserver(hw, stageEl, store, () => {
       const prevAnchor = anchorStageHeight;
       syncStagePadding();
       if (!scrollEl || !sheetEl?.classList.contains('mode-lyrics')) return;
-      if (anchorStageHeight !== prevAnchor) {
-        if (!userBrowsing) scrollActiveIntoView(true);
-      } else {
+      if (anchorStageHeight !== prevAnchor) { if (!userBrowsing) scrollActiveIntoView(true); }
+      else {
         const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
         if (scrollEl.scrollTop > maxTop) setScrollTopSafe(maxTop);
       }
@@ -284,27 +320,23 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
 
     store.listen(stageEl, 'pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      isPointerHeld = true;
-      interactiveTimer = clearTimer(interactiveTimer);
+      isPointerHeld = true; interactiveTimer = clearTimer(interactiveTimer);
       const lineEl = e.target?.closest?.('.lyric-line') || null;
       if (lineEl && lyricsInteractive) lineEl.classList.add('is-pressed');
       pressMeta = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, lineEl };
     });
     store.listen(stageEl, 'pointermove', (e) => {
       if (!pressMeta || e.pointerId !== pressMeta.id) return;
-      if (Math.hypot(e.clientX - pressMeta.x, e.clientY - pressMeta.y) > DRAG_THRESHOLD_PX) {
-        pressMeta.moved = true;
-        pressMeta.lineEl?.classList.remove('is-pressed');
-        enterUserBrowsing();
+      const dy = e.clientY - pressMeta.y;
+      if (Math.hypot(e.clientX - pressMeta.x, dy) > DRAG_THRESHOLD_PX) {
+        pressMeta.moved = true; pressMeta.lineEl?.classList.remove('is-pressed');
+        if (e.pointerType !== 'mouse') enterUserBrowsing(dy > 0 ? 'up' : 'down');
       }
     });
     const releasePress = (e) => {
-      isPointerHeld = false;
-      refreshInteractiveTimer();
+      isPointerHeld = false; refreshInteractiveTimer();
       if (!pressMeta || e.pointerId !== pressMeta.id) return;
-      const m = pressMeta;
-      pressMeta = null;
-      m.lineEl?.classList.remove('is-pressed');
+      const m = pressMeta; pressMeta = null; m.lineEl?.classList.remove('is-pressed');
       if (m.moved || performance.now() - m.t >= LONG_PRESS_MS || e.type === 'pointercancel') suppressClickUntil = performance.now() + 260;
     };
     store.listen(stageEl, 'pointerup', releasePress);
@@ -320,12 +352,8 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
         if (Number.isInteger(idx) && lines[idx]) seekToLine(idx, !isHidden && !userBrowsing);
         return;
       }
-      if (isHidden) {
-        if (userBrowsing) { userBrowsing = false; scrollActiveIntoView(false); }
-        enterInteractive('controls');
-      } else {
-        expireInteractiveState(true);
-      }
+      if (isHidden) { if (userBrowsing) { userBrowsing = false; scrollActiveIntoView(false); } enterInteractive('controls'); }
+      else expireInteractiveState(true);
     });
   }
 
@@ -333,6 +361,11 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
 
   return {
     loadForTrack, updateByTime,
+    syncNow: () => updateByTime(audio.audio?.currentTime || 0, true),
+    setPanelVisible: (visible) => {
+      panelVisible = Boolean(visible);
+      if (panelVisible && dirtyTimeSync) updateByTime(audio.audio?.currentTime || 0, true);
+    },
     scrollToCurrent: (instant = true) => scrollActiveIntoView(instant),
     resetBrowse: (scrollNow = false) => resetInteractive(scrollNow),
     resetInteractive, refreshInteractiveTimer,

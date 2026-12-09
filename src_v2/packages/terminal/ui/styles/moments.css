@@ -13,16 +13,7 @@
 @keyframes fxHeartPop { 0% { transform: scale(1); } 40% { transform: scale(1.36); } 72% { transform: scale(0.92); } 100% { transform: scale(1); } }
 @keyframes fxCardFlash { 0% { background: rgba(74, 158, 255, 0.22); } 100% { background: transparent; } }
 
-/* 发现页与红点（统一圆形预览头像） */
-#fx-discover-badge {
-  position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%;
-  background: #fa5151; border: 1.5px solid var(--fx-header-bg); pointer-events: none;
-}
-.fx-discover-list { padding-top: 8px; }
-.fx-discover-mom-ico { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fx-discover-mom-preview { position: relative; width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
-.fx-discover-mom-preview img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: block; border: 1px solid var(--fx-border); }
-.fx-discover-mom-dot { position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: #fa5151; border: 1.5px solid var(--fx-list-item-bg); }
+/* 发现页入口样式已上提至核心表 me-tab.css（首屏常驻防缺色） */
 
 /* 沉浸式透明悬浮顶栏（未滚过封面时透明叠加，上滑后平滑渐变成实底并淡入标题） */
 #fx-main-panel.fx-no-hdr-trans .fx-header,
@@ -36,7 +27,7 @@
 #fx-main-panel.fx-moments-immersive .fx-header {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--fx-z-header, 32);
   background: transparent; border-bottom-color: transparent;
-  transition: background 0.24s ease, border-color 0.24s ease, backdrop-filter 0.24s ease;
+  transition: background-color 0.24s ease, border-color 0.24s ease;
 }
 #fx-main-panel.fx-moments-immersive:not(.fx-moments-scrolled):not(.fx-has-global-status) .fx-statusbar,
 #fx-main-panel.fx-moments-immersive:not(.fx-moments-scrolled):not(.fx-has-global-status) .fx-status-icons,
@@ -66,6 +57,7 @@
 .fx-mom-search-bar { position: absolute; top: calc(var(--fx-hdr-h, 66px) - 1px); left: 0; right: 0; z-index: var(--fx-z-tabs, 30); }
 .fx-mom-scroll {
   position: relative; flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 92px;
+  overscroll-behavior: contain; contain: layout style;
   scroll-behavior: smooth; background: var(--fx-mom-card-bg);
   scrollbar-width: none; -ms-overflow-style: none;
 }
@@ -78,7 +70,6 @@
   position: absolute; top: 0; right: 0; width: 4px; min-height: 28px; border-radius: 999px;
   background: rgba(128, 138, 152, 0.30); pointer-events: auto; cursor: default;
   opacity: 0; transition: opacity 0.16s ease, background 0.16s ease, width 0.14s ease;
-  will-change: transform;
 }
 .fx-mom-scrollbar-thumb::before { content: ''; position: absolute; inset: 0 -4px; }
 .fx-mom-scrollbar.is-scrollable .fx-mom-scrollbar-thumb { opacity: 1; }
@@ -125,7 +116,7 @@
 }
 .fx-mom-notif-pill img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
 .fx-mom-notif-pill i { font-size: 10px; opacity: 0.65; }
-.fx-mom-compose { padding: 12px 16px 14px; background: var(--fx-mom-card-bg); max-height: 70vh; overflow-y: auto; }
+.fx-mom-compose { padding: 12px 16px 14px; background: var(--fx-mom-card-bg); max-height: 70vh; max-height: 70dvh; overflow-y: auto; overscroll-behavior: contain; contain: layout style; }
 .fx-mom-compose-audience { margin-top: 8px; }
 #fx-main-panel .fx-mom-aud-toggle {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; margin: 0;
@@ -138,7 +129,7 @@
 .fx-mom-compose-audience.is-expanded .fx-mom-aud-list { display: block; }
 
 /* 动态流单条卡片 */
-.fx-mom-card { display: flex; gap: 11px; padding: 15px 16px; border-bottom: 1px solid var(--fx-border); transition: background 0.25s ease; }
+.fx-mom-card { display: flex; gap: 11px; padding: 15px 16px; border-bottom: 1px solid var(--fx-border); transition: background 0.25s ease; content-visibility: auto; contain-intrinsic-size: auto 240px; }
 .fx-mom-card.is-flash { animation: fxCardFlash 1.2s ease-out; }
 .fx-mom-avatar-wrap { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0; background: var(--fx-mom-box-bg); display: flex; align-items: center; justify-content: center; border: 1px solid var(--fx-border); }
 .fx-mom-avatar-wrap.is-clickable { cursor: pointer; transition: transform 0.16s ease; }
@@ -255,7 +246,7 @@
 .fx-mom-notif-sub { font-size: 11px; color: var(--fx-time); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-mom-set-cover-thumb { width: 34px; height: 24px; border-radius: 4px; object-fit: cover; border: 1px solid var(--fx-border); }
 .fx-mom-region-panel { padding-bottom: 14px; }
-.fx-mom-region-body { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 11px; max-height: 66vh; overflow-y: auto; }
+.fx-mom-region-body { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 11px; max-height: 66vh; max-height: 66dvh; overflow-y: auto; overscroll-behavior: contain; contain: layout style; }
 #fx-main-panel .fx-mom-reg-random {
   display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 13px; margin: 0;
   border-radius: 10px; border: 1px solid rgba(74, 158, 255, 0.35); background: rgba(74, 158, 255, 0.1);

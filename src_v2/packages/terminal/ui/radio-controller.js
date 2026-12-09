@@ -19,8 +19,9 @@ import { createNowPlayingLyrics } from './radio-now-playing-lyrics.js';
 import { createRadioLibraryUI } from './radio-library-ui.js';
 import { createRadioNowPlayingUI } from './radio-now-playing-ui.js';
 import {
-  applyTrackAccent, buildRadioStateSnapshot, syncRadioShellHeader,
-  startRadioCloseExitAnimation, bindRadioAudioEvents, bindRadioKeyboardShortcuts, subscribeRadioRuntimeStores,
+  applyTrackAccent, buildRadioStateSnapshot, detectRadioPanelVisible, resetRadioViewInline, applyRadioOpenMotion,
+  getRadioHeaderActions, syncRadioShellHeader, startRadioCloseExitAnimation,
+  bindRadioAudioEvents, bindRadioKeyboardShortcuts, subscribeRadioRuntimeStores,
 } from './radio-controller-helpers.js';
 
 export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {} } = {}) {
@@ -42,14 +43,10 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
   const uiKit = createRadioUiKit();
 
   let [lyricsMgr, islandUI, morph, lyricsUI, libraryUI, nowPlayingUI] = [null, null, null, null, null, null];
-  let initialized = false;
-  let appOpen = false;
+  let [initialized, appOpen, panelVisible, entryOrigin] = [false, false, detectRadioPanelVisible(hostPanelEl, hw), 'app'];
   let theme = hostBridge.getTheme?.() || hostPanelEl?.getAttribute('data-theme') || 'light';
-  let activeLyric = null;
-  let currentHeaderTitle = '先约电台';
-  let lastRecordedRecentId = '';
-  let pendingRouterOpen = null;
-  let [exitTimer, launchTimer] = [null, null];
+  let [activeLyric, currentHeaderTitle, lastRecordedRecentId, pendingRouterOpen] = [null, '先约电台', '', null];
+  let [exitCleanup, launchTimer] = [null, null];
 
   const getScale = () => Number(hostBridge.getScale?.()) || (hostPanelEl?.offsetWidth
     ? hostPanelEl.getBoundingClientRect().width / hostPanelEl.offsetWidth : 1) || 1;
@@ -69,6 +66,14 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     syncHeader();
   }
 
+  function getHeaderMeta() {
+    const isSearchActive = libraryUI?.getActiveTab?.() === 'search' && !libraryUI?.isDetailOpen?.();
+    return {
+      title: currentHeaderTitle || '先约电台',
+      actions: getRadioHeaderActions({ isSearchActive, onSearch: openSearchFromHeader, onSettings: () => hostBridge.onOpenSettings?.() }),
+    };
+  }
+
   function syncHeader(animateTitle = false) {
     if (!appOpen || uiState.activeOverlayView) return;
     const isSearchActive = libraryUI?.getActiveTab?.() === 'search' && !libraryUI?.isDetailOpen?.();
@@ -81,6 +86,16 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     });
   }
 
+  function setPanelVisible(visible) {
+    panelVisible = Boolean(visible);
+    islandUI?.setPanelVisible?.(panelVisible);
+    nowPlayingUI?.setPanelVisible?.(panelVisible);
+    lyricsUI?.setPanelVisible?.(panelVisible);
+    if (!panelVisible) return;
+    if (nowPlayingUI?.isOpen?.()) nowPlayingUI.syncProgressNow?.();
+    if (islandUI?.getState?.() === 'expanded' || nowPlayingUI?.isOpen?.()) lyricsUI?.updateByTime?.(audio.audio?.currentTime || 0, true);
+  }
+
   function setTheme(nextTheme) {
     theme = nextTheme === 'dark' ? 'dark' : 'light';
     if (viewEl) viewEl.setAttribute('data-theme', theme);
@@ -89,7 +104,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
 
   function clearMotionTimers() {
     if (launchTimer) { clearTimeout(launchTimer); launchTimer = null; }
-    if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
+    if (exitCleanup) { exitCleanup(); exitCleanup = null; }
   }
 
   function open(optsOrSource = 'discover', openNP = false, npMode = 'cover') {
@@ -103,47 +118,46 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
       navigateTo('radio:main', { source: parsed.source || 'discover' });
       return;
     }
-    const o = pendingRouterOpen || parsed;
+    const o = pendingRouterOpen
+      ? { ...parsed, ...pendingRouterOpen, fromRouter: Boolean(parsed.fromRouter || pendingRouterOpen.fromRouter) }
+      : parsed;
     pendingRouterOpen = null;
     const source = o.source || 'discover';
+    const isBackFromOverlay = o.reason === 'back';
+    if (!panelVisible && detectRadioPanelVisible(hostPanelEl, hw)) setPanelVisible(true);
+    if (!isBackFromOverlay) entryOrigin = source === 'island' && o.openNP ? 'island' : 'app';
     clearMotionTimers();
 
     appOpen = true;
+    if (!audio.getCurrentTrack()) {
+      const cat = catalogApi.getCatalogState();
+      if (cat.tracks.length) audio.setQueue(cat.albums[0]?.tracks?.length ? cat.albums[0].tracks : cat.tracks, 0, false);
+    }
     setTheme(hostBridge.getTheme?.() || hostPanelEl?.getAttribute('data-theme') || theme);
     islandUI?.setAppOpen(true);
 
-    viewEl?.classList.remove('is-exiting', 'fx-radio-exit-back', 'fx-anim-slide-in', 'fx-anim-slide-back', 'fx-anim-fade-up');
-    if (viewEl) {
-      delete viewEl.dataset.swipeExit;
-      Object.assign(viewEl.style, { transition: '', transform: '', opacity: '' });
-      viewEl.style.removeProperty('--fx-radio-top');
-    }
-    viewEl?.classList.add('active');
-    appEl?.classList.remove('exiting-to-island', 'launch-from-icon', 'launch-from-island');
-    appEl?.classList.add('is-open', source === 'island' ? 'launch-from-island' : 'launch-from-icon');
-    launchTimer = setTimeout(() => { launchTimer = null; appEl?.classList.remove('launch-from-icon', 'launch-from-island'); }, 340);
+    applyRadioOpenMotion({
+      viewEl, appEl, source, openNP: Boolean(o.openNP), isBackFromOverlay, isNpOpen: Boolean(nowPlayingUI?.isOpen()),
+      scheduleClear: (cls) => { launchTimer = setTimeout(() => { launchTimer = null; appEl?.classList.remove(cls); }, 340); },
+    });
 
     if (o.tab) libraryUI?.switchTab?.(o.tab);
-    if (o.openNP) nowPlayingUI?.open(o.mode || 'cover', { animate: false, preserveControls: true });
-    else if (!nowPlayingUI?.isOpen()) viewEl?.classList.remove('fx-radio-np-open');
+    if (o.openNP) {
+      nowPlayingUI?.open(o.mode || 'cover', { animate: !isBackFromOverlay, fromIsland: source === 'island' && !isBackFromOverlay, preserveControls: true });
+    } else if (!nowPlayingUI?.isOpen()) {
+      viewEl?.classList.remove('fx-radio-np-open');
+    }
 
-    syncHeader(false);
-    queueMicrotask(() => {
-      if (!appOpen || uiState.activeOverlayView) return;
-      viewEl?.classList.remove('fx-anim-slide-in', 'fx-anim-slide-back', 'fx-anim-fade-up');
-      syncHeader(false);
-    });
+    if (!o.fromRouter) syncHeader(false);
     emitState();
   }
 
   function finishClosedDom(viaBack) {
-    appEl?.classList.remove('is-open', 'exiting-to-island', 'launch-from-icon', 'launch-from-island', 'np-open', 'np-dragging');
-    viewEl?.classList.remove('active', 'is-exiting', 'fx-radio-exit-back', 'fx-radio-np-open', 'fx-radio-detail-open', 'fx-radio-scrolled');
-    if (viewEl) {
-      delete viewEl.dataset.swipeExit;
-      Object.assign(viewEl.style, { transition: '', transform: '', opacity: '' });
-      viewEl.style.removeProperty('--fx-radio-top');
-    }
+    entryOrigin = 'app';
+    nowPlayingUI?.close?.({ animate: false });
+    appEl?.classList.remove('is-open', 'exiting-to-island', 'launch-from-icon', 'launch-from-island', 'return-from-overlay', 'np-open', 'np-dragging');
+    viewEl?.classList.remove('active', 'is-exiting', 'is-swiping-back', 'fx-radio-exit-back', 'fx-radio-np-open', 'fx-radio-detail-open', 'fx-radio-scrolled');
+    resetRadioViewInline(viewEl);
     emitState();
     hostBridge.onClosed?.(viaBack ? 'back' : 'minimize');
   }
@@ -153,16 +167,19 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     if (!appOpen && !isActiveDom) return;
     clearMotionTimers();
     appOpen = false;
+    const viaBack = Boolean(o.viaBack);
     const immediate = Boolean(o.immediate);
     const fromSwipe = !immediate && Boolean(viewEl?.dataset?.swipeExit === '1');
     if (viewEl) delete viewEl.dataset.swipeExit;
 
     if (immediate) {
+      entryOrigin = 'app';
       currentHeaderTitle = '先约电台';
       libraryUI?.closeDetail?.(true);
       nowPlayingUI?.close({ animate: false });
     } else if (nowPlayingUI?.isOpen()) {
-      nowPlayingUI.close({ animate: false });
+      if (viaBack) nowPlayingUI.close({ animate: false });
+      else morph?.clearDragState?.();
     }
 
     const islandEnabled = configApi.getRadioConfig().islandEnabled !== false;
@@ -173,19 +190,14 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     }
 
     if (immediate) {
-      finishClosedDom(Boolean(o.viaBack));
+      finishClosedDom(viaBack);
       return;
     }
 
-    startRadioCloseExitAnimation({
-      viewEl, appEl, hostPanelEl,
-      viaBack: Boolean(o.viaBack), islandEnabled, hasCurrentTrack: Boolean(audio.getCurrentTrack()), fromSwipe,
+    exitCleanup = startRadioCloseExitAnimation({
+      viewEl, appEl, hostPanelEl, viaBack, islandEnabled, hasCurrentTrack: Boolean(audio.getCurrentTrack()), fromSwipe, hw,
+      onFinish: () => { exitCleanup = null; if (!appOpen) finishClosedDom(viaBack); },
     });
-
-    exitTimer = setTimeout(() => {
-      exitTimer = null;
-      if (!appOpen) finishClosedDom(Boolean(o.viaBack));
-    }, 260);
     emitState();
   }
 
@@ -245,8 +257,6 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     nowPlayingUI?.updateTrack(track, fav);
     islandUI?.updateTrack(track, { favorited: fav, triggerEnter: audio.isPlaying });
     lyricsUI?.loadForTrack(track);
-    const next = audio.getNextTrack();
-    if (next) lyricsMgr?.prefetchTrackLyrics(next);
   }
 
   function syncPlayState() {
@@ -277,7 +287,10 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     islandUI = createRadioIslandUI({
       islandRootEl: islandRootEl || hostPanelEl || viewEl, hostPanelEl, audio, utils, uiKit,
       initialEnabled: initCfg.islandEnabled !== false,
-      callbacks: { getScale, onOpenApp: (p) => open(p), onToggleFavorite: toggleFavorite, onStateChange: emitState },
+      callbacks: {
+        getScale, onOpenApp: (p) => open(p), onToggleFavorite: toggleFavorite,
+        onStateChange: (nextState) => { if (nextState === 'expanded') lyricsUI?.updateByTime?.(audio.audio?.currentTime || 0, true); emitState(); },
+      },
     });
     morph = createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn: () => audio.isPlaying });
     lyricsUI = createNowPlayingLyrics({
@@ -294,12 +307,22 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
       viewEl, appEl, sheetEl, audio, lyricsUI, morph, utils, uiKit, catalogApi,
       callbacks: {
         getScale, onToggleFavorite: toggleFavorite,
-        onGoToAlbum: (id) => libraryUI?.openAlbum(id),
-        onTagJump: (tag) => libraryUI?.openTagSearch(tag),
+        onGoToAlbum: (id) => { entryOrigin = 'app'; libraryUI?.openAlbum(id); },
+        onTagJump: (tag) => { entryOrigin = 'app'; libraryUI?.openTagSearch(tag); },
         onOpenSettings: () => hostBridge.onOpenSettings?.(),
+        onBeforeClose: ({ animate }) => {
+          if (entryOrigin !== 'island' || animate === false) return false;
+          entryOrigin = 'app';
+          if (getRouteDef('radio:main') && getCurrentRoute()?.routeId === 'radio:main') routerGoBack({ exitMode: 'minimize' });
+          else close({ viaBack: false });
+          return true;
+        },
         onStateChange: emitState,
       },
     });
+    nowPlayingUI?.setPanelVisible?.(panelVisible);
+    lyricsUI?.setPanelVisible?.(panelVisible);
+    islandUI?.setPanelVisible?.(panelVisible);
     libraryUI = createRadioLibraryUI({
       viewEl, appEl, audio, getCatalogState: catalogApi.getCatalogState, catalogApi, utils, uiKit,
       callbacks: {
@@ -317,13 +340,15 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
 
     const getDeps = () => ({ nowPlayingUI, islandUI, lyricsUI, libraryUI });
     subscribeRadioRuntimeStores({ store, catalogApi, configApi, audio, initCfg, getDeps, paintAccent, emitState });
-    bindRadioAudioEvents({ audio, store, getDeps, onSyncTrack: syncActiveTrackUI, onSyncPlay: syncPlayState, emitState });
+    bindRadioAudioEvents({
+      audio, store, getDeps, isPanelVisible: () => panelVisible, isSheetVisible: () => Boolean(appOpen && nowPlayingUI?.isOpen?.()),
+      onSyncTrack: syncActiveTrackUI, onSyncPlay: syncPlayState, emitState,
+    });
     bindRadioKeyboardShortcuts({ doc, store, audio, isOpenOrExpanded: () => appOpen || islandUI?.getState() === 'expanded', handleBack });
     bindHorizontalDragScroll({ rootEl: viewEl, store, hw, getScale });
+    store.add(audio.on('prefetchnext', (nextTrack) => { if (nextTrack) lyricsMgr?.prefetchTrackLyrics(nextTrack); }));
     setTheme(theme);
-    const cat = catalogApi.getCatalogState();
-    if (!audio.getCurrentTrack() && cat.tracks.length) audio.setQueue(cat.albums[0]?.tracks?.length ? cat.albums[0].tracks : cat.tracks, 0, false);
-    else if (audio.getCurrentTrack()) syncActiveTrackUI(audio.getCurrentTrack());
+    if (audio.getCurrentTrack()) syncActiveTrackUI(audio.getCurrentTrack());
     emitState();
   }
 
@@ -341,7 +366,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
   }
 
   return {
-    init, destroy, open, close, handleBack, setTheme, getState, playTrackById,
+    init, destroy, open, close, handleBack, setTheme, setPanelVisible, getHeaderMeta, getState, playTrackById,
     togglePlay: () => audio.togglePlay(), nextTrack: () => audio.next(), prevTrack: () => audio.prev(),
     setVolume, getAudioEngine: () => audio,
     pulseAutoBgmFeedback: () => { if (!appOpen) islandUI?.pulseAutoBgmFeedback?.(); },

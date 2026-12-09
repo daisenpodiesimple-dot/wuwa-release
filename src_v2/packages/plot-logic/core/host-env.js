@@ -4,11 +4,19 @@
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
+import {
+  getGlobalVars,
+  getHostDoc,
+  getJQ as sharedGetJQ,
+  resolveTavernFn,
+  showHostToast,
+  updateGlobalVars,
+} from '../../../shared/bridge/tavern-api.js';
+import { getMvuApi, readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
+import { cloneJsonSafe, setByPath as sharedSetByPath } from '../../../shared/utils/common.js';
 
 /** 全局变量存储键（严禁改名，保持旧存档 100% 兼容） */
 export const GLOBAL_DARK_MODE_KEY = 'wuwa_story_ui_dark';
-export const GLOBAL_SIZE_MODE_KEY = 'wuwa_story_ui_size';
-export const GLOBAL_JUMP_POS_KEY = 'wuwa_story_jump_pos';
 
 export function getHostWin() {
   return getHostWindow();
@@ -18,12 +26,7 @@ export function getHostWin() {
  * 强制优先获取主窗口（宿主环境 window.parent.$）的 jQuery 实例，避免误取脚本隐藏 iframe 内部自身的 window.$
  */
 export function getJQ() {
-  const hostWin = getHostWin();
-  if (hostWin && typeof hostWin.$ === 'function') return hostWin.$;
-  if (typeof $ === 'function') return $;
-  if (typeof globalThis.$ === 'function') return globalThis.$;
-  if (typeof window !== 'undefined' && typeof window.$ === 'function') return window.$;
-  return null;
+  return sharedGetJQ();
 }
 
 /**
@@ -37,13 +40,7 @@ export function cloneDeep(val) {
   if (lodash && typeof lodash.cloneDeep === 'function') {
     return lodash.cloneDeep(val);
   }
-  if (val === null || typeof val !== 'object') return val;
-  if (Array.isArray(val)) return val.map((item) => cloneDeep(item));
-  const copy = {};
-  for (const key of Object.keys(val)) {
-    copy[key] = cloneDeep(val[key]);
-  }
-  return copy;
+  return cloneJsonSafe(val);
 }
 
 /**
@@ -85,27 +82,11 @@ export function setByPath(obj, pathStr, value) {
   if (lodash && typeof lodash.set === 'function') {
     return lodash.set(obj, pathStr, value);
   }
-  if (!obj || typeof obj !== 'object') return obj;
-  const parts = String(pathStr).split('.');
-  let cur = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const key = parts[i];
-    if (!cur[key] || typeof cur[key] !== 'object') cur[key] = {};
-    cur = cur[key];
-  }
-  cur[parts[parts.length - 1]] = value;
-  return obj;
+  return sharedSetByPath(obj, pathStr, value);
 }
 
 export function toast(type, message) {
-  try {
-    const t = globalThis.toastr || getHostWin()?.toastr;
-    if (t && typeof t[type] === 'function') {
-      t[type](message);
-    }
-  } catch {
-    // ignore
-  }
+  showHostToast(type, message);
 }
 
 export function confirmDialog(message) {
@@ -117,33 +98,8 @@ export function confirmDialog(message) {
 
 export function getCurrentDepth() {
   try {
-    if (typeof getLastMessageId === 'function') return getLastMessageId();
-    const hostFn = getHostWin()?.getLastMessageId;
-    if (typeof hostFn === 'function') return hostFn();
-  } catch {
-    // ignore
-  }
-  return 0;
-}
-
-export function getChatMessageCount() {
-  try {
-    const fn =
-      typeof getLastMessageId === 'function' ? getLastMessageId : getHostWin()?.getLastMessageId;
-    if (typeof fn === 'function') {
-      const lastId = Number(fn());
-      if (Number.isFinite(lastId) && lastId >= 0) return lastId + 1;
-    }
-    const getMsgsFn =
-      typeof getChatMessages === 'function' ? getChatMessages : getHostWin()?.getChatMessages;
-    if (typeof getMsgsFn === 'function') {
-      const latest = getMsgsFn(-1);
-      if (Array.isArray(latest) && latest[0] && typeof latest[0].message_id === 'number') {
-        return Math.max(0, latest[0].message_id + 1);
-      }
-    }
-    const ctx = getHostWin()?.SillyTavern?.getContext?.() || globalThis.SillyTavern?.getContext?.();
-    if (ctx && Array.isArray(ctx.chat)) return ctx.chat.length;
+    const fn = resolveTavernFn('getLastMessageId');
+    if (fn) return fn();
   } catch {
     // ignore
   }
@@ -152,7 +108,7 @@ export function getChatMessageCount() {
 
 export function getSendTextareaEl() {
   try {
-    const hostDoc = getHostWin()?.document;
+    const hostDoc = getHostDoc();
     const hostEl = hostDoc?.querySelector?.('#send_textarea');
     if (hostEl) return hostEl;
   } catch {
@@ -166,11 +122,6 @@ export function getSendTextareaEl() {
     // ignore
   }
   return null;
-}
-
-export function getSendTextareaValue() {
-  const el = getSendTextareaEl();
-  return el && typeof el.value === 'string' ? el.value : '';
 }
 
 export function setSendTextareaValue(nextValue, { focus = true } = {}) {
@@ -204,82 +155,42 @@ export function setSendTextareaValue(nextValue, { focus = true } = {}) {
 }
 
 export function getMvuInstance() {
-  return globalThis.Mvu || getHostWin()?.Mvu || null;
+  return getMvuApi();
 }
 
 export async function readMvuMessage(messageId = -1) {
-  const mvu = getMvuInstance();
+  const mvu = getMvuApi();
   if (!mvu || typeof mvu.getMvuData !== 'function') return null;
-  return await mvu.getMvuData({ type: 'message', message_id: messageId });
+  return await readLatestMvuData(messageId);
 }
 
 export async function replaceMvuMessage(mvuData, messageId = -1) {
-  const mvu = getMvuInstance();
+  const mvu = getMvuApi();
   if (!mvu || typeof mvu.replaceMvuData !== 'function') return;
   await mvu.replaceMvuData(mvuData, { type: 'message', message_id: messageId });
 }
 
 export async function loadGlobalSetting(key) {
-  try {
-    const fn = typeof getVariables === 'function' ? getVariables : getHostWin()?.getVariables;
-    if (typeof fn === 'function') {
-      const g = await fn({ type: 'global' });
-      return g ? g[key] : undefined;
-    }
-  } catch {
-    // ignore
-  }
-  return undefined;
+  const g = await getGlobalVars();
+  return g ? g[key] : undefined;
 }
 
 export async function saveGlobalSetting(key, value) {
-  try {
-    const fn = typeof updateVariablesWith === 'function' ? updateVariablesWith : getHostWin()?.updateVariablesWith;
-    if (typeof fn === 'function') {
-      await fn((v) => {
-        setByPath(v, key, value);
-        return v;
-      }, { type: 'global' });
-    }
-  } catch {
-    // ignore
-  }
-}
-
-export function loadGlobalSettingSync(key) {
-  try {
-    const fn = typeof getVariables === 'function' ? getVariables : getHostWin()?.getVariables;
-    if (typeof fn === 'function') {
-      const g = fn({ type: 'global' });
-      if (g && typeof g.then !== 'function') return g[key];
-    }
-  } catch {
-    // ignore
-  }
-  return undefined;
-}
-
-export function assignGlobalSettingSync(key, value) {
-  try {
-    const fn = typeof insertOrAssignVariables === 'function'
-      ? insertOrAssignVariables
-      : getHostWin()?.insertOrAssignVariables;
-    if (typeof fn === 'function') {
-      fn({ [key]: value }, { type: 'global' });
-    }
-  } catch {
-    // ignore
-  }
+  await updateGlobalVars((v) => {
+    const next = v && typeof v === 'object' ? v : {};
+    setByPath(next, key, value);
+    return next;
+  });
 }
 
 export function safeInjectPrompts(entries) {
-  const fn = typeof injectPrompts === 'function' ? injectPrompts : getHostWin()?.injectPrompts;
-  if (typeof fn === 'function') fn(entries);
+  const fn = resolveTavernFn('injectPrompts');
+  if (fn) fn(entries);
 }
 
 export function safeUninjectPrompts(ids) {
-  const fn = typeof uninjectPrompts === 'function' ? uninjectPrompts : getHostWin()?.uninjectPrompts;
-  if (typeof fn === 'function') fn(ids);
+  const fn = resolveTavernFn('uninjectPrompts');
+  if (fn) fn(ids);
 }
 
 /**
@@ -288,21 +199,19 @@ export function safeUninjectPrompts(ids) {
  */
 export async function readPrimaryWorldbookEntries() {
   try {
-    const hostWin = getHostWin();
-    const getCharWb =
-      typeof getCharWorldbookNames === 'function' ? getCharWorldbookNames : hostWin?.getCharWorldbookNames;
-    const getWb = typeof getWorldbook === 'function' ? getWorldbook : hostWin?.getWorldbook;
-    const getWbNames = typeof getWorldbookNames === 'function' ? getWorldbookNames : hostWin?.getWorldbookNames;
-    if (typeof getWb !== 'function') return null;
+    const getCharWb = resolveTavernFn('getCharWorldbookNames');
+    const getWb = resolveTavernFn('getWorldbook');
+    const getWbNames = resolveTavernFn('getWorldbookNames');
+    if (!getWb) return null;
 
     let bookName = '';
-    if (typeof getCharWb === 'function') {
+    if (getCharWb) {
       const bound = getCharWb('current');
       if (bound && typeof bound.primary === 'string' && bound.primary.trim()) {
         bookName = bound.primary.trim();
       }
     }
-    if (!bookName && typeof getWbNames === 'function') {
+    if (!bookName && getWbNames) {
       const allNames = getWbNames() || [];
       if (allNames.includes('WuWa World Info MVU')) {
         bookName = 'WuWa World Info MVU';

@@ -8,8 +8,8 @@ import {
   applyReliableBgVar,
   resolveRegionScenePath,
   resolveRegionSealPath,
-  resolveRoverVariant,
-} from './ui-helpers.js';
+} from './media-loader.js';
+import { resolveRoverVariant } from './progress-model.js';
 
 const FADE_EASING = 'opacity 480ms cubic-bezier(0.22, 1, 0.36, 1)';
 const BASE_TEXTURE_PATH = 'JourneyArt/atlas/bottom_terrain.webp';
@@ -199,7 +199,9 @@ export async function transitionBgTo(root, uiState, nextPath, opts = {}) {
         clearTimeout(state.fadeTimer);
         state.fadeTimer = null;
       }
+      const cleanupListener = state.fadeEndCleanup;
       state.fadeEndCleanup = null;
+      cleanupListener?.();
       if (token !== state.pendingToken) return;
       if (outgoing && outgoing !== incoming) {
         outgoing.classList.remove('is-active');
@@ -248,6 +250,7 @@ export function scheduleBgTransition(root, uiState, nextPath, opts = {}) {
  * 根据当前 uiState 同步背景图床与辅助图案
  */
 export function syncBgStageForView(root, uiState, opts = {}) {
+  if (uiState?.displayMode === 'minimal') return Promise.resolve(false);
   syncBgAuxVars(root, uiState, opts);
   const nextPath = resolveBgPathForState(uiState);
   return transitionBgTo(root, uiState, nextPath, opts);

@@ -3,7 +3,8 @@
  * @description 卷宗底部固定操作栏 `.chapter-dock` 与 `.chapter-tools` 篇章工具菜单
  */
 
-import { applyReliableBgVar, btn, el, stripSceneColon } from './ui-helpers.js';
+import { btn, el, stripSceneColon } from './dom-kit.js';
+import { applyReliableBgVar } from './media-loader.js';
 
 function resolveDockPresentation(model, activeInfo, statData, depth) {
   const isZeroDepth = depth <= 0;

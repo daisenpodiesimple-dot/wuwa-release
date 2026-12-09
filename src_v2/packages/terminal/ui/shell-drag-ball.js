@@ -3,6 +3,7 @@
  * @description 终端可拖拽悬浮球、未读红点徽章同步、面板像素级拖动记忆与底部独立复位胶囊
  */
 
+import { asElement } from '../../../shared/utils/dom.js';
 import { getHostWin, getHostDoc, getJQ, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts } from '../core/storage-config.js';
@@ -17,6 +18,14 @@ const INTERACTIVE_HDR_SEL =
 let snapTimer = null;
 let ballDragTimer = null;
 
+function rafFns() {
+  const hw = getHostWin();
+  return {
+    raf: hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16)),
+    caf: hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout,
+  };
+}
+
 function getFloatingBallSize(cfg) {
   const raw = typeof cfg?.terminal_ball_size === 'number' ? cfg.terminal_ball_size : getFxGlobalConfig().terminal_ball_size;
   return Math.max(30, Math.min(100, Math.round(Number(raw) || 52)));
@@ -30,9 +39,7 @@ function syncIconImgEl(imgEl, item, resolvedSrc) {
     imgEl.addEventListener('error', () => fxEmojiImgErrorHandler(imgEl));
   }
   if (imgEl.dataset.origSrc !== item.url) {
-    imgEl.dataset.fxRetry = '0';
-    imgEl.dataset.fxBroken = '0';
-    imgEl.dataset.origSrc = item.url;
+    Object.assign(imgEl.dataset, { fxRetry: '0', fxBroken: '0', origSrc: item.url });
     imgEl.src = resolvedSrc;
   } else if (resolvedSrc && resolvedSrc !== item.url && imgEl.src !== resolvedSrc) {
     imgEl.src = resolvedSrc;
@@ -107,17 +114,21 @@ function fxBallViewport() {
 }
 
 export function fxClampBall(opt) {
-  if (!uiState.floatingBall) return;
+  const $ball = uiState.floatingBall;
+  const ballEl = $ball?.[0];
+  if (!ballEl) return;
   const vp = fxBallViewport();
-  const sz = uiState.floatingBall[0]?.offsetWidth || getFloatingBallSize();
-  const l = parseFloat(uiState.floatingBall.css('left')) || 0;
-  const t = parseFloat(uiState.floatingBall.css('top')) || 0;
-  const nl = Math.max(0, Math.min(l, Math.max(0, vp.w - sz)));
-  const nt = Math.max(0, Math.min(t, Math.max(0, vp.h - sz)));
-  if (Math.round(nl) === Math.round(l) && Math.round(nt) === Math.round(t)) { placeBallNotifyBubble(); return; }
-  uiState.floatingBall.css({ left: `${Math.round(nl)}px`, top: `${Math.round(nt)}px` });
-  placeBallNotifyBubble();
-  if (opt?.save) apiInsertOrAssignVariables({ fx_ball_position: { top: Math.round(nt), left: Math.round(nl) } }, { type: 'global' }).catch(() => {});
+  const sz = ballEl.offsetWidth || getFloatingBallSize();
+  const l = parseFloat(ballEl.style.left || $ball.css('left')) || 0;
+  const t = parseFloat(ballEl.style.top || $ball.css('top')) || 0;
+  const nl = Math.round(Math.max(0, Math.min(l, Math.max(0, vp.w - sz))));
+  const nt = Math.round(Math.max(0, Math.min(t, Math.max(0, vp.h - sz))));
+  if (nl !== Math.round(l) || nt !== Math.round(t)) {
+    ballEl.style.left = `${nl}px`;
+    ballEl.style.top = `${nt}px`;
+    if (opt?.save) apiInsertOrAssignVariables({ fx_ball_position: { top: nt, left: nl } }, { type: 'global' }).catch(() => {});
+  }
+  placeBallNotifyBubble({ left: nl, top: nt, size: sz, vp });
 }
 
 function fxLoadPanelPos() {
@@ -206,58 +217,100 @@ export function fxResetPanelPosition(animate) {
   fxSyncResetPill(true);
 }
 
-function bindPanelHeaderDrag(p$, doc, $panel) {
-  const $header = $panel.find('.fx-header');
-  const isInteractive = (target) => Boolean(target && p$(target).closest(INTERACTIVE_HDR_SEL).length);
-  let lastTapTime = 0;
+function attachPointerTranslateDrag({ disposables, handleEl, targetEl, canStart, getStartState, onStartDrag, onFrameMove, onDrop, onTap }) {
+  const { raf, caf } = rafFns();
+  let [activePointerId, dragState, rafId] = [null, null, 0];
+  const cancelRaf = () => { if (rafId) { try { caf(rafId); } catch { /* ignore */ } rafId = 0; } };
 
-  $header.on('mousedown.fxPanelDrag touchstart.fxPanelDrag', (ev) => {
-    if (isInteractive(ev.target)) return;
-    const isTouch = ev.type === 'touchstart';
-    if (!isTouch && ev.button !== 0) return;
-    const pt = isTouch ? ev.originalEvent?.touches?.[0] : ev;
-    if (!pt) return;
-    const rect = $panel[0].getBoundingClientRect();
-    const [originLeft, originTop, startX, startY] = [Math.round(rect.left), Math.round(rect.top), pt.clientX, pt.clientY];
-    let [moved, curLeft, curTop] = [false, originLeft, originTop];
-
-    const handleMove = (mev) => {
-      const mpt = mev.type === 'touchmove' ? mev.originalEvent?.touches?.[0] : mev;
-      if (!mpt) return;
-      const [dx, dy] = [mpt.clientX - startX, mpt.clientY - startY];
-      if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
-        moved = true;
-        $panel.removeClass('fx-anim-up fx-anim-down fx-panel-snapping').addClass('fx-panel-dragging');
-      }
-      if (!moved) return;
-      if (mev.cancelable) mev.preventDefault();
-      ({ left: curLeft, top: curTop } = fxClampPanelPos(originLeft + dx, originTop + dy, $panel));
-      applyPanelPosCss($panel, { left: curLeft, top: curTop });
-    };
-    const handleEnd = () => {
-      p$(doc).off('.fxPanelDragMove');
-      $panel.removeClass('fx-panel-dragging');
-      if (moved) { fxSavePanelPos({ left: curLeft, top: curTop }); fxSyncResetPill(); }
-      else if (isTouch) {
-        const now = Date.now();
-        if (now - lastTapTime < 320) { lastTapTime = 0; if (uiState.panelCustomPos) fxResetPanelPosition(true); }
-        else lastTapTime = now;
-      }
-    };
-    p$(doc).on('mousemove.fxPanelDragMove touchmove.fxPanelDragMove', handleMove)
-      .on('mouseup.fxPanelDragMove touchend.fxPanelDragMove touchcancel.fxPanelDragMove', handleEnd);
-  }).on('dblclick.fxPanelDrag', (ev) => {
-    if (!isInteractive(ev.target) && uiState.panelCustomPos) fxResetPanelPosition(true);
+  disposables.listen(handleEl, 'pointerdown', (ev) => {
+    if ((ev.pointerType === 'mouse' && ev.button !== 0) || activePointerId !== null || (canStart && !canStart(ev))) return;
+    activePointerId = ev.pointerId;
+    try { handleEl.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+    const init = getStartState(ev);
+    dragState = { ...init, startX: ev.clientX, startY: ev.clientY, moved: false, curLeft: init.originLeft, curTop: init.originTop };
   });
-  return $header;
+
+  disposables.listen(handleEl, 'pointermove', (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const [dx, dy] = [ev.clientX - dragState.startX, ev.clientY - dragState.startY];
+    if (!dragState.moved) {
+      if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+      dragState.moved = true;
+      targetEl.style.willChange = 'transform';
+      onStartDrag?.(dragState);
+    }
+    dragState.curLeft = Math.round(Math.max(dragState.minLeft, Math.min(dragState.originLeft + dx, dragState.maxLeft)));
+    dragState.curTop = Math.round(Math.max(dragState.minTop, Math.min(dragState.originTop + dy, dragState.maxTop)));
+    if (!rafId) {
+      rafId = raf(() => {
+        rafId = 0;
+        if (!dragState) return;
+        targetEl.style.transform = `translate3d(${dragState.curLeft - dragState.originLeft}px, ${dragState.curTop - dragState.originTop}px, 0)`;
+        onFrameMove?.(dragState);
+      });
+    }
+  });
+
+  const finishDrag = (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const st = dragState;
+    dragState = null;
+    activePointerId = null;
+    cancelRaf();
+    try { if (handleEl.hasPointerCapture?.(ev.pointerId)) handleEl.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+    targetEl.style.willChange = '';
+    targetEl.style.transform = '';
+    if (st.moved) onDrop(st, ev); else onTap?.(ev);
+  };
+
+  disposables.listen(handleEl, 'pointerup', finishDrag);
+  disposables.listen(handleEl, 'pointercancel', finishDrag);
+  disposables.add(() => { dragState = null; activePointerId = null; cancelRaf(); });
 }
 
-function createFloatingBall(p$, hw, openPanelFn) {
+function bindPanelHeaderDrag($panel, disposables) {
+  const [headerEl, panelEl] = [$panel.find('.fx-header')[0], $panel[0]];
+  if (!headerEl || !panelEl) return;
+  headerEl.style.touchAction = 'none';
+  const isInteractive = (target) => Boolean(asElement(target)?.closest?.(INTERACTIVE_HDR_SEL));
+  let lastTapTime = 0;
+
+  attachPointerTranslateDrag({
+    disposables, handleEl: headerEl, targetEl: panelEl,
+    canStart: (ev) => !isInteractive(ev.target),
+    getStartState: () => {
+      const [rect, vp] = [panelEl.getBoundingClientRect(), fxBallViewport()];
+      const panelW = Math.round(rect.width) || Math.min(400, Math.round(vp.w * 0.95));
+      const keepX = Math.min(80, Math.max(48, Math.round(panelW * 0.25)));
+      return {
+        originLeft: Math.round(rect.left), originTop: Math.round(rect.top),
+        minLeft: -(panelW - keepX), maxLeft: vp.w - keepX, minTop: 0, maxTop: Math.max(0, vp.h - 48),
+      };
+    },
+    onStartDrag: () => { panelEl.classList.remove('fx-anim-up', 'fx-anim-down', 'fx-panel-snapping'); panelEl.classList.add('fx-panel-dragging'); },
+    onDrop: (st) => {
+      panelEl.classList.remove('fx-panel-dragging');
+      applyPanelPosCss($panel, { left: st.curLeft, top: st.curTop });
+      fxSavePanelPos({ left: st.curLeft, top: st.curTop });
+      fxSyncResetPill();
+    },
+    onTap: (ev) => {
+      panelEl.classList.remove('fx-panel-dragging');
+      if (ev.type !== 'pointerup' || ev.pointerType === 'mouse') return;
+      const now = Date.now();
+      if (now - lastTapTime < 320) { lastTapTime = 0; if (uiState.panelCustomPos) fxResetPanelPosition(true); } else lastTapTime = now;
+    },
+  });
+  disposables.listen(headerEl, 'dblclick', (ev) => { if (!isInteractive(ev.target) && uiState.panelCustomPos) fxResetPanelPosition(true); });
+}
+
+function createFloatingBall(p$, openPanelFn, disposables) {
   const initSize = getFloatingBallSize();
   const $ball = p$('<div>').attr('id', 'fx-floating-ball')
-    .html('<div class="fx-ball-inner"><img class="fx-ball-icon-img" src="" alt="终端"></div><div class="ball-ring"></div><div class="fx-unread-badge fx-ball-badge" style="display:none;"></div>')
-    .css({ position: 'fixed', zIndex: 9999, cursor: 'pointer', userSelect: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' });
-  $ball[0].style.setProperty('--fx-ball-size', `${initSize}px`);
+    .html('<div class="fx-ball-inner"><img class="fx-ball-icon-img" src="" alt="终端" decoding="async"></div><div class="ball-ring"></div><div class="fx-unread-badge fx-ball-badge" style="display:none;"></div>')
+    .css({ position: 'fixed', zIndex: 9999, cursor: 'pointer', userSelect: 'none', touchAction: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' });
+  const ballEl = $ball[0];
+  ballEl.style.setProperty('--fx-ball-size', `${initSize}px`);
 
   const pos = (() => { try { return apiGetVariables({ type: 'global' })?.fx_ball_position; } catch { return null; } })();
   const vp = fxBallViewport();
@@ -268,27 +321,31 @@ function createFloatingBall(p$, hw, openPanelFn) {
   $ball.css({ left: `${Math.round(savedLeft)}px`, top: `${Math.round(savedTop)}px` }).attr('data-theme', cgState.theme || 'light');
 
   let isDragging = false;
-  let startPos = { x: 0, y: 0 };
-  if (typeof $ball.draggable === 'function') {
-    $ball.draggable({
-      cursor: 'move', distance: 3,
-      start(_e, ui) { isDragging = false; startPos = { x: ui.position.left, y: ui.position.top }; },
-      drag(_e, ui) {
-        if (Math.abs(ui.position.left - startPos.x) > 5 || Math.abs(ui.position.top - startPos.y) > 5) isDragging = true;
-        const sz = $ball[0]?.offsetWidth || getFloatingBallSize();
-        ui.position.left = Math.max(0, Math.min(ui.position.left, hw.innerWidth - sz));
-        ui.position.top = Math.max(0, Math.min(ui.position.top, hw.innerHeight - sz));
-        placeBallNotifyBubble();
-      },
-      stop(_e, ui) {
-        if (isDragging) apiInsertOrAssignVariables({ fx_ball_position: { top: ui.position.top, left: ui.position.left } }, { type: 'global' }).catch(() => {});
-        placeBallNotifyBubble();
-        if (ballDragTimer) clearTimeout(ballDragTimer);
-        ballDragTimer = setTimeout(() => { ballDragTimer = null; isDragging = false; }, 100);
-      },
-    });
-  }
-  $ball.on('click', () => {
+  attachPointerTranslateDrag({
+    disposables, handleEl: ballEl, targetEl: ballEl,
+    canStart: (ev) => !asElement(ev.target)?.closest?.('#fx-ball-notify'),
+    getStartState: () => {
+      const [curVp, sz] = [fxBallViewport(), ballEl.offsetWidth || getFloatingBallSize()];
+      return {
+        originLeft: Math.round(parseFloat(ballEl.style.left || $ball.css('left')) || 0),
+        originTop: Math.round(parseFloat(ballEl.style.top || $ball.css('top')) || 0),
+        sz, vp: curVp, minLeft: 0, maxLeft: Math.max(0, curVp.w - sz), minTop: 0, maxTop: Math.max(0, curVp.h - sz),
+      };
+    },
+    onStartDrag: () => { isDragging = true; },
+    onFrameMove: (st) => placeBallNotifyBubble({ left: st.curLeft, top: st.curTop, size: st.sz, vp: st.vp }),
+    onDrop: (st) => {
+      ballEl.style.left = `${st.curLeft}px`;
+      ballEl.style.top = `${st.curTop}px`;
+      apiInsertOrAssignVariables({ fx_ball_position: { top: st.curTop, left: st.curLeft } }, { type: 'global' }).catch(() => {});
+      placeBallNotifyBubble({ left: st.curLeft, top: st.curTop, size: st.sz, vp: st.vp, force: true });
+      if (ballDragTimer) clearTimeout(ballDragTimer);
+      ballDragTimer = setTimeout(() => { ballDragTimer = null; isDragging = false; }, 100);
+    },
+    onTap: () => { isDragging = false; },
+  });
+
+  disposables.listen(ballEl, 'click', () => {
     if (isDragging || (uiState.activeOverlayView === 'set-general' && p$('#fx-main-panel').is(':visible'))) return;
     dismissBallNotify();
     openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
@@ -298,25 +355,25 @@ function createFloatingBall(p$, hw, openPanelFn) {
 }
 
 export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
-  const p$ = getJQ();
-  const hw = getHostWin();
-  const doc = getHostDoc();
-  if (!p$ || !doc) return;
-
+  const [p$, hw, doc] = [getJQ(), getHostWin(), getHostDoc()];
+  if (!p$ || !doc || !disposables) return;
   const $panel = p$('#fx-main-panel');
-  const $header = bindPanelHeaderDrag(p$, doc, $panel);
-  if (!uiState.floatingBall) createFloatingBall(p$, hw, openPanelFn);
+  bindPanelHeaderDrag($panel, disposables);
+  if (!uiState.floatingBall) createFloatingBall(p$, openPanelFn, disposables);
 
+  let resizeTimer = null;
   const handleResize = () => {
-    fxClampBall({ save: true });
-    if ($panel.length && $panel.is(':visible')) fxApplyPanelPosition();
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = null;
+      fxClampBall({ save: true });
+      if ($panel.length && $panel.is(':visible')) fxApplyPanelPosition();
+    }, 120);
   };
-  disposables.listen(hw, 'resize', handleResize);
-  if (hw.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleResize);
+  disposables.listen(hw, 'resize', handleResize, { passive: true });
+  if (hw.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
   disposables.add(() => {
-    if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
-    if (ballDragTimer) { clearTimeout(ballDragTimer); ballDragTimer = null; }
-    $header.off('.fxPanelDrag');
-    p$(doc).off('.fxPanelDragMove .fxPanelDrag');
+    [snapTimer, ballDragTimer, resizeTimer].forEach((t) => { if (t) clearTimeout(t); });
+    snapTimer = ballDragTimer = resizeTimer = null;
   });
 }

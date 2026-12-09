@@ -5,6 +5,32 @@
 
 const runtimeListeners = new Set();
 let pendingAiOffer = null;
+let storyStateEpoch = 1;
+
+/**
+ * 获取单调递增的剧情状态纪元号（供 UI 替代全量 JSON.stringify 变更检测）
+ * @returns {number}
+ */
+export function getStoryStateEpoch() {
+  return storyStateEpoch;
+}
+
+/**
+ * 递增剧情状态纪元号
+ * @returns {number}
+ */
+export function bumpStoryStateEpoch() {
+  storyStateEpoch += 1;
+  return storyStateEpoch;
+}
+
+/**
+ * 卸载/热重载时清理全部运行时订阅与挂起建议状态
+ */
+export function resetRuntimeEvents() {
+  runtimeListeners.clear();
+  pendingAiOffer = null;
+}
 
 /**
  * 订阅 plot-logic 运行时事件（state-updated / ai-offer / story-map-updated / temp-summaries-changed）
@@ -21,7 +47,7 @@ export function subscribeRuntimeEvents(listener) {
 
 /**
  * 派发 plot-logic 运行时事件
- * @param {'state-updated' | 'ai-offer' | 'story-map-updated' | 'temp-summaries-changed'} type
+ * @param {'state-updated' | 'ai-offer' | 'story-map-updated' | 'temp-summaries-changed' | 'chat-changed'} type
  * @param {Record<string, any>} [payload={}]
  */
 export function emitRuntimeEvent(type, payload = {}) {

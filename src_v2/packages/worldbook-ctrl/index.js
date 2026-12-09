@@ -1,27 +1,23 @@
 /**
  * @file index.js
- * @description WuWa 世界书控制 V2 主装配入口（支持幂等热重载卸载 teardown）
+ * @description WuWa 世界书控制 V2 主装配入口（事件驱动 + 低频兜底 + 完整 async teardown）
  */
 
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
-import { SWITCHER_CONFIG, publishSwitcherConfig } from './data/config.js';
-import {
-  getHostDoc,
-  getHostWin,
-  getJQ,
-  ensureJqueryDraggable,
-  dispatchHostEvent,
-} from './core/host-env.js';
+import { bindRuntimeUnload, listenTavernEvent } from '../../shared/bridge/lifecycle.js';
+import { WUWA_EVENTS, listenHostEvent } from '../../shared/contracts/events.js';
+import { debounce } from '../../shared/utils/common.js';
+import { asElement } from '../../shared/utils/dom.js';
+import { SWITCHER_CONFIG, publishSwitcherConfig, unpublishSwitcherConfig } from './data/config.js';
+import { ensureWbStyles, removeWbStyles } from './data/styles.js';
+import { getHostDoc, getJQ, dispatchHostEvent } from './core/host-env.js';
 import {
   runtimeState,
   registerUiHooks,
   resetRuntimeTransientState,
+  clearChatTransientCaches,
   loadSettings,
-  loadWbUiDarkMode,
-  loadWbUiSizeMode,
-  loadWbSimpTradMode,
-  loadWbMinimalMode,
-  loadAutoBlueUids,
+  loadAllGlobalSettings,
   loadTempJumpBlue,
 } from './core/state.js';
 import {
@@ -45,10 +41,12 @@ import {
 } from './ui/switcher-panel.js';
 
 publishSwitcherConfig();
-ensureJqueryDraggable();
 
 async function bootWorldbookCtrl() {
+  runtimeState.disposed = false;
   resetRuntimeTransientState();
+  publishSwitcherConfig();
+  ensureWbStyles();
   registerUiHooks({
     refreshFloatingWindowContent,
     refreshUIIfOpen,
@@ -56,92 +54,42 @@ async function bootWorldbookCtrl() {
     createFloatingWindow,
   });
 
-  let btnEventName = null;
-  let btnEventHandler = null;
-  let btnEventSub = null;
-  let chatChangedSub = null;
-  let chatChangedHandler = null;
-  let wbSyncedCleanup = null;
   let disposed = false;
 
-  const handleWindowUnload = () => {
-    teardown();
-  };
-
-  function teardown() {
+  async function teardown() {
     if (disposed) return;
     disposed = true;
+    runtimeState.disposed = true;
     unpublishWuwaWbCtrl();
+    unpublishSwitcherConfig();
     try {
-      flushOtherEntryWrites();
+      await flushOtherEntryWrites();
     } catch {
       // ignore
     }
     resetRuntimeTransientState();
-    if (typeof wbSyncedCleanup === 'function') {
-      try {
-        wbSyncedCleanup();
-      } catch {
-        // ignore
-      }
-      wbSyncedCleanup = null;
-    }
-
-    const evtOff =
-      typeof eventRemoveListener === 'function'
-        ? eventRemoveListener
-        : globalThis.eventRemoveListener || globalThis.eventOff;
-    try {
-      if (btnEventSub && typeof btnEventSub.stop === 'function') {
-        btnEventSub.stop();
-      } else if (btnEventName && btnEventHandler && typeof evtOff === 'function') {
-        evtOff(btnEventName, btnEventHandler);
-      }
-    } catch {
-      // ignore
-    }
-    try {
-      if (chatChangedSub && typeof chatChangedSub.stop === 'function') {
-        chatChangedSub.stop();
-      } else if (
-        chatChangedHandler &&
-        typeof tavern_events !== 'undefined' &&
-        tavern_events?.CHAT_CHANGED &&
-        typeof evtOff === 'function'
-      ) {
-        evtOff(tavern_events.CHAT_CHANGED, chatChangedHandler);
-      }
-    } catch {
-      // ignore
-    }
-    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-      window.removeEventListener('unload', handleWindowUnload);
-      window.removeEventListener('pagehide', handleWindowUnload);
-    }
     destroyFloatingWindow();
     destroySwitcherPanel();
+    removeWbStyles();
     console.log('[WuWa v4.0.3-v2] 脚本已关闭，监控面板已同步销毁！');
   }
 
-  const runtimeInstance = { teardown };
-  await mountSingletonRuntime('worldbook-ctrl', runtimeInstance);
+  await mountSingletonRuntime('worldbook-ctrl', { teardown });
   if (disposed) return;
 
+  runtimeState.disposed = false;
+  publishSwitcherConfig();
+  ensureWbStyles();
+  const store = runtimeState.disposables;
   publishWuwaWbCtrl();
-
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('unload', handleWindowUnload);
-    window.addEventListener('pagehide', handleWindowUnload);
-  }
+  bindRuntimeUnload(store, () => {
+    teardown();
+  });
 
   loadSettings();
-  await loadWbUiDarkMode();
-  await loadWbUiSizeMode();
-  await loadWbSimpTradMode();
-  await loadWbMinimalMode();
-  await loadAutoBlueUids();
+  await loadAllGlobalSettings();
   await loadTempJumpBlue();
-  if (disposed) return;
+  if (disposed || runtimeState.disposed) return;
 
   createFloatingWindow();
 
@@ -155,57 +103,82 @@ async function bootWorldbookCtrl() {
       : globalThis.appendInexistentScriptButtons;
   const getBtnEvtFn =
     typeof getButtonEvent === 'function' ? getButtonEvent : globalThis.getButtonEvent;
-  const evtOnFn = typeof eventOn === 'function' ? eventOn : globalThis.eventOn;
 
   if (
     (typeof replaceBtnsFn === 'function' || typeof appendBtnsFn === 'function') &&
-    typeof getBtnEvtFn === 'function' &&
-    typeof evtOnFn === 'function'
+    typeof getBtnEvtFn === 'function'
   ) {
     if (typeof replaceBtnsFn === 'function') {
       replaceBtnsFn([{ name: SWITCHER_CONFIG.buttonName, visible: true }]);
     } else {
       appendBtnsFn([{ name: SWITCHER_CONFIG.buttonName, visible: true }]);
     }
-    btnEventName = getBtnEvtFn(SWITCHER_CONFIG.buttonName);
-    btnEventHandler = () => {
+    const btnEventName = getBtnEvtFn(SWITCHER_CONFIG.buttonName);
+    listenTavernEvent(store, btnEventName, () => {
       if (disposed) return;
       const jq = getJQ();
       if (!jq) return;
-      const $panel = jq('#wb-switcher-panel');
-      if ($panel.length > 0) {
-        $panel.remove();
+      if (jq('#wb-switcher-panel').length > 0) {
+        destroySwitcherPanel();
       } else {
         createSwitcherPanel();
       }
-    };
-    btnEventSub = evtOnFn(btnEventName, btnEventHandler);
+    });
   }
 
-  const hostWin = getHostWin();
-  if (hostWin && typeof hostWin.addEventListener === 'function') {
-    const onWbSynced = () => {
-      if (disposed) return;
-      masterLoop();
-    };
-    hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
-    wbSyncedCleanup = () => hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
-  }
+  const debouncedMasterLoop = debounce(() => {
+    if (!disposed) masterLoop();
+  }, 250);
+  store.add(() => debouncedMasterLoop.cancel());
 
-  if (typeof tavern_events !== 'undefined' && tavern_events?.CHAT_CHANGED && typeof evtOnFn === 'function') {
-    chatChangedHandler = async () => {
-      if (disposed) return;
+  listenHostEvent(store, WUWA_EVENTS.WORLDBOOK_SYNCED, () => {
+    if (!disposed) masterLoop();
+  });
+
+  const te = typeof tavern_events !== 'undefined' ? tavern_events : globalThis.tavern_events;
+  if (te && te.CHAT_CHANGED) {
+    listenTavernEvent(store, te.CHAT_CHANGED, async () => {
+      if (disposed || runtimeState.disposed) return;
+      clearChatTransientCaches();
       await loadTempJumpBlue();
-      runtimeState.autoBlueInitDone = false;
+      if (disposed || runtimeState.disposed) return;
       dispatchHostEvent(TEMP_SUMMARIES_CHANGED_EVENT, getTempJumpSummaryState());
       masterLoop();
-    };
-    chatChangedSub = evtOnFn(tavern_events.CHAT_CHANGED, chatChangedHandler);
+    });
   }
 
-  clearInterval(runtimeState.masterLoopTimer);
-  runtimeState.masterLoopTimer = setInterval(masterLoop, 3000);
-  console.log('[WuWa v4.0.3-v2] 实时状态机(变量驱动Pro+剧情+梗概)已启动');
+  if (te) {
+    for (const evtKey of [
+      'MESSAGE_RECEIVED',
+      'MESSAGE_SENT',
+      'MESSAGE_SWIPED',
+      'MESSAGE_UPDATED',
+      'MESSAGE_DELETED',
+    ]) {
+      if (te[evtKey]) {
+        listenTavernEvent(store, te[evtKey], debouncedMasterLoop);
+      }
+    }
+  }
+
+  const hostDoc = getHostDoc();
+  if (hostDoc) {
+    store.listen(hostDoc, 'input', (ev) => {
+      if (disposed || runtimeState.disposed) return;
+      const el = asElement(ev.target);
+      if (el && el.id === 'send_textarea') {
+        debouncedMasterLoop();
+      }
+    });
+    store.listen(hostDoc, 'visibilitychange', () => {
+      if (!disposed && hostDoc.hidden === false) {
+        debouncedMasterLoop();
+      }
+    });
+  }
+
+  runtimeState.masterLoopTimer = store.setInterval(masterLoop, 6000);
+  console.log('[WuWa v4.0.3-v2] 实时状态机(事件驱动+6s兜底)已启动');
 }
 
 export { bootWorldbookCtrl };

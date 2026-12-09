@@ -113,7 +113,7 @@
 /* --- 微信发红包全屏页 --- */
 .fx-rp-view { display: flex; flex-direction: column; height: 100%; background: var(--fx-bg); }
 .fx-rp-body {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 12px;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; contain: layout style; padding: 10px 14px 12px;
   display: flex; flex-direction: column; gap: 10px;
 }
 .fx-rp-mode-static {
@@ -128,7 +128,8 @@
   border: 1px solid transparent; transition: border-color 0.16s ease;
 }
 #fx-main-panel[data-theme="dark"] .fx-rp-row-card { border-color: var(--fx-border, rgba(255, 255, 255, 0.08)); }
-.fx-rp-row-card.is-focus { border-color: rgba(250, 81, 81, 0.42); }
+#fx-main-panel .fx-rp-row-card.is-focus,
+#fx-main-panel[data-theme="dark"] .fx-rp-row-card.is-focus { border-color: rgba(250, 81, 81, 0.55); }
 .fx-rp-row-card.is-clickable { cursor: pointer; justify-content: space-between; }
 .fx-rp-row-svg { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fx-rp-row-ico {

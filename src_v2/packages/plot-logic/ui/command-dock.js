@@ -6,7 +6,8 @@
 import { getCompanionsUnlockedAtVersion, getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
 import { REGIONS } from '../data/catalog.js';
 import { getCurrentDepth } from '../core/host-env.js';
-import { btn, cleanChapterTitle, el, resolveAtlasRegionState, resolveCompanionActs } from './ui-helpers.js';
+import { btn, cleanChapterTitle, el } from './dom-kit.js';
+import { resolveAtlasRegionState, resolveCompanionActs } from './progress-model.js';
 
 /**
  * 解析当前游戏进度对应的底栏焦点指令模型
@@ -120,7 +121,7 @@ function buildRailNav(doc, uiState) {
   const displayMode = uiState?.displayMode === 'minimal' ? 'minimal' : 'full';
   const rows = Array.isArray(uiState?.rows) ? uiState.rows : [];
   const regionList = Array.isArray(REGIONS) ? REGIONS : Object.values(REGIONS || {});
-  const visibleRegions = regionList.filter((r) => rows.some((row) => !row.isOptional && row.regionId === r.id));
+  const visibleRegions = regionList.filter((r) => rows.some((row) => row.regionId === r.id));
 
   if (uiState?.view === 'region' && displayMode === 'full' && visibleRegions.length > 0) {
     const activeMainRow = uiState?.activeInfo?.activeMainRow || null;
@@ -128,7 +129,7 @@ function buildRailNav(doc, uiState) {
     for (const r of visibleRegions) {
       const active = r.id === uiState.regionId;
       const isMainHome = Boolean(activeMainRow?.regionId && r.id === activeMainRow.regionId);
-      const regRows = rows.filter((row) => !row.isOptional && row.regionId === r.id);
+      const regRows = rows.filter((row) => row.regionId === r.id);
       const regState = resolveAtlasRegionState(regRows, activeMainRow, isMainHome);
       const pill = btn(
         doc,

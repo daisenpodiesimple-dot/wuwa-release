@@ -1,10 +1,10 @@
 # SPEC.md — 「终端」（飞讯 + CG图鉴 + 先约电台整合版）V2 模块化架构与验收规范
 
-> **AI 开发速查入口**：修改任何代码前必先阅读 [API_INDEX.md](./API_INDEX.md)（含 6 张高密度速查表：任务路由、Core 服务、UI 外壳与组件、Z-Index 与样式、持久化红线、验证与预览命令）。  
+> **AI 开发速查入口**：日常改码请先阅读 [INDEX.md](./INDEX.md) + 对应 1 张 `index/<domain>.md` 子域卡；底层 Services / UI Kit / 持久化完整契约见 [API_INDEX.md](./API_INDEX.md)。  
 > **包路径**：`src_v2/packages/terminal/`  
 > **构建产物**：
-> - 主包：`dist/scripts/feixun.bundle.js` + `dist/scripts/feixun.min.js` → 本地同步 `脚本/飞讯.js`（酒馆脚本库显示名：**终端**）
-> - 兼容桥：`dist/scripts/cg_gallery.bundle.js` + `dist/scripts/cg_gallery.min.js` → 本地同步 `脚本/CG图鉴.js`（幂等空壳，清理旧独立图鉴残留，避免双实例冲突）
+> - 云端热更包：`dist_r2/v2-beta/scripts/feixun.<hash>.js` + `dist_r2/v2-beta/scripts/manifest.json`
+> - 本地调试与加载壳：`dist_card/debug/feixun.bundle.js` + `dist_card/loaders/feixun.loader.js` → 本地同步 `脚本/飞讯.js`（酒馆脚本库显示名：**终端**）
 
 ---
 
@@ -33,7 +33,7 @@
 
 ---
 
-## 2. 统一外壳与 8 大业务子模块
+## 2. 统一外壳与 9 大业务子模块
 
 1. **统一声骸终端外壳 (`#fx-main-panel` + `#fx-floating-ball`)**：
    - `400px × 90vh (max-height: 1000px)` 面板与可拖拽悬浮球、顶栏拖拽移动 + 双击复位 + 底部 `#fx-panel-reset-pill` 复位胶囊、悬浮窗模式（隐藏外遮罩 + 常驻关闭键）、未开局 `#fx-unauth-mask` 遮罩。
@@ -77,7 +77,7 @@
 
 ## 4. 存储键名、MVU 与全局契约
 
-- 终端全部 **33 个 Chat 键、11 个 Global 键、13 个 LocalStorage 键、4 个 IndexedDB 库、MVU 关键读写路径与 `registry.js` 宿主全局挂载** 100% 向后兼容旧存档，完整清单与约束红线见 [API_INDEX.md 表 5](./API_INDEX.md#表-5持久化键与跨脚本全局契约红线表100-向后兼容严禁改名)。
+- 终端全部 **34 个 Chat 键、11 个 Global 键、13 个 LocalStorage 键、4 个 IndexedDB 库、MVU 关键读写路径与 `registry.js` 宿主全局挂载** 100% 向后兼容旧存档，完整清单与约束红线见 [API_INDEX.md 表 5](./API_INDEX.md#表-5持久化键与跨脚本全局契约红线表100-向后兼容严禁改名)。
 
 ---
 
@@ -88,6 +88,6 @@
    - 顶部工具栏提供日夜/桌面手机视口切换、直达视图栏、**浮层与设置页巡检**（覆盖全部 10 个设置页及弹窗/确认框/灯箱/灵动岛层级校验）及 **3 次连续热重载自检**（验证零残留节点/定时器/重置计数）。
 2. **四步验收门禁**：
    - `npm run v2:verify`：全仓 `0 errors`，`terminal/` 目录 `0 warnings`（单文件 ≤400 行告警线，零内联事件，零未登记全局挂载，零缺失导入）。
-   - `npm run v2:build`：成功产出 `feixun.bundle.js`、`feixun.min.js`、`cg_gallery.min.js` 与 `loaders/*.loader.js` 且过语法校验。
+   - `npm run v2:build`：成功产出 `dist_r2/v2-beta/scripts/feixun.<hash>.js`、`dist_card/debug/feixun.bundle.js` 与 `dist_card/loaders/*.loader.js` 且过语法校验。
    - `npm test`：全部单元与回归测试（核心服务、AI 任务队列、网络与世界书、UI Kit、电台融合、R3 接缝、全域回归守卫等）100% 通过。
    - `npm run v2:preview`：成功生成 `dist_card/terminal-preview.html` 且内联脚本过 `vm.Script` 0 语法错误。

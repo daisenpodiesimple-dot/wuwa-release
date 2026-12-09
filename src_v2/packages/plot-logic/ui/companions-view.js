@@ -4,14 +4,8 @@
  */
 
 import { buildUnifiedSideQuestList, compareSideQuestPriority, filterSideQuests } from './branch-tree-model.js';
-import { btn, createRetryableImgSlot, el, resolveActorAvatarRelPath } from './ui-helpers.js';
-
-function toBadgeTone(state) {
-  if (state === 'current') return 'is-current';
-  if (state === 'done') return 'is-ok';
-  if (state === 'available') return 'is-gold';
-  return 'is-future';
-}
+import { btn, el, toPillTone } from './dom-kit.js';
+import { createRetryableImgSlot, resolveActorAvatarRelPath } from './media-loader.js';
 
 function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal) {
   const activeKey = String(activeCompanion?.character || '').trim();
@@ -104,7 +98,7 @@ function buildQuestCard(doc, item, { isPostScript, canSwitchToSide, roverVariant
   else if (isNew) badgeText = '本版本新解锁';
   else if (item.unlocked) badgeText = canSwitchToSide ? '可接取' : '已解锁 · 需后日谈开启';
   else badgeText = `需完成 v${item.unlockAtVer} 主线`;
-  badges.append(el(doc, 'span', `comp-badge ${toBadgeTone(item.state)}`, badgeText));
+  badges.append(el(doc, 'span', `comp-badge ${toPillTone(item.state, 'badge')}`, badgeText));
   if (item.actCount > 1) badges.append(el(doc, 'span', 'comp-badge', `共 ${item.actCount} 幕`));
   card.append(badges);
 

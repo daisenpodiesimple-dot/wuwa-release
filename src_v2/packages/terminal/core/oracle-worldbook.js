@@ -4,7 +4,7 @@
  */
 
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
-import { compareVersionStr } from '../../../shared/contracts/companion.js';
+import { compareVersionStr, getCompanionStatusList } from '../../../shared/contracts/companion.js';
 import { apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxResolveTargetWb } from './worldbook-sync.js';
 import {
@@ -21,6 +21,7 @@ import {
   formatBriefAnchor,
   matchCompanionByStep,
   parseStoryAnchorContent,
+  resolveActiveCompanionMap,
   resolveCurrentChapterInfo,
 } from './oracle-wb-helpers.js';
 
@@ -91,7 +92,7 @@ export async function loadStoryWorldbookCatalog() {
     const isTrad = /\(繁\)|（繁）/.test(rawName);
     const enabled = entry?.enabled !== false;
     const score = (enabled ? 4 : 0) + (isTrad ? 0 : 2) + (entry?.content ? 1 : 0);
-    const compInfo = matchCompanionByStep(version, part, title);
+    const compInfo = matchCompanionByStep(version, part, title, rawName);
 
     const prev = byKey.get(key);
     if (!prev || score > prev._score) {
@@ -106,6 +107,8 @@ export async function loadStoryWorldbookCatalog() {
         enabled,
         isCompanion: compInfo.isCompanion,
         companionCharacter: compInfo.character,
+        companionDisplayName: compInfo.displayName,
+        questType: compInfo.questType,
         content: String(entry?.content || ''),
         _score: score,
         anchor: parseStoryAnchorContent(entry),
@@ -117,12 +120,39 @@ export async function loadStoryWorldbookCatalog() {
     (a, b) => a.major * 10000 + a.minor * 100 + a.part - (b.major * 10000 + b.minor * 100 + b.part)
   );
   const mainlineList = list.filter((it) => !it.isCompanion);
-  return { bookName, entries, list, mainlineList, byKey };
+  const sideList = list.filter((it) => it.isCompanion);
+  return { bookName, entries, list, mainlineList, sideList, byKey };
+}
+
+function buildUnlockedSideBriefLines(statData, anchorVer, sideList) {
+  const companionMap = resolveActiveCompanionMap();
+  const statusList = getCompanionStatusList(anchorVer, companionMap, statData?.剧情?.已完成伴星 || {}, {
+    isPostScript: true,
+  });
+  const pending = statusList
+    .filter((sq) => sq.unlocked && !sq.completed)
+    .sort(
+      (a, b) =>
+        Number(b.isNewThisVersion) - Number(a.isNewThisVersion) ||
+        compareVersionStr(b.unlockAtVer || b.sourceVer, a.unlockAtVer || a.sourceVer)
+    )
+    .slice(0, 6);
+  const lines = [];
+  for (const sq of pending) {
+    const firstItem = sideList.find((it) => it.companionCharacter === sq.character);
+    const tag = sq.isNewThisVersion ? '本版新解锁支线' : '已解锁待体验支线';
+    if (firstItem) {
+      lines.push(`${formatBriefAnchor(firstItem, tag)}（支线键名：${sq.character}）`);
+    } else {
+      lines.push(`- [${tag}] ${sq.displayName}（支线键名：${sq.character}）`);
+    }
+  }
+  return lines;
 }
 
 export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKeys = null } = {}) {
   const storyMap = resolveActiveStoryMap([]);
-  const { bookName, list, mainlineList, byKey } = await loadStoryWorldbookCatalog();
+  const { bookName, list, mainlineList, sideList, byKey } = await loadStoryWorldbookCatalog();
   const cur = resolveCurrentChapterInfo(statData, storyMap, list);
   const currentKey = `v${cur.version} P${cur.part}`;
 
@@ -135,7 +165,8 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
     const blocks = [];
     for (const item of customList) {
       const fullText = await renderWorldbookEjs(item.content, statData, ejsCtx);
-      blocks.push(`=== [自选章节] ${item.key}：${item.title} ===\n${fullText}`);
+      const label = item.isCompanion ? '自选支线' : '自选章节';
+      blocks.push(`=== [${label}] ${item.key}：${item.title} ===\n${fullText}`);
     }
     return {
       bookName,
@@ -149,14 +180,72 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
     };
   }
 
+  const rawHit = byKey.get(currentKey);
+  const matchesTrack = (it) =>
+    Boolean(it) && (cur.sideQuest ? it.isCompanion && it.companionCharacter === cur.sideQuest.character : !it.isCompanion);
+  let currentItem = matchesTrack(rawHit) ? rawHit : null;
+  if (!currentItem) {
+    if (cur.sideQuest) {
+      currentItem = sideList.find((x) => x.companionCharacter === cur.sideQuest.character && x.version === cur.version)
+        || sideList.find((x) => x.companionCharacter === cur.sideQuest.character) || null;
+    } else {
+      const sameVerMain = mainlineList.filter((x) => x.version === cur.version);
+      if (sameVerMain.length > 0) {
+        const rawIdx = parseInt(statData?._storyState?.partIdx, 10);
+        const idx = cur.mode === 'epilogue'
+          ? sameVerMain.length - 1
+          : (Number.isFinite(rawIdx) ? Math.max(0, Math.min(rawIdx, sameVerMain.length - 1)) : 0);
+        currentItem = sameVerMain[idx];
+      }
+    }
+  }
+
+  // 支线模式：只投喂当前支线当前幕原文 + 当前支线其余幕摘要 + 主线冻结断点说明
+  if (cur.mode === 'side' && cur.sideQuest) {
+    const sq = cur.sideQuest;
+    const sameSideItems = sideList.filter((it) => it.companionCharacter === sq.character);
+    const sections = [];
+    const fedKeys = [];
+    if (currentItem) {
+      const fullText = await renderWorldbookEjs(currentItem.content, statData);
+      sections.push(
+        `=== [当前支线原文 · ${sq.displayName}（第 ${sq.stepIdx + 1}/${sq.totalSteps} 幕）] ${currentItem.key}：${currentItem.title} ===\n${fullText}`
+      );
+      fedKeys.push(currentItem.key);
+    } else {
+      sections.push(`=== [当前支线 · ${sq.displayName}] ${cur.display}（世界书中未匹配到对应 ✍️ 条目）===`);
+    }
+    const curOrder = cur.part;
+    const otherActs = sameSideItems.filter((it) => it !== currentItem);
+    if (otherActs.length) {
+      const lines = otherActs.map((it) => {
+        const verCmp = compareVersionStr(it.version, cur.version);
+        const isBefore = verCmp !== 0 ? verCmp < 0 : it.part < curOrder;
+        return formatBriefAnchor(it, isBefore ? '支线前幕' : '支线后幕');
+      });
+      sections.push(`【当前支线其余幕摘要（用于判断是否推进至下一幕或完结）】\n${lines.join('\n')}`);
+      otherActs.forEach((it) => fedKeys.push(it.key));
+    }
+    if (cur.returnMainDisplay) {
+      sections.push(`【主线冻结断点】主线当前停留在 ${cur.returnMainDisplay}（支线期间主线进度与剧情权重刻意冻结，完结或退出支线后自动恢复）。`);
+    }
+    return {
+      bookName,
+      isManual: false,
+      currentKey,
+      currentDisplay: cur.display,
+      fedSummary: `支线 ${sq.displayName}（${fedKeys.length} 条）`,
+      fedKeys,
+      promptText: sections.join('\n\n'),
+      catalog: list,
+    };
+  }
+
   const win = Math.max(1, Math.min(2, Number(windowSize) || 1));
   const versionSet = new Set();
   storyMap.forEach((s) => { if (s?.version) versionSet.add(s.version); });
   mainlineList.forEach((item) => { if (item?.version) versionSet.add(item.version); });
-  const currentItem = byKey.get(currentKey) || list.find((x) => x.version === cur.version) || null;
-  const anchorVer = (statData?._storyState?.activeCompanion || currentItem?.isCompanion)
-    ? (cur.mainlineVersion || cur.version)
-    : cur.version;
+  const anchorVer = cur.mainlineVersion || cur.version;
   if (anchorVer && versionSet.size === 0) versionSet.add(anchorVer);
   const versionOrder = [...versionSet].sort(compareVersionStr);
 
@@ -179,18 +268,25 @@ export async function buildStoryOutlinePack(statData, { windowSize = 1, manualKe
   const sections = [];
   if (currentItem) {
     const fullText = await renderWorldbookEjs(currentItem.content, statData);
-    sections.push(`=== [当前章节原文] ${currentItem.key}：${currentItem.title} ===\n${fullText}`);
+    const curTag = cur.mode === 'epilogue' ? '当前主线章节原文（当前处于后日谈）' : '当前章节原文';
+    sections.push(`=== [${curTag}] ${currentItem.key}：${currentItem.title} ===\n${fullText}`);
   } else {
     sections.push(`=== [当前章节] ${cur.display}（世界书中未匹配到对应 ✍️ 条目）===`);
   }
   if (siblingItems.length) {
-    sections.push('【同版本其他章节摘要】\n' + siblingItems.map((it) => formatBriefAnchor(it, '同版')).join('\n'));
+    sections.push('【同版本其他主线章节摘要】\n' + siblingItems.map((it) => formatBriefAnchor(it, '同版')).join('\n'));
   }
   if (pastItems.length) {
-    sections.push('【前序版本摘要】\n' + pastItems.map((it) => formatBriefAnchor(it, '前章')).join('\n'));
+    sections.push('【前序主线版本摘要】\n' + pastItems.map((it) => formatBriefAnchor(it, '前章')).join('\n'));
   }
   if (futureItems.length) {
-    sections.push('【后续版本摘要（用于判断是否提前演了后续主线或应切章）】\n' + futureItems.map((it) => formatBriefAnchor(it, '后章')).join('\n'));
+    sections.push('【后续主线版本摘要（用于判断是否提前演了后续主线或应切章）】\n' + futureItems.map((it) => formatBriefAnchor(it, '后章')).join('\n'));
+  }
+  if (cur.mode === 'epilogue') {
+    const sideLines = buildUnlockedSideBriefLines(statData, anchorVer, sideList);
+    if (sideLines.length) {
+      sections.push('【当前已解锁待体验支线摘要（后日谈可随时开启，若正文已演进对应支线情节可建议切入）】\n' + sideLines.join('\n'));
+    }
   }
 
   const fedKeys = [

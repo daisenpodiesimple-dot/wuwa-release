@@ -56,7 +56,7 @@ export function buildForumMaskParts({
     const disp = getDisplayName(revealedRole);
     const rawAv = FEIXUN_DB.characters?.[revealedRole]?.avatar || '';
     const imgHtml = rawAv
-      ? `<img src="${escHtml(fxResolveEmojiRenderSrc(rawAv))}" data-orig-src="${escHtml(rawAv)}" alt="${escHtml(disp)}">`
+      ? `<img src="${escHtml(fxResolveEmojiRenderSrc(rawAv))}" data-orig-src="${escHtml(rawAv)}" loading="lazy" decoding="async" alt="${escHtml(disp)}">`
       : `<span class="fx-frm-reveal-fallback">${escHtml(disp.slice(0, 1))}</span>`;
     revealChipHtml =
       `<button type="button" class="fx-frm-reveal-chip" data-frm-action="open-revealed-chat" ` +

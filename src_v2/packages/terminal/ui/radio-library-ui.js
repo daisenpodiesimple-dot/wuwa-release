@@ -5,10 +5,11 @@
 
 import { getHostDoc } from '../core/host-env.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
-import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore } from '../../../shared/utils/dom.js';
+import { bindScrollLoadMore } from './kit/list-widgets.js';
 import {
-  buildDetailViewHtml, renderAlbumCard, renderTrackRows,
-  resolvePlaylistsByCategory, resolvePlaylistItem, resolvePlaylistTrackList,
+  RADIO_TRACK_BATCH_SIZE, buildDetailViewHtml, renderAlbumCard, renderTrackRows,
+  resolvePlaylistsByCategory, resolvePlaylistItem, resolvePlaylistTrackList, syncTrackRowsPlayingState,
 } from './radio-track-renderer.js';
 import { createRadioHomeUI } from './radio-home-ui.js';
 import { createRadioSearchUI } from './radio-search-ui.js';
@@ -23,17 +24,17 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
   const viewsWrapEl = appEl?.querySelector('.am-views') || null;
   const tabBtns = Array.from(appEl?.querySelectorAll('.am-tab-btn[data-tab]') || []);
   const bottomNavEl = g('amBottomNav');
-  const [libPlaylistCountEl, libAlbumCountEl, libSongCountEl, libRecentCountEl, libSourceStatusEl, libAlbumGridEl] = [
-    g('libPlaylistCount'), g('libAlbumCount'), g('libSongCount'), g('libRecentCount'), g('libSourceStatus'), g('libraryAlbumGrid'),
-  ];
-  const [favCountSubEl, favPlayAllBtn, favShuffleBtn, favListEl] = [g('favoritesCountSub'), g('favPlayAllBtn'), g('favShuffleBtn'), g('favoritesList')];
+  const [libPlaylistCountEl, libAlbumCountEl, libSongCountEl, libRecentCountEl, libSourceStatusEl, libAlbumGridEl] =
+    ['libPlaylistCount', 'libAlbumCount', 'libSongCount', 'libRecentCount', 'libSourceStatus', 'libraryAlbumGrid'].map(g);
+  const [favCountSubEl, favPlayAllBtn, favShuffleBtn, favListEl] = ['favoritesCountSub', 'favPlayAllBtn', 'favShuffleBtn', 'favoritesList'].map(g);
   const [searchInputEl, searchClearBtn] = [g('searchInput'), g('searchClearBtn')];
-  const [detailViewEl, detailAmbientEl, detailHeroEl, detailTrackListEl] = [
-    g('albumDetailView'), g('detailAmbient'), g('detailHero'), g('detailTrackList'),
-  ];
+  const [detailViewEl, detailAmbientEl, detailHeroEl, detailTrackListEl] = ['albumDetailView', 'detailAmbient', 'detailHero', 'detailTrackList'].map(g);
+  const detailScrollEl = detailViewEl?.querySelector('.detail-scroll') || null;
 
   let [activeTab, detailContext, detailStack, detailVocalFilter] = ['home', null, [], ''];
-  let [detailAmbientSeq, detailAnimTimer] = [0, null];
+  let [detailAmbientSeq, detailAnimTimer, lastPlayingTrackId, favoritesDirty] = [0, null, audio.getCurrentTrack()?.id || '', false];
+  let detailPager = { tracks: [], rendered: 0, rowOpts: null };
+  let favPager = { tracks: [], rendered: 0 };
   const favorites = utils.loadFavorites();
   let recents = utils.loadRecents();
 
@@ -42,6 +43,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
   const trackVocalType = (tr) => String(tr?.vocalType || (tr?.hasLyrics ? '人声' : '纯音乐'));
   const clearDetailAnimTimer = () => { if (detailAnimTimer) { clearTimeout(detailAnimTimer); detailAnimTimer = null; } };
   const resetViewsScroll = () => { if (viewsWrapEl) viewsWrapEl.scrollLeft = 0; };
+  const getRowBaseOpts = () => ({ favorites, currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying, coverUrl, getStarSvg: uiKit.getStarSvg, catalogApi: api });
   store.add(clearDetailAnimTimer);
 
   function playTracks(tracks, shuffleMode = false) {
@@ -91,16 +93,24 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     if (libAlbumGridEl) libAlbumGridEl.innerHTML = state.albums.map((a) => renderAlbumCard(a, { coverUrl })).join('');
   }
 
+  function appendTrackBatch(listEl, pager, rowOpts) {
+    if (!listEl || pager.rendered >= pager.tracks.length) return;
+    const start = pager.rendered;
+    const slice = pager.tracks.slice(start, start + RADIO_TRACK_BATCH_SIZE);
+    if (!slice.length) return;
+    pager.rendered = start + slice.length;
+    listEl.insertAdjacentHTML('beforeend', renderTrackRows(slice, { ...rowOpts, startIndex: start, currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying }));
+  }
+
   function renderFavorites() {
+    favoritesDirty = false;
     const favTracks = getFavoriteTracks();
     if (favCountSubEl) favCountSubEl.textContent = `${favTracks.length} 首已收藏`;
     if (!favListEl) return;
+    const firstSlice = favTracks.slice(0, RADIO_TRACK_BATCH_SIZE);
+    favPager = { tracks: favTracks, rendered: firstSlice.length };
     favListEl.innerHTML = favTracks.length
-      ? renderTrackRows(favTracks, {
-        showAlbum: true, numbered: true, favorites,
-        currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying,
-        coverUrl, getStarSvg: uiKit.getStarSvg, catalogApi: api,
-      })
+      ? renderTrackRows(firstSlice, { ...getRowBaseOpts(), showAlbum: true, numbered: true })
       : '<div class="empty-state"><div class="empty-state-title">暂无收藏歌曲</div><div class="empty-state-desc">播放时点击星标，即可将喜欢的曲目加入这里。</div></div>';
   }
 
@@ -143,11 +153,16 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       ? cats.map((cat) => ({ cat, title: catNames[cat] || '歌单', items: resolvePlaylistsByCategory(api, getCatalogState, cat) })).filter((gItem) => gItem.items.length > 0)
       : [];
 
+    const rowOpts = getRowBaseOpts();
+    const tracks = getDetailTracks();
     const view = buildDetailViewHtml({
-      detailContext, album, playlist, rawTracks: getRawDetailTracks(), tracks: getDetailTracks(),
-      albums, playlistsByCat, vocalFilter: detailVocalFilter, getVocalFn: trackVocalType, uiKit, coverUrl,
-      rowOpts: { favorites, currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying, coverUrl, getStarSvg: uiKit.getStarSvg, catalogApi: api },
+      detailContext, album, playlist, rawTracks: getRawDetailTracks(), tracks, albums, playlistsByCat,
+      vocalFilter: detailVocalFilter, getVocalFn: trackVocalType, uiKit, coverUrl, rowOpts, initialLimit: RADIO_TRACK_BATCH_SIZE,
     });
+    const isTrackDetail = detailContext.kind !== 'playlists' && detailContext.kind !== 'albums';
+    detailPager = isTrackDetail
+      ? { tracks, rendered: Math.min(tracks.length, RADIO_TRACK_BATCH_SIZE), rowOpts: detailContext.type === 'album' ? rowOpts : { ...rowOpts, showAlbum: true, numbered: true } }
+      : { tracks: [], rendered: 0, rowOpts: null };
     setDetailAmbient(view.ambientId, view.ambientCover);
     detailHeroEl.innerHTML = view.heroHtml;
     detailTrackListEl.innerHTML = view.listHtml;
@@ -164,6 +179,9 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
 
   function openDetail(ctx, { push = false } = {}) {
     if (!detailViewEl) return;
+    delete detailViewEl.dataset.swipeExit;
+    detailViewEl.style.transition = '';
+    detailViewEl.style.transform = '';
     const wasOpen = isDetailOpen();
     resetViewsScroll();
     if (push && detailContext) detailStack.push({ ctx: detailContext, vocalFilter: detailVocalFilter });
@@ -181,7 +199,14 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
 
   function closeDetail(forceRoot = false) {
     resetViewsScroll();
+    const fromSwipe = Boolean(detailViewEl?.dataset?.swipeExit === '1');
+    if (detailViewEl) delete detailViewEl.dataset.swipeExit;
     if (!forceRoot && detailStack.length > 0) {
+      if (fromSwipe && detailViewEl) {
+        detailViewEl.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
+        void detailViewEl.offsetWidth;
+        detailViewEl.style.transform = '';
+      }
       const prev = detailStack.pop();
       detailContext = prev.ctx;
       detailVocalFilter = prev.vocalFilter || '';
@@ -199,9 +224,19 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     detailContext = null;
     detailVocalFilter = '';
     setDetailAmbient('', '');
-    detailViewEl?.classList.remove('open');
+    if (fromSwipe && detailViewEl && !forceRoot) {
+      detailViewEl.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0.24s';
+      void detailViewEl.offsetWidth;
+      detailViewEl.style.transform = '';
+      detailViewEl.classList.remove('open');
+      detailAnimTimer = setTimeout(() => { detailAnimTimer = null; if (detailViewEl && !isDetailOpen()) detailViewEl.style.transition = ''; }, 260);
+    } else {
+      if (detailViewEl) { detailViewEl.style.transition = ''; detailViewEl.style.transform = ''; }
+      detailViewEl?.classList.remove('open');
+    }
     viewEl?.classList.remove('fx-radio-detail-open');
     resetViewsScroll();
+    if (activeTab === 'favorites' && favoritesDirty) renderFavorites();
     if (wasOpen) callbacks.onHeaderTitleChange?.('先约电台');
     callbacks.onScrollTop?.(tabViews[activeTab]?.scrollTop || 0);
   }
@@ -210,6 +245,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     if (!tabViews[nextTab]) return;
     activeTab = nextTab;
     closeDetail(true);
+    if (nextTab === 'favorites' && favoritesDirty) renderFavorites();
     Object.keys(tabViews).forEach((k) => tabViews[k]?.classList.toggle('active', k === nextTab));
     tabBtns.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-tab') === nextTab));
     resetViewsScroll();
@@ -235,34 +271,26 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       btn.classList.toggle('active', added);
       btn.innerHTML = uiKit.getStarSvg(added);
     });
-    renderFavorites();
+    if (activeTab === 'favorites' && !isDetailOpen()) renderFavorites();
+    else favoritesDirty = true;
     callbacks.onFavoritesChange?.(trackId, added);
     return added;
   }
 
   function refreshPlayingState() {
     const curId = audio.getCurrentTrack()?.id || '';
-    const eqHtml = `<span class="mini-eq${audio.isPlaying ? '' : ' paused'}"><span></span><span></span><span></span></span>`;
-    appEl?.querySelectorAll('.track-row[data-track-id]').forEach((row) => {
-      const match = row.getAttribute('data-track-id') === curId;
-      row.classList.toggle('playing', match);
-      const numEl = row.querySelector('.track-row-num');
-      if (numEl) numEl.innerHTML = match ? eqHtml : escHtml(numEl.getAttribute('data-orig-num') || '');
-    });
+    syncTrackRowsPlayingState(appEl, lastPlayingTrackId, curId, audio.isPlaying);
+    lastPlayingTrackId = curId;
   }
 
   function bindEvents() {
-    store.listen(bottomNavEl, 'click', (e) => {
-      const tab = e.target?.closest?.('[data-tab]')?.getAttribute('data-tab');
-      if (tab) switchTab(tab);
-    });
+    store.listen(bottomNavEl, 'click', (e) => { const tab = e.target?.closest?.('[data-tab]')?.getAttribute('data-tab'); if (tab) switchTab(tab); });
     store.listen(favPlayAllBtn, 'click', () => playTracks(getFavoriteTracks(), false));
     store.listen(favShuffleBtn, 'click', () => playTracks(getFavoriteTracks(), true));
-    store.listen(searchInputEl, 'input', () => searchUI.render());
-    store.listen(searchClearBtn, 'click', () => {
-      if (searchInputEl) { searchInputEl.value = ''; searchInputEl.focus(); }
-      searchUI.render();
-    });
+    store.listen(searchInputEl, 'input', () => searchUI.scheduleRender());
+    store.listen(searchClearBtn, 'click', () => { if (searchInputEl) { searchInputEl.value = ''; searchInputEl.focus(); } searchUI.render(); });
+    bindScrollLoadMore(detailScrollEl, { threshold: 180, canLoadMore: () => detailPager.rendered < detailPager.tracks.length, onLoadMore: () => appendTrackBatch(detailTrackListEl, detailPager, detailPager.rowOpts), disposables: store });
+    bindScrollLoadMore(tabViews.favorites, { threshold: 180, canLoadMore: () => favPager.rendered < favPager.tracks.length, onLoadMore: () => appendTrackBatch(favListEl, favPager, { ...getRowBaseOpts(), showAlbum: true, numbered: true }), disposables: store });
 
     store.listen(viewsWrapEl, 'click', (e) => {
       const target = e.target;
@@ -271,18 +299,9 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
 
       const actionEl = target?.closest?.('[data-action]');
       const act = actionEl?.getAttribute('data-action');
-      if (act === 'filter-by-tag') {
-        e.stopPropagation();
-        openTagSearch({ kind: actionEl.getAttribute('data-tag-kind') || '', value: actionEl.getAttribute('data-tag-value') || '' });
-        return;
-      }
-      if (act === 'open-all-playlists') {
-        const cat = actionEl.getAttribute('data-category') || '';
-        openDetail({ type: 'collection', kind: 'playlists', category: cat, title: cat === 'character' ? '角色合集' : '默认歌单' });
-        return;
-      }
-      if (act === 'detail-play-all') { playTracks(getDetailTracks(), false); return; }
-      if (act === 'detail-shuffle') { playTracks(getDetailTracks(), true); return; }
+      if (act === 'filter-by-tag') { e.stopPropagation(); openTagSearch({ kind: actionEl.getAttribute('data-tag-kind') || '', value: actionEl.getAttribute('data-tag-value') || '' }); return; }
+      if (act === 'open-all-playlists') { const cat = actionEl.getAttribute('data-category') || ''; openDetail({ type: 'collection', kind: 'playlists', category: cat, title: cat === 'character' ? '角色合集' : '默认歌单' }); return; }
+      if (act === 'detail-play-all' || act === 'detail-shuffle') { playTracks(getDetailTracks(), act === 'detail-shuffle'); return; }
       if (act === 'detail-vocal-filter') { detailVocalFilter = actionEl.getAttribute('data-vocal') || ''; renderDetailContent(); return; }
       if (act && searchUI.handleAction(act, actionEl)) return;
 
@@ -293,31 +312,26 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       const trackEl = target?.closest?.('[data-track-id]');
       if (trackEl) {
         const tid = trackEl.getAttribute('data-track-id');
-        let customQueue = null;
-        if (trackEl.closest('#favoritesList')) customQueue = getFavoriteTracks();
-        else if (trackEl.closest('#detailTrackList')) customQueue = getDetailTracks();
-        else if (trackEl.closest('#searchResults')) customQueue = searchUI.getResultTracks();
-        else if (trackEl.closest('#homeRecentShelf')) customQueue = homeUI.getRecentTracks();
+        const customQueue = trackEl.closest('#favoritesList') ? getFavoriteTracks()
+          : trackEl.closest('#detailTrackList') ? getDetailTracks()
+          : trackEl.closest('#searchResults') ? searchUI.getResultTracks()
+          : trackEl.closest('#homeRecentShelf') ? homeUI.getRecentTracks() : null;
         callbacks.onPlayTrackRequest?.(tid, customQueue?.length ? customQueue : null);
         return;
       }
-
       const playlistId = target?.closest?.('[data-playlist-id]')?.getAttribute('data-playlist-id');
       if (playlistId) { openDetail({ type: 'playlist', playlistId }, { push: isDetailOpen() }); return; }
-
       const albumId = target?.closest?.('[data-album-id]')?.getAttribute('data-album-id');
       if (albumId) openDetail({ type: 'album', albumId }, { push: isDetailOpen() });
     });
 
     Object.values(tabViews).forEach((el) => {
-      if (!el) return;
-      store.listen(el, 'scroll', () => {
-        if (el.classList.contains('active') && !isDetailOpen()) callbacks.onScrollTop?.(el.scrollTop);
-      }, { passive: true });
+      if (el) store.listen(el, 'scroll', () => { if (el.classList.contains('active') && !isDetailOpen()) callbacks.onScrollTop?.(el.scrollTop); }, { passive: true });
     });
   }
 
   function refreshAll() {
+    lastPlayingTrackId = audio.getCurrentTrack()?.id || '';
     homeUI.render(recents);
     renderLibrary();
     renderFavorites();
@@ -345,6 +359,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     refreshFavorites: renderFavorites, refreshPlayingState, refreshAll, updateCatalog: refreshAll,
     destroy: () => {
       clearDetailAnimTimer();
+      searchUI.destroy?.();
       if (doc && searchInputEl === doc.activeElement) searchInputEl.blur?.();
       store.dispose();
     },

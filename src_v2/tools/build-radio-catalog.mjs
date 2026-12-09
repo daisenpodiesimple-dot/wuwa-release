@@ -23,18 +23,25 @@ const DEFAULT_OUT_JS = path.join(REPO_ROOT, 'src_v2', 'packages', 'terminal', 'd
 const DEFAULT_OUT_JSON = path.join(DEFAULT_DIST_DIR, 'catalog_curated.json');
 const DEFAULT_R2_BASE = 'https://wuwaimages.dpdns.org/radio/';
 
-const BRAIN_SCRATCH_BASE = 'C:\\Users\\Nueve Akagi\\.gemini\\antigravity\\brain\\c350a431-941b-4aa6-bb5e-7c978e40d9eb\\scratch';
-const DEFAULT_CURATED_CANDIDATES = [
-  path.join(REPO_ROOT, 'src_v2', 'packages', 'terminal', 'data', 'tracks_165_curated.json'),
-  path.join(BRAIN_SCRATCH_BASE, 'r9_staging', 'tracks_165_curated.json'),
-];
-const DEFAULT_RAW_CANDIDATES = [
-  path.join(BRAIN_SCRATCH_BASE, 'r9_staging', 'tracks_165_raw.json'),
-];
-const DEFAULT_PLAYLIST_MANIFEST_CANDIDATES = [
-  path.join(BRAIN_SCRATCH_BASE, 'r9_playlist_covers', 'playlist_covers_manifest.json'),
-  path.join(BRAIN_SCRATCH_BASE, 'r9_staging', 'playlist_covers_manifest.json'),
-];
+const DEFAULT_SCRATCH_DIR = String(process.env.WUWA_RADIO_SCRATCH_DIR || '').trim();
+
+function buildDefaultCandidates(scratchDir) {
+  const scratchBase = scratchDir ? path.resolve(scratchDir) : '';
+  const curated = [
+    path.join(REPO_ROOT, 'src_v2', 'packages', 'terminal', 'data', 'tracks_165_curated.json'),
+    ...(scratchBase ? [path.join(scratchBase, 'r9_staging', 'tracks_165_curated.json')] : []),
+  ];
+  const raw = scratchBase
+    ? [path.join(scratchBase, 'r9_staging', 'tracks_165_raw.json')]
+    : [];
+  const playlistManifest = scratchBase
+    ? [
+        path.join(scratchBase, 'r9_playlist_covers', 'playlist_covers_manifest.json'),
+        path.join(scratchBase, 'r9_staging', 'playlist_covers_manifest.json'),
+      ]
+    : [];
+  return { curated, raw, playlistManifest };
+}
 
 const REGION_ALIAS_MAP = {
   '瑝珑·今州/乘霄山': '今州',
@@ -56,19 +63,22 @@ function firstExisting(candidates) {
 
 function parseArgs(argv) {
   const args = {
-    curated: '',
-    raw: '',
-    playlistsManifest: '',
+    scratchDir: DEFAULT_SCRATCH_DIR,
+    curated: String(process.env.WUWA_RADIO_CURATED || '').trim(),
+    raw: String(process.env.WUWA_RADIO_RAW || '').trim(),
+    playlistsManifest: String(process.env.WUWA_RADIO_PLAYLISTS_MANIFEST || '').trim(),
     distDir: DEFAULT_DIST_DIR,
     outJs: DEFAULT_OUT_JS,
     outJson: DEFAULT_OUT_JSON,
     version: '2.0-curated',
     dryRun: false,
     skipAssetCheck: false,
+    embedAssets: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--curated' && argv[i + 1]) args.curated = path.resolve(argv[++i]);
+    if (a === '--scratch-dir' && argv[i + 1]) args.scratchDir = path.resolve(argv[++i]);
+    else if (a === '--curated' && argv[i + 1]) args.curated = path.resolve(argv[++i]);
     else if (a === '--raw' && argv[i + 1]) args.raw = path.resolve(argv[++i]);
     else if (a === '--playlists-manifest' && argv[i + 1]) args.playlistsManifest = path.resolve(argv[++i]);
     else if (a === '--dist-dir' && argv[i + 1]) args.distDir = path.resolve(argv[++i]);
@@ -77,10 +87,15 @@ function parseArgs(argv) {
     else if (a === '--version' && argv[i + 1]) args.version = String(argv[++i]).trim();
     else if (a === '--dry-run') args.dryRun = true;
     else if (a === '--skip-asset-check') args.skipAssetCheck = true;
+    else if (a === '--embed-assets') args.embedAssets = true;
   }
-  if (!args.curated) args.curated = firstExisting(DEFAULT_CURATED_CANDIDATES);
-  if (!args.raw) args.raw = firstExisting(DEFAULT_RAW_CANDIDATES);
-  if (!args.playlistsManifest) args.playlistsManifest = firstExisting(DEFAULT_PLAYLIST_MANIFEST_CANDIDATES);
+  const defaults = buildDefaultCandidates(args.scratchDir);
+  if (!args.curated) args.curated = firstExisting(defaults.curated);
+  else args.curated = path.resolve(args.curated);
+  if (!args.raw) args.raw = firstExisting(defaults.raw);
+  else args.raw = path.resolve(args.raw);
+  if (!args.playlistsManifest) args.playlistsManifest = firstExisting(defaults.playlistManifest);
+  else args.playlistsManifest = path.resolve(args.playlistsManifest);
   return args;
 }
 
@@ -466,11 +481,26 @@ function buildUnifiedData({ curatedData, rawData, playlistCoverMap, distDir, ver
   };
 }
 
-function formatRadioCuratedJs({ version, accents, blurredBgs, jsCatalog, embeddedLyrics }) {
+function formatCompactCatalogLiteral(cat) {
+  const { playlists = [], albums = [], ...head } = cat || {};
+  const headStr = JSON.stringify(head).slice(0, -1);
+  const plLines = playlists.map((p) => `  ${JSON.stringify(p)}`).join(',\r\n');
+  const albLines = albums.map((alb) => {
+    const { tracks = [], ...aHead } = alb;
+    const aStr = JSON.stringify(aHead).slice(0, -1);
+    const tLines = tracks.map((t) => `    ${JSON.stringify(t)}`).join(',\r\n');
+    return `  ${aStr},"tracks":[\r\n${tLines}\r\n  ]}`;
+  }).join(',\r\n');
+  return `${headStr},"playlists":[\r\n${plLines}\r\n],"albums":[\r\n${albLines}\r\n]}`;
+}
+
+function formatRadioCuratedJs({ version, accents, blurredBgs, jsCatalog, embeddedLyrics, embedAssets = false }) {
+  const trackCount = jsCatalog.albums.reduce((s, a) => s + a.tracks.length, 0);
+  const descSuffix = embedAssets ? '主色 / 预模糊背景 / 内置 LRC' : '主色；模糊背景与 LRC 歌词按需走 R2/Canvas 兜底';
   const lines = [
     '/**',
     ' * @file radio-curated-catalog.js',
-    ` * @description 先约电台精选曲库静态兜底数据（${jsCatalog.albums.length} 原专辑 / ${jsCatalog.albums.reduce((s, a) => s + a.tracks.length, 0)} 曲目 / ${jsCatalog.playlists.length} 歌单 / 主色 / 预模糊背景 / 内置 LRC）`,
+    ` * @description 先约电台精选曲库静态兜底数据（${jsCatalog.albums.length} 原专辑 / ${trackCount} 曲目 / ${jsCatalog.playlists.length} 歌单 / ${descSuffix}）`,
     ' * @generated 由 src_v2/tools/build-radio-catalog.mjs 自动生成，请勿手工直接编辑',
     ' */',
     '',
@@ -481,13 +511,19 @@ function formatRadioCuratedJs({ version, accents, blurredBgs, jsCatalog, embedde
     ...Object.entries(accents).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`),
     '};',
     '',
-    'export const RADIO_BLURRED_BGS = {',
-    ...Object.entries(blurredBgs).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`),
-    '};',
+    ...(embedAssets
+      ? [
+          'export const RADIO_BLURRED_BGS = {',
+          ...Object.entries(blurredBgs).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`),
+          '};',
+        ]
+      : ['export const RADIO_BLURRED_BGS = Object.freeze({});']),
     '',
-    `export const RADIO_CURATED_CATALOG = ${JSON.stringify(jsCatalog, null, 2)};`,
+    `export const RADIO_CURATED_CATALOG = ${formatCompactCatalogLiteral(jsCatalog)};`,
     '',
-    `export const RADIO_EMBEDDED_LYRICS = ${JSON.stringify(embeddedLyrics, null, 2)};`,
+    embedAssets
+      ? `export const RADIO_EMBEDDED_LYRICS = ${JSON.stringify(embeddedLyrics, null, 2)};`
+      : 'export const RADIO_EMBEDDED_LYRICS = Object.freeze({});',
     '',
   ];
   return lines.join('\r\n');
@@ -527,6 +563,7 @@ function main() {
     blurredBgs: built.blurredBgs,
     jsCatalog: built.jsCatalog,
     embeddedLyrics: built.embeddedLyrics,
+    embedAssets: args.embedAssets,
   });
   fs.writeFileSync(args.outJs, jsText, 'utf8');
 

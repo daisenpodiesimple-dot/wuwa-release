@@ -11,7 +11,7 @@
 .fx-modal.is-sheet-nested { z-index: var(--fx-z-sheet-nested, 106); }
 .fx-modal-content { background: var(--fx-bg); width: 100%; max-width: 100%; border-radius: 14px; padding: 18px; color: var(--fx-text); border: 1px solid var(--fx-border); box-sizing: border-box; }
 .fx-modal-header { font-size: calc(16px * var(--fx-font-scale, 1)); font-weight: bold; margin-bottom: 15px; }
-.fx-modal-body { max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; font-size: calc(13px * var(--fx-font-scale, 1)); }
+.fx-modal-body { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; contain: layout style; display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; font-size: calc(13px * var(--fx-font-scale, 1)); }
 .fx-modal-char { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; font-size: calc(13px * var(--fx-font-scale, 1)); }
 .fx-modal-char:hover { background: var(--fx-list-item-hover); }
 .fx-modal-input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--fx-border); background: var(--fx-input-field); color: var(--fx-text); margin-bottom: 15px; outline: none; font-size: calc(13px * var(--fx-font-scale, 1)); }
@@ -44,11 +44,11 @@
 }
 
 #fx-main-panel :where(
-  input[type="text"]:not(#cg-search-input):not(.fx-tok-input):not(.fx-bare-input),
-  textarea:not(.fx-tok-input):not(.fx-bare-input)
+  input[type="text"]:not(#cg-search-input):not(.fx-tok-input):not(.fx-bare-input):not(.fx-dialog-input),
+  textarea:not(.fx-tok-input):not(.fx-bare-input):not(.fx-cp-textarea)
 ),
-.fx-modal input:where([type="text"]:not(.fx-bare-input)),
-.fx-modal textarea:where(:not(.fx-bare-input)) {
+.fx-modal input:where([type="text"]:not(.fx-bare-input):not(.fx-dialog-input)),
+.fx-modal textarea:where(:not(.fx-bare-input):not(.fx-cp-textarea)) {
   background-color: var(--fx-input-field);
   color: var(--fx-text);
   border: 1px solid var(--fx-border);
@@ -145,7 +145,7 @@
 .fx-set-scope .fx-set-head .rule { width: 28px; height: 1px; background: var(--s-line); flex: none; }
 .fx-set-scope .fx-set-head .ttl { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
 .fx-set-scope .fx-set-head .ttl h3 { margin: 0; font-size: calc(15.5px * var(--fx-font-scale, 1)); font-weight: 700; letter-spacing: 0.28em; padding-left: 0.28em; line-height: 1.4; text-align: center; color: var(--s-text); }
-.fx-set-scope .fx-set-body { flex: 1; min-height: 0; overflow-x: hidden; display: flex; flex-direction: column; gap: 20px; max-height: none; margin-bottom: 0; padding: 0 16px 8px; overscroll-behavior: contain; }
+.fx-set-scope .fx-set-body { flex: 1; min-height: 0; overflow-x: hidden; display: flex; flex-direction: column; gap: 20px; max-height: none; margin-bottom: 0; padding: 0 16px 8px; overscroll-behavior: contain; contain: layout style; }
 .fx-summary-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .fx-summary-ops .fx-set-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 7px 10px; }
 .fx-set-scope .fx-set-sec { display: flex; flex-direction: column; }
@@ -237,7 +237,7 @@
 .fx-batch-actions { display: flex; gap: 8px; align-items: center; }
 .fx-batch-actions .fx-btn { padding: 5px 10px; font-size: 12px; }
 #fx-batch-delete { color: var(--fx-danger, #e53e3e); border: 1px solid var(--fx-danger, #e53e3e); }
-.fx-addchar-body { flex: 1; overflow-y: auto; padding: 20px 20px 10px; }
+.fx-addchar-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; contain: layout style; padding: 20px 20px 10px; }
 .fx-addchar-lbl { font-size: 12px; color: var(--fx-time); margin: 13px 0 6px; }
 .fx-addchar-lbl.is-first { margin-top: 0; }
 .fx-addchar-lbl.is-name { margin-top: 18px; }
@@ -267,3 +267,7 @@
 #fx-main-panel input.fx-num-edit.fx-num-edit-sm { width: 38px; }
 #fx-main-panel input.fx-num-edit.fx-num-edit-md { width: 52px; }
 .fx-set-scope select.fx-set-input.fx-set-select-sm { width: 74px; padding: 4px 6px; }
+
+@media (hover: none) and (pointer: coarse) {
+  .fx-modal { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0, 0, 0, 0.62); }
+}

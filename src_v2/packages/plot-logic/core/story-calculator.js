@@ -4,6 +4,7 @@
  */
 
 import { publishCalculateStoryLogic } from '../../../shared/contracts/story-shared.js';
+import { toSmartBool } from '../../../shared/utils/common.js';
 import { isV1StatData, needsFullV1Migration } from '../../../shared/migration/v1-to-v2.js';
 import {
   computeNextStoryStep,
@@ -112,7 +113,7 @@ export function calculateStoryLogic(stat_data) {
     const rawCh = String(cmd.设置伴星完成.character).trim();
     const resolved = findCompanionEntry(companionMap, rawCh);
     const ch = resolved?.character || rawCh;
-    if (ch) data.剧情.已完成伴星[ch] = Boolean(cmd.设置伴星完成.completed);
+    if (ch) data.剧情.已完成伴星[ch] = toSmartBool(cmd.设置伴星完成.completed, false);
   }
 
   if (cmd.开启伴星 && cmd.开启伴星.character) {
@@ -180,7 +181,7 @@ export function calculateStoryLogic(stat_data) {
     }
   } else if (cmd.跳转版本) {
     const jumpInput = String(cmd.跳转版本).trim();
-    const match = jumpInput.match(/v?(\d+\.\d+)(?:\s+Part\s+(\d+))?/i);
+    const match = jumpInput.match(/v?(\d+\.\d+)(?:\s*(?:Part|P)\s*(\d+))?/i);
     if (match) {
       const targetVer = match[1];
       const hasExplicitPart = Boolean(match[2]);

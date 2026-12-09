@@ -1,14 +1,17 @@
 /**
  * @file script-hot-sync.js
- * @description 清理旧版残留重复脚本按钮 + 联动全部 V2 R2 Loader 脚本在线比对哈希与热重载
+ * @description 清理旧版残留重复脚本按钮（含切卡锁）+ 并发联动 V2 R2 Loader 脚本在线比对哈希与热重载
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { MANIFEST_TIMEOUT_MS, SCRIPTS_MANIFEST_URL, SYNC_BUTTON_NAME } from '../data/constants.js';
 import { fetchJsonWithTimeout, resolveRemoteUrl } from './codec-verify.js';
-import { getHostWin, readCharScriptTrees, updateCharScriptTrees } from './host-bridge.js';
+import { getCurrentCharIdentity, getHostWin, isSameCharIdentity } from './host-env.js';
+import { readCharScriptTrees, updateCharScriptTrees } from './tavern-api.js';
 
 const SELF_SCRIPT_KEY = 'sync_hub';
+const SHARED_FETCH_WINDOW_MS = 5000;
+const MVU_SCRIPT_ID = 'a4d3b11c-7661-4ee7-9d3b-f6de1d354148';
 
 const TARGET_SINGLE_BUTTONS = [
   { id: 'c1ec74d0-112e-474a-8281-617626c42255', name: '剧情逻辑', buttonName: '🎬 剧情控制台' },
@@ -29,10 +32,11 @@ function isMvuButtonDirty(node) {
 }
 
 /**
- * 清理角色卡脚本树中历史遗留的旧按钮（如 `📖 剧情控制台`、`🌊 WuWa 世界书控制`、`☁️ 检查云端更新`、`重试额外模型解析`）
+ * 清理角色卡脚本树中历史遗留的旧按钮（带切卡防串台校验）
  */
 export async function cleanupLegacyScriptButtons() {
   try {
+    const beforeChar = getCurrentCharIdentity();
     const trees = readCharScriptTrees();
     if (!Array.isArray(trees)) return false;
 
@@ -45,7 +49,7 @@ export async function cleanupLegacyScriptButtons() {
           continue;
         }
         if (node.type !== 'script') continue;
-        if ((node.id === 'a4d3b11c-7661-4ee7-9d3b-f6de1d354148' || node.name === 'MVU') && isMvuButtonDirty(node)) {
+        if ((node.id === MVU_SCRIPT_ID || node.name === 'MVU') && isMvuButtonDirty(node)) {
           hasDirty = true;
         }
         for (const spec of TARGET_SINGLE_BUTTONS) {
@@ -58,6 +62,10 @@ export async function cleanupLegacyScriptButtons() {
     inspectList(trees);
     if (!hasDirty) return false;
 
+    if (!isSameCharIdentity(beforeChar, getCurrentCharIdentity())) {
+      return false;
+    }
+
     const cleanNode = (node) => {
       if (!node) return node;
       if (node.type === 'folder' && Array.isArray(node.scripts)) {
@@ -65,7 +73,7 @@ export async function cleanupLegacyScriptButtons() {
       }
       if (node.type !== 'script') return node;
 
-      if ((node.id === 'a4d3b11c-7661-4ee7-9d3b-f6de1d354148' || node.name === 'MVU') && isMvuButtonDirty(node)) {
+      if ((node.id === MVU_SCRIPT_ID || node.name === 'MVU') && isMvuButtonDirty(node)) {
         return {
           ...node,
           button: {
@@ -91,7 +99,10 @@ export async function cleanupLegacyScriptButtons() {
       return node;
     };
 
-    await updateCharScriptTrees((curr) => (Array.isArray(curr) ? curr.map(cleanNode) : curr));
+    await updateCharScriptTrees((curr) => {
+      if (!isSameCharIdentity(beforeChar, getCurrentCharIdentity())) return curr;
+      return Array.isArray(curr) ? curr.map(cleanNode) : curr;
+    });
     return true;
   } catch (err) {
     console.warn('[WuWa SyncHub] 清理旧版脚本按钮异常:', err);
@@ -100,9 +111,41 @@ export async function cleanupLegacyScriptButtons() {
 }
 
 /**
- * 拉取最新 `scripts/manifest.json` 并调用所有已注册 R2 Loader 的在线热更钩子
+ * 拉取最新 `scripts/manifest.json`（5s 窗口内优先复用 Loader 共享的 `hostWin.__wuwaV2ManifestFetch`）
+ * @param {boolean} [forceFresh=false]
  */
-export async function syncAllHotUpdateScripts() {
+export function fetchScriptsManifestShared(forceFresh = false) {
+  const hostWin = getHostWin();
+  const manifestKey = ALLOWED_GLOBAL_KEYS.WUWA_V2_MANIFEST_FETCH;
+  const now = Date.now();
+  const shared = hostWin?.[manifestKey];
+  if (!forceFresh && shared && shared.promise && now - shared.ts < SHARED_FETCH_WINDOW_MS) {
+    return shared.promise;
+  }
+
+  const scriptsManifestUrl = resolveRemoteUrl(SCRIPTS_MANIFEST_URL, true);
+  const promise = fetchJsonWithTimeout(scriptsManifestUrl, MANIFEST_TIMEOUT_MS, { noStore: true }).catch((err) => {
+    if (hostWin && hostWin[manifestKey]?.promise === promise) {
+      delete hostWin[manifestKey];
+    }
+    throw err;
+  });
+
+  if (hostWin) {
+    try {
+      hostWin[manifestKey] = { ts: now, promise };
+    } catch {
+      // ignore cross-realm write errors
+    }
+  }
+  return promise;
+}
+
+/**
+ * 并发检查并热重载所有已注册 V2 R2 Loader 脚本（支持传入预取的 scriptsManifest）
+ * @param {Record<string, any> | null} [prefetchedManifest]
+ */
+export async function syncAllHotUpdateScripts(prefetchedManifest = null) {
   const hostWin = getHostWin();
   const checkers =
     (hostWin && hostWin[ALLOWED_GLOBAL_KEYS.WUWA_HOT_UPDATE_CHECKERS]) ||
@@ -117,25 +160,30 @@ export async function syncAllHotUpdateScripts() {
     };
   }
 
-  const scriptsManifestUrl = resolveRemoteUrl(SCRIPTS_MANIFEST_URL, true);
-  const scriptsManifest = await fetchJsonWithTimeout(scriptsManifestUrl, MANIFEST_TIMEOUT_MS, {
-    noStore: true,
-  });
-
+  const scriptsManifest = prefetchedManifest || (await fetchScriptsManifestShared(false));
   const keys = Object.keys(checkers).filter((k) => typeof checkers[k] === 'function');
   const otherKeys = keys.filter((k) => k !== SELF_SCRIPT_KEY);
   const updatedNames = [];
   let checkedCount = 0;
 
-  for (const key of otherKeys) {
-    try {
+  const settled = await Promise.allSettled(
+    otherKeys.map(async (key) => {
       const res = await checkers[key](scriptsManifest);
+      return { key, res };
+    })
+  );
+
+  for (let i = 0; i < settled.length; i++) {
+    const item = settled[i];
+    const key = otherKeys[i];
+    if (item.status === 'fulfilled') {
       checkedCount++;
+      const res = item.value?.res;
       if (res && res.updated) {
         updatedNames.push(res.displayName || key);
       }
-    } catch (err) {
-      console.warn(`[WuWa SyncHub] 脚本 ${key} 在线热更检查异常:`, err);
+    } else {
+      console.warn(`[WuWa SyncHub] 脚本 ${key} 在线热更检查异常:`, item.reason);
     }
   }
 

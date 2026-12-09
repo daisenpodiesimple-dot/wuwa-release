@@ -20,7 +20,6 @@ export function updateGlobalBannerUI() {
   const $bar = p$('#fx-global-status');
   if (!$bar.length) return;
   const $panel = p$('#fx-main-panel');
-  syncPanelHeaderHeight();
   const qLen = sharedQueue.generationQueue.length;
   const sLen = sharedQueue.summaryQueue.length;
   if (sharedQueue.isQueueRunning || qLen > 0) {
@@ -46,10 +45,11 @@ export function updateGlobalBannerUI() {
     ).css('display', 'flex');
     $bar.find('#fx-stop-summary-btn').on('click', (e) => { e.stopPropagation(); stopSummaryQueueTasks(); });
     $panel.addClass('fx-has-global-status');
-  } else {
+  } else if ($panel.hasClass('fx-has-global-status') || $bar[0]?.style?.display !== 'none' || $bar[0]?.firstChild) {
     $bar.empty().hide();
     $panel.removeClass('fx-has-global-status');
   }
+  syncPanelHeaderHeight();
 }
 
 export function updateCurrentTimeBarUI() {

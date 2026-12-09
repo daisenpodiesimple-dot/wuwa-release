@@ -9,10 +9,9 @@ import {
   formatShellCredits,
 } from '../../../shared/contracts/economy-constants.js';
 import { openConfirmModal, openFormModal } from '../ui/edit-modal.js';
-import { state } from './state-settings.js';
-import { applyMvuEdit, getEditData } from './mvu-editors.js';
+import { applyMvuEdit, getEditData, injSub } from './mvu-service.js';
 
-const injSubtitle = () => (state.isInjectionEnabled ? '保存后将通知 AI 本次修改' : '');
+const injSubtitle = () => injSub();
 
 const PLAYER_RECORD_META = {
   信物: {

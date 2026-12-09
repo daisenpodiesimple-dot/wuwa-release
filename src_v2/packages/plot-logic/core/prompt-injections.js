@@ -18,6 +18,15 @@ const LEGACY_TRANSITION_IDS = [
   'Transition_Guide_Persistent',
 ];
 
+const lastInjectedMap = new Map();
+
+/**
+ * 清空提示词注入快照缓存（切聊天或 teardown 时调用）
+ */
+export function resetInjectionCache() {
+  lastInjectedMap.clear();
+}
+
 /**
  * 启动时清理旧版遗留过渡提示词 ID
  */
@@ -26,16 +35,22 @@ export function clearStartupLegacyInjections() {
 }
 
 /**
- * 根据当前 MVU `stat_data` 同步全部 6 项提示词注入（与正式版 100% 一致）
+ * 根据当前 MVU `stat_data` 同步全部 6 项提示词注入（带快照脏检查，仅在变化时调用宿主注入接口）
  * @param {Record<string, any>} data
  */
 export function syncInjections(data) {
   if (!data) return;
 
-  // 1. 章节推进 / 跳转 / 模式切换一次性过渡提示词（真实发给 AI，跨楼层后自动清除）
-  if (data._trans_prompt && typeof data._trans_prompt === 'string' && data._trans_prompt.length > 0) {
-    safeInjectPrompts([
-      {
+  const plot = data.剧情 || {};
+  const prog = plot.主线进度 || {};
+  const world = data.世界 || {};
+  const player = data.玩家 || {};
+
+  const specs = [
+    {
+      id: TRANS_ID,
+      enabled: Boolean(data._trans_prompt && typeof data._trans_prompt === 'string' && data._trans_prompt.length > 0),
+      entry: {
         id: TRANS_ID,
         content: data._trans_prompt,
         position: 'in_chat',
@@ -43,46 +58,36 @@ export function syncInjections(data) {
         role: 'system',
         should_scan: false,
       },
-    ]);
-  } else {
-    safeUninjectPrompts([TRANS_ID, 'Chapter_Transition_Guide', 'OneOff_Transition_Guide']);
-  }
-
-  const plot = data.剧情 || {};
-  const prog = plot.主线进度 || {};
-  const world = data.世界 || {};
-  const player = data.玩家 || {};
-
-  // 2. 当前激活剧情章节扫描触发器（仅激活绿灯，不占 Token）
-  if (plot.剧情显示 && plot.剧情显示 !== 'Data Error' && plot.剧情显示 !== '初始化中...') {
-    safeInjectPrompts([
-      {
+      uninjectIds: [TRANS_ID, 'Chapter_Transition_Guide', 'OneOff_Transition_Guide'],
+    },
+    {
+      id: TITLE_ID,
+      enabled: Boolean(plot.剧情显示 && plot.剧情显示 !== 'Data Error' && plot.剧情显示 !== '初始化中...'),
+      entry: {
         id: TITLE_ID,
         content: `当前激活的剧情章节：${plot.剧情显示}`,
         position: 'none',
         role: 'system',
         should_scan: true,
       },
-    ]);
-  }
-
-  // 3. 所在地点扫描触发器
-  if (world.所在地点) {
-    safeInjectPrompts([
-      {
+      uninjectIds: [TITLE_ID],
+    },
+    {
+      id: LOC_ID,
+      enabled: Boolean(world.所在地点),
+      entry: {
         id: LOC_ID,
         content: world.所在地点,
         position: 'none',
         role: 'system',
         should_scan: true,
       },
-    ]);
-  }
-
-  // 4. 当前演绎事件节点预扫描触发器
-  if (prog.当前节点 && prog.当前节点 !== '无') {
-    safeInjectPrompts([
-      {
+      uninjectIds: [LOC_ID],
+    },
+    {
+      id: CURRENT_NODE_ID,
+      enabled: Boolean(prog.当前节点 && prog.当前节点 !== '无'),
+      entry: {
         id: CURRENT_NODE_ID,
         content: `[系统预扫描]当前事件节点：${prog.当前节点}`,
         position: 'none',
@@ -90,15 +95,12 @@ export function syncInjections(data) {
         role: 'system',
         should_scan: true,
       },
-    ]);
-  } else {
-    safeUninjectPrompts([CURRENT_NODE_ID]);
-  }
-
-  // 5. 即将进行的下一个事件节点预扫描触发器
-  if (prog.下一节点 && prog.下一节点 !== '无') {
-    safeInjectPrompts([
-      {
+      uninjectIds: [CURRENT_NODE_ID],
+    },
+    {
+      id: NEXT_NODE_ID,
+      enabled: Boolean(prog.下一节点 && prog.下一节点 !== '无'),
+      entry: {
         id: NEXT_NODE_ID,
         content: `[系统预扫描]即将进行的事件节点：${prog.下一节点}`,
         position: 'none',
@@ -106,13 +108,12 @@ export function syncInjections(data) {
         role: 'system',
         should_scan: true,
       },
-    ]);
-  }
-
-  // 6. 漂泊者身份预扫描触发器
-  if (player.是否是漂泊者 === true) {
-    safeInjectPrompts([
-      {
+      uninjectIds: [NEXT_NODE_ID],
+    },
+    {
+      id: ROVER_IDENTITY_ID,
+      enabled: player.是否是漂泊者 === true,
+      entry: {
         id: ROVER_IDENTITY_ID,
         content: '漂泊者',
         position: 'none',
@@ -120,8 +121,30 @@ export function syncInjections(data) {
         role: 'system',
         should_scan: true,
       },
-    ]);
-  } else {
-    safeUninjectPrompts([ROVER_IDENTITY_ID]);
+      uninjectIds: [ROVER_IDENTITY_ID],
+    },
+  ];
+
+  const toInject = [];
+  const toUninject = [];
+  const pendingUpdates = [];
+
+  for (const spec of specs) {
+    const nextSnap = spec.enabled ? JSON.stringify(spec.entry) : null;
+    if (lastInjectedMap.has(spec.id) && lastInjectedMap.get(spec.id) === nextSnap) {
+      continue;
+    }
+    if (spec.enabled) {
+      toInject.push(spec.entry);
+    } else {
+      toUninject.push(...spec.uninjectIds);
+    }
+    pendingUpdates.push([spec.id, nextSnap]);
+  }
+
+  if (toUninject.length > 0) safeUninjectPrompts(toUninject);
+  if (toInject.length > 0) safeInjectPrompts(toInject);
+  for (const [id, snap] of pendingUpdates) {
+    lastInjectedMap.set(id, snap);
   }
 }

@@ -12,7 +12,7 @@ import {
   apiUpdateVariablesWith,
   apiDeleteVariable,
 } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { uiState, uiHooks } from '../core/state.js';
 import {
   fxEncodeKey,
   fxDecodeKey,
@@ -43,6 +43,7 @@ let activeApiStore = null;
 
 /** 打开独立自定义 API 设置视图 */
 export function openApiSettingsView() {
+  uiHooks.ensureRouteMounted?.('overlay:api');
   openApiViewImpl();
 }
 

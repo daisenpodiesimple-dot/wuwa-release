@@ -1,14 +1,16 @@
 /**
  * @file release-packager.mjs
- * @description 从 `tavern_sync` 打包产物提取全量 24 条官方 `TavernRegex`、构建 `wuwa-b64-xor-v1` 编码世界书包与总控 `release-manifest.json`
+ * @description 从 `tavern_sync` 打包产物提取全量 24 条官方 `TavernRegex`、构建编码世界书包（默认 `wuwa-b64-xor-v1`，可选 `--wb-v2` 启用 `wuwa-gzip-xor-v2`）与总控 `release-manifest.json`
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 
-const CODEC_SCHEME = 'wuwa-b64-xor-v1';
+const CODEC_SCHEME_V1 = 'wuwa-b64-xor-v1';
+const CODEC_SCHEME_V2 = 'wuwa-gzip-xor-v2';
 const CODEC_XOR_KEY = 'WuWaSolaris3V2SyncKey2026';
 const WB_META_ENTRY_NAME = '🔧[系统]世界书版本印章';
 
@@ -31,20 +33,31 @@ const ROLE_MAP = ['system', 'user', 'assistant'];
 function extractCharaJsonFromPng(pngPath) {
   const buf = fs.readFileSync(pngPath);
   let off = 8;
-  while (off < buf.length) {
+  let ccv3Raw = null;
+  let charaRaw = null;
+  while (off + 12 <= buf.length) {
     const len = buf.readUInt32BE(off);
     const type = buf.toString('ascii', off + 4, off + 8);
     if (type === 'tEXt') {
       const data = buf.subarray(off + 8, off + 8 + len);
       const nul = data.indexOf(0);
-      const kw = data.toString('latin1', 0, nul);
-      if (kw === 'chara' || kw === 'ccv3') {
-        const rawJson = Buffer.from(data.subarray(nul + 1).toString('latin1'), 'base64').toString('utf8');
-        const parsed = JSON.parse(rawJson);
-        return parsed.data || parsed;
+      if (nul !== -1) {
+        const kw = data.toString('latin1', 0, nul);
+        if (kw === 'ccv3') {
+          ccv3Raw = data.subarray(nul + 1).toString('latin1');
+        } else if (kw === 'chara' && charaRaw === null) {
+          charaRaw = data.subarray(nul + 1).toString('latin1');
+        }
       }
     }
     off += 12 + len;
+    if (type === 'IEND') break;
+  }
+  const targetB64 = ccv3Raw ?? charaRaw;
+  if (targetB64) {
+    const rawJson = Buffer.from(targetB64, 'base64').toString('utf8');
+    const parsed = JSON.parse(rawJson);
+    return parsed.data || parsed;
   }
   throw new Error(`未能从 ${pngPath} 提取 chara/ccv3 元数据`);
 }
@@ -141,6 +154,16 @@ function encodeWorldbookXorBase64(jsonString) {
     cipherBuf[i] = plainBuf[i] ^ keyBuf[i % keyBuf.length];
   }
   return cipherBuf.toString('base64');
+}
+
+function encodeWorldbookGzipXorV2(jsonString) {
+  const plainBuf = Buffer.from(jsonString, 'utf8');
+  const gzipBuf = zlib.gzipSync(plainBuf, { level: 9 });
+  const keyBuf = Buffer.from(CODEC_XOR_KEY, 'utf8');
+  for (let i = 0; i < gzipBuf.length; i++) {
+    gzipBuf[i] ^= keyBuf[i % keyBuf.length];
+  }
+  return gzipBuf;
 }
 
 function mapCcv3ScriptToManagedItem(node) {
@@ -246,7 +269,13 @@ function loadRemovedRegexList(workspaceRoot, activeItems) {
 /**
  * 执行 `tavern_sync bundle` 并导出全量正则清单、世界书编码包与 `release-manifest.json`
  */
-export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDir, channelPrefix = 'v2-beta' }) {
+export function buildFullReleaseBundle({
+  workspaceRoot,
+  r2ChannelDir,
+  cardSyncDir,
+  channelPrefix = 'v2-beta',
+  wbV2 = process.argv.includes('--wb-v2'),
+}) {
   const syncScript = path.join(workspaceRoot, 'tavern_sync', 'tavern_sync.mjs');
   const bundleRes = spawnSync(process.execPath, [syncScript, 'bundle', 'WuWa_MVU'], {
     cwd: workspaceRoot,
@@ -315,8 +344,10 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
 
   const wbJsonText = JSON.stringify(wbEntries);
   const wbPlainHash = sha256hex(Buffer.from(wbJsonText, 'utf8'));
-  const wbEncodedText = encodeWorldbookXorBase64(wbJsonText);
-  const wbFileName = `wuwa-worldbook.${wbBuild}.bin`;
+  const wbCodecScheme = wbV2 ? CODEC_SCHEME_V2 : CODEC_SCHEME_V1;
+  const wbEncodedText = wbV2 ? '' : encodeWorldbookXorBase64(wbJsonText);
+  const wbPayloadBuf = wbV2 ? encodeWorldbookGzipXorV2(wbJsonText) : Buffer.from(wbEncodedText, 'utf8');
+  const wbFileName = wbV2 ? `wuwa-worldbook.${wbBuild}.v2.bin` : `wuwa-worldbook.${wbBuild}.bin`;
   const wbDir = path.join(r2ChannelDir, 'worldbook');
   fs.mkdirSync(wbDir, { recursive: true });
   for (const old of fs.readdirSync(wbDir)) {
@@ -324,12 +355,14 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
       fs.unlinkSync(path.join(wbDir, old));
     }
   }
-  fs.writeFileSync(path.join(wbDir, wbFileName), wbEncodedText, 'utf8');
+  fs.writeFileSync(path.join(wbDir, wbFileName), wbPayloadBuf);
 
   const changelogPath = path.join(workspaceRoot, 'changelog.md');
   const changelog = fs.existsSync(changelogPath)
     ? fs.readFileSync(changelogPath, 'utf8').trim()
     : '';
+  const changelogText = changelog ? changelog + '\n' : '';
+  fs.writeFileSync(path.join(r2ChannelDir, 'changelog.md'), changelogText, 'utf8');
 
   const releaseManifest = {
     schema: 'wuwa-release-sync/v2',
@@ -351,18 +384,17 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
       versionLabel: wbVersionLabel,
       build: wbBuild,
       entryCount: wbEntries.length,
-      size: Buffer.byteLength(wbEncodedText, 'utf8'),
+      size: wbPayloadBuf.length,
       sha256: wbPlainHash,
-      encoding: CODEC_SCHEME,
+      encoding: wbCodecScheme,
       file: wbFileName,
       url: `${channelPrefix}/worldbook/${wbFileName}`,
-      changelog,
     },
   };
 
   fs.writeFileSync(path.join(r2ChannelDir, 'release-manifest.json'), JSON.stringify(releaseManifest, null, 2) + '\n', 'utf8');
   console.log(
-    `📚 [release] 已打包全量清单: 正则 ${regexItems.length} 条 | 脚本 ${scriptTreeItems.length} 个 | 世界书 ${wbEntries.length} 条 (${wbVersionLabel}, build ${wbBuild})`
+    `📚 [release] 已打包全量清单: 正则 ${regexItems.length} 条 | 脚本 ${scriptTreeItems.length} 个 | 世界书 ${wbEntries.length} 条 (${wbVersionLabel}, build ${wbBuild}, ${wbCodecScheme}, ${(wbPayloadBuf.length / 1024).toFixed(1)} KB)`
   );
 
   return {
@@ -370,7 +402,10 @@ export function buildFullReleaseBundle({ workspaceRoot, r2ChannelDir, cardSyncDi
     regexManifestText,
     scriptTreesManifestText,
     wbEncodedText,
+    wbPayloadBuf,
+    wbCodecScheme,
     wbFileName,
+    changelogText,
     releaseManifest,
   };
 }

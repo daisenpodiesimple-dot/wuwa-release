@@ -47,6 +47,18 @@ function disposeComposerTokenBindings() {
   tokenInputStores.clear();
 }
 
+function pruneDisconnectedTokenInputs() {
+  for (const cleanup of Array.from(tokenInputStores)) {
+    const el = cleanup._fxEl;
+    if (el && el.isConnected) cleanup._fxWasConnected = true;
+    else if (cleanup._fxWasConnected && el && el.isConnected === false) cleanup();
+  }
+}
+
+export function getComposerTokenBindingCount() {
+  return tokenInputStores.size;
+}
+
 export function registerReplyToken(replyData) {
   const id = String(++tokenSeq);
   const senderDisplay = sanitizeLabel(
@@ -211,12 +223,20 @@ export function renderComposerMirror(inputEl, mirrorEl, mentionNames = []) {
  */
 export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
   if (!inputEl) return null;
-  if (inputEl.dataset.fxTokBound === '1' && typeof inputEl._fxTokCleanup === 'function') {
-    return inputEl._fxTokCleanup;
+  pruneDisconnectedTokenInputs();
+  if (typeof inputEl._fxTokCleanup === 'function') {
+    if (
+      inputEl.dataset?.fxTokBound === '1' &&
+      inputEl._fxTokDisposables === disposables &&
+      (!mirrorEl || inputEl._fxTokMirror === mirrorEl)
+    ) {
+      return inputEl._fxTokCleanup;
+    }
+    inputEl._fxTokCleanup();
   }
   registerRuntimeResettable('terminal:composer-tokens', resetComposerTokens);
   registerRuntimeResettable('terminal:composer-token-bindings', disposeComposerTokenBindings, { scope: 'teardown' });
-  inputEl.dataset.fxTokBound = '1';
+  if (inputEl.dataset) inputEl.dataset.fxTokBound = '1';
   const mirror = mirrorEl || inputEl.parentElement?.querySelector('.fx-tok-mirror') || null;
   const sync = () => {
     if (mirror) renderComposerMirror(inputEl, mirror, []);
@@ -236,9 +256,17 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
     store.dispose();
     tokenInputStores.delete(cleanup);
     if (inputEl.dataset) delete inputEl.dataset.fxTokBound;
-    if (inputEl._fxTokCleanup === cleanup) delete inputEl._fxTokCleanup;
+    if (inputEl._fxTokCleanup === cleanup) {
+      delete inputEl._fxTokCleanup;
+      delete inputEl._fxTokDisposables;
+      delete inputEl._fxTokMirror;
+    }
   };
+  cleanup._fxEl = inputEl;
+  cleanup._fxWasConnected = Boolean(inputEl.isConnected);
   inputEl._fxTokCleanup = cleanup;
+  inputEl._fxTokDisposables = disposables;
+  inputEl._fxTokMirror = mirrorEl;
   tokenInputStores.add(cleanup);
   if (disposables?.add) disposables.add(cleanup);
 

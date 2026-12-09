@@ -19,10 +19,10 @@
 .rail::-webkit-scrollbar { display: none; }
 
 /* 总览页轻量矢量液态海浪 + 水滴波纹 SVG（零大图重绘、零卡顿） */
-.liquid-band { display: none; }
 .atlas-wave-svg {
   position: absolute; inset: 0; width: 100%; height: 100%;
   overflow: visible; pointer-events: none; z-index: 0;
+  transform: translateZ(0);
 }
 .atlas-wave-mist { fill: url(#wuwa-atlas-mist-grad); opacity: 0.46; }
 .atlas-wave-ribbon { fill: url(#wuwa-atlas-ribbon-grad); opacity: 0.72; }
@@ -119,63 +119,58 @@
 .folio-title-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* 任务四态视觉语言（进行中 > 断点 > 已完成收敛 > 未到达退后） */
-:is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile,
+:is(.column, .branch-node).is-state-done > .tile,
 .branch-node.is-state-done { opacity: 0.88; }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile .print,
+:is(.column, .branch-node).is-state-done > .tile .print,
 .branch-node.is-state-done .print { border-color: var(--border-soft); }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile .print::before,
+:is(.column, .branch-node).is-state-done > .tile .print::before,
 .branch-node.is-state-done .print::before { filter: saturate(0.82) brightness(0.90); }
-.scene[data-theme="light"] :is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile .print::before,
+.scene[data-theme="light"] :is(.column, .branch-node).is-state-done > .tile .print::before,
 .scene[data-theme="light"] .branch-node.is-state-done .print::before { filter: saturate(0.75) brightness(0.98); }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile:is(:hover, :focus-visible, .picked),
+:is(.column, .branch-node).is-state-done > .tile:is(:hover, :focus-visible, .picked),
 .branch-node.is-state-done:is(:hover, :focus-visible, .picked) { opacity: 1; }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-done > .tile:is(:hover, :focus-visible, .picked) .print::before,
+:is(.column, .branch-node).is-state-done > .tile:is(:hover, :focus-visible, .picked) .print::before,
 .branch-node.is-state-done:is(:hover, :focus-visible, .picked) .print::before { filter: none; }
-:is(.column, .act-subcol, .fan).is-state-done > .tile > .pin { background: var(--done-bg); color: var(--done-text); border-color: var(--done-border); animation: none; }
+.column.is-state-done > .tile > .pin { background: var(--done-bg); color: var(--done-text); border-color: var(--done-border); animation: none; }
 
-:is(.column, .act-subcol, .fan, .branch-node):is(.is-state-current, .is-state-postscript) > .tile,
+:is(.column, .branch-node):is(.is-state-current, .is-state-postscript) > .tile,
 .branch-node.is-state-current { opacity: 1; }
-:is(.column, .act-subcol, .fan, .branch-node):is(.is-state-current, .is-state-postscript) > .tile .print,
+:is(.column, .branch-node):is(.is-state-current, .is-state-postscript) > .tile .print,
 .branch-node.is-state-current .print,
 .tile.is-tracked .print { border: 2px solid var(--current-border); box-shadow: 0 0 0 3px var(--current-halo-soft), 0 12px 28px rgba(0, 0, 0, 0.36); }
-.scene[data-theme="light"] :is(.column, .act-subcol, .fan, .branch-node):is(.is-state-current, .is-state-postscript) > .tile .print,
+.scene[data-theme="light"] :is(.column, .branch-node):is(.is-state-current, .is-state-postscript) > .tile .print,
 .scene[data-theme="light"] .branch-node.is-state-current .print,
 .scene[data-theme="light"] .tile.is-tracked .print { box-shadow: 0 0 0 3px var(--current-halo-soft), 0 10px 24px rgba(56, 42, 20, 0.18); }
-:is(.column, .act-subcol, .fan).is-state-postscript > .tile .print { box-shadow: 0 0 0 2px var(--current-halo-soft), 0 0 0 4px rgba(114, 194, 212, 0.18), 0 12px 28px rgba(0, 0, 0, 0.36); }
-:is(.column, .act-subcol, .fan).is-state-current > .tile > .pin,
-:is(.column, .act-subcol, .fan).is-state-postscript > .tile > .pin {
+.column.is-state-postscript > .tile .print { box-shadow: 0 0 0 2px var(--current-halo-soft), 0 0 0 4px rgba(114, 194, 212, 0.18), 0 12px 28px rgba(0, 0, 0, 0.36); }
+.column:is(.is-state-current, .is-state-postscript) > .tile > .pin {
   background: var(--current-bg); color: var(--current-text); border-color: var(--current-border); animation: current-halo 3.6s ease-in-out infinite;
 }
-:is(.column, .act-subcol, .fan).is-state-bookmarked > .tile .print { border: 1.5px solid var(--postscript-border); box-shadow: 0 0 0 2px rgba(114, 194, 212, 0.14), var(--card-shadow); }
-:is(.column, .act-subcol, .fan).is-state-bookmarked > .tile > .pin { background: var(--postscript-bg); color: var(--postscript-text); border-color: var(--postscript-border); animation: none; }
+.column.is-state-bookmarked > .tile .print { border: 1.5px solid var(--postscript-border); box-shadow: 0 0 0 2px rgba(114, 194, 212, 0.14), var(--card-shadow); }
+.column.is-state-bookmarked > .tile > .pin { background: var(--postscript-bg); color: var(--postscript-text); border-color: var(--postscript-border); animation: none; }
 
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile,
+:is(.column, .branch-node).is-state-future > .tile,
 .branch-node.is-state-future { opacity: 0.54; }
-.scene[data-theme="light"] :is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile,
+.scene[data-theme="light"] :is(.column, .branch-node).is-state-future > .tile,
 .scene[data-theme="light"] .branch-node.is-state-future { opacity: 0.62; }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile .print,
+:is(.column, .branch-node).is-state-future > .tile .print,
 .branch-node.is-state-future .print { border: 1px dashed var(--future-border); box-shadow: none; }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile .print::before,
+:is(.column, .branch-node).is-state-future > .tile .print::before,
 .branch-node.is-state-future .print::before { filter: saturate(0.32) brightness(0.78); }
-.scene[data-theme="light"] :is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile .print::before,
+.scene[data-theme="light"] :is(.column, .branch-node).is-state-future > .tile .print::before,
 .scene[data-theme="light"] .branch-node.is-state-future .print::before { filter: saturate(0.30) brightness(0.96); }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked),
+:is(.column, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked),
 .branch-node.is-state-future:is(:hover, :focus-visible, .picked) { opacity: 0.96; }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked) .print,
+:is(.column, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked) .print,
 .branch-node.is-state-future:is(:hover, :focus-visible, .picked) .print { border-style: solid; border-color: var(--gold-border); }
-:is(.column, .act-subcol, .fan, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked) .print::before,
+:is(.column, .branch-node).is-state-future > .tile:is(:hover, :focus-visible, .picked) .print::before,
 .branch-node.is-state-future:is(:hover, :focus-visible, .picked) .print::before { filter: saturate(0.92) brightness(0.98); }
-:is(.column, .act-subcol, .fan).is-state-future > .tile > .pin { background: var(--future-bg); color: var(--future-text); border-color: var(--future-border); animation: none; }
-.is-state-done.column::before, .is-state-done.act-subcol::before { background: var(--done-line); }
-.is-state-future.column::before, .is-state-future.act-subcol::before, .is-state-future.fan::before { height: 0; background: none; border-top: 1px dashed var(--future-line); }
+.column.is-state-future > .tile > .pin { background: var(--future-bg); color: var(--future-text); border-color: var(--future-border); animation: none; }
+.is-state-done.column::before { background: var(--done-line); }
+.is-state-future.column::before { height: 0; background: none; border-top: 1px dashed var(--future-line); }
 .tile.is-locate-pulse .print { border-color: var(--gold-strong); animation: min-locate-pulse 1.2s ease-out 1; }
 
 /* ---- Atlas 地区总览（流动波浪带 + +++ 圆环 + 竖线 + 地区名/进度/纹章 + 16:9 封面 + 副标题铭牌） ---- */
 .scene[data-view="atlas"] .rail { min-height: clamp(336px, 66dvh, 660px); padding-inline: 8vw clamp(80px, 12vw, 200px); }
-
-.atlas-seals { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.atlas-seal { position: absolute; aspect-ratio: 1; background: center/contain no-repeat; opacity: 0.16; filter: grayscale(0.4) brightness(0.5); will-change: transform; }
-.scene[data-theme="light"] .atlas-seal { opacity: 0.09; filter: sepia(0.28) contrast(1.02); }
 
 .territory {
   z-index: 1; display: flex; flex-direction: column; align-items: stretch;
@@ -330,9 +325,9 @@
 
 /* 基础 Region 桌面轨道基线（主线分支树细化样式由 Wave 2B 01-route-tree.css 扩展） */
 .scene[data-view="region"] .rail { --trackh: clamp(290px, 56dvh, 540px); --card: clamp(150px, 13.2vw, 232px); height: max(var(--trackh), calc(var(--card) * 1.5 + 110px)); padding-inline: 7vw; }
-.column, .fan { height: 100%; position: relative; flex: 0 0 calc(var(--card) * 1.56); }
-.column:before, .fan:before { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: linear-gradient(90deg, rgba(231, 205, 135, 0.55), var(--gold-accent), rgba(198, 172, 115, 0.65)); }
-.chapter, .fork { width: var(--card); position: absolute; left: 0; top: 50%; transform: translateY(calc(-100% + 1.4em)); }
+.column { height: 100%; position: relative; flex: 0 0 calc(var(--card) * 1.56); }
+.column:before { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: linear-gradient(90deg, rgba(231, 205, 135, 0.55), var(--gold-accent), rgba(198, 172, 115, 0.65)); }
+.chapter { width: var(--card); position: absolute; left: 0; top: 50%; transform: translateY(calc(-100% + 1.4em)); }
 .chapter .caption { min-height: 2.8em; height: auto; display: grid; place-items: center; }
 .pin {
   position: absolute; left: -10px; bottom: calc(1.4em - 10px); background: var(--bg-surface); border-radius: 50%;
@@ -340,12 +335,3 @@
 }
 .chapter-comp-pills { position: absolute; left: 0; top: calc(50% + 18px); display: flex; flex-wrap: wrap; gap: 5px; max-width: calc(var(--card) * 1.4); z-index: 2; }
 .comp-anchor-pill { min-height: 30px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--gold-border); background: var(--bg-card); color: var(--text-gold); font-size: 11.5px; white-space: nowrap; }
-.fan { flex: 0 0 calc(var(--card) * 1.42); margin: 0; }
-.fork { width: calc(var(--card) * 0.9); left: calc(var(--card) * 0.32); top: var(--lane, 76%); transform: translateY(-50%); z-index: 1; }
-.fork .print { aspect-ratio: 16/8.7; }
-.fork .pin { top: 50%; bottom: auto; transform: translateY(-50%); }
-.lane-upper { --lane: 23%; }
-.lane-lower { --lane: 77%; }
-.fork-lines { position: absolute; left: 0; top: 0; width: 65%; height: 100%; overflow: visible; fill: none; stroke: var(--border-mid); stroke-width: 1; }
-.fork-lines path { vector-effect: non-scaling-stroke; }
-.fork-lines circle { fill: var(--gold-accent); stroke-width: 0; }

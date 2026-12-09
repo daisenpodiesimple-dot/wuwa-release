@@ -4,6 +4,7 @@
  */
 
 import { BUILTIN_COMPANIONS, getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import { WUWA_EVENTS } from '../../../shared/contracts/events.js';
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { toast } from './state-settings.js';
@@ -138,7 +139,7 @@ function tryDispatchPlotOpenOnTarget(targetWin, view) {
   const EvCtor = targetWin.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
   if (!EvCtor) return false;
   try {
-    const ev = new EvCtor('wuwa:plot-open', { cancelable: true, detail: { view } });
+    const ev = new EvCtor(WUWA_EVENTS.PLOT_OPEN, { cancelable: true, detail: { view } });
     const notCanceled = targetWin.dispatchEvent(ev);
     return !notCanceled || Boolean(ev.defaultPrevented);
   } catch {

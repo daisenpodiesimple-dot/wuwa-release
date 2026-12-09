@@ -86,8 +86,12 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
     if (injectMode === 'worldbook' || injectMode === 'both') {
       dispatchFeixunSync().catch(() => {});
     }
-    if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, true);
-    else uiHooks.buildContactList();
+    if (uiHooks.isPanelVisible?.()) {
+      if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, true);
+      else uiHooks.buildContactList();
+    } else {
+      uiHooks.markTabsDirty?.('feixun');
+    }
   }
   return { importedCount, incomingCount };
 }
@@ -214,7 +218,8 @@ export async function reconcileMainlineWindow(windowSize = 14, options = {}) {
     await enqueueForumSeeds(validSeedsToEnsure);
   }
 
-  uiHooks.renderCheckpointsMonitor();
+  if (uiHooks.isPanelVisible?.()) uiHooks.renderCheckpointsMonitor();
+  else uiHooks.markTabsDirty?.('checkpoints');
   await reconcileReadyBounties(validBountyDoneIds, scanStart, lastId);
   for (const [fId, doneList] of validBountyDonesByFloor.entries()) {
     await handleMainlineBountyDones(doneList, fId);
@@ -223,7 +228,11 @@ export async function reconcileMainlineWindow(windowSize = 14, options = {}) {
     const injectMode = getFxGlobalConfig().inject_mode;
     if (injectMode === 'worldbook' || injectMode === 'both') dispatchFeixunSync().catch(() => {});
     uiHooks.updateFloatingBallBadge();
-    if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
-    else uiHooks.buildContactList();
+    if (uiHooks.isPanelVisible?.()) {
+      if (uiState.currentChatChar) uiHooks.renderChatMessages(uiState.currentChatChar, false);
+      else uiHooks.buildContactList();
+    } else {
+      uiHooks.markTabsDirty?.('feixun');
+    }
   }
 }

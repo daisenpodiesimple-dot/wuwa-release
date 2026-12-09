@@ -4,10 +4,14 @@
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
+import { toSmartBool } from '../../../shared/utils/common.js';
+import { getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
 import { getOraclePersona } from '../data/oracle-prompts-data.js';
 import { getHostDoc, getHostWin, getPlayerName } from '../core/host-env.js';
 import { getFxUserProfile } from '../core/storage-config.js';
-import { getOraclePersonaAvatarUrl } from '../core/oracle-worldbook.js';
+import { getOraclePersonaAvatarUrl, resolveCurrentChapterInfo } from '../core/oracle-worldbook.js';
+import { resolveActiveCompanionMap } from '../core/oracle-wb-helpers.js';
 import { getOracleUndoStack } from '../core/oracle-mvu-patch.js';
 import { getOracleConfig } from '../core/oracle-engine.js';
 import { renderAvatarHtml } from './kit/avatar-media.js';
@@ -19,6 +23,42 @@ function formatValPreview(v) {
   if (v === null) return 'null';
   const s = typeof v === 'string' ? v : JSON.stringify(v);
   return s.length > 42 ? `${s.slice(0, 42)}…` : s;
+}
+
+function formatPatchDiff(op) {
+  if (op.op === 'remove') return `删除（原值：${escHtml(formatValPreview(op.oldVal))}）`;
+  if (op.op === 'move') return `从 ${escHtml(op.from || '')} 移动`;
+  if (op.path === '/指令/开启伴星') {
+    if (op.value === null) return '清空指令';
+    if (typeof op.value === 'string') {
+      const ch = op.value.trim() || '未指定';
+      return `开启支线「${escHtml(ch)}」`;
+    }
+    if (op.value && typeof op.value === 'object') {
+      const ch = String(op.value.character || '').trim() || '未指定';
+      const rawStep = op.value.stepIdx;
+      const hasStep = typeof rawStep !== 'boolean' && rawStep !== null && rawStep !== undefined && String(rawStep).trim() !== '' && Number.isInteger(Number(rawStep)) && Number(rawStep) >= 0;
+      const stepText = hasStep ? `（第 ${Number(rawStep) + 1} 幕）` : '';
+      return `开启支线「${escHtml(ch)}」${escHtml(stepText)}`;
+    }
+  }
+  if (op.path === '/指令/退出伴星') {
+    if (op.value === null) return '清空指令';
+    if (op.value) {
+      const done = typeof op.value === 'object' ? toSmartBool(op.value.markCompleted, false) : false;
+      return done ? '退出当前支线并标记完成，返回主线' : '暂离当前支线并返回主线';
+    }
+  }
+  if (op.path === '/指令/设置伴星完成') {
+    if (op.value === null) return '清空指令';
+    if (op.value && typeof op.value === 'object') {
+      const ch = String(op.value.character || '').trim() || '未指定';
+      return toSmartBool(op.value.completed, false)
+        ? `标记支线「${escHtml(ch)}」已完成`
+        : `取消支线「${escHtml(ch)}」完成标记`;
+    }
+  }
+  return `${escHtml(formatValPreview(op.oldVal))} → ${escHtml(formatValPreview(op.value))}`;
 }
 
 export function fillHostChatInput(text) {
@@ -70,7 +110,7 @@ function buildPersonaAvatar(persona) {
   });
 }
 
-export function buildPatchHtml(item) {
+export function buildPatchHtml(item, { patchError = '', isApplying = false } = {}) {
   const patch = item.patch;
   if (!patch || !patch.found) return '';
   if (patch.doubleBlock) {
@@ -81,34 +121,32 @@ export function buildPatchHtml(item) {
   if (!ops.length && !dropped.length) return '';
 
   const rows = ops
-    .map((op) => {
-      const diff =
-        op.op === 'remove'
-          ? `删除（原值：${escHtml(formatValPreview(op.oldVal))}）`
-          : op.op === 'move'
-            ? `从 ${escHtml(op.from || '')} 移动`
-            : `${escHtml(formatValPreview(op.oldVal))} → ${escHtml(formatValPreview(op.value))}`;
-      return (
-        `<div class="fx-ora-patch-row">` +
-        `<span class="fx-ora-patch-op">${escHtml(op.op)}</span>` +
-        `<span class="fx-ora-patch-path">${escHtml(op.path)}</span>：` +
-        `<span class="fx-ora-patch-diff">${diff}</span></div>`
-      );
-    })
+    .map((op) => (
+      `<div class="fx-ora-patch-row">` +
+      `<span class="fx-ora-patch-op">${escHtml(op.op)}</span>` +
+      `<span class="fx-ora-patch-path">${escHtml(op.path)}</span>：` +
+      `<span class="fx-ora-patch-diff">${formatPatchDiff(op)}</span></div>`
+    ))
     .join('');
 
   const dropNote = dropped.length
-    ? `<div class="fx-ora-warn-box">已自动跳过 ${dropped.length} 项不合规/只读操作：${escHtml(dropped.join('；'))}</div>`
+    ? `<div class="fx-ora-warn-box">已拦截 ${dropped.length} 项暂不可执行的操作：${escHtml(dropped.join('；'))}</div>`
+    : '';
+  const errorNote = patchError && !patch.applied
+    ? `<div class="fx-ora-warn-box is-error" role="alert">${escHtml(patchError)}</div>`
     : '';
 
+  const applyDisabled = patch.applied || isApplying;
+  const applyLabel = patch.applied ? '已应用' : isApplying ? '应用中...' : '应用修改';
   const applyBtn = ops.length
-    ? `<button type="button" class="fx-ora-act-btn is-primary" data-ora-action="apply-patch" data-ora-id="${escHtml(item.id)}"${patch.applied ? ' disabled' : ''}>${patch.applied ? '已应用' : '应用修改'}</button>`
+    ? `<button type="button" class="fx-ora-act-btn is-primary" data-ora-action="apply-patch" data-ora-id="${escHtml(item.id)}"${applyDisabled ? ' disabled' : ''}>${applyLabel}</button>`
     : '';
   const undoBtn = getOracleUndoStack().length > 0
     ? '<button type="button" class="fx-ora-act-btn" data-ora-action="undo-patch">撤销</button>'
     : '';
+  const actsHtml = applyBtn || undoBtn ? `<div class="fx-ora-patch-acts">${applyBtn}${undoBtn}</div>` : '';
 
-  return `<div class="fx-ora-patches">${rows}${dropNote}<div class="fx-ora-patch-acts">${applyBtn}${undoBtn}</div></div>`;
+  return `<div class="fx-ora-patches">${rows}${dropNote}${errorNote}${actsHtml}</div>`;
 }
 
 export function buildSuggestionsHtml(item) {
@@ -159,7 +197,7 @@ export function buildTypingBubbleHtml() {
   );
 }
 
-export function buildMessageHtml(item, idx, hiddenFromIdx, renderMd = renderOracleMarkdown) {
+export function buildMessageHtml(item, idx, hiddenFromIdx, renderMd = renderOracleMarkdown, patchOpts = {}) {
   const isHidden = idx < hiddenFromIdx;
   const hiddenIcon = isHidden
     ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="不会进入神鱼上下文：超出「附带神鱼聊天上下文条数」范围"></i>'
@@ -195,12 +233,67 @@ export function buildMessageHtml(item, idx, hiddenFromIdx, renderMd = renderOrac
     `<div class="fx-msg-sender"><span>${escHtml(persona.shortName)}</span>${autoTag}${hiddenIcon}<div class="fx-msg-actions">${delBtnHtml}</div></div>` +
     `<div class="fx-msg-bubble fx-ora-bubble">` +
     `<div class="fx-ora-md-body">${renderMd(item.reply || '')}</div>` +
-    `${buildPatchHtml(item)}${buildSuggestionsHtml(item)}` +
+    `${buildPatchHtml(item, patchOpts)}${buildSuggestionsHtml(item)}` +
     `</div></div></div>`
   );
 }
 
-export function buildChaptersSheetBodyHtml(list, manualKeys) {
+function syncOracleHiddenTags(streamEl, fromIdx, toIdx) {
+  const rows = Array.from(streamEl.children).filter((el) => el.classList?.contains('fx-msg-row') && !el.classList?.contains('fx-typing-row'));
+  const iconHtml = '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="不会进入神鱼上下文：超出「附带神鱼聊天上下文条数」范围"></i>';
+  for (let i = Math.max(0, fromIdx); i < Math.min(toIdx, rows.length); i++) {
+    const senderEl = rows[i]?.querySelector?.('.fx-msg-sender');
+    if (!senderEl || senderEl.querySelector('.fx-msg-hidden-tag')) continue;
+    const actionsEl = senderEl.querySelector('.fx-msg-actions');
+    if (actionsEl) actionsEl.insertAdjacentHTML(senderEl.classList.contains('mine') ? 'afterend' : 'beforebegin', iconHtml);
+  }
+}
+
+/** 增量或全量同步神鱼消息流 DOM，并返回最新渲染签名快照 */
+export function renderOracleStream(streamEl, prev, { logs, histLimit, personaId, undoCount, busy, applyingPatchIds, patchErrorById }) {
+  const hiddenFromIdx = Math.max(0, logs.length - histLimit);
+  const msgOpts = (it) => ({ patchError: patchErrorById.get(it?.id) || '', isApplying: applyingPatchIds.has(it?.id) });
+  const sig = `${personaId}|${histLimit}|${undoCount}|${busy ? 1 : 0}|${logs.map((it) => `${it?.id}:${it?.patch?.applied ? 1 : 0}:${applyingPatchIds.has(it?.id) ? 1 : 0}:${patchErrorById.get(it?.id) || ''}`).join(',')}`;
+  if (sig === prev.sig && streamEl.children.length > 0) return prev;
+
+  const canAppend = typeof streamEl.insertAdjacentHTML === 'function' && streamEl.children.length > 0 && prev.ids.length > 0
+    && logs.length >= prev.ids.length && prev.personaId === personaId && prev.undoCount === undoCount
+    && prev.ids.every((id, i) => logs[i]?.id === id
+      && Boolean(logs[i]?.patch?.applied) === prev.applied[i]
+      && applyingPatchIds.has(id) === Boolean(prev.applying?.[i])
+      && (patchErrorById.get(id) || '') === (prev.errors?.[i] || ''));
+
+  if (canAppend) {
+    streamEl.querySelector('.fx-typing-row')?.remove();
+    if (hiddenFromIdx > prev.hiddenFromIdx) syncOracleHiddenTags(streamEl, prev.hiddenFromIdx, hiddenFromIdx);
+    const appendParts = logs.slice(prev.ids.length).map((it, k) => buildMessageHtml(it, prev.ids.length + k, hiddenFromIdx, renderOracleMarkdown, msgOpts(it)));
+    if (busy) appendParts.push(buildTypingBubbleHtml());
+    if (appendParts.length) streamEl.insertAdjacentHTML('beforeend', appendParts.join(''));
+    if (logs.length > prev.ids.length || busy) streamEl.scrollTop = streamEl.scrollHeight;
+  } else {
+    const prevScrollTop = streamEl.scrollTop;
+    const keepScroll = prev.ids.length > 0 && logs.length === prev.ids.length;
+    const parts = logs.length ? logs.map((it, idx) => buildMessageHtml(it, idx, hiddenFromIdx, renderOracleMarkdown, msgOpts(it))) : [buildWelcomeHtml(renderOracleMarkdown)];
+    if (busy) parts.push(buildTypingBubbleHtml());
+    streamEl.innerHTML = parts.join('');
+    streamEl.scrollTop = keepScroll ? prevScrollTop : streamEl.scrollHeight;
+  }
+  return {
+    sig, ids: logs.map((x) => x?.id), applied: logs.map((x) => Boolean(x?.patch?.applied)),
+    applying: logs.map((x) => applyingPatchIds.has(x?.id)), errors: logs.map((x) => patchErrorById.get(x?.id) || ''),
+    hiddenFromIdx, undoCount, personaId, busy,
+  };
+}
+
+function buildChapterItemRow(it, selected) {
+  return (
+    `<label class="fx-ora-ch-item">` +
+    `<input type="checkbox" class="fx-ora-ch-cb" value="${escHtml(it.key)}"${selected.has(it.key) ? ' checked' : ''}>` +
+    `<span><strong>${escHtml(it.key)}</strong> ${escHtml(it.title)}</span></label>`
+  );
+}
+
+export function buildChaptersSheetBodyHtml(list, manualKeys, statData = null) {
   const entries = Array.isArray(list) ? list : [];
   if (!entries.length) {
     return (
@@ -215,28 +308,73 @@ export function buildChaptersSheetBodyHtml(list, manualKeys) {
     );
   }
   const selected = new Set(Array.isArray(manualKeys) ? manualKeys : []);
-  const groups = new Map();
+  const mainGroups = new Map();
+  const sideGroups = new Map();
   for (const item of entries) {
-    if (!groups.has(item.version)) groups.set(item.version, []);
-    groups.get(item.version).push(item);
+    if (item.isCompanion) {
+      const sk = item.companionCharacter || item.title || item.key;
+      if (!sideGroups.has(sk)) {
+        sideGroups.set(sk, { label: item.companionDisplayName || sk, items: [] });
+      }
+      sideGroups.get(sk).items.push(item);
+    } else {
+      if (!mainGroups.has(item.version)) mainGroups.set(item.version, []);
+      mainGroups.get(item.version).push(item);
+    }
   }
-  const listHtml = [...groups.entries()]
-    .map(([ver, items]) => {
-      const rows = items
-        .map(
-          (it) =>
-            `<label class="fx-ora-ch-item">` +
-            `<input type="checkbox" class="fx-ora-ch-cb" value="${escHtml(it.key)}"${selected.has(it.key) ? ' checked' : ''}>` +
-            `<span><strong>${escHtml(it.key)}</strong> ${escHtml(it.title)}</span></label>`
-        )
-        .join('');
-      return `<div><div class="fx-ora-ch-group-title">v${escHtml(ver)}</div>${rows}</div>`;
-    })
-    .join('');
+
+  const sideStatusByKey = new Map();
+  if (statData && sideGroups.size > 0) {
+    const cur = resolveCurrentChapterInfo(statData, resolveActiveStoryMap([]), entries);
+    const activeChar = cur.sideQuest?.character || '';
+    const statusList = getCompanionStatusList(
+      cur.mainlineVersion,
+      resolveActiveCompanionMap(),
+      statData?.剧情?.已完成伴星 || {},
+      { isPostScript: cur.mainlineIsPostScript }
+    );
+    for (const sq of statusList) {
+      const meta = activeChar && sq.character === activeChar
+        ? { text: '进行中', cls: 'is-active' }
+        : sq.completed
+          ? { text: '已完成', cls: 'is-done' }
+          : sq.unlocked
+            ? { text: '已解锁', cls: 'is-unlocked' }
+            : null;
+      if (meta) sideStatusByKey.set(sq.character, meta);
+    }
+  }
+
+  const sections = [];
+  if (mainGroups.size > 0) {
+    const mainHtml = [...mainGroups.entries()]
+      .map(([ver, items]) => (
+        `<div class="fx-ora-ch-group"><div class="fx-ora-ch-group-title">v${escHtml(ver)}</div>` +
+        `${items.map((it) => buildChapterItemRow(it, selected)).join('')}</div>`
+      ))
+      .join('');
+    sections.push(`<div class="fx-ora-ch-sec-hdr">主线章节</div>${mainHtml}`);
+  }
+  if (sideGroups.size > 0) {
+    const sideHtml = [...sideGroups.entries()]
+      .map(([sk, grp]) => {
+        const badgeMeta = sideStatusByKey.get(sk);
+        const badge = badgeMeta
+          ? `<span class="fx-ora-ch-badge ${badgeMeta.cls}">${escHtml(badgeMeta.text)}</span>`
+          : '';
+        return (
+          `<div class="fx-ora-ch-group"><div class="fx-ora-ch-group-title is-side"><span>${escHtml(grp.label)}</span>${badge}</div>` +
+          `${grp.items.map((it) => buildChapterItemRow(it, selected)).join('')}</div>`
+        );
+      })
+      .join('');
+    sections.push(`<div class="fx-ora-ch-sec-hdr">支线任务</div>${sideHtml}`);
+  }
+
   return (
     `<div class="fx-ora-sheet-body">` +
-    `<div class="fx-ora-ch-tip">不勾选任何条目时默认自动跟随当前章；勾选后将把选中章节的完整内容发给神鱼参考。</div>` +
-    `<div class="fx-ora-ch-list" id="fx-ora-ch-list">${listHtml}</div>` +
+    `<div class="fx-ora-ch-tip">不勾选时自动按当前主线或支线跟随；勾选后将把选中条目的完整内容发给神鱼参考。</div>` +
+    `<div class="fx-ora-ch-list" id="fx-ora-ch-list">${sections.join('')}</div>` +
     `<div class="fx-ora-sheet-foot">` +
     `<button type="button" class="fx-ora-act-btn" data-ora-action="reset-chapters">恢复自动跟随</button>` +
     `<button type="button" class="fx-ora-act-btn is-fill" data-ora-action="save-chapters">确定</button>` +

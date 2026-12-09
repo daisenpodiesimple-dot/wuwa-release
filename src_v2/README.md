@@ -1,33 +1,38 @@
 # `src_v2/` — 鸣潮角色卡 V2 标准模块化工程目录
 
-> 开工前必读根目录 `ARCHITECTURE_V2.md`。
-> 本目录与现网正式版（`scripts_src/`、`tavern_sync/`）完全物理隔离，R2 测试部署统一走 `v2-beta/` 前缀。
+> **低上下文开发协议**：开工请先读 [`INDEX.md`](./INDEX.md)（L0 总路由）→ 仅跨包/`shared/`/事件/存储时读 [`MODULE_INDEX.md`](./MODULE_INDEX.md)（L1）→ 目标包 `INDEX.md` 与 `SPEC.md` → 按行号切片读码；完整架构规范见根目录 [`../ARCHITECTURE_V2.md`](../ARCHITECTURE_V2.md)。
+>
+> 本目录为仓库唯一源码真源（6 个脚本包 + 4 个正则包 = 10 个独立业务包），构建产物统一输出至根目录 `dist_r2/` 与 `dist_card/`，本目录内不存放任何构建产物。
 
 ## 常用命令（根目录执行）
 
 ```powershell
-# 1. 运行 V2 代码规范与防呆全量质检（行数红线、内联事件拦截、全局污染、HTML div 配平）
+# 1. 一键本地全检（编译构建 + 严格索引与代码规范质检 + 全量单元测试）
+npm run v2:check
+
+# 2. 增删文件或变更导出后，刷新各层 INDEX.md 索引
+npm run v2:index
+
+# 3. 按关键词反查源码文件与行号
+npm run v2:index:find -- <关键词>
+
+# 4. 单独运行规范质检 / 编译 / 单元测试
 npm run v2:verify
-
-# 2. 构建所有已启用的 V2 模块（产出至 src_v2/dist/）
 npm run v2:build
+npm test
 
-# 2.5 构建并自动写入本地 tavern_sync（配合 watch 实时在本地酒馆实测）
-npm run v2:sync
+# 5. 导出可直接导入「酒馆助手」和「SillyTavern 正则」的 JSON 测试包（输出至 dist_card/tavern_import/）
+npm run v2:export-th
 
-# 3. 构建单个模块（例：regex-feixun-phone）
-node src_v2/tools/build.mjs regex-feixun-phone
-
-# 4. 部署至 R2 测试环境（仅写 v2-beta/ 前缀，绝不触碰正式 scripts/）
-npm run v2:deploy:beta
+# 6. 生成终端离线预览页（输出至 dist_card/terminal-preview.html）
+npm run v2:preview
 ```
 
 ## 目录速览
 
-- `tools/build.mjs`：统一构建器（支持 `kind: "script"` 脚本包与 `kind: "regex"` 正则包）
-- `tools/verify.mjs`：自动化代码规范质检器
-- `shared/contracts/`：跨模块接口契约（所有跨包/跨 iframe 联动插头唯一定义处）
-- `shared/bridge/`：酒馆宿主窗口、存储、实例生命周期 `teardown` 与 TavernHelper API 桥接
-- `shared/utils/`：HTML 转义、`DisposableStore` 清理器、`data-action` 事件委托工具
-- `packages/`：各独立业务包（每个包必须先有 `SPEC.md` 再写业务代码）
-- `dist/`：构建产物目录（已被 `.gitignore` 忽略）
+- `INDEX.md`：L0 开发总入口（十包路由、禁全读黑名单、常用命令）
+- `MODULE_INDEX.md`：L1 跨包契约大地图（`shared/` 导出、全局键、事件总线、持久化键与单测路由）
+- `packages/`：10 个独立业务包（6 脚本 + 4 正则，每个包内含 `INDEX.md` 与 `SPEC.md`）
+- `shared/`：公共底座（`contracts/` 跨包契约、`bridge/` 宿主桥接、`utils/` 通用工具、`migration/` V1 迁移）
+- `tests/`：Node 原生单元测试（`npm test`）
+- `tools/`：构建、索引生成、规范质检、预览构建与酒馆导入导出工具链

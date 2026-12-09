@@ -1,21 +1,22 @@
 /**
  * @file script-tree-sync.js
- * @description 角色卡官方酒馆助手脚本树自动同步器（支持安全新增、增量更新与按废弃名单精准删除）
+ * @description 角色卡官方酒馆助手脚本树自动同步器（支持安全新增、增量更新、按废弃名单精准清理与角色隔离缓存）
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { ASSET_TIMEOUT_MS, STORAGE_KEYS } from '../data/constants.js';
 import { fetchJsonWithTimeout, resolveRemoteUrl } from './codec-verify.js';
 import {
+  computeFastDigest,
+  getCharStorageKey,
   getCurrentCharIdentity,
   getHostWin,
   isSameCharIdentity,
-  readCharScriptTrees,
   readSyncStorage,
   toast,
-  updateCharScriptTrees,
   writeSyncStorage,
-} from './host-bridge.js';
+} from './host-env.js';
+import { readCharScriptTrees, updateCharScriptTrees } from './tavern-api.js';
 
 const normalizeLf = (str) => String(str ?? '').replace(/\r\n/g, '\n');
 
@@ -26,10 +27,7 @@ function normalizeButtonSpec(button) {
         .filter((b) => b && typeof b === 'object')
         .map((b) => ({ name: String(b.name || ''), visible: Boolean(b.visible) }))
     : [];
-  return {
-    enabled: src.enabled !== false,
-    buttons: list,
-  };
+  return { enabled: src.enabled !== false, buttons: list };
 }
 
 function normalizeManifestScriptItem(item) {
@@ -103,11 +101,47 @@ function isSameScriptCore(existing, target) {
   );
 }
 
+function buildScriptTreeSnapshotSig(flatScripts) {
+  const rows = (Array.isArray(flatScripts) ? flatScripts : [])
+    .map((s) => {
+      const btn = normalizeButtonSpec(s?.button);
+      const btnText = btn.buttons.map((b) => `${b.name}:${b.visible ? 1 : 0}`).join(',');
+      return [
+        String(s?.id || ''),
+        String(s?.name || ''),
+        normalizeLf(s?.content || ''),
+        String(s?.info ?? ''),
+        `${btn.enabled ? 1 : 0}[${btnText}]`,
+      ].join('|');
+    })
+    .sort()
+    .join('\n');
+  return computeFastDigest(rows);
+}
+
+function readScopedHashRecord(storageKey) {
+  if (!storageKey) return null;
+  const raw = readSyncStorage(storageKey);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.hash === 'string') return parsed;
+  } catch {
+    // ignore non-JSON legacy format
+  }
+  return null;
+}
+
+function writeScopedHashRecord(storageKey, hash, trees) {
+  if (!storageKey || !hash) return;
+  const sig = buildScriptTreeSnapshotSig(flattenScriptNodes(trees));
+  writeSyncStorage(storageKey, JSON.stringify({ hash, sig }));
+}
+
 function findRemovedRule(existing, removedList, activeIds, activeNames) {
   if (!existing || existing.type !== 'script' || !removedList.length) return null;
   const exId = String(existing.id || '').trim();
   const exName = String(existing.name || '').trim();
-  // 防呆：属于当前仍在使用的官方脚本绝不删除
   if ((exId && activeIds.has(exId)) || (exName && activeNames.has(exName))) {
     return null;
   }
@@ -160,23 +194,31 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
   }
 
   const force = Boolean(options.force);
-  const savedHash = readSyncStorage(STORAGE_KEYS.SCRIPT_TREES_HASH);
+  const beforeChar = getCurrentCharIdentity();
+  const charStorageKey = getCharStorageKey(STORAGE_KEYS.SCRIPT_TREES_HASH, beforeChar);
+  const savedRec = readScopedHashRecord(charStorageKey);
   const flatCurrent = flattenScriptNodes(currentSnapshot);
+  const currentSig = buildScriptTreeSnapshotSig(flatCurrent);
   const minExpectedCount = Math.max(1, Number(scriptTreesMeta.count || 0));
 
-  if (!force && scriptTreesMeta.hash && savedHash === scriptTreesMeta.hash && flatCurrent.length >= minExpectedCount) {
+  if (
+    !force &&
+    scriptTreesMeta.hash &&
+    savedRec &&
+    savedRec.hash === scriptTreesMeta.hash &&
+    savedRec.sig === currentSig &&
+    flatCurrent.length >= minExpectedCount
+  ) {
     return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'hash-matched' };
   }
 
-  const beforeChar = getCurrentCharIdentity();
   const manifestUrl = resolveRemoteUrl(scriptTreesMeta.url, true);
   const manifest = await fetchJsonWithTimeout(manifestUrl, ASSET_TIMEOUT_MS, { noStore: true });
   if (!manifest || manifest.schema !== 'wuwa-script-trees-sync/v2' || !Array.isArray(manifest.items)) {
     throw new Error('云端 script-trees-manifest.json 结构不合法');
   }
 
-  const afterChar = getCurrentCharIdentity();
-  if (!isSameCharIdentity(beforeChar, afterChar)) {
+  if (!isSameCharIdentity(beforeChar, getCurrentCharIdentity())) {
     return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'char-changed' };
   }
 
@@ -187,7 +229,6 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
   const activeIds = new Set(normalizedItems.map((x) => x.id));
   const activeNames = new Set(normalizedItems.map((x) => x.name));
 
-  // 先做内存脏检查：全部脚本均已一致且无待删废弃脚本时，免写脚本树
   let preAdd = 0;
   let preUpdate = 0;
   for (const target of normalizedItems) {
@@ -200,7 +241,7 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
   const preRemove = flatCurrent.filter((s) => findRemovedRule(s, removedList, activeIds, activeNames)).length;
 
   if (preAdd === 0 && preUpdate === 0 && preRemove === 0) {
-    if (scriptTreesMeta.hash) writeSyncStorage(STORAGE_KEYS.SCRIPT_TREES_HASH, scriptTreesMeta.hash);
+    writeScopedHashRecord(charStorageKey, scriptTreesMeta.hash, currentSnapshot);
     return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'already-identical' };
   }
 
@@ -263,7 +304,13 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
     return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'char-changed' };
   }
 
+  let abortedByCharSwitch = false;
+  let finalTreesSnapshot = currentSnapshot;
   await updateCharScriptTrees((trees) => {
+    if (!isSameCharIdentity(beforeChar, getCurrentCharIdentity())) {
+      abortedByCharSwitch = true;
+      return trees;
+    }
     const nextTrees = transformNodes(Array.isArray(trees) ? trees : []);
     for (const target of normalizedItems) {
       if (matchedTargetIds.has(target.id)) continue;
@@ -280,15 +327,18 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
         export_with: target.export_with,
       });
     }
+    finalTreesSnapshot = nextTrees;
     return nextTrees;
   });
+
+  if (abortedByCharSwitch) {
+    return { updated: false, addedCount: 0, updatedCount: 0, removedCount: 0, skippedReason: 'char-changed' };
+  }
 
   teardownRemovedRuntimes(teardownKeys);
 
   const totalChanged = addedCount + updatedCount + removedCount;
-  if (scriptTreesMeta.hash) {
-    writeSyncStorage(STORAGE_KEYS.SCRIPT_TREES_HASH, scriptTreesMeta.hash);
-  }
+  writeScopedHashRecord(charStorageKey, scriptTreesMeta.hash, finalTreesSnapshot);
   if (options.manual && totalChanged > 0) {
     const parts = [];
     if (addedCount > 0) parts.push(`新增 ${addedCount} 个`);

@@ -51,6 +51,13 @@ export function bindSwipeGesture(el, opts = {}) {
   let lastEv = null;
   let suppressUntil = 0;
   const readScale = () => Number(opts.getScale?.()) || 1;
+  const raf = typeof hw?.requestAnimationFrame === 'function' ? hw.requestAnimationFrame.bind(hw)
+    : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+  const caf = typeof hw?.cancelAnimationFrame === 'function' ? hw.cancelAnimationFrame.bind(hw)
+    : (typeof globalThis.cancelAnimationFrame === 'function' ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
+  let moveRafId = 0;
+  let pendingMove = null;
+  const cancelMoveRaf = () => { pendingMove = null; if (moveRafId && caf) caf(moveRafId); moveRafId = 0; };
 
   const isBlocked = (tEl) => {
     const t = asElement(tEl);
@@ -60,26 +67,28 @@ export function bindSwipeGesture(el, opts = {}) {
 
   const begin = (source, pointerId, clientX, clientY, targetEl, ev) => {
     if (isBlocked(targetEl)) return;
+    const scale = readScale();
     if (edgeWidth > 0) {
       const rect = hostEl.getBoundingClientRect?.();
-      if ((clientX - (rect ? rect.left : 0)) > edgeWidth * readScale()) return;
+      if ((clientX - (rect ? rect.left : 0)) > edgeWidth * scale) return;
     }
     if (typeof opts.canStart === 'function' && !opts.canStart(ev)) return;
-    st = { source, pointerId, x0: clientX, y0: clientY, t0: Date.now(), dx: 0, dy: 0, lock: '' };
+    cancelMoveRaf();
+    st = { source, pointerId, x0: clientX, y0: clientY, t0: Date.now(), dx: 0, dy: 0, lock: '', scale };
   };
 
   const move = (clientX, clientY, ev) => {
     if (!st) return;
-    const scale = readScale();
+    const scale = st.scale;
     const dx = (clientX - st.x0) / scale;
     const dy = (clientY - st.y0) / scale;
     st.dx = dx;
     st.dy = dy;
     if (!st.lock) {
-      if (Math.abs(dy) > axisLockDist && Math.abs(dy) >= Math.abs(dx)) { st = null; return; }
-      if ((direction === 'right' && dx < -axisLockDist) || (direction === 'left' && dx > axisLockDist)) { st = null; return; }
+      if (Math.abs(dy) > axisLockDist && Math.abs(dy) >= Math.abs(dx)) { cancelMoveRaf(); st = null; return; }
+      if ((direction === 'right' && dx < -axisLockDist) || (direction === 'left' && dx > axisLockDist)) { cancelMoveRaf(); st = null; return; }
       if (Math.abs(dx) > axisLockDist && Math.abs(dx) > Math.abs(dy) * axisRatio) {
-        if ((direction === 'right' && dx <= 0) || (direction === 'left' && dx >= 0)) { st = null; return; }
+        if ((direction === 'right' && dx <= 0) || (direction === 'left' && dx >= 0)) { cancelMoveRaf(); st = null; return; }
         st.lock = 'h';
         opts.onStart?.({ dx, dy, direction: dx > 0 ? 'prev' : 'next' }, ev);
       } else {
@@ -87,15 +96,28 @@ export function bindSwipeGesture(el, opts = {}) {
       }
     }
     if (ev.cancelable) ev.preventDefault?.();
-    opts.onMove?.(dx, dy, { direction: dx > 0 ? 'prev' : 'next', scale }, ev);
+    if (!raf) {
+      opts.onMove?.(dx, dy, { direction: dx > 0 ? 'prev' : 'next', scale }, ev);
+      return;
+    }
+    pendingMove = { dx, dy, direction: dx > 0 ? 'prev' : 'next', scale, ev };
+    if (!moveRafId) {
+      moveRafId = raf(() => {
+        moveRafId = 0;
+        const p = pendingMove;
+        pendingMove = null;
+        if (p && st?.lock === 'h') opts.onMove?.(p.dx, p.dy, { direction: p.direction, scale: p.scale }, p.ev);
+      });
+    }
   };
 
   const end = (clientX, clientY, isCancel, ev) => {
+    cancelMoveRaf();
     if (!st) return;
     const cur = st;
     st = null;
     if (cur.lock !== 'h') return;
-    const scale = readScale();
+    const scale = cur.scale;
     const dx = Number.isFinite(clientX) ? (clientX - cur.x0) / scale : cur.dx;
     const dy = Number.isFinite(clientY) ? (clientY - cur.y0) / scale : cur.dy;
     const dt = Math.max(16, Date.now() - cur.t0);
@@ -149,7 +171,7 @@ export function bindSwipeGesture(el, opts = {}) {
   store.listen(hostEl, 'click', (ev) => {
     if (Date.now() < suppressUntil) { ev.preventDefault?.(); ev.stopPropagation?.(); suppressUntil = 0; }
   }, true);
-  store.add(() => { st = null; });
+  store.add(() => { cancelMoveRaf(); st = null; });
   return () => store.dispose();
 }
 
@@ -168,6 +190,12 @@ export function bindHorizontalDragScroll(barEl, optsOrDisposables = null) {
   const winTarget = hw && typeof hw.addEventListener === 'function' ? hw : el;
   const dragThreshold = Number.isFinite(opts.dragThreshold) ? opts.dragThreshold : 4;
   let [isDown, hasDragged, suppressClick, startX, startScroll, lastEv] = [false, false, false, 0, 0, null];
+  const raf = typeof hw?.requestAnimationFrame === 'function' ? hw.requestAnimationFrame.bind(hw)
+    : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+  const caf = typeof hw?.cancelAnimationFrame === 'function' ? hw.cancelAnimationFrame.bind(hw)
+    : (typeof globalThis.cancelAnimationFrame === 'function' ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
+  let dragRafId = 0, pendingScrollLeft = null;
+  const cancelDragRaf = () => { pendingScrollLeft = null; if (dragRafId && caf) caf(dragRafId); dragRafId = 0; };
 
   store.listen(el, 'wheel', (ev) => {
     if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
@@ -178,6 +206,7 @@ export function bindHorizontalDragScroll(barEl, optsOrDisposables = null) {
   }, { passive: false });
   store.listen(el, 'pointerdown', (ev) => {
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    cancelDragRaf();
     isDown = true; hasDragged = false; startX = ev.clientX; startScroll = el.scrollLeft;
   });
   const onMove = (ev) => {
@@ -185,12 +214,26 @@ export function bindHorizontalDragScroll(barEl, optsOrDisposables = null) {
     lastEv = ev;
     const dx = ev.clientX - startX;
     if (!hasDragged && Math.abs(dx) > dragThreshold) { hasDragged = true; el.classList?.add('is-dragging'); }
-    if (hasDragged) { el.scrollLeft = startScroll - dx; opts.onScroll?.(el.scrollLeft); }
+    if (hasDragged) {
+      const targetLeft = startScroll - dx;
+      if (!raf) { el.scrollLeft = targetLeft; opts.onScroll?.(el.scrollLeft); return; }
+      pendingScrollLeft = targetLeft;
+      if (!dragRafId) {
+        dragRafId = raf(() => {
+          dragRafId = 0;
+          if (pendingScrollLeft !== null && isDown) { el.scrollLeft = pendingScrollLeft; opts.onScroll?.(el.scrollLeft); }
+          pendingScrollLeft = null;
+        });
+      }
+    }
   };
   const onUp = (ev) => {
     if (ev === lastEv || !isDown) return;
     lastEv = ev; isDown = false;
+    const finalLeft = pendingScrollLeft;
+    cancelDragRaf();
     if (hasDragged) {
+      if (finalLeft !== null) { el.scrollLeft = finalLeft; opts.onScroll?.(el.scrollLeft); }
       el.classList?.remove('is-dragging'); suppressClick = true; hasDragged = false;
       setTimeout(() => { suppressClick = false; }, 60);
     }
@@ -205,6 +248,7 @@ export function bindHorizontalDragScroll(barEl, optsOrDisposables = null) {
     if (suppressClick) { ev.preventDefault?.(); ev.stopPropagation?.(); suppressClick = false; }
   }, true);
   store.add(() => {
+    cancelDragRaf();
     isDown = false; hasDragged = false; el.classList?.remove('is-dragging');
     if (el.dataset) delete el.dataset.fxDragBound;
   });

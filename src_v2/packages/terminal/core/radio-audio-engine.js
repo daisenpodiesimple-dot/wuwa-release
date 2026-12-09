@@ -19,20 +19,15 @@ function createHostAudio() {
   throw new Error('Audio element unavailable');
 }
 
-function clampVol(v, fallback = 0.85) {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.max(0, Math.min(1, Math.round(n * 1000) / 1000)) : fallback;
-}
+const clampVol = (v, fb = 0.85) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Math.round(Number(v) * 1000) / 1000)) : fb);
 
 function computeBufferedRatio(audio) {
   const dur = fin(audio?.duration);
   if (dur <= 0 || !audio?.buffered?.length) return 0;
   const cur = fin(audio.currentTime);
-  let activeEnd = 0;
-  let maxEnd = 0;
+  let [activeEnd, maxEnd] = [0, 0];
   for (let i = 0; i < audio.buffered.length; i++) {
-    const s = audio.buffered.start(i);
-    const e = audio.buffered.end(i);
+    const [s, e] = [audio.buffered.start(i), audio.buffered.end(i)];
     if (e > maxEnd) maxEnd = e;
     if (cur >= s - 0.5 && cur <= e + 0.5 && e > activeEnd) activeEnd = e;
   }
@@ -47,8 +42,8 @@ export function createRadioAudioEngine(opts = {}) {
   let queue = [];
   let currentIndex = -1, shuffle = false, repeat = 'all';
   let isPlaying = false, isLoading = false, pendingAutoPlay = false, bufferedRatio = 0;
-  let loadSeq = 0, fadeSeq = 0, retryCount = 0;
-  let fadeTimer = null, retryTimer = null, loadDelayTimer = null;
+  let loadSeq = 0, fadeSeq = 0, retryCount = 0, prefetchedSeq = -1;
+  let fadeTimer = null, retryTimer = null, loadDelayTimer = null, prefetchAudio = null;
   let currentSrcUrl = '', altTried = false, pendingSeekSeconds = null, destroyed = false;
   let unsubConfig = null, activeOrigin = 'user';
   let analyserCtx = { ctx: null, node: null, data: null, ready: false };
@@ -59,29 +54,46 @@ export function createRadioAudioEngine(opts = {}) {
     (listeners[ev] ||= []).push(fn);
     return () => { listeners[ev] = (listeners[ev] || []).filter((cb) => cb !== fn); };
   };
-  const cancelFade = () => { fadeSeq += 1; if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; } };
-  const resetProgress = () => {
-    clearTimeout(prog.timer);
-    Object.assign(prog, { timer: null, emitTs: 0, time: -1, dur: -1, bufTs: 0, buf: -1 });
-    bufferedRatio = 0;
+  const cancelFade = () => {
+    fadeSeq += 1;
+    if (!fadeTimer) return;
+    const caf = getHostWin()?.cancelAnimationFrame || globalThis.cancelAnimationFrame;
+    if (fadeTimer.raf && typeof caf === 'function') { try { caf(fadeTimer.id); } catch { /* ignore */ } }
+    else clearTimeout(fadeTimer.id);
+    fadeTimer = null;
   };
+  const resetProgress = () => { clearTimeout(prog.timer); Object.assign(prog, { timer: null, emitTs: 0, time: -1, dur: -1, bufTs: 0, buf: -1 }); bufferedRatio = 0; };
 
   function rampVolume(from, to, ms, onDone) {
     cancelFade();
-    const mySeq = fadeSeq;
-    const dur = Math.max(0, Number(ms) || 0);
+    const mySeq = fadeSeq, dur = Math.max(0, Number(ms) || 0);
     if (!audio || dur < 24) { if (audio) audio.volume = clampVol(to, volume); onDone?.(); return; }
-    const startVal = clampVol(from, 0);
-    const endVal = clampVol(to, volume);
+    const [startVal, endVal, t0] = [clampVol(from, 0), clampVol(to, volume), Date.now()];
+    const rafFn = getHostWin()?.requestAnimationFrame || globalThis.requestAnimationFrame;
+    const schedule = (fn) => (typeof rafFn === 'function' ? { raf: true, id: rafFn(fn) } : { raf: false, id: setTimeout(fn, 16) });
     audio.volume = startVal;
-    const t0 = Date.now();
-    fadeTimer = setInterval(() => {
-      if (mySeq !== fadeSeq || destroyed || !audio) { clearInterval(fadeTimer); fadeTimer = null; return; }
+    const step = () => {
+      if (mySeq !== fadeSeq || destroyed || !audio) { fadeTimer = null; return; }
       const p = Math.min(1, (Date.now() - t0) / dur);
-      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      audio.volume = clampVol(startVal + (endVal - startVal) * eased, endVal);
-      if (p >= 1) { clearInterval(fadeTimer); fadeTimer = null; onDone?.(); }
-    }, 32);
+      audio.volume = clampVol(startVal + (endVal - startVal) * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2), endVal);
+      if (p >= 1) { fadeTimer = null; onDone?.(); return; }
+      fadeTimer = schedule(step);
+    };
+    fadeTimer = schedule(step);
+  }
+
+  function maybePrefetchNext(cur, dur) {
+    if (!isPlaying || repeat === 'one' || prefetchedSeq === loadSeq || dur <= 15 || cur <= 0 || dur - cur > 15) return;
+    prefetchedSeq = loadSeq;
+    const nextTrack = engine.getNextTrack();
+    if (!nextTrack) return;
+    emit('prefetchnext', nextTrack, { track: nextTrack, remainingSeconds: Math.max(0, dur - cur) });
+    const nextUrl = nextTrack.audio ? resolveAssetUrl(nextTrack.audio) : '';
+    if (!nextUrl) return;
+    try {
+      if (!prefetchAudio) { prefetchAudio = createHostAudio(); prefetchAudio.preload = 'metadata'; }
+      if (prefetchAudio.getAttribute?.('src') !== nextUrl) { prefetchAudio.src = nextUrl; prefetchAudio.load?.(); }
+    } catch { /* ignore */ }
   }
 
   const setLoading = (next) => { const v = Boolean(next); if (isLoading !== v) { isLoading = v; emit('loading', v); } };
@@ -100,6 +112,7 @@ export function createRadioAudioEngine(opts = {}) {
     if (prog.timer) { clearTimeout(prog.timer); prog.timer = null; }
     prog.emitTs = now; prog.time = cur; prog.dur = dur;
     emit('timeupdate', { currentTime: cur, duration: dur });
+    maybePrefetchNext(cur, dur);
   }
 
   function emitBuffer(force = false) {
@@ -157,6 +170,10 @@ export function createRadioAudioEngine(opts = {}) {
   const syncMediaState = () => { try { const ms = getMs(); if (ms) ms.playbackState = isPlaying ? 'playing' : 'paused'; } catch { /* ignore */ } };
 
   function teardownAudioElement() {
+    if (prefetchAudio) {
+      try { prefetchAudio.pause?.(); prefetchAudio.removeAttribute?.('src'); prefetchAudio.load?.(); } catch { /* ignore */ }
+      prefetchAudio = null;
+    }
     if (!audio) return;
     clearTimeout(prog.timer); prog.timer = null;
     for (const [ev, fn] of bound) audio.removeEventListener(ev, fn);
@@ -176,27 +193,17 @@ export function createRadioAudioEngine(opts = {}) {
     add(['canplay', 'canplaythrough'], () => { clearTimeout(loadDelayTimer); setLoading(false); emitBuffer(true); });
     add(['progress', 'loadeddata', 'seeking', 'seeked'], () => emitBuffer(true));
     add('playing', () => { clearTimeout(loadDelayTimer); pendingAutoPlay = false; retryCount = 0; setLoading(false); });
-    add('play', () => {
-      isPlaying = true;
-      const meta = { origin: activeOrigin, track: engine.getCurrentTrack() };
-      emit('play', meta, meta); emit('playstate', true, meta); syncMediaState();
-    });
-    add('pause', () => {
-      clearTimeout(loadDelayTimer); isPlaying = false; pendingAutoPlay = false; setLoading(false);
-      emit('playstate', false, { origin: activeOrigin, track: engine.getCurrentTrack() }); syncMediaState();
-    });
+    add('play', () => { isPlaying = true; const meta = { origin: activeOrigin, track: engine.getCurrentTrack() }; emit('play', meta, meta); emit('playstate', true, meta); syncMediaState(); });
+    add('pause', () => { clearTimeout(loadDelayTimer); isPlaying = false; pendingAutoPlay = false; setLoading(false); emit('playstate', false, { origin: activeOrigin, track: engine.getCurrentTrack() }); syncMediaState(); });
     add('timeupdate', () => { emitTime(false); emitBuffer(false); });
     add('loadedmetadata', () => {
-      if (pendingSeekSeconds !== null) {
-        const t = pendingSeekSeconds; pendingSeekSeconds = null;
-        audio.currentTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.min(t, audio.duration) : t;
-      }
+      if (pendingSeekSeconds !== null) { const t = pendingSeekSeconds; pendingSeekSeconds = null; audio.currentTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.min(t, audio.duration) : t; }
       emitTime(true); emitBuffer(true);
     });
     add('ended', () => { clearTimeout(loadDelayTimer); setLoading(false); if (repeat === 'one') { audio.currentTime = 0; emitTime(true); engine.play({ origin: 'system' }); } else engine.next(true, { origin: 'system' }); });
     add('error', () => {
       clearTimeout(loadDelayTimer);
-      const seq = loadSeq; const track = engine.getCurrentTrack();
+      const [seq, track] = [loadSeq, engine.getCurrentTrack()];
       if (!track || !currentSrcUrl) return;
       if (retryCount < 2) {
         retryCount += 1;
@@ -225,7 +232,7 @@ export function createRadioAudioEngine(opts = {}) {
     const track = engine.getCurrentTrack();
     if (!track) return;
     activeOrigin = origin || 'user';
-    ensureAudioElement(); cancelFade(); loadSeq += 1;
+    ensureAudioElement(); cancelFade(); loadSeq += 1; prefetchedSeq = -1;
     clearTimeout(retryTimer); clearTimeout(loadDelayTimer); resetProgress();
     retryCount = 0; altTried = false; pendingSeekSeconds = null; pendingAutoPlay = Boolean(autoPlay);
     currentSrcUrl = track.audio ? resolveAssetUrl(track.audio) : '';
@@ -243,29 +250,15 @@ export function createRadioAudioEngine(opts = {}) {
   }
 
   const syncConfigSub = () => {
-    if (unsubConfig) return;
-    unsubConfig = subscribeRadioConfig((next) => {
-      if (typeof next?.volume === 'number' && Math.abs(next.volume - volume) > 0.0005) engine.setVolume(next.volume, { persist: false });
-    });
+    if (!unsubConfig) unsubConfig = subscribeRadioConfig((n) => { if (typeof n?.volume === 'number' && Math.abs(n.volume - volume) > 0.0005) engine.setVolume(n.volume, { persist: false }); });
   };
 
   const engine = {
-    get audio() { return audio; },
-    get volume() { return volume; },
-    get queue() { return queue; },
-    get currentIndex() { return currentIndex; },
-    get shuffle() { return shuffle; },
-    set shuffle(v) { shuffle = Boolean(v); },
-    get repeat() { return repeat; },
-    set repeat(v) { repeat = v; },
-    get isPlaying() { return isPlaying; },
-    get isLoading() { return isLoading; },
-    get bufferedRatio() { return bufferedRatio; },
+    get audio() { return audio; }, get volume() { return volume; }, get queue() { return queue; }, get currentIndex() { return currentIndex; },
+    get shuffle() { return shuffle; }, set shuffle(v) { shuffle = Boolean(v); }, get repeat() { return repeat; }, set repeat(v) { repeat = v; },
+    get isPlaying() { return isPlaying; }, get isLoading() { return isLoading; }, get bufferedRatio() { return bufferedRatio; },
     init() { syncConfigSub(); volume = clampVol(getRadioConfig().volume, volume); const el = ensureAudioElement(); if (el) el.volume = volume; return el; },
-    rebind: ensureAudioElement,
-    ensureAudioElement,
-    on,
-    emit,
+    rebind: ensureAudioElement, ensureAudioElement, on, emit,
     getCurrentTrack: () => (currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null),
     getNextTrack: () => (!queue.length || shuffle ? null : currentIndex + 1 < queue.length ? queue[currentIndex + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null),
     setQueue(tracks, startIndex = 0, autoPlay = true, { origin } = {}) {
@@ -363,7 +356,7 @@ export function createRadioAudioEngine(opts = {}) {
     },
     destroy() {
       cancelFade(); clearTimeout(retryTimer); clearTimeout(loadDelayTimer); resetProgress();
-      loadSeq += 1; isPlaying = false; pendingAutoPlay = false;
+      loadSeq += 1; prefetchedSeq = -1; isPlaying = false; pendingAutoPlay = false;
       retryCount = 0; altTried = false; pendingSeekSeconds = null; currentSrcUrl = '';
       setLoading(false); teardownAudioElement(); closeAnalyser();
       unsubConfig?.(); unsubConfig = null;

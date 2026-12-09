@@ -5,9 +5,13 @@
 #fx-main-panel #fx-view-radio .now-playing-sheet {
   --np-pad-x: 24px;
   --np-pad-top: clamp(20px, 3vh, 30px);
+  --np-pad-top: clamp(20px, 3dvh, 30px);
   --np-pad-bottom: clamp(16px, 2.4vh, 24px);
+  --np-pad-bottom: clamp(16px, 2.4dvh, 24px);
   --np-gap-a: clamp(12px, 2.2vh, 22px);
+  --np-gap-a: clamp(12px, 2.2dvh, 22px);
   --np-gap-b: clamp(10px, 1.8vh, 18px);
+  --np-gap-b: clamp(10px, 1.8dvh, 18px);
   position: absolute; inset: 0; z-index: var(--fx-z-radio-np, 56); border-radius: var(--phone-radius); overflow: clip;
   font-family: var(--am-apple-font); color: #ffffff; background: #141720;
   transform: translate3d(0, 100%, 0); opacity: 0; pointer-events: none; transform-origin: 50% 0%;
@@ -61,10 +65,10 @@
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-queue .np-grabber-zone { opacity: 0.32; }
 #fx-main-panel #fx-view-radio .np-grabber-zone:active { cursor: grabbing; }
 #fx-main-panel #fx-view-radio .np-grabber {
-  width: 38px; height: 4.5px; border-radius: 999px; background: rgba(255, 255, 255, 0.34); transition: background 0.2s ease, width 0.2s ease;
+  width: 38px; height: 4.5px; border-radius: 999px; background: rgba(255, 255, 255, 0.34); transition: background-color 0.2s ease, transform 0.2s ease;
 }
 #fx-main-panel #fx-view-radio .np-grabber-zone:hover .np-grabber,
-#fx-main-panel #fx-view-radio .now-playing-sheet.is-dragging .np-grabber { width: 50px; background: rgba(255, 255, 255, 0.8); }
+#fx-main-panel #fx-view-radio .now-playing-sheet.is-dragging .np-grabber { transform: scaleX(1.315); background: rgba(255, 255, 255, 0.8); }
 
 /* Compact Header */
 @keyframes npFadeSlideIn { from { opacity: 0; transform: translate3d(0, -8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
@@ -77,7 +81,7 @@
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-queue .np-compact-header { display: flex; }
 #fx-main-panel #fx-view-radio .np-compact-cover {
   width: 48px; height: 48px; border-radius: 8px; object-fit: cover; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
-  cursor: pointer; flex-shrink: 0; will-change: transform;
+  cursor: pointer; flex-shrink: 0;
 }
 #fx-main-panel #fx-view-radio .np-compact-meta { flex: 1; min-width: 0; cursor: pointer; animation: npFadeSlideIn 0.32s var(--spring-smooth); }
 #fx-main-panel #fx-view-radio .np-compact-title {
@@ -90,19 +94,19 @@
 
 /* Artwork Stage & Fullcover Pill */
 #fx-main-panel #fx-view-radio .np-artwork-stage {
-  position: relative; margin-top: clamp(10px, 2vh, 26px); flex: 1 1 0; min-height: 0;
+  position: relative; margin-top: clamp(10px, 2vh, 26px); margin-top: clamp(10px, 2dvh, 26px); flex: 1 1 0; min-height: 0;
   display: flex; align-items: center; justify-content: center; overflow: visible; transition: opacity 0.28s ease;
 }
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-lyrics .np-artwork-stage,
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-queue .np-artwork-stage { display: none; }
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-fullcover .np-artwork-stage { opacity: 0; pointer-events: none; }
 #fx-main-panel #fx-view-radio .np-cover-card {
-  position: relative; width: auto; height: min(304px, 35vh, 100%, calc(95vw - 56px)); max-width: 100%; max-height: 100%;
+  position: relative; width: auto; height: min(304px, 35vh, 100%, calc(95vw - 56px)); height: min(304px, 35dvh, 100%, calc(95vw - 56px)); max-width: 100%; max-height: 100%;
   aspect-ratio: 1 / 1; flex-shrink: 0; border-radius: 12px; overflow: hidden;
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.44); transform: scale(0.9); cursor: pointer; touch-action: none; user-select: none;
-  transition: transform 0.42s var(--spring-snappy), box-shadow 0.4s ease; will-change: transform;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42); transform: scale(0.9); cursor: pointer; touch-action: none; user-select: none;
+  transition: transform 0.42s var(--spring-snappy);
 }
-#fx-main-panel #fx-view-radio .now-playing-sheet.is-playing .np-cover-card { transform: scale(1); box-shadow: 0 28px 58px rgba(0, 0, 0, 0.52); }
+#fx-main-panel #fx-view-radio .now-playing-sheet.is-playing .np-cover-card { transform: scale(1); }
 #fx-main-panel #fx-view-radio .np-cover-card:active { transform: scale(0.95); }
 #fx-main-panel #fx-view-radio .np-cover-img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 #fx-main-panel #fx-view-radio .np-fullcover-lyric-pill {
@@ -128,10 +132,13 @@
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-lyrics.controls-hidden .np-lyrics-stage { bottom: 20px; }
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-queue .np-queue-stage { display: flex; flex-direction: column; animation: npLyricsFadeIn 0.24s ease 0.04s both; }
 #fx-main-panel #fx-view-radio .np-lyrics-scroll {
-  position: relative; width: 100%; height: 100%; scroll-behavior: auto !important; touch-action: pan-y;
+  position: relative; width: 100%; height: 100%; scroll-behavior: auto !important; touch-action: pan-y; overscroll-behavior: contain;
   padding: var(--lyrics-pad-top, 72px) var(--np-pad-x, 24px) var(--lyrics-pad-bot, 260px); contain: layout style paint;
+  cursor: grab;
 }
-#fx-main-panel #fx-view-radio .lyric-line { margin: 0 -10px; padding: 14px 10px; border-radius: 14px; cursor: default; transition: background 0.14s ease; }
+#fx-main-panel #fx-view-radio .np-lyrics-scroll.is-dragging,
+#fx-main-panel #fx-view-radio .np-lyrics-scroll.is-dragging .lyric-line { cursor: grabbing !important; user-select: none; }
+#fx-main-panel #fx-view-radio .lyric-line { margin: 0 -10px; padding: 14px 10px; border-radius: 14px; cursor: default; transition: background-color 0.14s ease; }
 #fx-main-panel #fx-view-radio .lyric-line-inner {
   display: block; font-family: var(--am-apple-font); font-size: clamp(25px, 7.2vw, 30px); font-weight: 700;
   line-height: 1.24; letter-spacing: -0.018em; color: #ffffff; overflow-wrap: break-word; word-break: break-word;
@@ -180,13 +187,17 @@
   display: block; font-size: clamp(14.5px, 4vw, 16.5px); font-weight: 600; line-height: 1.38; margin-top: 6px; letter-spacing: 0; opacity: 0.72;
 }
 
-/* Vocal Countdown Dots */
+/* Vocal Countdown Dots (绝对定位纯合成淡入，避免高度与 padding 过渡回流) */
 #fx-main-panel #fx-view-radio .lyric-countdown {
-  display: flex; align-items: center; gap: 10px; max-height: 0; opacity: 0; overflow: hidden; padding: 0;
+  position: absolute; top: calc(var(--lyrics-pad-top, 72px) - 36px); left: var(--np-pad-x, 24px); height: 28px;
+  display: flex; align-items: center; gap: 10px; opacity: 0; visibility: hidden; pointer-events: none;
   transform: scale(0.9); transform-origin: left center;
-  transition: max-height 0.28s var(--spring-smooth), opacity 0.24s ease, padding 0.28s var(--spring-smooth), transform 0.28s var(--spring-smooth);
+  transition: opacity 0.24s ease, transform 0.28s var(--spring-smooth), visibility 0s linear 0.28s;
 }
-#fx-main-panel #fx-view-radio .lyric-countdown.active { max-height: 40px; opacity: 1; padding: 10px 0; transform: scale(1); }
+#fx-main-panel #fx-view-radio .lyric-countdown.active {
+  opacity: 1; visibility: visible; transform: scale(1);
+  transition: opacity 0.24s ease, transform 0.28s var(--spring-smooth), visibility 0s linear 0s;
+}
 #fx-main-panel #fx-view-radio .lyric-countdown span {
   width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); transform: scale(0.84);
   transition: background 0.22s ease, transform 0.24s var(--spring-snappy);
@@ -201,7 +212,7 @@
 
 /* Meta Row & Glass Action Circle */
 #fx-main-panel #fx-view-radio .np-meta-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: clamp(8px, 1.5vh, 18px); min-height: 42px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: clamp(8px, 1.5vh, 18px); margin-top: clamp(8px, 1.5dvh, 18px); min-height: 42px; flex-shrink: 0;
 }
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-lyrics .np-meta-row,
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-queue .np-meta-row,
@@ -229,12 +240,12 @@
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-lyrics.controls-hidden .np-lower-deck { opacity: 0; pointer-events: none; transform: none; }
 #fx-main-panel #fx-view-radio .np-progress-track {
   position: relative; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.24); overflow: hidden; cursor: pointer; touch-action: none;
-  transition: height 0.16s var(--spring-snappy), background 0.16s ease;
+  transform-origin: center; transition: transform 0.16s var(--spring-snappy), background-color 0.16s ease;
 }
 #fx-main-panel #fx-view-radio .np-progress-track::after,
 #fx-main-panel #fx-view-radio .np-volume-track::after { content: ""; position: absolute; inset: -12px -4px; }
 #fx-main-panel #fx-view-radio .np-progress-track:hover,
-#fx-main-panel #fx-view-radio .np-progress-track.is-scrubbing { height: 10px; background: rgba(255, 255, 255, 0.34); }
+#fx-main-panel #fx-view-radio .np-progress-track.is-scrubbing { transform: scaleY(1.42); background: rgba(255, 255, 255, 0.34); }
 #fx-main-panel #fx-view-radio .np-progress-buffered {
   position: absolute; inset: 0; width: 100%; transform-origin: left center; transform: scaleX(0);
   border-radius: 999px; background: rgba(255, 255, 255, 0.3); pointer-events: none;
@@ -302,7 +313,7 @@
 #fx-main-panel #fx-view-radio .np-queue-title { font-size: 16px; font-weight: 700; color: #ffffff; line-height: 1.3; }
 #fx-main-panel #fx-view-radio .np-queue-subtitle { font-size: 12.5px; color: rgba(255, 255, 255, 0.62); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #fx-main-panel #fx-view-radio .np-queue-scroll {
-  flex: 1; min-height: 0; padding: 0 var(--np-pad-x) 48px; touch-action: pan-y;
+  flex: 1; min-height: 0; padding: 0 var(--np-pad-x) 48px; touch-action: pan-y; overscroll-behavior: contain; contain: layout style paint;
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 44px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 44px), transparent 100%);
 }
@@ -334,3 +345,16 @@
 #fx-main-panel #fx-view-radio .np-fav-burst.added .np-fav-spark { background: #ff647c; }
 @keyframes favBurstPop { 0% { opacity: 0; transform: scale(0.38) translateY(8px); } 30% { opacity: 1; transform: scale(1.12) translateY(-4px); } 100% { opacity: 0; transform: scale(1.06) translateY(-24px); } }
 @keyframes favSparkFly { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.2); } }
+
+/* 触屏移动端（2A 降级：收紧重阴影与禁止无效 hover 状态驻留） */
+@media (hover: none) and (pointer: coarse) {
+  #fx-main-panel #fx-view-radio .np-cover-card { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36); }
+  #fx-main-panel #fx-view-radio .np-compact-cover { box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28); }
+  #fx-main-panel #fx-view-radio .np-more-popover { box-shadow: 0 10px 22px rgba(0, 0, 0, 0.42); }
+  #fx-main-panel #fx-view-radio .queue-item img { box-shadow: none; }
+  #fx-main-panel #fx-view-radio .np-progress-track:hover { transform: none; background: rgba(255, 255, 255, 0.24); }
+  #fx-main-panel #fx-view-radio .np-progress-track.is-scrubbing { transform: scaleY(1.42); background: rgba(255, 255, 255, 0.34); }
+  #fx-main-panel #fx-view-radio .np-ctrl-btn:hover,
+  #fx-main-panel #fx-view-radio .np-util-btn:hover,
+  #fx-main-panel #fx-view-radio .queue-item:hover { background: none; }
+}

@@ -3,17 +3,16 @@
  * @description 鸣潮全量章节静态百科目录、四大区域配置与统一支线任务元数据
  */
 
+import { normalizeVersion } from '../../../shared/utils/common.js';
 import { getActorAvatarPath } from './journey-assets.js';
 
 export const REGIONS = Object.freeze([
-  { id: 'jin', name: '瑝珑 · 今州', subtitle: '但觉今州胜旧州', ink: '#b1c6d2', coverKey: 'cover-jin', sceneKey: 'scene-jin', sealKey: 'seal-jin', romanKey: 'rom-jin' },
-  { id: 'rina', name: '黎那汐塔', subtitle: '即使神明缄默不言', ink: '#dbbd85', coverKey: 'cover-rina', sceneKey: 'scene-rina', sealKey: 'seal-rina', romanKey: 'rom-rina' },
-  { id: 'lahai', name: '罗伊冰原', subtitle: '驶向尚未点亮之星', ink: '#a2cad6', coverKey: 'cover-lahai', sceneKey: 'scene-lahai', sealKey: 'seal-lahai', romanKey: 'rom-lahai' },
-  { id: 'meng', name: '瑝珑 · 梦州', subtitle: '新生之作，将涌于渊', ink: '#a0c1b5', coverKey: 'cover-meng', sceneKey: 'scene-meng', sealKey: 'seal-meng', romanKey: 'rom-meng' },
-  { id: 'extra', name: '其他行迹', subtitle: '旅途拾遗', ink: '#bcc6d9', coverKey: 'cover-jin', sceneKey: 'scene-jin', sealKey: 'seal-jin', romanKey: 'rom-jin', isFallback: true },
+  { id: 'jin', roman: 'I', name: '瑝珑 · 今州', subtitle: '但觉今州胜旧州', ink: '#b1c6d2', coverKey: 'cover-jin', sceneKey: 'scene-jin', sealKey: 'seal-jin', romanKey: 'rom-jin' },
+  { id: 'rina', roman: 'II', name: '黎那汐塔', subtitle: '即使神明缄默不言', ink: '#dbbd85', coverKey: 'cover-rina', sceneKey: 'scene-rina', sealKey: 'seal-rina', romanKey: 'rom-rina' },
+  { id: 'lahai', roman: 'III', name: '罗伊冰原', subtitle: '驶向尚未点亮之星', ink: '#a2cad6', coverKey: 'cover-lahai', sceneKey: 'scene-lahai', sealKey: 'seal-lahai', romanKey: 'rom-lahai' },
+  { id: 'meng', roman: 'IV', name: '瑝珑 · 梦州', subtitle: '新生之作，将涌于渊', ink: '#a0c1b5', coverKey: 'cover-meng', sceneKey: 'scene-meng', sealKey: 'seal-meng', romanKey: 'rom-meng' },
+  { id: 'extra', roman: 'V', name: '其他行迹', subtitle: '旅途拾遗', ink: '#bcc6d9', coverKey: 'cover-jin', sceneKey: 'scene-jin', sealKey: 'seal-jin', romanKey: 'rom-jin', isFallback: true },
 ]);
-
-export const OPTIONAL_BRANCH_ANCHORS = Object.freeze({});
 
 export const VERSION_TITLES = Object.freeze({
   '1.0': '但觉今州胜旧州',
@@ -1347,7 +1346,7 @@ export function getCompanionCatalog(key) {
  * @returns {(typeof REGIONS)[number]}
  */
 export function getRegionForVersion(verStr) {
-  const clean = String(verStr ?? '').trim().replace(/^v/i, '');
+  const clean = normalizeVersion(verStr);
   const m = clean.match(/^(\d+)(?:\.(\d+))?/);
   if (!m) return REGIONS[4];
   const major = Number(m[1]);
@@ -1364,7 +1363,7 @@ export function getRegionForVersion(verStr) {
  * @returns {string}
  */
 export function getVersionTitle(verStr) {
-  const clean = String(verStr ?? '').trim().replace(/^v/i, '');
+  const clean = normalizeVersion(verStr);
   if (!clean) return '';
   if (Object.hasOwn(VERSION_TITLES, clean)) return VERSION_TITLES[clean];
   const firstEntry = STORY_CATALOG[`${clean}/1`];

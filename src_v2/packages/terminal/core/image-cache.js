@@ -5,6 +5,7 @@
 
 import { FEIXUN_DB, FX_YY_NEW_AVATAR } from '../data/feixun-db.js';
 import { TERMINAL_ICONS } from '../data/terminal-icons.js';
+import { getHostWin } from './host-env.js';
 import { uiState, uiHooks } from './state.js';
 import { openIdbStore, TERMINAL_IDB_STORES } from './services/idb-kit.js';
 import {
@@ -15,7 +16,8 @@ import {
 
 export const FX_IMG_DB_NAME = TERMINAL_IDB_STORES.FEIXUN_IMAGES.dbName;
 export const FX_IMG_STORE = TERMINAL_IDB_STORES.FEIXUN_IMAGES.storeName;
-const FX_IMG_MEM_LIMIT = 30;
+const FX_IMG_MEM_LIMIT = 128;
+const FX_PRELOAD_CONCURRENCY = 5;
 
 const fxImgStore = openIdbStore(TERMINAL_IDB_STORES.FEIXUN_IMAGES);
 const fxBlobPool = createManagedBlobUrlPool();
@@ -23,6 +25,8 @@ const fxBlobPool = createManagedBlobUrlPool();
 let fxImgCacheReady = false;
 let fxImgPreloading = null;
 let fxImgPreloadTail = Promise.resolve();
+let cacheGeneration = 0;
+let normEmojiKeyMap = null;
 
 export const fxImgMemCache = new Map();
 export const fxBlobUrlMap = fxBlobPool.map;
@@ -30,8 +34,17 @@ export const fxOrigAvatarUrls = {};
 export const fxOrigEmojiUrls = {};
 export let fxAllImageUrls = [];
 
+export function fxInvalidateEmojiKeyIndex() {
+  normEmojiKeyMap = null;
+}
+
 export function fxMemSet(url, val) {
-  fxImgMemCache.set(url, val);
+  const storeVal = typeof Blob !== 'undefined' && val instanceof Blob
+    ? (fxBlobPool.get(url) || fxBlobPool.create(url, val) || '')
+    : val;
+  if (typeof storeVal !== 'string' || !storeVal) return;
+  if (fxImgMemCache.has(url)) fxImgMemCache.delete(url);
+  fxImgMemCache.set(url, storeVal);
   while (fxImgMemCache.size > FX_IMG_MEM_LIMIT) {
     const oldestKey = fxImgMemCache.keys().next().value;
     if (oldestKey === undefined) break;
@@ -53,6 +66,7 @@ export function snapshotOrigUrls() {
       ...TERMINAL_ICONS.map((item) => item.url),
     ]),
   ];
+  fxInvalidateEmojiKeyIndex();
 }
 snapshotOrigUrls();
 
@@ -60,21 +74,74 @@ export function openFxImgDB() {
   return fxImgStore.open();
 }
 
+async function dataUrlToBlob(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
+  const hw = getHostWin();
+  const fetchFn = typeof hw?.fetch === 'function' ? hw.fetch.bind(hw) : typeof fetch === 'function' ? fetch : null;
+  if (fetchFn) {
+    try {
+      const res = await fetchFn(dataUrl);
+      if (res?.ok && typeof res.blob === 'function') {
+        const blob = await res.blob();
+        if (typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0) return blob;
+      }
+    } catch { /* fallback below when fetch is mocked in tests */ }
+  }
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
+  if (!m || typeof Blob === 'undefined') return null;
+  const mime = m[1] || 'image/png';
+  if (m[2] && typeof Buffer !== 'undefined') return new Blob([Buffer.from(m[3], 'base64')], { type: mime });
+  if (!m[2]) {
+    try { return new Blob([decodeURIComponent(m[3])], { type: mime }); } catch { return null; }
+  }
+  return null;
+}
+
+function storeBlobInCache(url, blob, gen = cacheGeneration) {
+  if (gen !== cacheGeneration || !blob) return '';
+  const blobUrl = fxBlobPool.create(url, blob) || '';
+  if (blobUrl) fxMemSet(url, blobUrl);
+  return blobUrl;
+}
+
+async function resolveBlobCacheUrl(url, blob, gen = cacheGeneration) {
+  const blobUrl = storeBlobInCache(url, blob, gen);
+  if (blobUrl || gen !== cacheGeneration || !blob) return blobUrl;
+  const dataUrl = await readBlobAsDataUrl(blob).catch(() => '');
+  if (gen === cacheGeneration && dataUrl) fxMemSet(url, dataUrl);
+  return gen === cacheGeneration ? dataUrl : '';
+}
+
 export async function fxGetCachedImage(url) {
+  const gen = cacheGeneration;
   try {
-    if (fxImgMemCache.has(url)) return fxImgMemCache.get(url);
+    if (fxBlobPool.has(url)) return fxBlobPool.get(url);
+    if (fxImgMemCache.has(url)) {
+      const mem = fxImgMemCache.get(url);
+      if (typeof mem === 'string' && mem) return mem;
+      if (typeof Blob !== 'undefined' && mem instanceof Blob) return (await resolveBlobCacheUrl(url, mem, gen)) || null;
+      fxImgMemCache.delete(url);
+    }
     const v = await fxImgStore.get(url);
+    if (gen !== cacheGeneration || !v) return null;
+    if (typeof Blob !== 'undefined' && v instanceof Blob) return (await resolveBlobCacheUrl(url, v, gen)) || null;
     if (typeof v === 'string') {
+      if (v.startsWith('data:')) {
+        const blob = await dataUrlToBlob(v);
+        if (gen !== cacheGeneration) return null;
+        if (blob && storeBlobInCache(url, blob, gen)) return fxBlobPool.get(url);
+      }
       fxMemSet(url, v);
       return v;
     }
     return null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function readBlobAsDataUrl(blob) {
+  if (typeof FileReader === 'undefined' && typeof Buffer !== 'undefined' && typeof blob?.arrayBuffer === 'function') {
+    return blob.arrayBuffer().then((ab) => `data:${blob.type || 'application/octet-stream'};base64,${Buffer.from(ab).toString('base64')}`);
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener('load', () => resolve(String(reader.result || '')));
@@ -83,94 +150,120 @@ export function readBlobAsDataUrl(blob) {
   });
 }
 
-export async function fxPutCachedDataUrl(url, dataUrl) {
-  await fxImgStore.put(url, dataUrl);
+export async function fxPutCachedDataUrl(url, dataUrlOrBlob) {
+  const gen = cacheGeneration;
+  let storeVal = dataUrlOrBlob;
+  if (typeof dataUrlOrBlob === 'string' && dataUrlOrBlob.startsWith('data:')) {
+    const blob = await dataUrlToBlob(dataUrlOrBlob);
+    if (blob) storeVal = blob;
+  }
+  await fxImgStore.put(url, storeVal);
+  if (gen !== cacheGeneration) return;
+  if (typeof Blob !== 'undefined' && storeVal instanceof Blob) {
+    if (!storeBlobInCache(url, storeVal, gen)) {
+      if (typeof dataUrlOrBlob === 'string') fxMemSet(url, dataUrlOrBlob);
+      else await resolveBlobCacheUrl(url, storeVal, gen);
+    }
+  } else fxMemSet(url, storeVal);
+}
+
+export function fxDataUrlToBlobUrl(input) {
+  try {
+    if (!input) return input;
+    if (typeof input === 'string' && input.startsWith('blob:')) return input;
+    if (typeof Blob !== 'undefined' && input instanceof Blob) {
+      const hw = getHostWin();
+      const api = typeof hw?.URL?.createObjectURL === 'function' ? hw.URL
+        : typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL : null;
+      return api?.createObjectURL(input) || '';
+    }
+    return input;
+  } catch { return input; }
+}
+
+function applyCachedBlobUrl(url, val) {
+  const existing = fxBlobPool.get(url);
+  if (existing && existing.startsWith('blob:')) return existing;
+  if (typeof Blob !== 'undefined' && val instanceof Blob) return fxBlobPool.create(url, val) || url;
+  if (typeof val === 'string' && val.startsWith('blob:')) return fxBlobPool.track(url, val);
+  return val;
 }
 
 export async function fxFetchAndCacheImage(url) {
+  const gen = cacheGeneration;
+  const existing = fxBlobPool.get(url);
+  if (existing && existing.startsWith('blob:')) return existing;
   const cached = await fxGetCachedImage(url);
-  if (cached) return cached;
+  if (gen !== cacheGeneration) return url;
+  if (cached) return applyCachedBlobUrl(url, cached) || url;
   try {
-    const blob = await fetchBlob(url, {
-      timeoutMs: 12000,
-      cache: 'reload',
-      mirrors: buildJsDelivrMirrors(url),
-    });
-    const dataUrl = await readBlobAsDataUrl(blob);
-    await fxPutCachedDataUrl(url, dataUrl);
-    fxMemSet(url, dataUrl);
-    return dataUrl;
+    const blob = await fetchBlob(url, { timeoutMs: 12000, cache: 'default', mirrors: buildJsDelivrMirrors(url) });
+    if (gen !== cacheGeneration || !blob) return url;
+    await fxImgStore.put(url, blob);
+    return (await resolveBlobCacheUrl(url, blob, gen)) || url;
   } catch {
     return url;
   }
-}
-
-export function fxDataUrlToBlobUrl(dataUrl) {
-  try {
-    if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
-    const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
-    if (!m) return dataUrl;
-    const mime = m[1] || 'image/png';
-    const isB64 = Boolean(m[2]);
-    const data = isB64 ? atob(m[3]) : decodeURIComponent(m[3]);
-    const bytes = new Uint8Array(data.length);
-    for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i);
-    return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  } catch {
-    return dataUrl;
-  }
-}
-
-function applyCachedBlobUrl(url, dataUrl) {
-  const existing = fxBlobPool.get(url);
-  if (existing && existing.startsWith('blob:')) return existing;
-  const blobUrl = fxDataUrlToBlobUrl(dataUrl);
-  if (blobUrl && blobUrl.startsWith('blob:')) {
-    fxBlobPool.track(url, blobUrl);
-  }
-  return blobUrl;
 }
 
 function restoreOrigDbUrls() {
   for (const [k, url] of Object.entries(fxOrigAvatarUrls)) {
     if (FEIXUN_DB.characters[k]) FEIXUN_DB.characters[k].avatar = url;
   }
-  for (const [k, url] of Object.entries(fxOrigEmojiUrls)) {
-    FEIXUN_DB.emojis[k] = url;
-  }
+  for (const [k, url] of Object.entries(fxOrigEmojiUrls)) FEIXUN_DB.emojis[k] = url;
 }
 
 export function fxApplyCacheToDB() {
+  let changed = false;
+  const resolve = (u) => fxBlobPool.get(u) || applyCachedBlobUrl(u, fxImgMemCache.get(u));
   for (const [k, url] of Object.entries(fxOrigAvatarUrls)) {
-    const b = fxImgMemCache.get(url);
-    if (b && b !== url && FEIXUN_DB.characters[k]) {
-      FEIXUN_DB.characters[k].avatar = applyCachedBlobUrl(url, b);
-    }
+    const r = resolve(url);
+    if (r && r !== url && FEIXUN_DB.characters[k] && FEIXUN_DB.characters[k].avatar !== r) { FEIXUN_DB.characters[k].avatar = r; changed = true; }
   }
   for (const [k, url] of Object.entries(fxOrigEmojiUrls)) {
-    const b = fxImgMemCache.get(url);
-    if (b && b !== url) {
-      FEIXUN_DB.emojis[k] = applyCachedBlobUrl(url, b);
-    }
+    const r = resolve(url);
+    if (r && r !== url && FEIXUN_DB.emojis[k] !== r) { FEIXUN_DB.emojis[k] = r; changed = true; }
+  }
+  return changed;
+}
+
+async function runPool(items, concurrency, worker) {
+  if (!items.length) return;
+  let idx = 0;
+  const count = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (idx < items.length) await worker(items[idx++]);
+  }));
+}
+
+async function fxBatchReadKeys() {
+  try {
+    const keySet = new Set(await fxImgStore.getAllKeys());
+    const hits = [];
+    const missed = [];
+    for (const u of fxAllImageUrls) (keySet.has(u) ? hits : missed).push(u);
+    return { hits, missed };
+  } catch {
+    return { hits: [], missed: [...fxAllImageUrls] };
   }
 }
 
-async function fxBatchReadCache() {
-  try {
-    const batch = await fxImgStore.getAllEntries();
-    const map = new Map();
-    batch.keys.forEach((k, i) => {
-      const v = batch.values[i];
-      if (typeof v === 'string') map.set(k, v);
-    });
-    const missed = fxAllImageUrls.filter((u) => !map.has(u));
-    return { map, missed };
-  } catch {
-    return { map: new Map(), missed: [...fxAllImageUrls] };
-  }
+async function hydrateHitImages(hits, gen) {
+  await runPool(hits, FX_PRELOAD_CONCURRENCY, async (url) => {
+    if (gen !== cacheGeneration || fxBlobPool.has(url)) return;
+    const v = await fxImgStore.get(url);
+    if (gen !== cacheGeneration || !v) return;
+    if (typeof Blob !== 'undefined' && v instanceof Blob) await resolveBlobCacheUrl(url, v, gen);
+    else if (typeof v === 'string' && v.startsWith('data:')) {
+      const blob = await dataUrlToBlob(v);
+      if (gen !== cacheGeneration) return;
+      if (!blob || !storeBlobInCache(url, blob, gen)) fxMemSet(url, v);
+    } else if (typeof v === 'string') fxMemSet(url, v);
+  });
 }
 
 async function fxCacheAllImages(onProgress, preBatch) {
+  const gen = cacheGeneration;
   const db = await fxImgStore.open();
   if (!db) {
     console.warn('[终端] 图片缓存DB初始化失败');
@@ -178,28 +271,24 @@ async function fxCacheAllImages(onProgress, preBatch) {
     fxImgCacheReady = true;
     return;
   }
-  const { map, missed } = preBatch || (await fxBatchReadCache());
-  for (const url of fxAllImageUrls) {
-    const b64 = map.get(url);
-    if (b64 && b64 !== url) fxMemSet(url, b64);
-  }
+  const { hits, missed } = preBatch || (await fxBatchReadKeys());
+  await hydrateHitImages(hits, gen);
+  if (gen !== cacheGeneration) return;
   let done = 0;
-  for (const url of missed) {
-    const b64 = await fxFetchAndCacheImage(url);
-    if (b64 && b64 !== url) fxMemSet(url, b64);
+  await runPool(missed, FX_PRELOAD_CONCURRENCY, async (url) => {
+    if (gen !== cacheGeneration) return;
+    await fxFetchAndCacheImage(url);
     done++;
-    if (onProgress) onProgress(done, missed.length);
-  }
+    if (onProgress && gen === cacheGeneration) onProgress(done, missed.length);
+  });
+  if (gen !== cacheGeneration) return;
   fxApplyCacheToDB();
   fxImgCacheReady = true;
 }
 
 export async function fxClearImageCache() {
-  try {
-    await fxImgStore.clear();
-  } catch {
-    // ignore
-  }
+  cacheGeneration++;
+  try { await fxImgStore.clear(); } catch { /* ignore */ }
   fxImgMemCache.clear();
   fxBlobPool.revokeAll();
   fxImgCacheReady = false;
@@ -207,6 +296,7 @@ export async function fxClearImageCache() {
 }
 
 export function disposeImageCache() {
+  cacheGeneration++;
   fxBlobPool.revokeAll();
   fxImgMemCache.clear();
   fxImgCacheReady = false;
@@ -219,33 +309,27 @@ export function fxPreloadImages(force = false) {
   if (fxImgPreloading && !force) return fxImgPreloading;
   const run = (async () => {
     await fxImgPreloadTail.catch(() => {});
-    if (fxImgCacheReady) {
-      fxApplyCacheToDB();
-      if (!uiState.currentChatChar) uiHooks.buildContactList();
+    if (fxImgCacheReady && !force) {
+      const changed = fxApplyCacheToDB();
+      if (changed && !uiState.currentChatChar) uiHooks.applyLiveAvatarSrc?.();
       return;
     }
-    const batch = await fxBatchReadCache();
+    const batch = await fxBatchReadKeys();
     const hasProgress = Boolean(batch.missed.length > 0 && uiHooks.hasImgProgressUI?.());
-    if (!hasProgress) {
-      await fxCacheAllImages(null, batch);
-      if (!uiState.currentChatChar) uiHooks.applyLiveAvatarSrc();
-      return;
+    if (hasProgress) {
+      uiHooks.setImgProgressState?.({ visible: true, done: 0, total: batch.missed.length, label: '正在下载图片资源' });
     }
-    uiHooks.setImgProgressState?.({
-      visible: true,
-      done: 0,
-      total: batch.missed.length,
-      label: '正在下载图片资源',
-    });
     try {
-      await fxCacheAllImages((done, total) => {
-        uiHooks.setImgProgressState?.({ visible: true, done, total });
-      }, batch);
-      if (!uiState.currentChatChar) uiHooks.buildContactList();
+      await fxCacheAllImages(
+        hasProgress ? (done, total) => uiHooks.setImgProgressState?.({ visible: true, done, total }) : null,
+        batch
+      );
+      if (!uiState.currentChatChar) uiHooks.applyLiveAvatarSrc?.();
     } catch (e) {
       console.warn('[终端] 图片预加载出错', e);
+    } finally {
+      if (hasProgress) uiHooks.setImgProgressState?.({ visible: false });
     }
-    uiHooks.setImgProgressState?.({ visible: false });
   })();
   fxImgPreloading = run;
   fxImgPreloadTail = run.catch(() => {});
@@ -255,34 +339,40 @@ export function fxPreloadImages(force = false) {
   return run;
 }
 
+const EMOJI_NORM_MAP = {
+  'ㄒㄧㄠˇ': '小', 'ㄧㄡˋ': '幼', '，': ', ', '？': '? ', '！': '! ', '：': ': ',
+  '；': '; ', '（': '(', '）': ')', '、': ', ', '“': '"', '”': '"',
+  '‘': "'", '’': "'", '…': '...', '—': '-', '～': '~',
+};
+
 export function fxNormalizeEmojiName(s) {
   return String(s || '')
-    .replace(/ㄒㄧㄠˇ/g, '小')
-    .replace(/ㄧㄡˋ/g, '幼')
-    .replace(/，/g, ', ')
-    .replace(/？/g, '? ')
-    .replace(/！/g, '! ')
-    .replace(/：/g, ': ')
-    .replace(/；/g, '; ')
-    .replace(/（/g, '(')
-    .replace(/）/g, ')')
-    .replace(/、/g, ', ')
-    .replace(/“/g, '"')
-    .replace(/”/g, '"')
-    .replace(/‘/g, "'")
-    .replace(/’/g, "'")
-    .replace(/…/g, '...')
-    .replace(/—/g, '-')
-    .replace(/～/g, '~')
+    .replace(/ㄒㄧㄠˇ|ㄧㄡˋ|[，？！：；（）、“”‘’…—～]/g, (ch) => EMOJI_NORM_MAP[ch])
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function fxMatchEmojiKey(rawName) {
-  const norm = fxNormalizeEmojiName(rawName);
-  for (const k of Object.keys(FEIXUN_DB.emojis)) {
-    if (fxNormalizeEmojiName(k) === norm) return k;
+let normEmojiKeyCount = -1;
+function rebuildNormEmojiKeyMap() {
+  const keys = Object.keys(FEIXUN_DB.emojis);
+  normEmojiKeyMap = new Map();
+  for (const k of keys) {
+    const nk = fxNormalizeEmojiName(k);
+    if (!normEmojiKeyMap.has(nk)) normEmojiKeyMap.set(nk, k);
   }
-  if (FEIXUN_DB.emojis[rawName]) return rawName;
-  return null;
+  normEmojiKeyCount = keys.length;
+  return normEmojiKeyMap;
+}
+
+export function fxMatchEmojiKey(rawName) {
+  if (!rawName) return null;
+  if (Object.prototype.hasOwnProperty.call(FEIXUN_DB.emojis, rawName)) return rawName;
+  const norm = fxNormalizeEmojiName(rawName);
+  if (Object.prototype.hasOwnProperty.call(FEIXUN_DB.emojis, norm)) return norm;
+  if (!normEmojiKeyMap) rebuildNormEmojiKeyMap();
+  let hit = normEmojiKeyMap.get(norm);
+  if (!hit && Object.keys(FEIXUN_DB.emojis).length !== normEmojiKeyCount) {
+    hit = rebuildNormEmojiKeyMap().get(norm);
+  }
+  return hit && Object.prototype.hasOwnProperty.call(FEIXUN_DB.emojis, hit) ? hit : null;
 }

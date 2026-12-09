@@ -4,56 +4,52 @@
  */
 
 import { escHtml, asElement, isImgElement } from '../../../shared/utils/dom.js';
-import { getHostWin, getHostDoc, apiGetChatMessages, apiSetChatMessages } from './host-env.js';
+import { getHostWin, getHostDoc, resolveApiFn, apiGetChatMessages, apiSetChatMessages } from './host-env.js';
 import { uiHooks } from './state.js';
 import {
-  cgState, imgUrl, parseSrc, uKey, readUnlock, writeUnlock,
+  cgState, cacheEpoch, imgUrl, parseSrc, uKey, readUnlock, writeUnlock,
   recordCGUnlock, getCgCached, fetchAndCacheCg,
 } from './cg-store.js';
 
 let cgUnlockDone = {};
+const inflightHydrateByKey = new Map();
+const inflightImgs = new WeakMap();
 
 export function parseRollMacro(s) {
   const rm = /^\{\{roll:(\d+)\}\}$/i.exec(String(s == null ? '' : s).trim());
-  if (rm) {
-    const m = parseInt(rm[1], 10);
-    if (m >= 1) return 1 + Math.floor(Math.random() * m);
-  }
-  return parseInt(String(s || ''), 10);
-}
-
-export function picCardInfo(path) {
-  const parts = String(path || '').split('/').map((p) => p.trim());
-  const info = {
-    角色: parts[0] || '', 形态: parts[1] || '默认',
-    分类: (parts[2] || 'SFW').toUpperCase(), 场景: parts[3] || '',
-    编号: parseRollMacro(parts[4]),
-  };
-  if (!['SFW', 'NSFW'].includes(info.分类)) info.分类 = 'SFW';
-  const max = cgState.cgMap.编号上限 || 2;
-  if (!info.编号 || info.编号 < 1 || info.编号 > max) info.编号 = 1;
-  return info;
+  const m = rm ? parseInt(rm[1], 10) : 0;
+  return m >= 1 ? 1 + Math.floor(Math.random() * m) : parseInt(String(s || ''), 10);
 }
 
 export function parsePicInfoRaw(path) {
-  const parts = String(path || '').split('/').map((p) => p.trim());
-  let n = parseInt(parts[4], 10);
+  const p = String(path || '').split('/').map((x) => x.trim());
+  let n = parseInt(p[4], 10);
   if (Number.isNaN(n)) {
-    const rm = /^\{\{roll:(\d+)\}\}$/i.exec(parts[4] || '');
+    const rm = /^\{\{roll:(\d+)\}\}$/i.exec(p[4] || '');
     if (rm) n = parseInt(rm[1], 10);
   }
-  return { 角色: parts[0] || '', 形态: parts[1] || '', 分类: (parts[2] || '').toUpperCase(), 场景: parts[3] || '', 编号: n };
+  return { 角色: p[0] || '', 形态: p[1] || '', 分类: (p[2] || '').toUpperCase(), 场景: p[3] || '', 编号: n };
+}
+
+export function picCardInfo(path) {
+  const raw = parsePicInfoRaw(path);
+  const max = cgState.cgMap.编号上限 || 2;
+  const parts = String(path || '').split('/').map((x) => x.trim());
+  let num = parseRollMacro(parts[4]);
+  if (!num || num < 1 || num > max) num = 1;
+  return {
+    角色: raw.角色, 形态: raw.形态 || '默认',
+    分类: (raw.分类 === 'SFW' || raw.分类 === 'NSFW') ? raw.分类 : 'SFW', 场景: raw.场景, 编号: num,
+  };
 }
 
 export function isValidPic(info) {
   try {
-    if (!info || !info.角色) return false;
-    const c = cgState.cgMap.角色[info.角色];
+    const c = info?.角色 ? cgState.cgMap.角色[info.角色] : null;
     if (!c || !(c.形态 || []).includes(info.形态)) return false;
     if (info.分类 !== 'SFW' && info.分类 !== 'NSFW') return false;
     if (!(cgState.cgMap.场景[info.分类] || []).includes(info.场景)) return false;
-    const max = cgState.cgMap.编号上限 || 2;
-    return Boolean(info.编号 && info.编号 >= 1 && info.编号 <= max);
+    return Boolean(info.编号 && info.编号 >= 1 && info.编号 <= (cgState.cgMap.编号上限 || 2));
   } catch { return false; }
 }
 
@@ -64,259 +60,239 @@ export async function scanLatestForUnlocks() {
     for (const r of [-1, -2]) {
       try {
         const one = apiGetChatMessages(r, opts)?.[0];
-        if (one && one.message_id != null && !msgs.some((m) => m.message_id === one.message_id)) {
-          msgs.push(one);
-        }
-      } catch {
-        // ignore
-      }
+        if (one?.message_id != null && !msgs.some((m) => m.message_id === one.message_id)) msgs.push(one);
+      } catch { /* ignore */ }
     }
-    if (!msgs.length) return;
-
     for (const latest of msgs) {
       if (!latest || latest.role !== 'assistant') continue;
       const mid = latest.message_id;
       const content = latest.message || latest.content || latest.mes || '';
-      if (!content || mid == null) continue;
-      if (cgUnlockDone[mid] === content) continue;
+      if (!content || mid == null || cgUnlockDone[mid] === content) continue;
       cgUnlockDone[mid] = content;
-
       const tags = content.match(/<pic>[^\n<>]{1,120}<\/pic>/gi) || [];
       if (!tags.length) continue;
 
       const unlock = readUnlock(false);
-      let unlockChanged = false;
-      let newContent = content;
-      let removedCount = 0;
-
+      let unlockChanged = false, newContent = content, removedCount = 0;
       for (const tag of tags) {
-        const rawPath = String(tag).replace(/<\/?pic>/gi, '').trim();
-        const info = parsePicInfoRaw(rawPath);
-        if (info && info.角色 && info.场景 && isValidPic(info)) {
+        const info = parsePicInfoRaw(String(tag).replace(/<\/?pic>/gi, '').trim());
+        if (info?.角色 && info.场景 && isValidPic(info)) {
           const k = uKey(info.角色, info.形态, info.分类);
           if (!unlock[k]) unlock[k] = {};
-          if (!unlock[k][info.场景]) {
-            unlock[k][info.场景] = true;
-            unlockChanged = true;
-          }
+          if (!unlock[k][info.场景]) { unlock[k][info.场景] = true; unlockChanged = true; }
         } else {
-          const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\' + String.fromCharCode(36, 38));
-          newContent = newContent.replace(
-            new RegExp('[ \\t]*' + escaped + '[ \\t]*(?:\\r?\\n)?', 'g'),
-            ''
-          );
+          const esc = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\' + String.fromCharCode(36, 38));
+          newContent = newContent.replace(new RegExp('[ \\t]*' + esc + '[ \\t]*(?:\\r?\\n)?', 'g'), '');
           removedCount++;
         }
       }
-
       cgUnlockDone[mid] = newContent || content;
       if (unlockChanged) await writeUnlock(unlock, false);
       if (removedCount > 0 && newContent !== content) {
         try {
           await apiSetChatMessages([{ message_id: mid, message: newContent }]);
           console.log(`[终端·CG图鉴] 已从楼层 ${mid} 删除 ${removedCount} 个非法插图标签`);
-        } catch (e) {
-          console.warn('[终端·CG图鉴] 删除非法插图标签失败', e);
-        }
+        } catch (e) { console.warn('[终端·CG图鉴] 删除非法插图标签失败', e); }
       }
     }
-
     const keys = Object.keys(cgUnlockDone);
     if (keys.length > 20) {
       keys.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
       const nm = {};
-      keys.slice(-20).forEach((k) => {
-        nm[k] = cgUnlockDone[k];
-      });
+      keys.slice(-20).forEach((k) => { nm[k] = cgUnlockDone[k]; });
       cgUnlockDone = nm;
     }
-  } catch {
-    // ignore
+  } catch { /* ignore */ }
+}
+
+const isCachedImgSrc = (url) => Boolean(url && (url.startsWith('data:') || url.startsWith('blob:')));
+function clearImgHydrateState(img) {
+  delete img.dataset.cgHydrated; delete img.dataset.cgHydratedKey; delete img.dataset.cgUnlockRecorded;
+}
+function applyHydratedImg(img, cachedUrl, rawSrc, cgKey) {
+  if (!img?.dataset || img.dataset.cgSrc !== rawSrc || !cachedUrl || cachedUrl === rawSrc || !isCachedImgSrc(cachedUrl)) return;
+  if (img.src !== cachedUrl) img.src = cachedUrl;
+  img.dataset.cgHydrated = '1';
+  img.dataset.cgHydratedKey = cgKey;
+}
+async function resolveCachedCgByKey(url, cgKey, preferCacheFirst = true) {
+  if (preferCacheFirst) { const hit = await getCgCached(url); if (hit) return hit; }
+  let task = inflightHydrateByKey.get(cgKey);
+  if (!task) {
+    task = Promise.resolve(fetchAndCacheCg(url)).finally(() => {
+      if (inflightHydrateByKey.get(cgKey) === task) inflightHydrateByKey.delete(cgKey);
+    });
+    inflightHydrateByKey.set(cgKey, task);
+  }
+  return await task;
+}
+
+function prepareCardImg(img) {
+  if (!img) return;
+  if (!img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
+  if (!img.getAttribute('decoding')) img.setAttribute('decoding', 'async');
+  const src = img.dataset?.cgSrc || img.src;
+  const info = src && src.includes('{{') ? parseSrc(src) : null;
+  if (!info) return;
+  const n = 1 + Math.floor(Math.random() * (cgState.cgMap.编号上限 || 2));
+  const url = imgUrl(info.角色, info.形态, info.分类, info.场景, n);
+  img.dataset.cgSrc = url;
+  img.src = url;
+  clearImgHydrateState(img);
+}
+
+async function hydrateCgCardImg(img, { awaitUnlock = false, preferCacheFirst = true } = {}) {
+  if (!img?.dataset) return;
+  prepareCardImg(img);
+  const url = img.dataset.cgSrc || '';
+  if (!url) return;
+  if (isCachedImgSrc(url)) { img.dataset.cgHydrated = '1'; img.dataset.cgHydratedKey = url; return; }
+  const cgKey = `${cacheEpoch()}:${url}`;
+  if ((img.dataset.cgHydrated === '1' && img.dataset.cgHydratedKey === cgKey) || inflightImgs.get(img) === cgKey) return;
+
+  inflightImgs.set(img, cgKey);
+  try {
+    if (img.dataset.cgUnlockRecorded !== cgKey) {
+      img.dataset.cgUnlockRecorded = cgKey;
+      const p = recordCGUnlock(url);
+      if (awaitUnlock) await p; else void p;
+    }
+    applyHydratedImg(img, await resolveCachedCgByKey(url, cgKey, preferCacheFirst), url, cgKey);
+  } finally {
+    if (inflightImgs.get(img) === cgKey) inflightImgs.delete(img);
   }
 }
 
 export async function cgImgOnLoad(img) {
-  try {
-    const src = img && img.dataset ? img.dataset.cgSrc : null;
-    if (src) await recordCGUnlock(src);
-    if (src && !src.startsWith('data:')) fetchAndCacheCg(src);
-  } catch {
-    // ignore
-  }
+  try { await hydrateCgCardImg(img, { awaitUnlock: true, preferCacheFirst: false }); } catch { /* ignore */ }
 }
 
 export async function cgSwitchImg(btn) {
-  const card = btn && btn.closest ? btn.closest('.cg-card') : null;
-  if (!card) return;
-  const img = /** @type {HTMLImageElement | null} */ (card.querySelector('img[data-cg-src]'));
-  if (!img) return;
-  const info = parseSrc(img.dataset.cgSrc);
-  if (!info) return;
+  const img = /** @type {HTMLImageElement | null} */ (btn?.closest?.('.cg-card')?.querySelector('img[data-cg-src]'));
+  const info = img ? parseSrc(img.dataset.cgSrc) : null;
+  if (!img || !info) return;
   const max = cgState.cgMap.编号上限 || 2;
   let n = 1;
-  if (max > 1) {
-    do {
-      n = 1 + Math.floor(Math.random() * max);
-    } while (n === info.编号);
-  }
+  if (max > 1) { do { n = 1 + Math.floor(Math.random() * max); } while (n === info.编号); }
   const url = imgUrl(info.角色, info.形态, info.分类, info.场景, n);
   img.dataset.cgSrc = url;
+  clearImgHydrateState(img);
   const cached = await getCgCached(url);
   img.src = cached || url;
-  if (!cached) fetchAndCacheCg(url);
+  void hydrateCgCardImg(img);
 }
 
 export function openCGFull(img) {
-  const src = img && img.dataset ? img.dataset.cgSrc || img.src : img && img.src;
+  const src = img?.dataset ? img.dataset.cgSrc || img.src : img?.src;
   if (src) uiHooks.showCgViewer(src);
 }
 
 function resolveCardChar(el) {
   try {
-    const card = el && el.closest ? el.closest('.cg-card') : null;
-    const img = card ? /** @type {HTMLImageElement | null} */ (card.querySelector('img[data-cg-src]')) : null;
-    const info = img ? parseSrc(img.dataset.cgSrc || img.src) : null;
-    return info?.角色 || undefined;
-  } catch {
-    return undefined;
-  }
+    const img = /** @type {HTMLImageElement | null} */ (el?.closest?.('.cg-card')?.querySelector('img[data-cg-src]'));
+    return (img ? parseSrc(img.dataset.cgSrc || img.src) : null)?.角色 || undefined;
+  } catch { return undefined; }
 }
 
-export function bindCardHandlers() {
-  try {
-    const doc = getHostDoc();
-    if (!doc) return;
-    const cards = doc.querySelectorAll('.cg-card');
-    for (const card of cards) {
-      card.querySelectorAll('.cg-card-open').forEach((b) => {
-        const el = /** @type {HTMLElement} */ (b);
-        if (el.dataset.cgBound) return;
-        el.dataset.cgBound = '1';
-        el.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          uiHooks.openCGGallery(resolveCardChar(el));
-        });
-      });
-      card.querySelectorAll('.cg-card-switch').forEach((b) => {
-        const el = /** @type {HTMLElement} */ (b);
-        if (el.dataset.cgBound) return;
-        el.dataset.cgBound = '1';
-        el.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          cgSwitchImg(el);
-        });
-      });
-      card.querySelectorAll('img[data-cg-src]').forEach((node) => {
-        const img = /** @type {HTMLImageElement} */ (node);
-        if (img.dataset.cgBound) return;
-        img.dataset.cgBound = '1';
-        img.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openCGFull(img);
-        });
-        img.addEventListener('load', () => cgImgOnLoad(img));
-        if (img.complete) cgImgOnLoad(img);
-        const src = img.dataset.cgSrc || img.src;
-        if (src && src.includes('{{')) {
-          const info = parseSrc(src);
-          if (info) {
-            const max = cgState.cgMap.编号上限 || 2;
-            const n = 1 + Math.floor(Math.random() * max);
-            const url = imgUrl(info.角色, info.形态, info.分类, info.场景, n);
-            img.dataset.cgSrc = url;
-            img.src = url;
-          }
-        }
-      });
-    }
-  } catch {
-    // ignore
-  }
-}
+const resolveScanRoot = (doc, root) => (root && typeof root.querySelectorAll === 'function' ? root : (doc?.getElementById('chat') || null));
 
-export async function scanCgCardCache() {
+export function bindCardHandlers(root = null) {
   try {
-    const doc = getHostDoc();
-    if (!doc) return;
-    const imgs = doc.querySelectorAll('.cg-card img[data-cg-src]');
-    for (const node of imgs) {
+    resolveScanRoot(getHostDoc(), root)?.querySelectorAll('.cg-card img[data-cg-src]').forEach((node) => {
       const img = /** @type {HTMLImageElement} */ (node);
-      const url = img.dataset.cgSrc;
-      if (!url || url.startsWith('data:')) continue;
-      cgImgOnLoad(img);
-      const cached = await getCgCached(url);
-      if (cached && img.src !== cached) img.src = cached;
-    }
-  } catch {
-    // ignore
-  }
+      prepareCardImg(img);
+      if (img.complete && img.dataset.cgHydrated !== '1') void cgImgOnLoad(img);
+    });
+  } catch { /* ignore */ }
 }
 
-function picCardHtml(path) {
-  const info = picCardInfo(path);
-  const url = imgUrl(info.角色, info.形态, info.分类, info.场景, info.编号);
-  return `<div class="cg-card">
-  <div class="cg-card-bar">
-    <span class="cg-card-label"><i class="fa-solid fa-image"></i> 插图</span>
-    <span class="cg-card-spacer"></span>
-    <button class="cg-card-open" title="打开图鉴"><i class="fa-solid fa-images"></i> 图鉴</button>
-    <button class="cg-card-switch" title="切换"><i class="fa-solid fa-arrows-rotate"></i></button>
-  </div>
-  <img src="${escHtml(url)}" data-cg-src="${escHtml(url)}" loading="lazy">
-</div>`;
+export async function scanCgCardCache(root = null) {
+  try {
+    const targetRoot = resolveScanRoot(getHostDoc(), root);
+    if (!targetRoot) return;
+    for (const node of targetRoot.querySelectorAll('.cg-card img[data-cg-src]')) {
+      await hydrateCgCardImg(/** @type {HTMLImageElement} */ (node));
+    }
+  } catch { /* ignore */ }
 }
 
 function buildCardEl(doc, path) {
+  const info = picCardInfo(path);
+  const url = imgUrl(info.角色, info.形态, info.分类, info.场景, info.编号);
   const cardEl = doc.createElement('div');
-  cardEl.innerHTML = picCardHtml(path);
-  cardEl.querySelectorAll('.cg-card-open').forEach((b) => {
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); uiHooks.openCGGallery(resolveCardChar(b)); });
-  });
-  cardEl.querySelectorAll('.cg-card-switch').forEach((b) => {
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); cgSwitchImg(/** @type {HTMLElement} */ (b)); });
-  });
-  cardEl.querySelectorAll('.cg-card img').forEach((node) => {
-    const img = /** @type {HTMLImageElement} */ (node);
-    img.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openCGFull(img); });
-    img.addEventListener('load', () => cgImgOnLoad(img));
-    if (img.complete) cgImgOnLoad(img);
-  });
+  cardEl.innerHTML = `<div class="cg-card"><div class="cg-card-bar"><span class="cg-card-label"><i class="fa-solid fa-image"></i> 插图</span><span class="cg-card-spacer"></span><button class="cg-card-open" title="打开图鉴"><i class="fa-solid fa-images"></i> 图鉴</button><button class="cg-card-switch" title="切换"><i class="fa-solid fa-arrows-rotate"></i></button></div><img src="${escHtml(url)}" data-cg-src="${escHtml(url)}" loading="lazy" decoding="async"></div>`;
   return cardEl;
 }
 
-export function renderPicCards() {
+export function renderPicCards(root = null) {
   try {
     const doc = getHostDoc();
-    if (!doc || !doc.body) return;
-    doc.querySelectorAll('pic').forEach((el) => {
-      const path = (el.textContent || '').trim();
-      const card = buildCardEl(doc, path);
-      if (el.parentNode) el.parentNode.replaceChild(card, el);
+    const targetRoot = resolveScanRoot(doc, root);
+    if (!doc || !targetRoot) return;
+    targetRoot.querySelectorAll('pic').forEach((el) => {
+      if (!el.closest('pre, code, textarea, .cg-card') && el.parentNode) {
+        el.parentNode.replaceChild(buildCardEl(doc, (el.textContent || '').trim()), el);
+      }
     });
-
-    const walker = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */, {
+    if (!(targetRoot.textContent || '').toLowerCase().includes('<pic')) return;
+    const walker = doc.createTreeWalker(targetRoot, 4, {
       acceptNode(n) {
-        return n.nodeValue && /<pic>[\s\S]*?<\/pic>/i.test(n.nodeValue) ? 1 : 2;
+        if (!n.nodeValue || !/<pic>[\s\S]*?<\/pic>/i.test(n.nodeValue)) return 2;
+        const p = asElement(n.parentNode);
+        return p?.closest('pre, code, textarea, .cg-card') ? 2 : 1;
       },
     });
     const targets = [];
     while (walker.nextNode()) targets.push(walker.currentNode);
     for (const node of targets) {
       const frag = doc.createDocumentFragment();
-      const parts = String(node.nodeValue || '').split(/(<pic>[\s\S]*?<\/pic>)/gi);
-      for (const part of parts) {
+      for (const part of String(node.nodeValue || '').split(/(<pic>[\s\S]*?<\/pic>)/gi)) {
         const m = /^<pic>([\s\S]*?)<\/pic>$/i.exec(part);
         if (m) frag.appendChild(buildCardEl(doc, m[1]));
         else if (part) frag.appendChild(doc.createTextNode(part));
       }
       if (node.parentNode) node.parentNode.replaceChild(frag, node);
     }
-  } catch {
-    // ignore
+  } catch { /* ignore */ }
+}
+
+function collectDirtyCgFloors(records, dirtySet) {
+  for (const rec of records || []) {
+    const targetEl = asElement(rec.target);
+    if (targetEl?.closest('.cg-card')) continue;
+    for (const node of rec.addedNodes || []) {
+      const el = asElement(node);
+      if (!el) { const mes = targetEl?.closest('.mes'); if (mes) dirtySet.add(mes); continue; }
+      if (el.matches('.cg-card') || el.closest('.cg-card')) continue;
+      if (el.matches('.mes')) { dirtySet.add(el); continue; }
+      const closestMes = el.closest('.mes');
+      if (closestMes) { dirtySet.add(closestMes); continue; }
+      el.querySelectorAll?.('.mes').forEach((m) => dirtySet.add(m));
+    }
   }
+}
+
+function bindHostEv(disposables, evName, handler) {
+  const eventOnFn = resolveApiFn('eventOn');
+  const eventOffFn = resolveApiFn('eventRemoveListener');
+  if (!eventOnFn || !evName) return;
+  try {
+    const sub = eventOnFn(evName, handler);
+    disposables.add(() => {
+      try { if (sub?.stop) sub.stop(); else if (eventOffFn) eventOffFn(evName, handler); } catch { /* ignore */ }
+    });
+  } catch { /* ignore */ }
+}
+
+function handleCgHostClick(e) {
+  const target = asElement(e.target);
+  if (!target) return;
+  const openBtn = target.closest('.cg-card-open');
+  if (openBtn) { e.preventDefault(); e.stopPropagation(); uiHooks.openCGGallery(resolveCardChar(openBtn)); return; }
+  const swBtn = /** @type {HTMLElement | null} */ (target.closest('.cg-card-switch'));
+  if (swBtn) { e.preventDefault(); e.stopPropagation(); cgSwitchImg(swBtn); return; }
+  const cardImg = /** @type {HTMLImageElement | null} */ (target.closest('.cg-card img'));
+  if (cardImg) { e.preventDefault(); e.stopPropagation(); openCGFull(cardImg); }
 }
 
 export function initCgHostObservers(disposables) {
@@ -324,69 +300,80 @@ export function initCgHostObservers(disposables) {
   const hw = getHostWin();
   if (!doc || !doc.body) return;
 
-  disposables.listen(doc, 'click', (e) => {
-    const target = asElement(e.target);
-    if (!target) return;
-    const openBtn = target.closest('.cg-card-open');
-    if (openBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      uiHooks.openCGGallery(resolveCardChar(openBtn));
-      return;
-    }
-    const swBtn = /** @type {HTMLElement | null} */ (target.closest('.cg-card-switch'));
-    if (swBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      cgSwitchImg(swBtn);
-      return;
-    }
-    const cardImg = /** @type {HTMLImageElement | null} */ (target.closest('.cg-card img'));
-    if (cardImg) {
-      e.preventDefault();
-      e.stopPropagation();
-      openCGFull(cardImg);
-    }
-  });
+  disposables.listen(doc, 'click', handleCgHostClick);
+  disposables.listen(doc, 'load', (e) => {
+    const t = e.target;
+    if (isImgElement(t) && t.closest('.cg-card') && t.dataset?.cgSrc) void cgImgOnLoad(t);
+  }, true);
 
-  disposables.listen(
-    doc,
-    'load',
-    (e) => {
-      const t = e.target;
-      if (
-        isImgElement(t) &&
-        t.closest('.cg-card') &&
-        t.dataset?.cgSrc
-      ) {
-        cgImgOnLoad(t);
-      }
-    },
-    true
-  );
-
-  const runAll = () => {
-    renderPicCards();
-    bindCardHandlers();
-    scanCgCardCache();
+  let chatObs = null, picTimer = null, chatTimer = null, isMutatingDom = false;
+  const dirtyMesSet = new Set();
+  const processScope = (scopeEl) => {
+    if (!scopeEl) return;
+    isMutatingDom = true;
+    try { renderPicCards(scopeEl); } finally { chatObs?.takeRecords?.(); isMutatingDom = false; }
+    void scanCgCardCache(scopeEl);
   };
-  let picTimer = null;
+  const scheduleFloorFlush = (delayMs = 300) => {
+    if (picTimer) clearTimeout(picTimer);
+    picTimer = setTimeout(() => {
+      picTimer = null;
+      if (!dirtyMesSet.size) return;
+      const floors = Array.from(dirtyMesSet).filter((el) => el.isConnected !== false);
+      dirtyMesSet.clear();
+      floors.forEach(processScope);
+    }, delayMs);
+  };
+  const scanChatRoot = () => {
+    const chatEl = doc.getElementById('chat');
+    if (chatEl) { dirtyMesSet.clear(); processScope(chatEl); }
+  };
+
   const MO = hw?.MutationObserver || globalThis.MutationObserver;
   if (MO) {
-    const obs = new MO(() => {
-      if (picTimer) clearTimeout(picTimer);
-      picTimer = setTimeout(runAll, 300);
-    });
-    obs.observe(doc.body, { childList: true, subtree: true, characterData: true });
-    disposables.add(() => {
-      if (picTimer) clearTimeout(picTimer);
-      obs.disconnect();
-    });
+    const mountChatObs = (chatEl) => {
+      chatObs = new MO((records) => {
+        if (isMutatingDom) return;
+        collectDirtyCgFloors(records, dirtyMesSet);
+        if (dirtyMesSet.size > 0) scheduleFloorFlush(300);
+      });
+      chatObs.observe(chatEl, { childList: true, subtree: true });
+    };
+    const initialChat = doc.getElementById('chat');
+    if (initialChat) mountChatObs(initialChat);
+    else {
+      chatObs = new MO(() => {
+        const chatEl = doc.getElementById('chat');
+        if (!chatEl) return;
+        chatObs.disconnect(); chatObs = null;
+        mountChatObs(chatEl);
+        scanChatRoot();
+      });
+      chatObs.observe(doc.body, { childList: true, subtree: true });
+    }
+    disposables.add(() => { chatObs?.disconnect(); chatObs = null; });
   }
-  const t1 = setTimeout(runAll, 900);
-  const iv = setInterval(runAll, 6000);
-  disposables.add(() => {
-    clearTimeout(t1);
-    clearInterval(iv);
+
+  const te = hw?.tavern_events || globalThis.tavern_events;
+  bindHostEv(disposables, te?.CHAT_CHANGED || 'chat_id_changed', () => {
+    if (chatTimer) clearTimeout(chatTimer);
+    chatTimer = setTimeout(() => { chatTimer = null; scanChatRoot(); }, 180);
   });
+  const queueLatestFloors = () => {
+    const floors = doc.getElementById('chat')?.querySelectorAll('.mes');
+    if (!floors?.length) return;
+    dirtyMesSet.add(floors[floors.length - 1]);
+    if (floors.length > 1) dirtyMesSet.add(floors[floors.length - 2]);
+    scheduleFloorFlush(120);
+  };
+  bindHostEv(disposables, te?.MESSAGE_RECEIVED || 'message_received', queueLatestFloors);
+  bindHostEv(disposables, te?.GENERATION_ENDED || 'generation_ended', queueLatestFloors);
+
+  const onCacheReady = () => { void scanCgCardCache(doc.getElementById('chat')); };
+  if (hw?.addEventListener) {
+    disposables.listen(hw, 'wuwa:cg-cache-ready', onCacheReady);
+    disposables.listen(hw, 'fx-assets-ready', onCacheReady);
+  }
+  const t1 = setTimeout(scanChatRoot, 900);
+  disposables.add(() => { clearTimeout(t1); clearTimeout(picTimer); clearTimeout(chatTimer); dirtyMesSet.clear(); });
 }

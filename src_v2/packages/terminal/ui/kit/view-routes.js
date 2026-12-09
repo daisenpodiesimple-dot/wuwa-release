@@ -3,7 +3,6 @@
  * @description 终端声明式视图路由注册表与顶栏按钮映射（接入 shell-router 与 shell-header）
  */
 
-import { getJQ } from '../../core/host-env.js';
 import { uiState, uiHooks } from '../../core/state.js';
 import { getDisplayName } from '../../core/time-quote.js';
 import { getRouteDef, registerRoute, resolveRouteFromUiState } from '../shell/shell-router.js';
@@ -16,7 +15,7 @@ export const OVERLAY_VIEW_MAP = {
   'set-forum': { id: 'fx-view-set-forum', title: '论坛设置' },
   'set-bounty': { id: 'fx-view-set-bounty', title: '委托设置' },
   'set-oracle': { id: 'fx-view-set-oracle', title: '神鱼设置' },
-  'set-radio': { id: 'fx-view-set-radio', title: '先约电台' },
+  'set-radio': { id: 'fx-view-set-radio', title: '电台设置' },
   transfer: { id: 'fx-view-transfer', title: '转账' },
   redpacket: { id: 'fx-view-redpacket', title: '发红包' },
   'rp-detail': { id: 'fx-view-rp-detail', title: '红包详情', panelCls: 'fx-rp-detail-hdr' },
@@ -102,11 +101,14 @@ const BASE_ROUTE_DEFS = [
   },
   {
     id: 'radio:main', aliases: ['radio'], domId: 'fx-view-radio', kind: 'fullscreen', rootTab: 'discover',
-    title: '先约电台', depth: 1, fullscreen: true, showTabs: false, hdrBtns: ['#fx-back-btn'],
-    onEnter: ({ params }) => uiHooks.openRadioView?.(params?.source || 'discover'),
-    onExit: ({ immediate }) => {
+    title: '先约电台',
+    getTitle: () => uiHooks.getRadioHeaderTitle?.() || '先约电台',
+    getActions: () => uiHooks.getRadioHeaderActions?.() || [],
+    depth: 1, fullscreen: true, showTabs: false, hdrBtns: ['#fx-back-btn'],
+    onEnter: ({ params, reason }) => uiHooks.openRadioView?.({ ...(params || {}), source: params?.source || 'discover', reason, fromRouter: true }),
+    onExit: ({ immediate, reason }) => {
       if (immediate) uiHooks.closeRadioSettingsOverlay?.({ immediate: true });
-      uiHooks.closeRadioIfOpen?.('back');
+      uiHooks.closeRadioIfOpen?.(immediate ? { viaBack: true, immediate: true } : (reason === 'minimize' ? 'minimize' : 'back'));
     },
     onBack: () => Boolean(uiHooks.handleRadioBack?.()),
   },
@@ -130,9 +132,6 @@ export function ensureTerminalRoutesRegistered(regFn = registerRoute) {
       depth: ({ uiState: st }) => (hasDiscoverChatReturn(st) ? 3 : 2) + (st.overlayReturnView ? 1 : 0),
       showTabs: false,
       hdrBtns: ['#fx-back-btn'],
-      onEnter: key === 'set-radio'
-        ? () => { const p$ = getJQ(); if (p$) p$('#fx-view-set-radio').removeClass('is-radio-overlay'); }
-        : null,
     });
   }
 }
@@ -154,6 +153,7 @@ export function resolveTargetViewConfig() {
     inNarrowHeader: Boolean(def.inNarrowHeader),
     showTabs: Boolean(def.showTabs),
     hdrBtns: def.hdrBtns || [],
+    actions: typeof def.getActions === 'function' ? def.getActions() : def.actions,
     searchPair: def.searchPair || undefined,
     onRender: def.onRender || undefined,
   };

@@ -12,16 +12,21 @@ import {
 } from '../data/cg-embedded-map.js';
 import {
   getHostDoc,
+  getHostWin,
   safeLocalStorage,
   notify,
 } from './host-env.js';
 import { uiHooks } from './state.js';
 import { openIdbStore } from './services/idb-kit.js';
-import { fetchBlob } from './services/http-cache.js';
+import { createManagedBlobUrlPool, fetchBlob } from './services/http-cache.js';
+import { registerRuntimeResettable } from './services/store-kit.js';
 
-const CG_IMG_MEM_LIMIT = 30;
+const CG_IMG_MEM_LIMIT = 48;
 const cgImgStore = openIdbStore({ dbName: CG_DB_NAME, version: 1, storeName: CG_DB_STORE });
-const imgMem = new Map();
+const cgBlobPool = createManagedBlobUrlPool();
+const cgInflight = new Map();
+let cgCacheGen = 0;
+let unregCgReset = null;
 
 export const cgState = {
   cgMap: EMBEDDED_CG_MAP,
@@ -42,14 +47,65 @@ export const cgState = {
   })(),
 };
 
-function cgMemSet(key, val) {
-  if (imgMem.has(key)) imgMem.delete(key);
-  imgMem.set(key, val);
-  while (imgMem.size > CG_IMG_MEM_LIMIT) {
-    const oldest = imgMem.keys().next().value;
-    if (oldest === undefined) break;
-    imgMem.delete(oldest);
+function unregisterCgReset() {
+  if (unregCgReset) {
+    const fn = unregCgReset;
+    unregCgReset = null;
+    fn();
   }
+}
+
+export function disposeCgCache() {
+  cgCacheGen++;
+  cgInflight.clear();
+  cgBlobPool.revokeAll();
+  unregisterCgReset();
+}
+
+function ensureCgResetRegistered() {
+  if (!unregCgReset) {
+    unregCgReset = registerRuntimeResettable('terminal:cg-cache', disposeCgCache, { scope: 'teardown' });
+  }
+}
+
+function touchPoolLru(key) {
+  const val = cgBlobPool.map.get(key);
+  if (!val) return '';
+  cgBlobPool.map.delete(key);
+  cgBlobPool.map.set(key, val);
+  return val;
+}
+
+function cgPoolSet(key, blob, gen = cgCacheGen) {
+  if (gen !== cgCacheGen || !blob) return '';
+  ensureCgResetRegistered();
+  const url = cgBlobPool.create(key, blob);
+  while (cgBlobPool.map.size > CG_IMG_MEM_LIMIT) {
+    const oldest = cgBlobPool.map.keys().next().value;
+    if (oldest === undefined) break;
+    cgBlobPool.revoke(oldest);
+  }
+  return url;
+}
+
+async function dataUrlToBlob(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
+  const hw = getHostWin();
+  const fetchFn = typeof hw?.fetch === 'function' ? hw.fetch.bind(hw) : typeof fetch === 'function' ? fetch : null;
+  if (fetchFn) {
+    try {
+      const res = await fetchFn(dataUrl);
+      if (res?.ok && typeof res.blob === 'function') {
+        const blob = await res.blob();
+        if (typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0) return blob;
+      }
+    } catch { /* fallback below when fetch is mocked in tests */ }
+  }
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
+  if (!m || typeof Blob === 'undefined') return null;
+  const mime = m[1] || 'image/png';
+  if (m[2] && typeof Buffer !== 'undefined') return new Blob([Buffer.from(m[3], 'base64')], { type: mime });
+  return null;
 }
 
 export function cacheEpoch() {
@@ -67,15 +123,20 @@ export function openCgImgDB() {
 
 export async function getCgCached(url) {
   try {
+    const gen = cgCacheGen;
     const key = `${cacheEpoch()}:${url}`;
-    if (imgMem.has(key)) {
-      const hit = imgMem.get(key);
-      cgMemSet(key, hit);
-      return hit;
-    }
+    if (cgBlobPool.has(key)) return touchPoolLru(key);
     const v = await cgImgStore.get(key);
-    if (typeof v === 'string') {
-      cgMemSet(key, v);
+    if (gen !== cgCacheGen) return null;
+    if (typeof Blob !== 'undefined' && v instanceof Blob) {
+      return cgPoolSet(key, v, gen) || null;
+    }
+    if (typeof v === 'string' && v) {
+      if (v.startsWith('data:')) {
+        const blob = await dataUrlToBlob(v);
+        if (gen !== cgCacheGen) return null;
+        if (blob) return cgPoolSet(key, blob, gen) || v;
+      }
       return v;
     }
     return null;
@@ -84,30 +145,38 @@ export async function getCgCached(url) {
   }
 }
 
-function blobToDataUrl(blob) {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.addEventListener('load', () => res(String(r.result || '')));
-    r.addEventListener('error', () => rej(r.error));
-    r.readAsDataURL(blob);
+async function downloadAndStoreCg(url, key, opts = {}) {
+  const gen = cgCacheGen;
+  const cached = await getCgCached(url);
+  if (cached) return cached;
+  const ep = cacheEpoch();
+  const fetchUrl = ep > 0 ? `${url}${url.includes('?') ? '&' : '?'}cb=${ep}` : url;
+  const blob = await fetchBlob(fetchUrl, {
+    timeoutMs: opts.timeoutMs ?? 15000,
+    cache: 'default',
+    signal: opts.signal,
+    onProgress: opts.onProgress,
+  });
+  if (gen !== cgCacheGen || !(blob instanceof Blob) || blob.size === 0) return null;
+  await cgImgStore.put(key, blob);
+  return cgPoolSet(key, blob, gen) || null;
+}
+
+function runSharedCgFetch(url, opts = {}) {
+  const key = `${cacheEpoch()}:${url}`;
+  const canShare = !opts.signal && !opts.onProgress;
+  if (canShare && cgInflight.has(key)) return cgInflight.get(key);
+  const task = downloadAndStoreCg(url, key, opts);
+  if (!canShare) return task;
+  cgInflight.set(key, task);
+  return task.finally(() => {
+    if (cgInflight.get(key) === task) cgInflight.delete(key);
   });
 }
 
 export async function fetchAndCacheCg(url, opts = {}) {
   try {
-    const cached = await getCgCached(url);
-    if (cached) return cached;
-    const key = `${cacheEpoch()}:${url}`;
-    const blob = await fetchBlob(url, {
-      timeoutMs: opts.timeoutMs ?? 15000,
-      cache: 'no-cache',
-      signal: opts.signal,
-      onProgress: opts.onProgress,
-    });
-    const dataUrl = await blobToDataUrl(blob);
-    await cgImgStore.put(key, dataUrl);
-    cgMemSet(key, dataUrl);
-    return dataUrl;
+    return (await runSharedCgFetch(url, opts)) || url;
   } catch {
     return url;
   }
@@ -115,32 +184,17 @@ export async function fetchAndCacheCg(url, opts = {}) {
 
 export async function preloadCgUrl(url, opts = {}) {
   try {
-    if (await getCgCached(url)) return;
-    const cbUrl = `${url}${url.includes('?') ? '&' : '?'}cb=${cacheEpoch()}`;
-    const blob = await fetchBlob(cbUrl, {
-      timeoutMs: opts.timeoutMs ?? 15000,
-      cache: 'reload',
-      signal: opts.signal,
-      onProgress: opts.onProgress,
-    });
-    const dataUrl = await blobToDataUrl(blob);
-    const key = `${cacheEpoch()}:${url}`;
-    await cgImgStore.put(key, dataUrl);
-    cgMemSet(key, dataUrl);
+    await runSharedCgFetch(url, opts);
   } catch {
     // ignore
   }
 }
 
 export function cacheCgBlobData(url, blob) {
+  if (!url || !blob) return;
   const key = `${cacheEpoch()}:${url}`;
-  blobToDataUrl(blob)
-    .then((dataUrl) => {
-      if (!dataUrl) return;
-      cgMemSet(key, dataUrl);
-      void cgImgStore.put(key, dataUrl);
-    })
-    .catch(() => {});
+  cgPoolSet(key, blob);
+  void cgImgStore.put(key, blob).catch(() => {});
 }
 
 export async function clearCgImgCache() {
@@ -149,7 +203,7 @@ export async function clearCgImgCache() {
   } catch {
     // ignore
   }
-  imgMem.clear();
+  disposeCgCache();
   try {
     await cgImgStore.clear();
   } catch {

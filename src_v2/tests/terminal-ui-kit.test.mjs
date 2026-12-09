@@ -309,7 +309,7 @@ test('avatar-media & list-widgets: safe HTML without inline events', async () =>
 });
 
 test('overlay.js facade & drag-tabs-helper.js compatibility exports', async () => {
-  await withDomEnv(({ panel }) => {
+  await withDomEnv(async ({ panel }) => {
     assert.equal(typeof overlayFacade.CLOSE_X_SVG, 'string'); assert.equal(typeof dragTabsHelper.openFxModal, 'function');
     assert.equal(typeof dragTabsHelper.bindHorizontalDragScroll, 'function'); assert.equal(typeof dragTabsHelper.bindMemberSearch, 'function');
     assert.equal('closeHdrPopover' in dragTabsHelper, false);
@@ -327,10 +327,32 @@ test('overlay.js facade & drag-tabs-helper.js compatibility exports', async () =
     assert.ok($dm?.length); assert.equal(overlayFacade.hasAnyOpenOverlay(), true); overlayFacade.closeFxModal('#dyn1', { remove: true });
 
     let q = '';
-    overlayFacade.bindToggleSearchBar({ btnSel: '#srch-btn', barSel: '#srch-bar', inputSel: '#srch-in', clearSel: '#srch-clr', onSearch: (v) => { q = v; } });
+    const calls = [];
+    const srchIn = panel.querySelector('#srch-in');
+    const srchClr = panel.querySelector('#srch-clr');
+    overlayFacade.bindToggleSearchBar({ btnSel: '#srch-btn', barSel: '#srch-bar', inputSel: '#srch-in', clearSel: '#srch-clr', disposables: store, onSearch: (v) => { q = v; calls.push(v); } });
     panel.querySelector('#srch-btn').dispatchEvent({ type: 'click', bubbles: true }); assert.equal(panel.querySelector('#srch-bar').classList.contains('is-open'), true);
-    panel.querySelector('#srch-in').value = '忌炎'; panel.querySelector('#srch-in').dispatchEvent({ type: 'input', bubbles: true });
-    assert.equal(q, '忌炎'); store.dispose();
+
+    srchIn.value = '忌炎'; srchIn.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(q, ''); assert.deepEqual(calls, []);
+    await new Promise((r) => setTimeout(r, 180));
+    assert.equal(q, '忌炎'); assert.deepEqual(calls, ['忌炎']);
+
+    srchIn.value = '长离'; srchIn.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(q, '忌炎'); assert.deepEqual(calls, ['忌炎']);
+    srchIn.value = ''; srchIn.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(q, ''); assert.deepEqual(calls, ['忌炎', '']);
+
+    srchIn.value = '今汐'; srchIn.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(q, ''); assert.deepEqual(calls, ['忌炎', '']);
+    srchIn.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
+    assert.equal(q, '今汐'); assert.deepEqual(calls, ['忌炎', '', '今汐']);
+
+    srchIn.value = '守岸人'; srchIn.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(q, '今汐'); assert.deepEqual(calls, ['忌炎', '', '今汐']);
+    srchClr.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(srchIn.value, ''); assert.equal(q, ''); assert.deepEqual(calls, ['忌炎', '', '今汐', '']);
+    store.dispose();
   });
 });
 

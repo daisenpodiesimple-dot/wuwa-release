@@ -15,6 +15,7 @@ import {
   updateCacheStatus,
 } from '../core/portrait-db.js';
 import { disposePortraitCache } from '../core/portrait-pool-edges.js';
+import { invalidateTabSignature } from '../core/render-signatures.js';
 
 export function renderCustomCharPanel(name) {
   const panel = byId('custom-char-panel');
@@ -208,6 +209,8 @@ export async function resetAllSettingsBtn(e) {
   state.customPortraitCache = {};
   state.customPortraitConfig = {};
   state.customAddedPortraits = {};
+  state.tabRendered['page-chars'] = false;
+  invalidateTabSignature('page-chars');
   saveSettings();
   renderCustomPortraitList();
   await updateCacheStatus();

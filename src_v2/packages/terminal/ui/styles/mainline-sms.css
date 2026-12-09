@@ -35,8 +35,9 @@
   margin: 12px 0; max-width: 440px; border-radius: 14px;
   background: var(--fxs-bg); border: 1px solid var(--fxs-border);
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); overflow: hidden;
-  font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--fxs-text); text-shadow: none !important;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--fxs-text); --shadowWidth: 0; --SmartThemeShadowColor: transparent; text-shadow: none !important;
 }
+.fx-inline-sms-card :is(div, span, p, a, i, b, em, strong, small, button) { text-shadow: none !important; }
 .fx-inline-sms-card[data-fx-theme="dark"] {
   --fxs-bg: #1e222b;
   --fxs-head: #171a21;

@@ -32,29 +32,11 @@
   .scene[data-view="region"] .chapter .node-plate .node-ver-tag,
   .scene[data-view="region"] .chapter .node-plate .node-icon-svg { display: none; }
 
-  .scene[data-view="region"] .column,
-  .scene[data-view="region"] .act-subcol {
-    flex: none;
-    width: 100%;
-    height: auto;
-    padding-left: 26px;
-    position: relative;
-  }
-  .scene[data-view="region"] .region-divider-col {
-    position: relative;
-    flex: none;
-    width: 100%;
-    padding: 4px 0 2px 26px;
-  }
+  .scene[data-view="region"] .column { flex: none; width: 100%; height: auto; padding-left: 26px; position: relative; }
+  .scene[data-view="region"] .region-divider-col { position: relative; flex: none; width: 100%; padding: 4px 0 2px 26px; }
   .scene[data-view="region"] .region-divider-col::before {
-    content: "";
-    position: absolute;
-    top: calc(var(--m-gap, 10px) * -1);
-    bottom: 0;
-    left: 12px;
-    width: 2px;
-    background: var(--gold-accent);
-    pointer-events: none;
+    content: ""; position: absolute; top: calc(var(--m-gap, 10px) * -1); bottom: 0; left: 12px; width: 2px;
+    background: var(--gold-accent); pointer-events: none;
   }
   .scene[data-view="region"] .region-divider-col:first-child::before { top: calc(50% + 9px); }
   .scene[data-view="region"] .region-divider-col.is-state-done::before { background: var(--done-line); }
@@ -97,8 +79,7 @@
     border-top-style: dashed;
   }
   /* 主线竖轴：按圆点中心(50%)拆分为上半段(::before)与下半段(::after)，完成绿线精准接至下一节点圆心 */
-  .scene[data-view="region"] .column::before,
-  .scene[data-view="region"] .act-subcol::before {
+  .scene[data-view="region"] .column::before {
     content: "";
     position: absolute;
     top: calc(var(--m-gap, 10px) * -1);
@@ -110,8 +91,7 @@
     background: var(--gold-accent);
     pointer-events: none;
   }
-  .scene[data-view="region"] .column::after,
-  .scene[data-view="region"] .act-subcol::after {
+  .scene[data-view="region"] .column::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -138,24 +118,17 @@
   .scene[data-view="region"] .rail > .column:first-child::before { display: none; }
   .scene[data-view="region"] .rail > .column:last-child::after { display: none; }
   .scene[data-view="region"] .column.is-state-future::before,
-  .scene[data-view="region"] .act-subcol.is-state-future::before,
   .scene[data-view="region"] .column.is-state-future::after,
-  .scene[data-view="region"] .act-subcol.is-state-future::after,
   .scene[data-view="region"] .branch-anchor-col.is-state-future::before {
     background: none;
     border-top: 0;
     border-left: 2px dashed var(--future-line);
   }
   .scene[data-view="region"] .column.is-state-done::before,
-  .scene[data-view="region"] .act-subcol.is-state-done::before,
   .scene[data-view="region"] .column[data-prev-done="true"]::before,
-  .scene[data-view="region"] .act-subcol[data-prev-done="true"]::before,
   .scene[data-view="region"] .is-state-done + .column::before,
-  .scene[data-view="region"] .is-state-done + .act-subcol::before,
   .scene[data-view="region"] .branch-anchor-col.is-state-done + .column::before,
-  .scene[data-view="region"] .branch-anchor-col.is-state-done + .act-subcol::before,
   .scene[data-view="region"] .column.is-state-done::after,
-  .scene[data-view="region"] .act-subcol.is-state-done::after,
   .scene[data-view="region"] .branch-anchor-col.is-state-done::before {
     background: var(--done-line);
     border-left: 0;
@@ -317,27 +290,27 @@
   }
 
   /* 移动端四态外框 */
-  .scene[data-view="region"] :is(.column, .act-subcol):is(.is-state-current, .is-state-postscript) > .tile,
+  .scene[data-view="region"] .column:is(.is-state-current, .is-state-postscript) > .tile,
   .scene[data-view="region"] .branch-node.is-state-current,
   .scene[data-view="region"] .tile.is-tracked {
     border: 2px solid var(--current-border);
     box-shadow: 0 0 0 3px var(--current-halo-soft), var(--card-shadow);
     opacity: 1;
   }
-  .scene[data-view="region"] :is(.column, .act-subcol).is-state-postscript > .tile {
+  .scene[data-view="region"] .column.is-state-postscript > .tile {
     box-shadow: 0 0 0 2px var(--current-halo-soft), 0 0 0 4px rgba(114, 194, 212, 0.16), var(--card-shadow);
   }
-  .scene[data-view="region"] :is(.column, .act-subcol).is-state-bookmarked > .tile { border: 1.5px solid var(--postscript-border); }
-  .scene[data-view="region"] :is(.column, .act-subcol).is-state-done > .tile,
+  .scene[data-view="region"] .column.is-state-bookmarked > .tile { border: 1.5px solid var(--postscript-border); }
+  .scene[data-view="region"] .column.is-state-done > .tile,
   .scene[data-view="region"] .branch-node.is-state-done { opacity: 0.88; }
-  .scene[data-view="region"] :is(.column, .act-subcol).is-state-future > .tile,
+  .scene[data-view="region"] .column.is-state-future > .tile,
   .scene[data-view="region"] .branch-node.is-state-future {
     opacity: 0.56;
     border-style: dashed;
     border-color: var(--future-border);
     box-shadow: none;
   }
-  .scene[data-theme="light"][data-view="region"] :is(.column, .act-subcol).is-state-future > .tile,
+  .scene[data-theme="light"][data-view="region"] .column.is-state-future > .tile,
   .scene[data-theme="light"][data-view="region"] .branch-node.is-state-future { opacity: 0.62; }
   .scene[data-view="region"] .tile.picked {
     border-color: var(--gold-accent);
@@ -347,8 +320,6 @@
     border-color: var(--gold-strong);
     animation: min-locate-pulse 1.2s ease-out 1;
   }
-  .scene[data-view="region"] .version-group-expanded .act-subcol::before,
-  .scene[data-view="region"] .version-group-expanded .act-subcol::after,
   .scene[data-view="region"] .version-group-expanded .branch-anchor-col::before { left: 4px; }
   .scene[data-view="region"] .version-group-expanded .branch-anchor-col { padding-left: 40px; }
   .scene[data-view="region"] .foot-tools { display: none; }

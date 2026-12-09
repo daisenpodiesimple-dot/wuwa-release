@@ -4,11 +4,9 @@
  */
 
 import { openConfirmModal, openFormModal } from '../ui/edit-modal.js';
-import { state } from './state-settings.js';
-import { applyMvuEdit, getEditData } from './mvu-editors.js';
+import { applyMvuEdit, getEditData, injTip } from './mvu-service.js';
 
-const injTip = () => (state.isInjectionEnabled ? '提示词注入已开启：保存后将通知 AI' : '当前为静默调整，不会通知 AI');
-const plotSub = (prefix = '') => (prefix ? `${prefix} · ${injTip()}` : injTip());
+const plotSub = (prefix = '') => injTip(prefix);
 
 function mergeOptions(base, current) {
   const opts = [...base];

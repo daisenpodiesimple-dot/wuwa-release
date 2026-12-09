@@ -1,0 +1,204 @@
+/* ==========================================================================
+   03-portrait-stage.css — 零弹跳双层立绘舞台、交叉淡化与宽窄屏叠层适配
+   ========================================================================== */
+
+#page-chars { position: relative; touch-action: pan-y; overscroll-behavior-x: contain; }
+.tide-body-wrap { position: relative; isolation: isolate; }
+.tide-viewport { position: relative; z-index: 3; }
+
+.tide-body-wrap::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: var(--viewport-height, 380px);
+  z-index: -1; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 68% 58% at 50% 34%, var(--tab-glow, var(--accent-dim)) 0%, var(--accent-dim) 36%, transparent 74%);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tide-card.expanded.portrait-stage-on.char-has-portrait .tide-body-wrap::before,
+.tide-card.expanded.portrait-active .tide-body-wrap::before { opacity: 0.85; }
+
+.char-portrait-layer, .char-portrait-layer-prev, .char-portrait-slot {
+  position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: var(--viewport-height, 380px);
+  z-index: 1; pointer-events: none; will-change: opacity;
+  background-color: transparent; background-size: auto 100%; background-repeat: no-repeat; background-position: center top;
+  opacity: 0; transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.char-portrait-layer[data-edge-fade="1"], .char-portrait-layer-prev[data-edge-fade="1"], .char-portrait-slot[data-edge-fade="1"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, transparent var(--fade-end-left, 0%), #000 var(--fade-start-left, 0%), #000 var(--fade-start-right, 100%), transparent var(--fade-end-right, 100%), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, transparent var(--fade-end-left, 0%), #000 var(--fade-start-left, 0%), #000 var(--fade-start-right, 100%), transparent var(--fade-end-right, 100%), transparent 100%);
+}
+.char-portrait-layer-prev, .char-portrait-layer[data-slot] { z-index: 0; }
+
+.tide-card.expanded.portrait-stage-on.char-has-portrait .char-portrait-layer:not(.is-swapping):not(.is-entering):not([data-slot]),
+.tide-card.expanded.portrait-active .char-portrait-layer:not(.is-swapping):not(.is-entering):not([data-slot]),
+.tide-card.expanded.portrait-stage-on .char-portrait-layer[data-slot].is-visible,
+.tide-card.expanded.portrait-stage-on .char-portrait-layer[data-slot].is-active,
+.tide-card.expanded.portrait-stage-on .char-portrait-layer-prev.is-visible,
+.tide-card.expanded.portrait-stage-on .char-portrait-slot.is-visible { opacity: 1; }
+.tide-card.expanded.portrait-stage-on .char-portrait-layer[data-slot].is-visible,
+.tide-card.expanded.portrait-stage-on .char-portrait-layer[data-slot].is-active,
+.tide-card.expanded.portrait-stage-on .char-portrait-slot.is-visible { z-index: 1; }
+.char-portrait-layer.is-swapping, .char-portrait-layer.is-entering { opacity: 0 !important; }
+.tide-card:not(.expanded) .char-portrait-layer, .tide-card:not(.expanded) .char-portrait-layer-prev, .tide-card:not(.expanded) .char-portrait-slot { opacity: 0; }
+.tide-card.portrait-fit-width .char-portrait-layer, .tide-card.portrait-fit-width .char-portrait-layer-prev, .tide-card.portrait-fit-width .char-portrait-slot { background-size: 100% auto !important; background-position: center top; }
+
+/* 分层立绘遮罩：窄屏纵向渐变 scrim（头部清透、底部高对比），宽屏零压暗 */
+.tide-body-wrap::after {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: var(--viewport-height, 380px);
+  z-index: 2; pointer-events: none; opacity: 0; will-change: opacity;
+  background: linear-gradient(180deg, rgba(12, 19, 28, 0.14) 0%, rgba(12, 19, 28, 0.28) 34%, rgba(12, 19, 28, 0.78) 58%, rgba(12, 19, 28, 0.93) 100%);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sb-root.light-mode .tide-body-wrap::after {
+  background: linear-gradient(180deg, rgba(246, 243, 238, 0.10) 0%, rgba(246, 243, 238, 0.24) 34%, rgba(246, 243, 238, 0.84) 58%, rgba(246, 243, 238, 0.96) 100%);
+}
+
+/* 宽屏无立绘占位罗盘底纹 + 右侧渐隐竖分隔线 */
+.char-portrait-empty {
+  position: absolute; top: 0; bottom: auto; left: 0; width: 36%; height: var(--viewport-height, 380px); z-index: 0; pointer-events: none;
+  display: none; align-items: center; justify-content: center; opacity: 0;
+  background:
+    linear-gradient(to bottom, transparent 10%, var(--border-hairline) 30%, var(--border-mid) 50%, var(--border-hairline) 70%, transparent 90%) right center / 1px 86% no-repeat,
+    radial-gradient(circle at center, var(--tab-glow, transparent) 0%, transparent 62%);
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.char-portrait-empty:empty::before {
+  content: ""; position: absolute; width: 92px; height: 92px; border-radius: 50%;
+  border: 1px solid var(--border-mid); outline: 1px solid var(--border-soft); outline-offset: 22px;
+  background: radial-gradient(circle, var(--accent-dim) 0%, transparent 72%); opacity: 0.42;
+}
+.char-portrait-empty:empty::after {
+  content: ""; position: absolute; width: 30px; height: 30px; background: var(--accent-border, var(--ww-gold-line));
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); opacity: 0.48;
+}
+
+/* 窄屏零跳动留白 + 纯 CSS 祖先选择器控制叠字底衬（无 JS 正则改写）*/
+.char-portrait-content { position: relative; transition: opacity 240ms ease; }
+.char-portrait-content, .char-portrait-content * { text-shadow: none !important; }
+.char-portrait-spacer { display: none; height: 0; pointer-events: none; }
+.char-hero-header { transition: none !important; }
+.tide-card.portrait-stage-on.char-has-portrait .char-portrait-spacer,
+.tide-card.portrait-active .char-portrait-spacer { display: block; height: var(--portrait-ui-offset, 80px); }
+.tide-card.portrait-stage-on.char-has-portrait #page-chars:not(:has(.char-portrait-spacer)) .char-hero-header,
+.tide-card.portrait-active #page-chars:not(:has(.char-portrait-spacer)) .char-hero-header { padding-top: var(--portrait-ui-offset, 80px); }
+
+@container sb (max-width: 719px) {
+  .tide-card.expanded.portrait-stage-on.char-has-portrait:not(.portrait-focus) .tide-body-wrap::after,
+  .tide-card.expanded.portrait-active:not(.portrait-focus) .tide-body-wrap::after { opacity: clamp(0, calc(var(--portrait-overlay-opacity, 0.6) * 1.18), 1); }
+
+  .tide-card.portrait-stage-on.char-has-portrait :is(.char-card-box, .char-hero-split, .char-subtab-bar, .char-pill:not(.active), .char-att-badge, .char-pill-action, .char-tool-btn, #portrait-eye-btn, #portrait-switch-btn),
+  .tide-card.portrait-active :is(.char-card-box, .char-hero-split, .char-subtab-bar, .char-pill:not(.active), .char-att-badge, .char-pill-action, .char-tool-btn, #portrait-eye-btn, #portrait-switch-btn) {
+    background: rgba(15, 23, 32, 0.80); border-color: rgba(222, 200, 155, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 10px rgba(4, 9, 14, 0.24);
+  }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait :is(.char-card-box, .char-hero-split, .char-subtab-bar, .char-pill:not(.active), .char-att-badge, .char-pill-action, .char-tool-btn, #portrait-eye-btn, #portrait-switch-btn),
+  .sb-root.light-mode .tide-card.portrait-active :is(.char-card-box, .char-hero-split, .char-subtab-bar, .char-pill:not(.active), .char-att-badge, .char-pill-action, .char-tool-btn, #portrait-eye-btn, #portrait-switch-btn) {
+    background: rgba(250, 247, 240, 0.88); border-color: rgba(124, 94, 44, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 2px 10px rgba(38, 30, 16, 0.08);
+  }
+  .tide-card.portrait-stage-on.char-has-portrait :is(.char-subtab-btn.active, .char-pill.active, .char-rel-badge),
+  .tide-card.portrait-active :is(.char-subtab-btn.active, .char-pill.active, .char-rel-badge) {
+    background: color-mix(in srgb, var(--accent-color) 24%, rgba(15, 23, 32, 0.84));
+    border-color: color-mix(in srgb, var(--accent-color) 56%, transparent); color: var(--accent-bright);
+  }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait :is(.char-subtab-btn.active, .char-pill.active, .char-rel-badge),
+  .sb-root.light-mode .tide-card.portrait-active :is(.char-subtab-btn.active, .char-pill.active, .char-rel-badge) {
+    background: color-mix(in srgb, var(--accent-color) 14%, rgba(255, 255, 255, 0.94));
+    border-color: color-mix(in srgb, var(--accent-color) 46%, transparent); color: var(--accent-color);
+  }
+  .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-online, .tide-card.portrait-active .char-mini-pill.st-online {
+    background: color-mix(in srgb, #4ade80 24%, rgba(15, 23, 32, 0.84)); border-color: rgba(74, 222, 128, 0.36); color: #4ade80;
+  }
+  .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-sex, .tide-card.portrait-active .char-mini-pill.st-sex {
+    background: color-mix(in srgb, #f472b6 24%, rgba(15, 23, 32, 0.84)); border-color: rgba(244, 114, 182, 0.40); color: #f472b6;
+  }
+  .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-offline, .tide-card.portrait-active .char-mini-pill.st-offline {
+    background: rgba(15, 23, 32, 0.80); border-color: rgba(176, 192, 200, 0.24);
+  }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-online, .sb-root.light-mode .tide-card.portrait-active .char-mini-pill.st-online {
+    background: color-mix(in srgb, #16a34a 14%, rgba(250, 247, 240, 0.92)); border-color: rgba(21, 128, 61, 0.34); color: #15803d;
+  }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-sex, .sb-root.light-mode .tide-card.portrait-active .char-mini-pill.st-sex {
+    background: color-mix(in srgb, #be185d 14%, rgba(250, 247, 240, 0.92)); border-color: rgba(190, 24, 93, 0.34); color: #be185d;
+  }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait .char-mini-pill.st-offline, .sb-root.light-mode .tide-card.portrait-active .char-mini-pill.st-offline {
+    background: rgba(250, 247, 240, 0.88); border-color: rgba(124, 94, 44, 0.24);
+  }
+  .sb-root:not(.light-mode) .tide-card.portrait-stage-on.char-has-portrait :is(.char-psych-quote, .sc-content, .wb-list .val, .log-content),
+  .sb-root:not(.light-mode) .tide-card.portrait-active :is(.char-psych-quote, .sc-content, .wb-list .val, .log-content) { color: #f3efe4; }
+  .sb-root.light-mode .tide-card.portrait-stage-on.char-has-portrait :is(.sc-content, .log-content),
+  .sb-root.light-mode .tide-card.portrait-active :is(.sc-content, .log-content) { color: #1f2933; }
+}
+
+/* 专注看立绘与切图按钮 */
+.portrait-eye-btn, #portrait-eye-btn, .portrait-switch-btn, #portrait-switch-btn {
+  display: none; margin: 0 4px 6px 0; position: sticky; top: 4px; z-index: 6;
+  width: 30px; min-width: 30px; height: 30px; padding: 0; border-radius: 999px;
+  align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--ww-gold-bright);
+  background: rgba(15, 23, 32, 0.82); border: 1px solid var(--ww-gold-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(4, 9, 14, 0.28);
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 90ms ease;
+}
+.char-tool-btn.portrait-eye-btn, #portrait-eye-btn { display: none; }
+.tide-card.portrait-stage-on.char-has-portrait .char-tool-btn.portrait-eye-btn, .tide-card.portrait-stage-on.char-has-portrait #portrait-eye-btn,
+.tide-card.portrait-active .char-tool-btn.portrait-eye-btn, .tide-card.portrait-active #portrait-eye-btn { display: inline-flex; }
+.tide-card.portrait-stage-on.char-has-portrait .portrait-switch-btn.is-visible, .tide-card.portrait-stage-on.char-has-portrait #portrait-switch-btn.is-visible,
+.tide-card.portrait-active .portrait-switch-btn.is-visible, .tide-card.portrait-active #portrait-switch-btn.is-visible { display: inline-flex; }
+.portrait-eye-btn:hover, #portrait-eye-btn:hover, .portrait-switch-btn:hover, #portrait-switch-btn:hover {
+  color: var(--accent-bright); border-color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 20%, rgba(15, 23, 32, 0.88));
+}
+.portrait-eye-btn:active, #portrait-eye-btn:active, .portrait-switch-btn:active, #portrait-switch-btn:active { transform: scale(0.94); }
+.tide-card.portrait-focus .portrait-eye-btn, .tide-card.portrait-focus #portrait-eye-btn {
+  color: var(--accent-bright); border-color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 24%, rgba(15, 23, 32, 0.88));
+}
+.sb-root.light-mode .portrait-eye-btn, .sb-root.light-mode #portrait-eye-btn, .sb-root.light-mode .portrait-switch-btn, .sb-root.light-mode #portrait-switch-btn {
+  color: var(--accent-color); background: rgba(250, 247, 240, 0.92); border-color: rgba(124, 94, 44, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 2px 8px rgba(38, 30, 16, 0.10);
+}
+.sb-root.light-mode .portrait-eye-btn:hover, .sb-root.light-mode #portrait-eye-btn:hover,
+.sb-root.light-mode .portrait-switch-btn:hover, .sb-root.light-mode #portrait-switch-btn:hover,
+.sb-root.light-mode .tide-card.portrait-focus .portrait-eye-btn, .sb-root.light-mode .tide-card.portrait-focus #portrait-eye-btn {
+  color: var(--accent-color); border-color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 14%, rgba(255, 255, 255, 0.94));
+}
+.char-subtab-bar, .char-nav-shell, .char-scroll-nav { transition: opacity 240ms ease; }
+.tide-card.portrait-focus .char-portrait-content, .tide-card.portrait-focus .char-subtab-bar,
+.tide-card.portrait-focus .char-nav-shell, .tide-card.portrait-focus .char-scroll-nav { opacity: 0; pointer-events: none; }
+
+/* 宽屏左立绘右档案稳定舞台（>=720px：切换角色 0px 位移 + 零压暗遮罩）*/
+@container sb (min-width: 720px) {
+  .char-portrait-empty { display: flex; }
+  .tide-card.expanded.portrait-stage-on:not(.char-has-portrait):not(.portrait-active):not(.portrait-focus) .char-portrait-empty { opacity: 1; }
+  .tide-card.portrait-stage-on.char-has-portrait:not(.portrait-focus) .tide-body-wrap::before,
+  .tide-card.portrait-active:not(.portrait-focus) .tide-body-wrap::before {
+    left: 0; right: auto; width: 38%;
+    background: radial-gradient(ellipse 74% 64% at 48% 42%, var(--tab-glow, var(--accent-dim)) 0%, var(--accent-dim) 38%, transparent 76%);
+  }
+  .tide-card.expanded.portrait-stage-on.char-has-portrait:not(.portrait-focus) .tide-body-wrap::before,
+  .tide-card.expanded.portrait-active:not(.portrait-focus) .tide-body-wrap::before { opacity: 0.95; }
+  .tide-card.portrait-stage-on.char-has-portrait:not(.portrait-focus) .char-portrait-layer,
+  .tide-card.portrait-stage-on.char-has-portrait:not(.portrait-focus) .char-portrait-layer-prev,
+  .tide-card.portrait-stage-on.char-has-portrait:not(.portrait-focus) .char-portrait-slot,
+  .tide-card.portrait-active:not(.portrait-focus) .char-portrait-layer,
+  .tide-card.portrait-active:not(.portrait-focus) .char-portrait-layer-prev,
+  .tide-card.portrait-active:not(.portrait-focus) .char-portrait-slot {
+    left: 0; right: auto; width: 38%; background-color: transparent; background-position: center top; background-size: contain;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 76%, transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 76%, transparent 100%);
+  }
+  .tide-card.portrait-stage-on:not(.portrait-focus) .tide-body-wrap::after,
+  .tide-card.portrait-active:not(.portrait-focus) .tide-body-wrap::after { opacity: 0; }
+  .tide-card.portrait-stage-on #page-chars .char-subtab-bar,
+  .tide-card.portrait-stage-on #page-chars .char-nav-shell,
+  .tide-card.portrait-stage-on #page-chars #char-detail,
+  .tide-card.portrait-active #page-chars .char-subtab-bar,
+  .tide-card.portrait-active #page-chars .char-nav-shell,
+  .tide-card.portrait-active #page-chars #char-detail { margin-left: 36%; width: 64%; }
+  .tide-card.portrait-stage-on #page-chars #portrait-eye-btn,
+  .tide-card.portrait-active #page-chars #portrait-eye-btn { position: absolute; top: 10px; left: 10px; margin: 0; }
+  .tide-card.portrait-stage-on #page-chars #portrait-switch-btn,
+  .tide-card.portrait-active #page-chars #portrait-switch-btn { position: absolute; top: 10px; left: calc(36% - 34px); margin: 0; }
+  .tide-card.portrait-focus #page-chars #portrait-switch-btn { left: 48px; }
+  .tide-card.portrait-stage-on.char-has-portrait .char-portrait-spacer,
+  .tide-card.portrait-stage-on .char-portrait-spacer,
+  .tide-card.portrait-active .char-portrait-spacer { display: none; height: 0; }
+  .tide-card.portrait-stage-on .char-hero-header,
+  .tide-card.portrait-active .char-hero-header { padding-top: 0 !important; }
+}

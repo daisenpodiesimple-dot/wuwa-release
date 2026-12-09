@@ -17,14 +17,27 @@ import {
 let cgViewerList = [];
 let cgViewerPos = 0;
 let domDisposables = null;
+let progressRafId = 0;
 const gestureState = { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null };
 const imgOutcomeHooks = { handleDone: null, handleFail: null };
+
+const getRafHost = () => {
+  const hw = getHostWin();
+  return typeof hw?.requestAnimationFrame === 'function' ? hw : globalThis;
+};
+
+function cancelProgressRaf() {
+  if (!progressRafId) return;
+  try { getRafHost().cancelAnimationFrame?.(progressRafId); } catch { /* ignore */ }
+  progressRafId = 0;
+}
 
 function resetGestureState() {
   Object.assign(gestureState, { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null });
 }
 
 function cleanupViewerSession(overlay) {
+  cancelProgressRaf();
   resetGestureState();
   cgViewerResetZoom();
   if (overlay) overlay._cgSeq = (overlay._cgSeq || 0) + 1;
@@ -57,6 +70,7 @@ async function cgViewerShowPos() {
   const url = imgUrl(info.角色, info.形态, info.分类, item.场景, item.编号);
   const seq = (overlay._cgSeq = (overlay._cgSeq || 0) + 1);
 
+  cancelProgressRaf();
   abortViewerFetch();
   const abort = new AbortController();
   viewerTransformState.abort = abort;
@@ -72,6 +86,13 @@ async function cgViewerShowPos() {
   if (cached) {
     revokeViewerBlob();
     loading?.classList.remove('show');
+    if (cached !== url) {
+      imgOutcomeHooks.handleFail = () => {
+        if (seq !== overlay._cgSeq) return;
+        imgOutcomeHooks.handleFail = null;
+        img.src = url;
+      };
+    }
     img.src = cached;
   } else {
     if (loading) {
@@ -83,11 +104,20 @@ async function cgViewerShowPos() {
       } catch { /* ignore */ }
       loading.classList.add('show');
     }
+    let latestPct = 0;
+    const flushPct = () => {
+      progressRafId = 0;
+      if (seq !== overlay._cgSeq) return;
+      if (spinner) spinner.style.background = `conic-gradient(#fbbf24 ${latestPct * 100}%, rgba(255,255,255,.16) 0)`;
+      if (loadText) loadText.textContent = `加载中 ${Math.round(latestPct * 100)}%`;
+    };
     const setPct = (pp) => {
       if (seq !== overlay._cgSeq) return;
-      const pct = Math.max(0, Math.min(1, pp));
-      if (spinner) spinner.style.background = `conic-gradient(#fbbf24 ${pct * 100}%, rgba(255,255,255,.16) 0)`;
-      if (loadText) loadText.textContent = `加载中 ${Math.round(pct * 100)}%`;
+      latestPct = Math.max(0, Math.min(1, pp));
+      if (progressRafId) return;
+      const host = getRafHost();
+      if (typeof host.requestAnimationFrame === 'function') progressRafId = host.requestAnimationFrame(flushPct);
+      else flushPct();
     };
     setPct(0);
     cgLoadImgWithProgress(url, setPct, (blobUrl, blob) => {
@@ -95,6 +125,7 @@ async function cgViewerShowPos() {
         if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ } }
         return;
       }
+      cancelProgressRaf();
       loading?.classList.remove('show');
       if (blobUrl && blob) {
         revokeViewerBlob();
@@ -260,7 +291,7 @@ function ensureCgViewerDom() {
   overlay = doc.createElement('div');
   overlay.id = 'cg-viewer';
   overlay.innerHTML =
-    '<img id="cg-viewer-img" alt=""><div id="cg-v-scene-name"></div><div class="cg-v-nav">' +
+    '<img id="cg-viewer-img" decoding="async" alt=""><div id="cg-v-scene-name"></div><div class="cg-v-nav">' +
     '<button type="button" id="cg-v-scene-prev" data-action="scene-prev" title="上一场景"><i class="fa-solid fa-angles-left"></i></button>' +
     '<button type="button" id="cg-v-zoom-out" data-action="zoom-out" class="cg-v-zoom-btn" title="缩小"><i class="fa-solid fa-magnifying-glass-minus"></i></button>' +
     '<button type="button" id="cg-v-prev" data-action="prev" title="上一张"><i class="fa-solid fa-chevron-left"></i></button>' +

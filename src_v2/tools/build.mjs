@@ -12,9 +12,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import * as esbuild from 'esbuild';
+import {
+  bundleJsEntry,
+  bundleCssEntry,
+  getSentinelCode,
+  renderV2Loader,
+  injectVerifyToken,
+} from './build-minify-plugin.mjs';
 import { buildFullReleaseBundle } from './release-packager.mjs';
 import { deployBetaArtifacts } from './r2-deploy.mjs';
 
@@ -28,7 +35,7 @@ const DIST_R2_CHANNEL_DIR = path.join(WORKSPACE_ROOT, 'dist_r2', BETA_R2_PREFIX)
 const CARD_SYNC_DIR = path.join(WORKSPACE_ROOT, 'tavern_sync', 'Character', 'WuWa Solaris-3 MVU Edition');
 const VERIFY_SCRIPT = path.join(__dirname, 'verify.mjs');
 const CHECK_HTML_SCRIPT = path.join(WORKSPACE_ROOT, '.zcode', 'check-html.mjs');
-const SENTINEL_TEMPLATE_PATH = path.join(WORKSPACE_ROOT, 'scripts_src', 'shared', 'sentinel.template.js');
+const SENTINEL_TEMPLATE_PATH = path.join(WORKSPACE_ROOT, 'src_v2', 'tools', 'sentinel.template.js');
 const LOADER_V2_TEMPLATE_PATH = path.join(__dirname, 'loader.v2.template.js');
 const OPENING_SHELL_TEMPLATE_PATH = path.join(__dirname, 'opening-shell.template.html');
 const R2_CONFIG_PATH = path.join(WORKSPACE_ROOT, '.zcode', 'r2-config.json');
@@ -40,6 +47,7 @@ const deployBeta = hasFlag('--deploy-beta');
 const forceR2 = hasFlag('--force-r2');
 const syncLocal = hasFlag('--sync-local');
 const installLoader = hasFlag('--install-loader');
+const wbV2 = hasFlag('--wb-v2');
 const packageRelease = hasFlag('--package-release') || deployBeta;
 
 const sha256hex = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -61,44 +69,6 @@ function discoverPackages() {
   return all.filter((p) => requested.includes(p.folder) || requested.includes(p.meta.name));
 }
 
-async function bundleJsEntry(entryPath, { minify = false } = {}) {
-  const result = await esbuild.build({
-    entryPoints: [entryPath],
-    bundle: true,
-    write: false,
-    format: 'iife',
-    target: ['es2020'],
-    charset: 'utf8',
-    legalComments: 'none',
-    minifyWhitespace: minify,
-    minifySyntax: minify,
-    minifyIdentifiers: false,
-    loader: { '.css': 'text', '.html': 'text', '.txt': 'text' },
-  });
-  return result.outputFiles[0].text;
-}
-
-async function bundleCssEntry(cssPath, { minify = false } = {}) {
-  const result = await esbuild.build({
-    entryPoints: [cssPath],
-    bundle: true,
-    write: false,
-    charset: 'utf8',
-    legalComments: 'none',
-    minify,
-  });
-  return result.outputFiles[0].text.trim();
-}
-
-function renderV2Loader(targetSpec) {
-  const tpl = fs.readFileSync(LOADER_V2_TEMPLATE_PATH, 'utf8');
-  return tpl
-    .replaceAll('__SCRIPT_KEY__', targetSpec.name)
-    .replaceAll('__DISPLAY_NAME__', targetSpec.displayName || targetSpec.name)
-    .replaceAll('__VERSION__', targetSpec.version || '2.0.0')
-    .replaceAll('__VERIFY_TOKEN__', targetSpec.verifyToken || '');
-}
-
 async function compileSingleScriptTarget(dir, targetSpec) {
   const entry = path.join(dir, targetSpec.entry || 'index.js');
   const debugDir = path.join(DIST_CARD_DIR, 'debug');
@@ -108,23 +78,16 @@ async function compileSingleScriptTarget(dir, targetSpec) {
   fs.mkdirSync(loaderDir, { recursive: true });
   fs.mkdirSync(r2ScriptsDir, { recursive: true });
 
-  let readableCode = await bundleJsEntry(entry, { minify: false });
-  if (targetSpec.sentinelInstanceId && fs.existsSync(SENTINEL_TEMPLATE_PATH)) {
-    const sentinelRaw = fs.readFileSync(SENTINEL_TEMPLATE_PATH, 'utf8').replace(/\r\n/g, '\n');
-    readableCode += '\n' + sentinelRaw.replaceAll('__INST__', targetSpec.sentinelInstanceId);
-  }
+  const rawSentinel = await getSentinelCode(SENTINEL_TEMPLATE_PATH, targetSpec.sentinelInstanceId, false);
+  const readableCode = (await bundleJsEntry(entry, { minify: false })) + (rawSentinel ? '\n' + rawSentinel : '');
 
-  const minRes = await esbuild.transform(readableCode, {
-    loader: 'js',
-    minifyWhitespace: true,
-    minifySyntax: true,
-    minifyIdentifiers: false,
-    legalComments: 'none',
-    charset: 'utf8',
-    target: 'es2020',
-  });
-  const minCode = minRes.code;
-  const finalCode = noMinify ? readableCode : minCode;
+  let finalCode = injectVerifyToken(readableCode, targetSpec.verifyToken);
+  if (!noMinify) {
+    const prodMain = await bundleJsEntry(entry, { minify: true, minifyIdentifiers: true, minifyAssets: true });
+    const prodSentinel = await getSentinelCode(SENTINEL_TEMPLATE_PATH, targetSpec.sentinelInstanceId, true);
+    const merged = prodSentinel ? `${prodMain.trimEnd()}\n${prodSentinel}` : prodMain.trimEnd();
+    finalCode = injectVerifyToken(merged, targetSpec.verifyToken, { alwaysAppend: true });
+  }
 
   const fullHash = sha256hex(Buffer.from(finalCode, 'utf8'));
   const shortHash = fullHash.slice(0, 8);
@@ -133,7 +96,7 @@ async function compileSingleScriptTarget(dir, targetSpec) {
   const bundlePath = path.join(debugDir, `${targetSpec.name}.bundle.js`);
   const r2ScriptPath = path.join(r2ScriptsDir, hashedFileName);
   const loaderPath = path.join(loaderDir, `${targetSpec.name}.loader.js`);
-  const loaderCode = renderV2Loader(targetSpec);
+  const loaderCode = await renderV2Loader({ templatePath: LOADER_V2_TEMPLATE_PATH, targetSpec, minify: !noMinify });
 
   for (const old of fs.readdirSync(r2ScriptsDir)) {
     if (old.startsWith(`${targetSpec.name}.`) && old.endsWith('.js') && old !== hashedFileName) {
@@ -145,10 +108,11 @@ async function compileSingleScriptTarget(dir, targetSpec) {
   fs.writeFileSync(r2ScriptPath, finalCode, 'utf8');
   fs.writeFileSync(loaderPath, loaderCode, 'utf8');
 
-  for (const checkFile of [r2ScriptPath, loaderPath]) {
-    const checkRes = spawnSync(process.execPath, ['--check', checkFile], { encoding: 'utf8' });
-    if (checkRes.status !== 0) {
-      throw new Error(`[${targetSpec.name}] 语法检查失败 (${path.basename(checkFile)}):\n${checkRes.stderr}`);
+  for (const [label, codeText] of [[hashedFileName, finalCode], [path.basename(loaderPath), loaderCode]]) {
+    try {
+      new vm.Script(codeText, { filename: label });
+    } catch (err) {
+      throw new Error(`[${targetSpec.name}] 语法检查失败 (${label}):\n${err.message}`);
     }
   }
   if (targetSpec.verifyToken && !finalCode.includes(targetSpec.verifyToken)) {
@@ -186,7 +150,7 @@ async function buildRegexPackage(pkg) {
     fullHtml = fullHtml.replace('/* __WUWA_V2_INLINE_CSS__ */', () => css);
   }
   if (meta.entry) {
-    let js = await bundleJsEntry(path.join(dir, meta.entry), { minify: !noMinify });
+    let js = await bundleJsEntry(path.join(dir, meta.entry), { minify: !noMinify, minifyIdentifiers: false, minifyAssets: !noMinify });
     js = js.replace(/&(?=(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g, '\\x26');
     fullHtml = fullHtml.replace('/* __WUWA_V2_INLINE_JS__ */', () => js.trim());
   }
@@ -303,7 +267,7 @@ async function main() {
     }
   }
 
-  const postVerify = spawnSync(process.execPath, [VERIFY_SCRIPT], { stdio: 'inherit' });
+  const postVerify = spawnSync(process.execPath, [VERIFY_SCRIPT, '--dist-only'], { stdio: 'inherit' });
   if (postVerify.status !== 0) process.exit(postVerify.status ?? 1);
 
   if (syncLocal || installLoader) {
@@ -362,6 +326,7 @@ async function main() {
       r2ChannelDir: DIST_R2_CHANNEL_DIR,
       cardSyncDir: CARD_SYNC_DIR,
       channelPrefix: BETA_R2_PREFIX,
+      wbV2,
     });
   }
 

@@ -1,10 +1,9 @@
 /**
  * @file tab-opt-settings.js
- * @description 行动页（page-opt）渲染与设置页（page-settings）通用开关/滑块控制
+ * @description 行动页（page-opt）安全渲染与设置页（page-settings）通用开关/滑块控制
  */
 
-import { getHostWindow } from '../../../shared/bridge/host.js';
-import { q, qa, byId } from '../core/dom-scope.js';
+import { q, byId } from '../core/dom-scope.js';
 import { openConfirmModal } from './edit-modal.js';
 import {
   state,
@@ -18,7 +17,7 @@ import {
   applyUiOffset,
   applyPortraitFitMode,
 } from '../core/state-settings.js';
-import { parseOptions, cleanInputText } from '../core/options-parser.js';
+import { parseOptions } from '../core/options-parser.js';
 import { getData } from '../core/mvu-editors.js';
 import { cacheAllPortraits, updateCacheStatus } from '../core/portrait-db.js';
 import { renderCharDetail } from './tab-chars.js';
@@ -66,14 +65,14 @@ function syncSliderUi(sliderId, valId, val, min, max, sliderEl = null) {
   if (valEl) valEl.textContent = String(val);
 }
 
-function onTagOpenInput(e) {
-  state.optTagOpen = String(/** @type {HTMLInputElement} */ (e.target).value || '<selection>');
+export function onTagOpenInput(e) {
+  state.optTagOpen = String(/** @type {HTMLInputElement} */ (e?.target)?.value || '<selection>');
   state.tabRendered['page-opt'] = false;
   saveSettings();
 }
 
-function onTagCloseInput(e) {
-  state.optTagClose = String(/** @type {HTMLInputElement} */ (e.target).value || '</selection>');
+export function onTagCloseInput(e) {
+  state.optTagClose = String(/** @type {HTMLInputElement} */ (e?.target)?.value || '</selection>');
   state.tabRendered['page-opt'] = false;
   saveSettings();
 }
@@ -89,7 +88,6 @@ export function renderOptTab() {
       String(sd.剧情?.是否为后日谈 ?? sd._storyState?.isPostScript ?? sd.是否为后日谈 ?? '').toLowerCase() === 'true';
     if (!isPS) {
       opts.push({
-        html: `<span class="opt-fast-tag">${icon('chevronsRight')}（快速推进）直接推进至下一个主线事件</span>`,
         text: '（快速推进至下一个事件）参考主线大纲<Main_Plot_Outline>，概括被跳过的过程，直接演绎下一个主线事件进行中的场景。注意：须依据主角当前的身份设定，自行判断主角的参与程度与在场方式，以满足“角色扮演逻辑核心”的要求。',
         fast: true,
       });
@@ -112,47 +110,24 @@ export function renderOptTab() {
   for (const o of opts) {
     const btn = doc.createElement('div');
     btn.className = `opt-btn${o.fast ? ' opt-fast' : ''}`;
-    btn.innerHTML = o.html;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      for (const b of qa('.opt-btn')) b.classList.remove('active');
-      btn.classList.add('active');
-      try {
-        const hostWin = getHostWindow();
-        const inp = /** @type {HTMLTextAreaElement | null} */ (
-          hostWin?.document?.querySelector('#send_textarea') ||
-            document.querySelector('#send_textarea')
-        );
-        if (inp) {
-          const txt = cleanInputText(o.text);
-          const cur = inp.value.trim();
-          inp.value = cur ? `${cur}\n${txt}` : txt;
-          const Ev = hostWin?.Event || Event;
-          inp.dispatchEvent(new Ev('input', { bubbles: true }));
-          inp.focus();
-        }
-      } catch {
-        // ignore
-      }
-    });
+    btn.setAttribute('data-action', 'pick-option');
+    btn.setAttribute('data-opt-text', String(o.text || ''));
+    if (o.fast) {
+      btn.innerHTML = `<span class="opt-fast-tag">${icon('chevronsRight')}（快速推进）直接推进至下一个主线事件</span>`;
+    } else {
+      btn.textContent = String(o.text || '');
+    }
     optBox.appendChild(btn);
   }
-  pageOpt.replaceChildren(optBox);
+  pageOpt.innerHTML = '';
+  pageOpt.appendChild(optBox);
 }
 
 export function renderSettingsTab() {
   const openInput = /** @type {HTMLInputElement | null} */ (byId('tag-open-input'));
   const closeInput = /** @type {HTMLInputElement | null} */ (byId('tag-close-input'));
-  if (openInput) {
-    openInput.value = state.optTagOpen;
-    openInput.removeEventListener('input', onTagOpenInput);
-    openInput.addEventListener('input', onTagOpenInput);
-  }
-  if (closeInput) {
-    closeInput.value = state.optTagClose;
-    closeInput.removeEventListener('input', onTagCloseInput);
-    closeInput.addEventListener('input', onTagCloseInput);
-  }
+  if (openInput) openInput.value = state.optTagOpen;
+  if (closeInput) closeInput.value = state.optTagClose;
 
   byId('inj-toggle-btn')?.classList.toggle('active', Boolean(state.isInjectionEnabled));
   applyDayNight();
@@ -178,11 +153,7 @@ export function toggleInjection(e) {
   if (e) e.stopPropagation();
   state.isInjectionEnabled = !state.isInjectionEnabled;
   byId('inj-toggle-btn')?.classList.toggle('active', state.isInjectionEnabled);
-  toast.info(
-    state.isInjectionEnabled
-      ? '已开启变量修改提示词注入'
-      : '已关闭变量修改提示词注入，当前为静默模式'
-  );
+  toast.info(state.isInjectionEnabled ? '已开启变量修改提示词注入' : '已关闭变量修改提示词注入，当前为静默模式');
   saveSettings();
 }
 
@@ -237,9 +208,7 @@ export function toggleActionUi(e, onFallbackSwitch) {
   byId('action-ui-toggle-btn')?.classList.toggle('active', state.actionUiEnabled);
   syncCollapseBody('.action-settings-body', state.actionUiEnabled);
   applyActionUiNav();
-  if (!state.actionUiEnabled && q('.tab-page.active')?.id === 'page-opt') {
-    onFallbackSwitch?.();
-  }
+  if (!state.actionUiEnabled && q('.tab-page.active')?.id === 'page-opt') onFallbackSwitch?.();
   state.tabRendered['page-opt'] = false;
   saveSettings();
 }
@@ -264,18 +233,12 @@ export async function toggleMinimalMode(e) {
   byId('minimal-toggle-btn')?.classList.toggle('active', state.minimalMode);
   applyMinimal();
   saveSettings();
-  toast.info(
-    state.minimalMode
-      ? '已进入 MVU 变量简约模式：大部分变量信息已对AI隐藏'
-      : '已退出 MVU 变量简约模式，恢复完整变量显示'
-  );
+  toast.info(state.minimalMode ? '已进入 MVU 变量简约模式：大部分变量信息已对AI隐藏' : '已退出 MVU 变量简约模式，恢复完整变量显示');
 }
 
 export async function cacheAllPortraitsBtn(e) {
   if (e) e.stopPropagation();
-  const prog = byId('portrait-cache-progress');
-  const bar = byId('cache-progress-bar');
-  const txt = byId('cache-progress-text');
+  const prog = byId('portrait-cache-progress'), bar = byId('cache-progress-bar'), txt = byId('cache-progress-text');
   if (prog) prog.style.display = 'block';
   if (bar) bar.style.width = '0%';
   if (txt) txt.textContent = '开始下载...';

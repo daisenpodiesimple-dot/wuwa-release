@@ -169,9 +169,6 @@ header.top-bar {
 .img-slot img[data-img-state="loading"],
 .img-slot img[data-img-state="broken"],
 .img-slot img.is-img-broken { opacity: 0; }
-.liquid-band img[data-img-state="loading"],
-.liquid-band img[data-img-state="broken"],
-.liquid-band img.is-img-broken { opacity: 0 !important; }
 .img-fallback {
   display: none;
   position: absolute;

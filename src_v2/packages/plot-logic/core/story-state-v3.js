@@ -4,8 +4,10 @@
  */
 
 import { compareVersionStr } from '../../../shared/contracts/companion.js';
+import { toSmartBool } from '../../../shared/utils/common.js';
 import { buildRelationAttitude } from '../data/attitude-prompts.js';
 import { cloneDeep } from './host-env.js';
+import { normalizeCharacterAffiliation } from './relation-rules.js';
 import { findCompanionEntry } from './story-step-engine.js';
 
 export function ensureStoryDomains(data) {
@@ -35,45 +37,9 @@ export function updateCharacterRelations(data) {
     char.对主角关系.好感度 = clampAxis(char.对主角关系.好感度, 20);
     char.对主角关系.信任度 = clampAxis(char.对主角关系.信任度, 20);
     char.对主角关系.亲密度 = clampAxis(char.对主角关系.亲密度, 0);
-    if (char.性爱状态?.是否正在性爱 === true || String(char.性爱状态?.是否正在性爱).toLowerCase() === 'true') {
-      char.归属 = '牵绊';
-    } else if (char.归属 !== '牵绊' && char.归属 !== '同伴') {
-      const hasPrivObj = Boolean(char.私密资料 || char.性爱状态);
-      const hasRealSexRecord = Boolean(
-        char.私密资料?.已经历初夜 === true ||
-          char.私密资料?.是否经历初夜 === true ||
-          (Array.isArray(char.私密资料?.性爱日志) && char.私密资料.性爱日志.length > 0) ||
-          (char.私密资料?.性爱经验 && String(char.私密资料.性爱经验).trim() !== '无')
-      );
-      const isIntimateRel = /(?:恋人|暧昧|伴侣|配偶|夫妻|道侣|情人|爱人)/.test(String(char.对主角关系.关系定位 || ''));
-      if (char.性别 === '男' && !hasRealSexRecord && !isIntimateRel) {
-        char.归属 = '同伴';
-        delete char.性爱状态;
-        delete char.私密资料;
-      } else {
-        char.归属 = hasPrivObj ? '牵绊' : '同伴';
-      }
-    }
-    const isBond = char.归属 === '牵绊';
-    if (char.私密资料 && typeof char.私密资料 === 'object') {
-      if (char.私密资料.已经历初夜 === undefined && char.私密资料.是否经历初夜 !== undefined) {
-        char.私密资料.已经历初夜 = Boolean(char.私密资料.是否经历初夜);
-      }
-      delete char.私密资料.是否经历初夜;
-    }
-    char.对主角关系._对主角的态度 = buildRelationAttitude(char.对主角关系, isBond);
+    normalizeCharacterAffiliation(char);
+    char.对主角关系._对主角的态度 = buildRelationAttitude(char.对主角关系, char.归属 === '牵绊');
   });
-}
-
-function toBool(val, fallback = false) {
-  if (typeof val === 'boolean') return val;
-  if (typeof val === 'number') return val === 1;
-  if (typeof val === 'string') {
-    const s = val.toLowerCase().trim();
-    if (s === 'true' || s === 'yes' || s === '1') return true;
-    if (s === 'false' || s === 'no' || s === '0') return false;
-  }
-  return fallback;
 }
 
 export function normalizeCompletedCompanionsMap(raw) {
@@ -83,7 +49,7 @@ export function normalizeCompletedCompanionsMap(raw) {
     const ch = String(k || '').trim();
     if (!ch || ch === '__proto__' || ch === 'constructor' || ch === 'prototype') continue;
     if (v === undefined || v === null) continue;
-    out[ch] = toBool(v, false);
+    out[ch] = toSmartBool(v, false);
   }
   return out;
 }
@@ -117,7 +83,7 @@ export function normalizeActiveCompanion(rawAc, companionMap) {
       ? {
           majorVerIdx: Number.isFinite(Number(rm.majorVerIdx)) ? Number(rm.majorVerIdx) : 0,
           partIdx: Number.isFinite(Number(rm.partIdx)) ? Number(rm.partIdx) : 0,
-          isPostScript: toBool(rm.isPostScript, true),
+          isPostScript: toSmartBool(rm.isPostScript, true),
           _anchorVer: typeof rm._anchorVer === 'string' ? rm._anchorVer : '1.0',
           progress: rm.progress && typeof rm.progress === 'object' ? cloneDeep(rm.progress) : null,
           longTermGoal: typeof rm.longTermGoal === 'string' ? rm.longTermGoal : '',
@@ -209,7 +175,7 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
   let partIdx = parseInt(rawSt.partIdx, 10);
   if (!Number.isFinite(partIdx) || partIdx < 0) partIdx = 0;
   const rawPartIdx = partIdx;
-  let isPostScript = toBool(rawSt.isPostScript, false);
+  let isPostScript = toSmartBool(rawSt.isPostScript, false);
   let anchorVer = typeof rawSt._anchorVer === 'string' ? rawSt._anchorVer.trim() : '';
   let activeCompanion = normalizeActiveCompanion(rawSt.activeCompanion, companionMap);
 
@@ -217,7 +183,7 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
   const alreadyMigrated = rawSt._companionMigrated === true;
   const needSideQuestMigration = schemaVer < 4 || rawSt._sideQuestMigrated !== true;
   const hasAutoFlag = Object.prototype.hasOwnProperty.call(rawSt, '_companionAutoUnlock');
-  const companionAutoUnlock = hasAutoFlag ? toBool(rawSt._companionAutoUnlock, true) : undefined;
+  const companionAutoUnlock = hasAutoFlag ? toSmartBool(rawSt._companionAutoUnlock, true) : undefined;
   const autoUnlockDisabled = hasAutoFlag && companionAutoUnlock === false;
   const doneMap = data.剧情.已完成伴星;
   const displayStr = String(data?.剧情?.剧情显示 || '');

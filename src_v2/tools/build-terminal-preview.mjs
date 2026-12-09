@@ -685,6 +685,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         <div class="dock-kpi" id="pv-kpi-err-box"><span>错误数</span><b id="pv-kpi-errors">0</b></div>
       </div>
       <div class="dock-meta" id="pv-dom-health">悬浮球：0 ｜ 样式表：0 ｜ Audio：0</div>
+      <div class="dock-meta" id="pv-perf-metrics">DOM 节点：0（全页 0）｜ 最近切页耗时：-</div>
       <pre class="dock-pre" id="pv-selftest-log" style="display:none;"></pre>
       <pre class="dock-pre" id="pv-error-log" style="display:none;"></pre>
     </div>
@@ -968,17 +969,22 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         });
         renderChatAndScene();
       };
-      window.createChatMessages = async (items) => {
+      window.createChatMessages = async (items, opts) => {
         if (!Array.isArray(items)) return;
-        items.forEach((it) => {
-          chatFloors.push({
-            message_id: chatFloors.length,
-            is_user: it.role === 'user',
-            name: it.name || (it.role === 'user' ? '漂泊者' : '系统'),
-            mes: String(it.message || ''),
-            data: it.data || {},
-          });
-        });
+        const created = items.map((it) => ({
+          message_id: 0,
+          is_user: it.role === 'user',
+          name: it.name || (it.role === 'user' ? '漂泊者' : '系统'),
+          mes: String(it.message || ''),
+          data: it.data || {},
+        }));
+        const insertBefore = opts?.insert_before;
+        if (typeof insertBefore === 'number' && insertBefore >= 0 && insertBefore < chatFloors.length) {
+          chatFloors.splice(insertBefore, 0, ...created);
+        } else {
+          chatFloors.push(...created);
+        }
+        chatFloors.forEach((f, idx) => { f.message_id = idx; });
         renderChatAndScene();
       };
       window.deleteChatMessages = async () => {};
@@ -1071,20 +1077,51 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
       renderChatAndScene();
 
       // ---------- Health Diagnostics & View Navigation ----------
+      let lastRouteSwitchLabel = '-';
+      function getActiveRouteSignature() {
+        const activeIds = [];
+        document.querySelectorAll('#fx-main-panel .fx-view.active, #fx-main-panel .fx-radio-overlay.active').forEach((el) => {
+          if (el.id) activeIds.push(el.id);
+        });
+        return activeIds.join(',');
+      }
+      function measureRouteSwitch(startTs, prevSig) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const nextSig = getActiveRouteSignature();
+            if (!prevSig || nextSig !== prevSig) {
+              lastRouteSwitchLabel = Math.max(0, performance.now() - startTs).toFixed(1) + ' ms';
+              refreshHealthDiagnostics();
+            }
+          });
+        });
+      }
+      document.addEventListener('click', (ev) => {
+        const panel = document.getElementById('fx-main-panel');
+        if (!panel || !panel.contains(ev.target)) return;
+        const trigger = ev.target?.closest?.('.fx-bottom-tab, #fx-back-btn, [id^="fx-discover-open-"], [id^="fx-me-open-"], [data-open-fx-settings], [data-open-fx-api], .fx-contact-item, #fx-show-add-char');
+        if (!trigger) return;
+        measureRouteSwitch(performance.now(), getActiveRouteSignature());
+      }, true);
+
       function refreshHealthDiagnostics() {
         const panels = document.querySelectorAll('#fx-main-panel').length;
-        const openModals = document.querySelectorAll('.fx-modal.is-open, .fx-mom-modal-mask.is-open, .fx-mom-sheet-mask.is-open, #cg-viewer.open').length;
+        const openModals = document.querySelectorAll('.fx-modal.is-open, .fx-sheet-mask.is-open, .fx-dialog-mask.is-open, .fx-lightbox-mask.is-open, .fx-mom-modal-mask.is-open, .fx-mom-sheet-mask.is-open, #cg-viewer.open').length;
         const totalModals = document.querySelectorAll('.fx-modal').length;
         const balls = document.querySelectorAll('#fx-floating-ball').length;
         const styles = document.querySelectorAll('#fx-style').length;
         const audios = document.querySelectorAll('audio').length;
         const errCnt = runtimeErrors.length;
+        const panelEl = document.getElementById('fx-main-panel');
+        const panelDomCount = panelEl ? panelEl.querySelectorAll('*').length + 1 : 0;
+        const docDomCount = document.querySelectorAll('*').length;
 
         const kp = document.getElementById('pv-kpi-panels');
         const km = document.getElementById('pv-kpi-modals');
         const ke = document.getElementById('pv-kpi-errors');
         const keb = document.getElementById('pv-kpi-err-box');
         const domH = document.getElementById('pv-dom-health');
+        const perfEl = document.getElementById('pv-perf-metrics');
         const badge = document.getElementById('pv-error-badge');
         const errPre = document.getElementById('pv-error-log');
 
@@ -1093,6 +1130,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         if (ke) ke.textContent = String(errCnt);
         if (keb) keb.classList.toggle('is-err', errCnt > 0);
         if (domH) domH.textContent = '悬浮球：' + balls + ' ｜ 样式表：' + styles + ' ｜ Audio：' + audios;
+        if (perfEl) perfEl.textContent = 'DOM 节点：' + panelDomCount + '（全页 ' + docDomCount + '）｜ 最近切页耗时：' + lastRouteSwitchLabel;
         if (badge) {
           badge.textContent = errCnt > 0 ? errCnt + ' 错误' : '0 错误';
           badge.classList.toggle('is-err', errCnt > 0);
@@ -1121,20 +1159,20 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         const isRadioOpen = () => Boolean(
           radioView?.classList.contains('active') ||
           radioView?.classList.contains('is-exiting') ||
-          (radioSet?.classList.contains('is-radio-overlay') && radioSet?.classList.contains('active'))
+          radioSet?.classList.contains('active')
         );
         if (!isRadioOpen()) {
           done();
           return;
         }
-        if (radioSet?.classList.contains('is-radio-overlay') && radioSet?.classList.contains('active')) {
-          document.getElementById('fx-radio-set-back-btn')?.click();
+        if (radioSet?.classList.contains('active')) {
+          document.getElementById('fx-back-btn')?.click();
         }
         if (!radioView?.classList.contains('is-exiting')) {
           document.querySelector('#fx-bottom-tabs .fx-bottom-tab[data-root-tab="' + fallbackTab + '"]')?.click();
         }
         if (radioView?.classList.contains('active') && !radioView?.classList.contains('is-exiting')) {
-          document.getElementById('fxRadioBackBtn')?.click();
+          document.getElementById('fx-back-btn')?.click();
         }
         let checks = 0;
         const pollClosed = () => {
@@ -1144,8 +1182,8 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
             done();
             return;
           }
-          if (checks % 4 === 0 && radioView?.classList.contains('active') && !radioView?.classList.contains('is-exiting')) {
-            document.getElementById('fxRadioBackBtn')?.click();
+          if (checks % 4 === 0 && (radioSet?.classList.contains('active') || (radioView?.classList.contains('active') && !radioView?.classList.contains('is-exiting')))) {
+            document.getElementById('fx-back-btn')?.click();
           }
           setTimeout(pollClosed, 25);
         };
@@ -1164,6 +1202,8 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           const clickTab = (tab) => document.querySelector('#fx-bottom-tabs .fx-bottom-tab[data-root-tab="' + tab + '"]')?.click();
           const runTargetJump = () => {
             if (seq !== jumpSeq) return;
+            const routeT0 = performance.now();
+            const prevSig = getActiveRouteSignature();
             if (target === 'feixun') {
               clickTab('feixun');
               setTimeout(() => {
@@ -1173,24 +1213,30 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
                 if (chatView?.classList.contains('active') || addView?.classList.contains('active')) {
                   document.getElementById('fx-back-btn')?.click();
                 }
+                measureRouteSwitch(routeT0, prevSig);
               }, 30);
             } else if (target === 'cg') {
               clickTab('cg');
+              measureRouteSwitch(routeT0, prevSig);
             } else if (target === 'discover') {
               clickTab('discover');
+              measureRouteSwitch(routeT0, prevSig);
             } else if (target === 'moments' || target === 'forum' || target === 'bounty' || target === 'oracle' || target === 'radio') {
               clickTab('discover');
               setTimeout(() => {
                 if (seq !== jumpSeq) return;
                 document.getElementById('fx-discover-open-' + target)?.click();
+                measureRouteSwitch(routeT0, prevSig);
               }, 40);
             } else if (target === 'me') {
               clickTab('me');
+              measureRouteSwitch(routeT0, prevSig);
             } else if (target === 'settings') {
               clickTab('me');
               setTimeout(() => {
                 if (seq !== jumpSeq) return;
                 document.getElementById('fx-me-open-general')?.click();
+                measureRouteSwitch(routeT0, prevSig);
               }, 40);
             }
             setTimeout(refreshHealthDiagnostics, 100);
@@ -1372,7 +1418,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           lines.push((noResetLeak ? '[通过] ' : '[异常] ') + '连续 3 次重置项计数趋势：' + resetCounts.join(' → '));
           const summary = allPassed ? '3次热重载自检通过（0 残留）' : '3次热重载自检发现异常';
           renderSelfTestReport(summary, lines, allPassed);
-          pushToast(summary, allPassed ? 'success' : 'error');
+          pushToast(allPassed ? 'success' : 'error', summary);
         } finally {
           selfTestBusy = false;
           if (btn) btn.disabled = false;
@@ -1414,15 +1460,94 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           const title = document.getElementById('fx-header-title')?.textContent?.trim() || '';
           const backBtn = document.getElementById('fx-back-btn');
           const backOk = Boolean(backBtn && getComputedStyle(backBtn).display !== 'none');
+          const hasBody = Boolean(viewEl && viewEl.children.length > 0 && viewEl.textContent?.trim().length > 0);
           const dupHdr = viewEl ? viewEl.querySelectorAll('.fx-radio-set-hdr, .fx-radio-set-statusbar, .fx-radio-header, .fx-radio-statusbar').length : 0;
-          const ok = Boolean(active && title && backOk && dupHdr === 0);
+          const ok = Boolean(active && title && backOk && hasBody && dupHdr === 0);
           if (!ok) allOk = false;
-          lines.push((ok ? '[通过] ' : '[异常] ') + '设置页「' + label + '」(' + viewId + ') · 顶栏=' + (title || '空') + ' · 无双顶栏=' + (dupHdr === 0));
+          lines.push((ok ? '[通过] ' : '[异常] ') + '设置页「' + label + '」(' + viewId + ') · 顶栏=' + (title || '空') + ' · 非空=' + hasBody + ' · 无双顶栏=' + (dupHdr === 0));
           backBtn?.click();
           await waitMs(45);
         };
 
         try {
+          const hubBefore = window.__WUWA_V2_RUNTIME__;
+          if (hubBefore?.terminal?.teardown) {
+            await hubBefore.terminal.teardown('preview_inspect_cold');
+            await waitMs(35);
+            mountTerminalBundle();
+            await waitForCond(() => Boolean(document.getElementById('fx-main-panel') && window.__WUWA_V2_RUNTIME__?.terminal), 2500);
+            await waitMs(80);
+          }
+          window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'feixun' } }));
+          await waitForCond(() => {
+            const p = document.getElementById('fx-main-panel');
+            return Boolean(p && getComputedStyle(p).display !== 'none');
+          }, 1200);
+          await waitForCond(() => Boolean(document.querySelector('#fx-contact-container .fx-contact-item')), 1200);
+
+          // 冷启动未进任何设置页前：校验公共弹窗(.fx-modal)、表情面板、CG角色栏与直调入口样式/挂载完整
+          document.getElementById('fx-header-time')?.click();
+          const coldModalOk = await waitForCond(() => Boolean(document.querySelector('#fx-edit-global-time-modal.is-open')), 600);
+          const coldModalEl = document.getElementById('fx-edit-global-time-modal');
+          const coldModalPos = coldModalEl ? getComputedStyle(coldModalEl).position : '';
+          const coldModalNonEmpty = Boolean(coldModalEl?.querySelector('.fx-modal-content')?.children?.length);
+          coldModalEl?.querySelector('[data-dialog-close]')?.click();
+          await waitMs(45);
+          const coldModalPass = coldModalOk && coldModalPos === 'absolute' && coldModalNonEmpty;
+          if (!coldModalPass) allOk = false;
+          lines.push((coldModalPass ? '[通过] ' : '[异常] ') + '冷启动未进设置弹窗(.fx-modal)：打开=' + coldModalOk + ' · position=' + (coldModalPos || '无') + ' · 非空节点=' + coldModalNonEmpty);
+
+          document.querySelector('#fx-contact-container .fx-contact-item')?.click();
+          await waitForCond(() => document.getElementById('fx-view-chat')?.classList.contains('active'), 600);
+          document.getElementById('fx-emoji-toggle')?.click();
+          const emojiReady = await waitForCond(() => Boolean(document.getElementById('fx-emoji-search-wrap') && document.getElementById('fx-emoji-up-drawer')), 600);
+          const emojiSearchEl = document.getElementById('fx-emoji-search-wrap');
+          const emojiDrawerEl = document.getElementById('fx-emoji-up-drawer');
+          const emojiSearchDisplay = emojiSearchEl ? getComputedStyle(emojiSearchEl).display : '';
+          const emojiDrawerPos = emojiDrawerEl ? getComputedStyle(emojiDrawerEl).position : '';
+          const emojiDrawerVis = emojiDrawerEl ? getComputedStyle(emojiDrawerEl).visibility : '';
+          document.getElementById('fx-emoji-toggle')?.click();
+          await waitMs(35);
+          document.getElementById('fx-back-btn')?.click();
+          await waitMs(45);
+          const coldEmojiPass = emojiReady && emojiSearchDisplay === 'grid' && emojiDrawerPos === 'absolute' && emojiDrawerVis === 'hidden';
+          if (!coldEmojiPass) allOk = false;
+          lines.push((coldEmojiPass ? '[通过] ' : '[异常] ') + '冷启动表情面板样式：挂载=' + emojiReady + ' · 搜索栏display=' + (emojiSearchDisplay || '无') + ' · 抽屉position=' + (emojiDrawerPos || '无') + '/' + (emojiDrawerVis || '无'));
+
+          await goRootTab('cg');
+          const cgTabsReady = await waitForCond(() => Boolean(document.querySelector('#fx-view-cg.active #cg-char-tabs-shell')), 600);
+          const cgTabsShell = document.getElementById('cg-char-tabs-shell');
+          const cgExpandBtn = document.getElementById('cg-char-tabs-expand');
+          const cgTabsDisplay = cgTabsShell ? getComputedStyle(cgTabsShell).display : '';
+          const cgTabsPadLeft = cgTabsShell ? parseFloat(getComputedStyle(cgTabsShell).paddingLeft) : 0;
+          const cgExpandWidth = cgExpandBtn ? parseFloat(getComputedStyle(cgExpandBtn).width) : 0;
+          const coldCgPass = cgTabsReady && cgTabsDisplay === 'flex' && cgTabsPadLeft > 0 && cgExpandWidth > 0 && cgExpandWidth <= 36;
+          if (!coldCgPass) allOk = false;
+          lines.push((coldCgPass ? '[通过] ' : '[异常] ') + '冷启动CG角色栏：display=' + (cgTabsDisplay || '无') + ' · paddingLeft=' + cgTabsPadLeft + ' · 展开钮宽=' + cgExpandWidth);
+
+          await goRootTab('me');
+          document.getElementById('fx-me-sig-btn')?.click();
+          const coldSigOpen = await waitForCond(() => document.getElementById('fx-sig-modal')?.classList.contains('is-open'), 500);
+          const coldSigEl = document.getElementById('fx-sig-modal');
+          const coldSigPos = coldSigEl ? getComputedStyle(coldSigEl).position : '';
+          const coldSigNonEmpty = Boolean(coldSigEl?.querySelector('.fx-modal-content')?.children?.length);
+          document.getElementById('fx-sig-cancel')?.click();
+          await waitMs(40);
+          const coldSigPass = coldSigOpen && coldSigPos === 'absolute' && coldSigNonEmpty;
+          if (!coldSigPass) allOk = false;
+          lines.push((coldSigPass ? '[通过] ' : '[异常] ') + '冷启动直调签名弹窗(#fx-sig-modal)：打开=' + coldSigOpen + ' · position=' + (coldSigPos || '无') + ' · 非空节点=' + coldSigNonEmpty);
+
+          await goRootTab('me');
+          document.getElementById('fx-api-btn')?.click();
+          const coldApiOpen = await waitForCond(() => document.getElementById('fx-view-api')?.classList.contains('active'), 600);
+          const coldApiEl = document.getElementById('fx-view-api');
+          const coldApiNonEmpty = Boolean(coldApiEl && coldApiEl.children.length > 0 && coldApiEl.querySelector('#fx-api-url'));
+          document.getElementById('fx-back-btn')?.click();
+          await waitMs(45);
+          const coldApiPass = coldApiOpen && coldApiNonEmpty;
+          if (!coldApiPass) allOk = false;
+          lines.push((coldApiPass ? '[通过] ' : '[异常] ') + '冷启动直调独立API页(#fx-view-api)：激活=' + coldApiOpen + ' · 非空挂载=' + coldApiNonEmpty);
+
           await ensureOpenPanel();
           await goRootTab('me');
           await checkSetting('通用设置', 'fx-me-open-general', 'fx-view-set-general', false);
@@ -1462,13 +1587,15 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           const confirmOpen = await waitForCond(() => Boolean(document.querySelector('.fx-modal.is-open[role="alertdialog"]')), 500);
           const confirmEl = document.querySelector('.fx-modal.is-open[role="alertdialog"]');
           const confirmZ = readZ(confirmEl);
+          const confirmPos = confirmEl ? getComputedStyle(confirmEl).position : '';
+          const confirmNonEmpty = Boolean(confirmEl?.querySelector('.fx-modal-content')?.children?.length);
           confirmEl?.querySelector('[data-action="cancel"]')?.click();
           await waitMs(40);
           document.getElementById('fx-back-btn')?.click();
           await waitMs(45);
-          const confirmOk = confirmOpen && Number.isFinite(confirmZ);
+          const confirmOk = confirmOpen && Number.isFinite(confirmZ) && confirmPos === 'absolute' && confirmNonEmpty;
           if (!confirmOk) allOk = false;
-          lines.push((confirmOk ? '[通过] ' : '[异常] ') + '确认框(confirmDialog)：已打开=' + confirmOpen + ' · zIndex=' + confirmZ);
+          lines.push((confirmOk ? '[通过] ' : '[异常] ') + '确认框(confirmDialog)：已打开=' + confirmOpen + ' · position=' + (confirmPos || '无') + ' · zIndex=' + confirmZ);
 
           await goRootTab('discover');
           document.getElementById('fx-discover-open-radio')?.click();
@@ -1517,7 +1644,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           jumpToTerminalView('feixun');
           const summary = allOk ? '浮层与设置巡检全部通过' : '浮层与设置巡检存在异常';
           renderSelfTestReport(summary, lines, allOk);
-          pushToast(summary, allOk ? 'success' : 'error');
+          pushToast(allOk ? 'success' : 'error', summary);
         } finally {
           selfTestBusy = false;
           if (btn) btn.disabled = false;

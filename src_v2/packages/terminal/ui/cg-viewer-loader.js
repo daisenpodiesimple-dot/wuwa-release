@@ -4,6 +4,7 @@
  */
 
 import { getHostDoc } from '../core/host-env.js';
+import { fetchBlob } from '../core/services/http-cache.js';
 import {
   cgState,
   cacheEpoch,
@@ -20,6 +21,7 @@ export const viewerTransformState = {
   blobUrl: null,
   abort: null,
   zoomTimer: null,
+  baseMetrics: null,
 };
 
 function clearZoomTimer() {
@@ -38,6 +40,7 @@ export function revokeViewerBlob() {
 
 export function abortViewerFetch() {
   clearZoomTimer();
+  viewerTransformState.baseMetrics = null;
   if (viewerTransformState.abort) {
     try { viewerTransformState.abort.abort(); } catch { /* ignore */ }
     viewerTransformState.abort = null;
@@ -66,7 +69,7 @@ export function cgViewerCur() {
 export function cgViewerApplyTransform() {
   const img = getHostDoc()?.getElementById('cg-viewer-img');
   if (img) {
-    img.style.transform = `translate(${viewerTransformState.panX}px,${viewerTransformState.panY}px) scale(${viewerTransformState.zoom})`;
+    img.style.transform = `translate3d(${viewerTransformState.panX}px,${viewerTransformState.panY}px,0) scale(${viewerTransformState.zoom})`;
   }
 }
 
@@ -75,10 +78,11 @@ export function cgViewerResetZoom() {
   viewerTransformState.zoom = 1;
   viewerTransformState.panX = 0;
   viewerTransformState.panY = 0;
+  viewerTransformState.baseMetrics = null;
   const img = getHostDoc()?.getElementById('cg-viewer-img');
   if (img) {
     img.style.transition = 'none';
-    img.style.transform = 'translate(0,0) scale(1)';
+    img.style.transform = 'translate3d(0,0,0) scale(1)';
     img.style.cursor = 'zoom-in';
   }
 }
@@ -89,6 +93,7 @@ export function cgViewerSetZoom(z) {
   const clamped = Math.max(1, Math.min(CG_ZOOM_MAX, z || 1));
   if (clamped === 1) { cgViewerResetZoom(); return; }
   clearZoomTimer();
+  viewerTransformState.baseMetrics = null;
   viewerTransformState.zoom = clamped;
   viewerTransformState.panX = 0;
   viewerTransformState.panY = 0;
@@ -101,6 +106,39 @@ export function cgViewerSetZoom(z) {
   }, 200);
 }
 
+function ensureViewerBaseMetrics(img, overlay) {
+  const now = Date.now();
+  const src = img.currentSrc || img.src || '';
+  const cached = viewerTransformState.baseMetrics;
+  if (
+    cached &&
+    cached.img === img &&
+    cached.src === src &&
+    cached.baseW > 0 &&
+    now - cached.lastUsed < 1200
+  ) {
+    cached.lastUsed = now;
+    return cached;
+  }
+  const r = img.getBoundingClientRect();
+  const z = viewerTransformState.zoom || 1;
+  const baseW = z ? r.width / z : r.width;
+  const baseH = z ? r.height / z : r.height;
+  const metrics = {
+    img,
+    src,
+    baseW,
+    baseH,
+    baseCenterX: r.left + r.width / 2 - viewerTransformState.panX,
+    baseCenterY: r.top + r.height / 2 - viewerTransformState.panY,
+    viewW: overlay.clientWidth,
+    viewH: overlay.clientHeight,
+    lastUsed: now,
+  };
+  viewerTransformState.baseMetrics = metrics;
+  return metrics;
+}
+
 export function cgViewerZoomAt(z, mx, my) {
   const doc = getHostDoc();
   const img = doc?.getElementById('cg-viewer-img');
@@ -109,23 +147,24 @@ export function cgViewerZoomAt(z, mx, my) {
   const clamped = Math.max(1, Math.min(CG_ZOOM_MAX, z || 1));
   if (clamped === 1) { cgViewerResetZoom(); return; }
   clearZoomTimer();
-  const r0 = img.getBoundingClientRect();
-  const relX = r0.width ? (mx - r0.left) / r0.width : 0.5;
-  const relY = r0.height ? (my - r0.top) / r0.height : 0.5;
+  const m = ensureViewerBaseMetrics(img, overlay);
+  const oldZoom = viewerTransformState.zoom || 1;
+  const oldW = m.baseW * oldZoom;
+  const oldH = m.baseH * oldZoom;
+  const relX = oldW ? 0.5 + (mx - m.baseCenterX - viewerTransformState.panX) / oldW : 0.5;
+  const relY = oldH ? 0.5 + (my - m.baseCenterY - viewerTransformState.panY) / oldH : 0.5;
+  const newW = m.baseW * clamped;
+  const newH = m.baseH * clamped;
+  const px = mx - m.baseCenterX - (relX - 0.5) * newW;
+  const py = my - m.baseCenterY - (relY - 0.5) * newH;
+  const maxX = Math.max(0, (newW - m.viewW) / 2);
+  const maxY = Math.max(0, (newH - m.viewH) / 2);
   viewerTransformState.zoom = clamped;
-  viewerTransformState.panX = 0;
-  viewerTransformState.panY = 0;
-  img.style.transition = 'none';
-  cgViewerApplyTransform();
-  const r1 = img.getBoundingClientRect();
-  let px = mx - relX * r1.width - r1.left;
-  let py = my - relY * r1.height - r1.top;
-  const maxX = Math.max(0, (r1.width - overlay.clientWidth) / 2);
-  const maxY = Math.max(0, (r1.height - overlay.clientHeight) / 2);
   viewerTransformState.panX = Math.max(-maxX, Math.min(maxX, px));
   viewerTransformState.panY = Math.max(-maxY, Math.min(maxY, py));
-  cgViewerApplyTransform();
+  img.style.transition = 'none';
   img.style.cursor = 'grab';
+  cgViewerApplyTransform();
 }
 
 export function cgViewerPan(dx, dy) {
@@ -133,9 +172,9 @@ export function cgViewerPan(dx, dy) {
   const img = doc?.getElementById('cg-viewer-img');
   const overlay = doc?.getElementById('cg-viewer');
   if (!img || !overlay || viewerTransformState.zoom <= 1) return;
-  const r = img.getBoundingClientRect();
-  const maxX = Math.max(0, (r.width - overlay.clientWidth) / 2);
-  const maxY = Math.max(0, (r.height - overlay.clientHeight) / 2);
+  const m = ensureViewerBaseMetrics(img, overlay);
+  const maxX = Math.max(0, (m.baseW * viewerTransformState.zoom - m.viewW) / 2);
+  const maxY = Math.max(0, (m.baseH * viewerTransformState.zoom - m.viewH) / 2);
   viewerTransformState.panX = Math.max(-maxX, Math.min(maxX, viewerTransformState.panX + dx));
   viewerTransformState.panY = Math.max(-maxY, Math.min(maxY, viewerTransformState.panY + dy));
   cgViewerApplyTransform();
@@ -145,24 +184,20 @@ export async function cgLoadImgWithProgress(url, reportProgress, reportDone, sig
   let blobUrl = null;
   try {
     const cbUrl = `${url}${url.includes('?') ? '&' : '?'}cb=${cacheEpoch()}`;
-    const res = await fetch(cbUrl, { signal, cache: 'reload' });
-    if (!res.ok || !res.body) { reportDone(null, null); return; }
-    const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
-    const reader = res.body.getReader();
-    const chunks = [];
-    let received = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) { chunks.push(value); received += value.length; }
-      if (total > 0 && reportProgress) reportProgress(Math.min(received / total, 1));
-    }
-    const ctype = res.headers.get('content-type') || '';
-    const type = /^image\//i.test(ctype) ? ctype : 'image/webp';
-    const blob = new Blob(chunks, { type });
-    blobUrl = URL.createObjectURL(blob);
+    const blob = await fetchBlob(cbUrl, {
+      timeoutMs: 15000,
+      cache: 'default',
+      signal,
+      dedupe: false,
+      onProgress: (loaded, total) => {
+        if (total > 0 && reportProgress) reportProgress(Math.min(loaded / total, 1));
+      },
+    });
+    if (!blob || !blob.size) { reportDone(null, null); return; }
+    const typedBlob = /^image\//i.test(blob.type || '') ? blob : new Blob([blob], { type: 'image/webp' });
+    blobUrl = URL.createObjectURL(typedBlob);
     if (reportProgress) reportProgress(1);
-    reportDone(blobUrl, blob);
+    reportDone(blobUrl, typedBlob);
   } catch {
     if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ } }
     reportDone(null, null);

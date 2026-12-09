@@ -3,7 +3,9 @@
  * @description 终端公共媒体与视图辅助：1:1 头像裁剪、IndexedDB 图片水合、破图重试委托与顶栏滚动联动
  */
 
-import { getHostDoc, getJQ, notify } from '../../core/host-env.js';
+import { asElement } from '../../../../shared/utils/dom.js';
+import { getHostDoc, getHostWin, getJQ, notify } from '../../core/host-env.js';
+import { registerRuntimeResettable } from '../../core/services/store-kit.js';
 import { fxEmojiManualRetry } from '../../core/emoji-loader.js';
 
 /** 将用户选择的图片居中裁剪为正方形 WebP/PNG DataURL */
@@ -67,16 +69,66 @@ export function hydrateMediaImages($root, attrName, loadUrlFn) {
   });
 }
 
-/** 测量并同步主面板 .fx-header 高度至 CSS 变量 --fx-hdr-h（使用 offsetHeight 规避入场缩放变形） */
+const INLINE_EMOJI_RETRY_SEL = '.fx-inline-emoji, .fx-mom-inline-emoji, .fx-mom-comment-emoji';
+const headerState = { obs: null, hdrEl: null, panelEl: null, lastH: 0, rafId: 0, cancelRaf: null };
+let emojiRetryCleanup = null;
+
+function cleanupHeaderHeightObserver() {
+  if (headerState.rafId) {
+    try { (headerState.cancelRaf || globalThis.cancelAnimationFrame || clearTimeout)(headerState.rafId); } catch { /* ignore */ }
+    headerState.rafId = 0;
+    headerState.cancelRaf = null;
+  }
+  if (headerState.obs) {
+    try { headerState.obs.disconnect(); } catch { /* ignore */ }
+    headerState.obs = null;
+  }
+  headerState.hdrEl = null;
+  headerState.panelEl = null;
+  headerState.lastH = 0;
+}
+
+function applyPanelHeaderHeightValue(panelEl, rawHeight) {
+  const h = Math.round(Number(rawHeight) || 0);
+  if (h > 0 && h !== headerState.lastH && panelEl?.isConnected !== false) {
+    headerState.lastH = h;
+    panelEl.style.setProperty('--fx-hdr-h', `${h}px`);
+  }
+}
+
+/** 按需以 ResizeObserver（无 ResizeObserver 时单 rAF 降级）同步 .fx-header 高度至 --fx-hdr-h */
 export function syncPanelHeaderHeight() {
   const p$ = getJQ();
-  if (!p$) return;
-  const $panel = p$('#fx-main-panel');
-  const hdrEl = $panel.find('.fx-header')[0];
-  if (hdrEl && $panel[0]) {
-    const h = hdrEl.offsetHeight || Math.round(hdrEl.getBoundingClientRect().height);
-    if (h > 0) $panel[0].style.setProperty('--fx-hdr-h', `${h}px`);
+  const $panel = p$ ? p$('#fx-main-panel') : null;
+  const [panelEl, hdrEl] = [$panel?.[0], $panel?.find('.fx-header')[0]];
+  if (!hdrEl || !panelEl) return;
+  if (headerState.hdrEl === hdrEl && headerState.panelEl === panelEl && headerState.obs) return;
+
+  cleanupHeaderHeightObserver();
+  registerRuntimeResettable('terminal:header-height-observer', cleanupHeaderHeightObserver, { scope: 'teardown' });
+  const win = getHostWin() || (getHostDoc() || document).defaultView || globalThis;
+  const ResizeObs = win?.ResizeObserver || globalThis.ResizeObserver;
+  headerState.hdrEl = hdrEl;
+  headerState.panelEl = panelEl;
+
+  if (typeof ResizeObs === 'function') {
+    headerState.obs = new ResizeObs((entries) => {
+      const entry = entries?.[0];
+      const boxH = entry?.borderBoxSize?.[0]?.blockSize ?? entry?.borderBoxSize?.blockSize ?? entry?.contentRect?.height;
+      applyPanelHeaderHeightValue(panelEl, boxH || hdrEl.offsetHeight || hdrEl.getBoundingClientRect().height);
+    });
+    headerState.obs.observe(hdrEl);
+    return;
   }
+  const raf = win?.requestAnimationFrame || globalThis.requestAnimationFrame;
+  const useRaf = typeof raf === 'function';
+  headerState.cancelRaf = useRaf ? (win?.cancelAnimationFrame || globalThis.cancelAnimationFrame) : clearTimeout;
+  const flush = () => {
+    headerState.rafId = 0;
+    headerState.cancelRaf = null;
+    if (hdrEl.isConnected && panelEl.isConnected) applyPanelHeaderHeightValue(panelEl, hdrEl.offsetHeight || hdrEl.getBoundingClientRect().height);
+  };
+  headerState.rafId = useRaf ? raf(flush) : setTimeout(flush, 16);
 }
 
 /** 为沉浸式滚动视图提供带迟滞防闪烁的顶栏滚动联动器 */
@@ -305,14 +357,20 @@ export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel
   return sync;
 }
 
-/** 全局委托处理动态与论坛流中的破图表情点击重试 */
-export function bindGlobalInlineEmojiRetry() {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-main-panel').on('click', '.fx-mom-inline-emoji, .fx-mom-comment-emoji', function (e) {
-    if (fxEmojiManualRetry(this)) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-  });
+/** 全局委托处理聊天、动态与论坛流中的破图表情点击重试（支持 disposables 与 teardown 自动释放） */
+export function bindGlobalInlineEmojiRetry(disposables = null) {
+  try { emojiRetryCleanup?.(); } catch { /* ignore */ }
+  emojiRetryCleanup = null;
+  const panelEl = getHostDoc()?.getElementById?.('fx-main-panel') || getJQ()?.('#fx-main-panel')?.[0] || null;
+  if (!panelEl || typeof panelEl.addEventListener !== 'function') return () => {};
+  const handleRetryClick = (e) => {
+    const imgEl = asElement(e.target)?.closest?.(INLINE_EMOJI_RETRY_SEL);
+    if (imgEl && panelEl.contains(imgEl) && fxEmojiManualRetry(imgEl)) { e.stopPropagation(); e.preventDefault(); }
+  };
+  panelEl.addEventListener('click', handleRetryClick);
+  const cleanup = () => { panelEl.removeEventListener('click', handleRetryClick); if (emojiRetryCleanup === cleanup) emojiRetryCleanup = null; };
+  emojiRetryCleanup = cleanup;
+  registerRuntimeResettable('terminal:inline-emoji-retry', cleanup, { scope: 'teardown' });
+  if (disposables && typeof disposables.add === 'function') disposables.add(cleanup);
+  return cleanup;
 }

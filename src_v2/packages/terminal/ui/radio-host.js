@@ -4,8 +4,8 @@
  */
 
 import { getHostDoc, getHostWin } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
-import { navigateTo, getCurrentRoute, getNavStack, getRouteDef } from './shell/shell-router.js';
+import { uiState, registerTerminalUiHooks } from '../core/state.js';
+import { navigateTo, getCurrentRoute, getRouteDef } from './shell/shell-router.js';
 import radioViewHtml from './templates/radio-view.html';
 import radioIslandHtml from './templates/radio-island.html';
 
@@ -76,6 +76,24 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     }
   }
 
+  function setDiscoverPillPaused(pill, nextPaused) {
+    const wasPaused = pill.classList.contains('is-paused');
+    if (wasPaused === nextPaused) return;
+    if (nextPaused && !isPanelHidden()) {
+      const win = getWin();
+      const bars = pill.querySelectorAll?.('.fx-mini-bars span');
+      const snaps = bars ? Array.from(bars, (b) => [b, win.getComputedStyle?.(b)?.transform || '']) : [];
+      pill.classList.add('is-paused');
+      snaps.forEach(([b, tf]) => {
+        if (tf && tf !== 'none' && typeof b.animate === 'function') {
+          try { b.animate([{ transform: tf, opacity: 1 }, { transform: 'scaleY(0.22)', opacity: 0.65 }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }); } catch { /* ignore */ }
+        }
+      });
+      return;
+    }
+    pill.classList.toggle('is-paused', nextPaused);
+  }
+
   function syncDiscoverPill(radioState) {
     if (!panelEl) return;
     const pill = panelEl.querySelector('#fx-discover-radio-pill');
@@ -86,11 +104,12 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     const cur = st.track;
     if (hasPlayedOnce && cur && cur.title) {
       pill.classList.remove('is-idle');
-      pill.classList.toggle('is-paused', !st.isPlaying);
+      setDiscoverPillPaused(pill, !st.isPlaying);
       label.textContent = cur.title;
       return;
     }
-    pill.classList.add('is-idle', 'is-paused');
+    pill.classList.add('is-idle');
+    setDiscoverPillPaused(pill, true);
     const summaryCount = callbacks.getCatalogSummary?.()?.trackCount;
     const trackCount = Number(st.catalogTrackCount ?? summaryCount ?? 0);
     label.textContent = trackCount > 0 ? `${trackCount} 首` : '曲库加载中';
@@ -162,8 +181,17 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     };
   }
 
+  function setPanelVisible(visible) {
+    appHandle?.setPanelVisible?.(Boolean(visible));
+  }
+
   function attachApp(nextAppHandle) {
     appHandle = nextAppHandle;
+    registerTerminalUiHooks({
+      setRadioPanelVisible: setPanelVisible,
+      getRadioHeaderTitle: () => appHandle?.getHeaderMeta?.()?.title || '先约电台',
+      getRadioHeaderActions: () => appHandle?.getHeaderMeta?.()?.actions || [],
+    });
     syncTheme(activeTheme);
     syncDiscoverPill(appHandle?.getState?.());
   }
@@ -172,8 +200,10 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     return Boolean(viewEl?.classList?.contains('active') || appHandle?.getState?.()?.appOpen);
   }
 
-  function open(source = 'discover') {
+  function open(optsOrSource = 'discover') {
     if (!viewEl || !panelEl || !appHandle) return false;
+    const parsed = typeof optsOrSource === 'object' && optsOrSource !== null ? optsOrSource : { source: optsOrSource };
+    const source = parsed.source || 'discover';
     if (viewEl.classList.contains('is-exiting')) {
       pendingOpen = { source };
       return true;
@@ -184,7 +214,7 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     }
     panelEl.dataset.radioOpen = '1';
     syncTheme(panelEl.getAttribute('data-theme') || activeTheme);
-    appHandle.open(source);
+    appHandle.open({ ...parsed, source });
     return true;
   }
 
@@ -202,8 +232,7 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
       return false;
     }
 
-    const navHasRadio = getNavStack().some((f) => f.routeId === 'radio:main');
-    const shouldImmediate = Boolean(opts.immediate || isPanelHidden() || navHasRadio);
+    const shouldImmediate = Boolean(opts.immediate || isPanelHidden());
     if (shouldImmediate) pendingOpen = null;
     appHandle.close({ viaBack: opts.viaBack !== false, immediate: shouldImmediate });
     return true;
@@ -232,6 +261,11 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     pendingOpen = null;
     afterExitCallbacks = [];
     hasPlayedOnce = false;
+    registerTerminalUiHooks({
+      setRadioPanelVisible: () => {},
+      getRadioHeaderTitle: () => '先约电台',
+      getRadioHeaderActions: () => [],
+    });
     if (panelEl) delete panelEl.dataset.radioOpen;
     if (viewEl) viewEl.remove();
     if (discoverGroupEl) discoverGroupEl.remove();
@@ -244,7 +278,7 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
   }
 
   return {
-    mount, attachApp, mountDiscoverEntry, open, close, onHostClosed,
+    mount, attachApp, mountDiscoverEntry, open, close, onHostClosed, setPanelVisible,
     handleBack, syncTheme, syncClock, syncDiscoverPill, pulseDiscoverPill, isOpen, unmount,
   };
 }

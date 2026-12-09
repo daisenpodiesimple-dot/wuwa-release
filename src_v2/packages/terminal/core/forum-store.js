@@ -87,6 +87,7 @@ export function makeUniqueForumId(prefix = 'frm') {
 
 const forumAutoRepo = createChatVarRepo('fx_forum_auto_state', () => ({ last_floor: 0 }), {
   domain: STORE_LOCK_DOMAINS.FORUM,
+  clone: false,
   normalize: (raw) => ({
     last_floor: Number.isFinite(Number(raw?.last_floor)) ? Number(raw.last_floor) : 0,
   }),
@@ -123,6 +124,7 @@ export async function saveForumAutoState(st) {
 
 let healingQueued = false;
 let unregForumReset = null;
+const healedForumRefs = new WeakSet();
 
 function releaseForumHealReset() {
   healingQueued = false;
@@ -138,18 +140,34 @@ function releaseForumHealReset() {
  */
 export function mutateForumStore(mutator) {
   return withDomainLock(STORE_LOCK_DOMAINS.FORUM, async () => {
-    const s = getForumStore();
+    const s = getForumStore({ forceHeal: true });
     const res = await mutator(s);
     if (res !== false) await saveForumStore(s);
     return s;
   });
 }
 
-export function getForumStore() {
+export function getForumStore(opts) {
   try {
     const raw = apiGetVariables({ type: 'chat' })?.fx_forum;
     if (raw && typeof raw === 'object') {
+      if (!opts?.forceHeal && healedForumRefs.has(raw)) {
+        return {
+          persona: raw.persona && typeof raw.persona === 'object' ? raw.persona : { ...DEFAULT_PERSONA },
+          posts: Array.isArray(raw.posts) ? raw.posts : [],
+          hotWords: raw.hotWords && typeof raw.hotWords === 'object' ? raw.hotWords : emptyHotWords(),
+          checkedTickets: Array.isArray(raw.checkedTickets) ? raw.checkedTickets : [],
+          unreadCount: typeof raw.unreadCount === 'number' && raw.unreadCount > 0 ? Math.round(raw.unreadCount) : 0,
+          unreadByForum: raw.unreadByForum && typeof raw.unreadByForum === 'object' ? raw.unreadByForum : emptyUnreadByForum(),
+          notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
+          pendingSeeds: Array.isArray(raw.pendingSeeds) ? raw.pendingSeeds : [],
+          revealedMasks: raw.revealedMasks && typeof raw.revealedMasks === 'object' && !Array.isArray(raw.revealedMasks) ? raw.revealedMasks : {},
+          guessCooldowns: raw.guessCooldowns && typeof raw.guessCooldowns === 'object' && !Array.isArray(raw.guessCooldowns) ? raw.guessCooldowns : {},
+        };
+      }
       const { mutated, store } = healForumStore(raw);
+      if (!mutated) healedForumRefs.add(raw);
+      healedForumRefs.add(store);
       if (mutated && !healingQueued) {
         healingQueued = true;
         unregForumReset = registerRuntimeResettable('forum-store', releaseForumHealReset);
@@ -160,6 +178,7 @@ export function getForumStore() {
               if (latest && typeof latest === 'object') {
                 const healed = healForumStore(latest);
                 if (healed.mutated) await saveForumStore(healed.store);
+                else healedForumRefs.add(latest);
               }
             });
           } finally {

@@ -68,7 +68,7 @@ export function renderPendingAttachmentBar() {
   let subText = '';
   if (att.type === 'photo') {
     thumbHtml = att.previewUrl
-      ? `<img class="fx-att-thumb-img" src="${escHtml(att.previewUrl)}" alt="">`
+      ? `<img class="fx-att-thumb-img" src="${escHtml(att.previewUrl)}" loading="lazy" decoding="async" alt="">`
       : '<span class="fx-att-thumb-ico is-photo"><i class="fa-solid fa-camera"></i></span>';
     titleText = att.place ? `照片 · ${att.place}` : '照片';
     subText = att.desc || '本地图片';
@@ -199,7 +199,7 @@ export function openChatPhotoModal() {
     bodyHtml:
       `<div class="fx-cp-field"><label class="fx-cp-lbl" for="fx-cp-desc">画面描述</label><textarea id="fx-cp-desc" class="fx-cp-textarea" rows="3" maxlength="200" placeholder="描述你想拍下的画面，例如：桌上刚端上来的今州烩，还冒着热气">${escHtml(existing?.desc || '')}</textarea></div>` +
       `<div class="fx-cp-field"><div class="fx-cp-lbl-row"><label class="fx-cp-lbl" for="fx-cp-place">拍摄地点（选填）</label>${worldBtnHtml}</div><input type="text" id="fx-cp-place" class="fx-set-input" maxlength="40" value="${escHtml(existing?.place || '')}" placeholder="留空则不显示地点"></div>` +
-      `<div class="fx-cp-field"><div class="fx-cp-lbl-row"><span class="fx-cp-lbl">附带本地图片（选填）</span><button type="button" class="fx-cp-pick-btn" id="fx-cp-pick-img"><i class="fa-regular fa-image"></i><span>选择图片</span></button><input type="file" id="fx-cp-file" accept="image/png,image/jpeg,image/webp,image/gif"></div><div class="fx-cp-preview-box${stagedPreviewUrl ? '' : ' is-hidden'}" id="fx-cp-preview-box"><img id="fx-cp-preview-img" src="${escHtml(stagedPreviewUrl)}" alt=""><span class="fx-cp-preview-tip">将直接展示该图片，画面描述会同步给角色以理解照片内容</span><button type="button" class="fx-cp-preview-rm" id="fx-cp-remove-img" title="移除本地图片"><i class="fa-solid fa-xmark"></i></button></div></div>`,
+      `<div class="fx-cp-field"><div class="fx-cp-lbl-row"><span class="fx-cp-lbl">附带本地图片（选填）</span><button type="button" class="fx-cp-pick-btn" id="fx-cp-pick-img"><i class="fa-regular fa-image"></i><span>选择图片</span></button><input type="file" id="fx-cp-file" accept="image/png,image/jpeg,image/webp,image/gif"></div><div class="fx-cp-preview-box${stagedPreviewUrl ? '' : ' is-hidden'}" id="fx-cp-preview-box"><img id="fx-cp-preview-img" src="${escHtml(stagedPreviewUrl)}" loading="lazy" decoding="async" alt=""><span class="fx-cp-preview-tip">将直接展示该图片，画面描述会同步给角色以理解照片内容</span><button type="button" class="fx-cp-preview-rm" id="fx-cp-remove-img" title="移除本地图片"><i class="fa-solid fa-xmark"></i></button></div></div>`,
     footerHtml: '<button type="button" class="fx-set-done fx-cp-confirm">添加到输入框</button>',
     disposables: modalStore,
     onClose: () => {

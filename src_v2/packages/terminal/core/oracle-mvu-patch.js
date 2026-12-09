@@ -6,6 +6,8 @@
 import {
   getMvuApi,
   applyHostStoryLogic,
+  beginOracleMvuPatch,
+  endOracleMvuPatch,
   markUserNpcRoverEdit,
   markUserIdentityEdit,
 } from '../../../shared/contracts/mvu-keys.js';
@@ -17,26 +19,19 @@ import {
 import { STORE_LOCK_DOMAINS, createChatVarRepo } from './services/store-kit.js';
 import { mutateMvu } from './services/mvu-bridge.js';
 import { createPrefixedId } from './services/text-id-kit.js';
+import {
+  decodePtrSegment,
+  inspectPatchBatchOps,
+  isActiveMainFlowOp,
+  isReadonlyPatchPath,
+  normalizePatchPath,
+  validateCommandOpsBeforeApply,
+} from './oracle-command-guard.js';
+
+export { isReadonlyPatchPath, normalizePatchPath };
 
 const ORACLE_UNDO_KEY = 'fx_oracle_undo_stack';
 const MAX_UNDO_STEPS = 3;
-const VALID_OPS = new Set(['replace', 'add', 'remove', 'move']);
-const OP_SYNONYMS = { set: 'replace', update: 'replace', insert: 'add', delete: 'remove', del: 'remove' };
-
-const READONLY_EXACT_PATHS = new Set([
-  '/_storyState',
-  '/剧情权重',
-  '/剧情/剧情权重',
-  '/剧情/剧情显示',
-  '/剧情/是否为后日谈',
-  '/剧情/已完成伴星',
-  '/剧情/当前伴星',
-  '/玩家/_贝币账本',
-]);
-
-function decodePtrSegment(seg) {
-  return seg.replace(/~1/g, '/').replace(/~0/g, '~');
-}
 
 export function getValueByJsonPointer(obj, pointer) {
   if (!obj || typeof obj !== 'object' || typeof pointer !== 'string' || !pointer.startsWith('/')) {
@@ -49,15 +44,6 @@ export function getValueByJsonPointer(obj, pointer) {
     cur = Array.isArray(cur) ? cur[Number(seg)] : cur[seg];
   }
   return cur;
-}
-
-export function isReadonlyPatchPath(pathStr) {
-  const p = String(pathStr || '').trim();
-  if (!p || !p.startsWith('/')) return true;
-  if (READONLY_EXACT_PATHS.has(p)) return true;
-  if (p.startsWith('/剧情/已完成伴星/')) return true;
-  const segs = p.slice(1).split('/').map(decodePtrSegment);
-  return segs.some((seg) => seg.startsWith('_'));
 }
 
 /**
@@ -95,43 +81,11 @@ export function extractAndInspectPatch(rawText, currentStatData) {
     return { found: true, doubleBlock: false, ops: [], dropped: ['JSONPatch 必须是数组'], rawBlock };
   }
 
-  const ops = [];
-  const dropped = [];
-  for (const rawOp of arr) {
-    if (!rawOp || typeof rawOp !== 'object') continue;
-    let op = String(rawOp.op || '').trim().toLowerCase();
-    if (OP_SYNONYMS[op]) op = OP_SYNONYMS[op];
-    if (!VALID_OPS.has(op)) {
-      dropped.push(`不支持的操作 "${rawOp.op}"（${rawOp.path || ''}）`);
-      continue;
-    }
-
-    let path = String(rawOp.path || '').trim();
-    if (path.startsWith('/stat_data/')) path = path.slice('/stat_data'.length);
-    if (path.length > 1 && path.endsWith('/')) path = path.replace(/\/+$/, '');
-    if (!path.startsWith('/')) path = '/' + path.replace(/^\.+/, '').replace(/\./g, '/');
-
-    if (isReadonlyPatchPath(path)) {
-      dropped.push(`已拦截只读字段 ${path}`);
-      continue;
-    }
-
-    const clean = { op, path };
-    if (op === 'move') {
-      let from = String(rawOp.from || '').trim();
-      if (from.startsWith('/stat_data/')) from = from.slice('/stat_data'.length);
-      if (!from || isReadonlyPatchPath(from)) {
-        dropped.push(`move 来源非法：${from}`);
-        continue;
-      }
-      clean.from = from;
-    } else if (op !== 'remove') {
-      clean.value = rawOp.value;
-    }
-
-    const oldVal = currentStatData ? getValueByJsonPointer(currentStatData, path) : undefined;
-    ops.push({ ...clean, oldVal });
-  }
+  const { ops: checkedOps, dropped } = inspectPatchBatchOps(arr, currentStatData);
+  const ops = checkedOps.map((checkedOp) => ({
+    ...checkedOp,
+    oldVal: currentStatData ? getValueByJsonPointer(currentStatData, checkedOp.path) : undefined,
+  }));
 
   return { found: true, doubleBlock: false, ops, dropped, rawBlock };
 }
@@ -206,26 +160,38 @@ export async function applyOracleJsonPatch(ops, summary = '', entryId = '') {
     return item;
   });
 
-  const patchBlock = `<UpdateVariable>\n<JSONPatch>\n${JSON.stringify(cleanOps, null, 2)}\n</JSONPatch>\n</UpdateVariable>`;
   let touchedNpc = false;
   let touchedIdentity = false;
   for (const item of cleanOps) {
-    if (/NPC漂泊者/i.test(item.path)) touchedNpc = true;
-    if (/玩家\/身份与额外设定/.test(item.path)) touchedIdentity = true;
+    const p = normalizePatchPath(item.path);
+    if (/NPC漂泊者/i.test(p)) touchedNpc = true;
+    if (/玩家\/身份与额外设定/.test(p)) touchedIdentity = true;
   }
 
   let snapshot = null;
   const mvuRes = await mutateMvu(
     async (_statData, curData) => {
       snapshot = JSON.parse(JSON.stringify(curData));
-      const parsedData = await mvu.parseMessage(patchBlock, JSON.parse(JSON.stringify(curData)));
+      const verifiedOps = validateCommandOpsBeforeApply(cleanOps, curData.stat_data);
+      const verifiedBlock = `<UpdateVariable>\n<JSONPatch>\n${JSON.stringify(verifiedOps, null, 2)}\n</JSONPatch>\n</UpdateVariable>`;
+      if (touchedNpc) markUserNpcRoverEdit();
+      if (touchedIdentity) markUserIdentityEdit();
+      const oraclePatchToken = beginOracleMvuPatch();
+      let parsedData;
+      try {
+        parsedData = await mvu.parseMessage(verifiedBlock, JSON.parse(JSON.stringify(curData)));
+      } finally {
+        endOracleMvuPatch(oraclePatchToken);
+      }
       if (!parsedData || !parsedData.stat_data) {
         throw new Error('补丁未被 MVU 解析出有效结果，未写入');
       }
 
-      if (touchedNpc) markUserNpcRoverEdit();
-      if (touchedIdentity) markUserIdentityEdit();
       parsedData.stat_data = applyHostStoryLogic(parsedData.stat_data) || parsedData.stat_data;
+      if (verifiedOps.some((opItem) => isActiveMainFlowOp(opItem))) {
+        if (parsedData.stat_data._trans_prompt != null) parsedData.stat_data._trans_prompt = null;
+        if (parsedData.stat_data._trans_depth != null) parsedData.stat_data._trans_depth = null;
+      }
 
       if (stripDerivedForCmp(parsedData) === stripDerivedForCmp(snapshot)) {
         return { commit: false, result: { unchanged: true } };

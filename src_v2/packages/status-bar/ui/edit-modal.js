@@ -1,28 +1,26 @@
 /**
  * @file edit-modal.js
- * @description iOS 毛玻璃风格状态栏变量编辑与确认弹窗引擎（Shadow DOM Top Layer + 单窗多字段整合）
+ * @description iOS 毛玻璃风格状态栏统一编辑与确认弹窗引擎（支持 section 分组、halfWidth 双列网格与向后兼容返回格式）
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { asElement, escHtml } from '../../../shared/utils/dom.js';
-import { getShadowRoot, getSbRoot } from '../core/dom-scope.js';
+import { getShadowRoot, getSbRoot, getHostDocument } from '../core/dom-scope.js';
 import { applySwipeGuardAttrs } from '../core/floor-injector.js';
 import {
   addTagValue,
-  buildCardHtml,
   clampNum,
   collectAndValidateForm,
   commitInlineTag,
-  createFormState,
   qFieldIn,
   refreshKvBox,
   refreshTagsBox,
-  renderFieldBlock,
   setFieldError,
   syncRangePair,
   syncTextChips,
   toFiniteNum,
-} from './edit-modal-fields.js';
+} from './edit-modal-collect.js';
+import { buildCardHtml, createFormState, renderFieldBlock } from './edit-modal-fields.js';
 
 const MODAL_ID = 'wuwa-edit-modal';
 const CLOSE_ANIM_MS = 160;
@@ -34,7 +32,6 @@ let backdropPressStarted = false;
 let activeSession = null;
 
 const getWin = () => { try { return getHostWindow(); } catch { return null; } };
-const getHostDoc = () => getWin()?.document || (typeof document !== 'undefined' ? document : null);
 const findSpec = (name) => activeSession?.fields?.find((f) => f.name === name) || null;
 
 function rafCall(fn) {
@@ -74,11 +71,20 @@ function closeActiveModal(result) {
   }, CLOSE_ANIM_MS);
 }
 
+function makeSubmitResult(values) {
+  const out = { ...values };
+  Object.defineProperties(out, {
+    action: { value: 'submit', enumerable: false, configurable: true },
+    values: { value: values, enumerable: false, configurable: true },
+  });
+  return out;
+}
+
 function submitCurrentModal() {
   if (!activeSession || activeSession.closing) return;
   if (activeSession.mode === 'confirm') { closeActiveModal(true); return; }
   const res = collectAndValidateForm(dialogEl, activeSession);
-  if (res.ok) closeActiveModal({ action: 'submit', values: res.values });
+  if (res.ok) closeActiveModal(makeSubmitResult(res.values));
 }
 
 const CLICK_HANDLERS = {
@@ -97,8 +103,7 @@ const CLICK_HANDLERS = {
     const inp = /** @type {HTMLInputElement | null} */ (qFieldIn(dialogEl, 'data-modal-input', field));
     const spec = findSpec(field);
     if (!inp || delta === null) return;
-    const minBound = toFiniteNum(spec?.min);
-    const maxBound = toFiniteNum(spec?.max);
+    const minBound = toFiniteNum(spec?.min), maxBound = toFiniteNum(spec?.max);
     const base = toFiniteNum(inp.value) ?? minBound ?? 0;
     inp.value = String(clampNum(base + delta, minBound, maxBound));
     setFieldError(dialogEl, field, '');
@@ -132,8 +137,7 @@ const CLICK_HANDLERS = {
   'tag-suggest': (el, field) => addTagValue(dialogEl, activeSession, field, el.getAttribute('data-value') ?? ''),
   'tag-edit': (el, field) => refreshTagsBox(dialogEl, activeSession, field, Number(el.getAttribute('data-idx'))),
   'tag-del': (el, field) => {
-    const list = activeSession.state.tags.get(field);
-    const i = Number(el.getAttribute('data-idx'));
+    const list = activeSession.state.tags.get(field), i = Number(el.getAttribute('data-idx'));
     if (list && Number.isInteger(i) && i >= 0 && i < list.length) { list.splice(i, 1); refreshTagsBox(dialogEl, activeSession, field); }
   },
   'kv-add': (_el, field) => {
@@ -144,8 +148,7 @@ const CLICK_HANDLERS = {
     setFieldError(dialogEl, field, '');
   },
   'kv-del': (el, field) => {
-    const rows = activeSession.state.kvLists.get(field);
-    const i = Number(el.getAttribute('data-idx'));
+    const rows = activeSession.state.kvLists.get(field), i = Number(el.getAttribute('data-idx'));
     if (rows && Number.isInteger(i) && i >= 0 && i < rows.length) { rows.splice(i, 1); refreshKvBox(dialogEl, activeSession, field); }
   },
 };
@@ -203,13 +206,10 @@ function handleDialogKeydown(ev) {
   if (!activeSession || activeSession.closing) return;
   const target = asElement(ev.target);
   if (ev.key === 'Escape') {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (target?.hasAttribute?.('data-modal-tag-edit')) {
-      refreshTagsBox(dialogEl, activeSession, target.getAttribute('data-modal-tag-edit') || '');
-      return;
-    }
-    closeActiveModal(activeSession.cancelValue); return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (target?.hasAttribute?.('data-modal-tag-edit')) { refreshTagsBox(dialogEl, activeSession, target.getAttribute('data-modal-tag-edit') || ''); return; }
+    closeActiveModal(activeSession.cancelValue);
+    return;
   }
   if (ev.key !== 'Enter') return;
   if (target?.hasAttribute?.('data-modal-tag-edit')) { ev.preventDefault(); commitInlineTag(dialogEl, activeSession, target); return; }
@@ -238,7 +238,7 @@ function disposeDialogDom() {
 }
 
 function ensureDialog() {
-  const doc = getHostDoc();
+  const doc = getHostDocument() || (typeof document !== 'undefined' ? document : null);
   if (!doc) return null;
   const mountParent = getSbRoot() || getShadowRoot() || doc.body || null;
   if (dialogEl && (!dialogEl.isConnected || (mountParent && dialogEl.parentNode !== mountParent))) disposeDialogDom();
@@ -283,15 +283,40 @@ function openModalSession(session, html, isConfirm) {
 
 /**
  * 打开通用多字段整合编辑弹窗
- * @param {{ title?: string, subtitle?: string, fields?: Array<Record<string, any>>, submitText?: string, cancelText?: string, dangerAction?: string | { label?: string, text?: string } | null }} [options]
- * @returns {Promise<{ action: 'submit', values: Record<string, any> } | { action: 'danger' } | null>}
+ * @param {{ title?: string, subtitle?: string, fields?: Array<Record<string, any>>, initialValues?: Record<string, any> | null, submitText?: string, confirmText?: string, cancelText?: string, dangerAction?: string | { label?: string, text?: string } | null }} [options]
+ * @returns {Promise<Record<string, any> | null>}
  */
-export function openFormModal({ title = '编辑', subtitle = '', fields = [], submitText = '保存', cancelText = '取消', dangerAction = null } = {}) {
-  const normFields = (Array.isArray(fields) ? fields : []).map((f, idx) => ({ ...f, name: String(f?.name ?? f?.key ?? `field_${idx}`) }));
+export function openFormModal({
+  title = '编辑',
+  subtitle = '',
+  fields = [],
+  initialValues = null,
+  submitText,
+  confirmText,
+  cancelText = '取消',
+  dangerAction = null,
+} = {}) {
+  const normFields = (Array.isArray(fields) ? fields : []).map((f, idx) => {
+    if (f?.type === 'section') return { ...f, type: 'section', name: `__section_${idx}` };
+    const name = String(f?.name ?? f?.key ?? `field_${idx}`);
+    const value = f?.value !== undefined
+      ? f.value
+      : (initialValues && Object.prototype.hasOwnProperty.call(initialValues, name) ? initialValues[name] : undefined);
+    return { ...f, name, value };
+  });
   const state = createFormState(normFields);
   const dangerLabel = typeof dangerAction === 'string'
     ? dangerAction : (dangerAction && typeof dangerAction === 'object' ? (dangerAction.label || dangerAction.text || '删除') : '');
-  const html = buildCardHtml({ title, subtitle, bodyHtml: normFields.map((f) => renderFieldBlock(f, state)).join(''), cancelText, submitText, dangerLabel });
+  const wide = normFields.some((f) => f.type === 'section' || f.halfWidth);
+  const html = buildCardHtml({
+    title,
+    subtitle,
+    bodyHtml: normFields.map((f) => renderFieldBlock(f, state)).join(''),
+    cancelText,
+    submitText: submitText ?? confirmText ?? '保存',
+    dangerLabel,
+    wide,
+  });
   return new Promise((resolve) => openModalSession({ mode: 'form', fields: normFields, state, resolve, cancelValue: null, closing: false }, html, false));
 }
 

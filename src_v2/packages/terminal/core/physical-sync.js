@@ -10,41 +10,80 @@ import { fxWashEmojiTags, getDisplayName, fxFormatQuoteForPrompt } from './time-
 import { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets } from './group-assets-bridge.js';
 import { formatRelDeltaText } from './relation-sync.js';
 import { formatRedPacketDetailSuffix, isRedPacketClaimNotice } from './redpacket-reaction.js';
-import { fxIsOwnedFeixunFloor, extractFloorRecordsMap, mergeAdjacentFeixunFloors } from './physical-floor-merge.js';
+import {
+  fxIsOwnedFeixunFloor,
+  extractFloorRecordsMap,
+  mergeRecordsMaps,
+  mergeAdjacentFeixunFloors,
+  resolveFeixunInjectionTarget,
+  findCreatedFeixunFloor,
+} from './physical-floor-merge.js';
 
-export { extractMentions, generateGroupAvatar, registerTerminalFeixunAssets, fxIsOwnedFeixunFloor };
+export {
+  extractMentions,
+  generateGroupAvatar,
+  registerTerminalFeixunAssets,
+  fxIsOwnedFeixunFloor,
+  resolveFeixunInjectionTarget,
+};
 
 const DIRTY_FX_FIELDS = ['is_consolidated', 'fx_owner_floor_id', 'fx_records_map', 'fx_char', 'fx_records'];
+const DIRTY_SCAN_WINDOW = 20;
+const MAX_SYNC_PASSES = 3;
+
+function stripDirtyFeixunFields(data) {
+  const cleanData = { ...(data || {}), is_feixun_record: false };
+  DIRTY_FX_FIELDS.forEach((k) => { delete cleanData[k]; });
+  return cleanData;
+}
 
 export async function cleanDirtyFeixunData(fromSync = false) {
   try {
     if (sharedQueue.maskedCharKey || (!fromSync && sharedQueue.isSyncing)) return;
-    const lastMsg = apiGetChatMessages(-1)?.[0];
-    if (!lastMsg || lastMsg.message_id === 0 || !lastMsg.data?.is_feixun_record) return;
-    if (lastMsg.role === 'system') return;
+    const allOpts = { role: 'all', hide_state: 'all', include_swipes: false };
+    const lastMsg = apiGetChatMessages(-1, allOpts)?.[0];
+    if (!lastMsg || lastMsg.message_id === 0) return;
 
-    if (lastMsg.role === 'user') {
-      const ownerId = lastMsg.data.fx_owner_floor_id;
-      if (typeof ownerId === 'number') {
-        if (ownerId === lastMsg.message_id) return;
-        if (lastMsg.message_id < ownerId) {
-          lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
-          await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
-          return;
-        }
-      } else {
-        const txt = String(lastMsg.message || '').trim();
-        if (txt === '' || txt.includes('<feixun_log') || txt.includes('飞讯通讯记录')) {
-          lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
-          await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
-          return;
+    const startId = Math.max(1, lastMsg.message_id - DIRTY_SCAN_WINDOW);
+    const recentMsgs = apiGetChatMessages(`${startId}-${lastMsg.message_id}`, allOpts) || [];
+    const updates = [];
+
+    for (const msg of recentMsgs) {
+      if (!msg || msg.message_id === 0 || !msg.data?.is_feixun_record) continue;
+      if (msg.role === 'system') continue;
+
+      if (msg.role === 'user') {
+        const txt = String(msg.message || '').trim();
+        const hasFeixunTag = txt.includes('<feixun_log') || txt.includes('飞讯通讯记录');
+        const isEmptyText = txt === '';
+
+        if (hasFeixunTag || isEmptyText) {
+          const ownerId = msg.data.fx_owner_floor_id;
+          if (typeof ownerId === 'number') {
+            if (ownerId === msg.message_id) continue;
+            if (msg.message_id < ownerId || hasFeixunTag) {
+              const nextData = { ...msg.data, fx_owner_floor_id: msg.message_id };
+              msg.data = nextData;
+              updates.push({ message_id: msg.message_id, data: nextData });
+              continue;
+            }
+          } else {
+            const nextData = { ...msg.data, fx_owner_floor_id: msg.message_id };
+            msg.data = nextData;
+            updates.push({ message_id: msg.message_id, data: nextData });
+            continue;
+          }
         }
       }
+
+      const cleanData = stripDirtyFeixunFields(msg.data);
+      msg.data = cleanData;
+      updates.push({ message_id: msg.message_id, data: cleanData });
     }
 
-    lastMsg.data.is_feixun_record = false;
-    DIRTY_FX_FIELDS.forEach((k) => delete lastMsg.data[k]);
-    await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data }], { refresh: 'none' });
+    if (updates.length > 0) {
+      await apiSetChatMessages(updates, { refresh: 'none' });
+    }
   } catch { /* ignore */ }
 }
 
@@ -104,14 +143,12 @@ export function formatConsolidatedRecordsText(recordsMap) {
   return `<feixun_log player="${safeAttr}">\n${sections.join('\n\n')}\n</feixun_log>`;
 }
 
-export async function syncAllPendingFeixunRecords() {
-  if (sharedQueue.isSyncing) return;
+function collectPendingFeixunMap(panelOpen) {
   const allLogs = getFeixunLogs();
   const pendingMap = {};
   let hasPending = false;
   let pendingCount = 0;
 
-  const panelOpen = Boolean(uiHooks.isPanelVisible());
   Object.keys(allLogs).forEach((key) => {
     if (sharedQueue.maskedCharKey === key) return;
     const unInjected = (allLogs[key] || []).filter(
@@ -123,94 +160,139 @@ export async function syncAllPendingFeixunRecords() {
       pendingCount += unInjected.length;
     }
   });
+  return { pendingMap, hasPending, pendingCount };
+}
+
+async function repairRecentFeixunDisplayText(allOpts) {
+  try {
+    const isHide = getFxGlobalConfig().hide_injected_text;
+    const lastId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
+    const startId = Math.max(1, lastId - DIRTY_SCAN_WINDOW);
+    if (lastId < 1) return;
+    const needsUpdate = [];
+    (apiGetChatMessages(`${startId}-${lastId}`, allOpts) || []).forEach((msg) => {
+      if (!fxIsOwnedFeixunFloor(msg) || !msg.data.is_consolidated) return;
+      const expectedText = isHide ? '' : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
+      if ((msg.message || '') !== expectedText) {
+        needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
+      }
+    });
+    if (needsUpdate.length > 0) await apiSetChatMessages(needsUpdate, { refresh: 'affected' });
+  } catch { /* ignore */ }
+}
+
+export async function syncAllPendingFeixunRecords() {
+  if (sharedQueue.isMainGenerating) {
+    sharedQueue.pendingPhysicalSyncAfterMainGen = true;
+    return;
+  }
+  if (sharedQueue.isSyncing) {
+    sharedQueue.pendingPhysicalResync = true;
+    return;
+  }
 
   const allOpts = { role: 'all', hide_state: 'all', include_swipes: false };
   sharedQueue.isSyncing = true;
   try {
-    await cleanDirtyFeixunData(true);
-    await mergeAdjacentFeixunFloors(allOpts, formatConsolidatedRecordsText);
-
-    if (!hasPending) {
-      try {
-        const isHide = getFxGlobalConfig().hide_injected_text;
-        const lastId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
-        const startId = Math.max(1, lastId - 20);
-        if (lastId >= 1) {
-          const needsUpdate = [];
-          (apiGetChatMessages(`${startId}-${lastId}`, allOpts) || []).forEach((msg) => {
-            if (!fxIsOwnedFeixunFloor(msg) || !msg.data.is_consolidated) return;
-            const expectedText = isHide ? '' : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-            if ((msg.message || '') !== expectedText) {
-              needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
-            }
-          });
-          if (needsUpdate.length > 0) await apiSetChatMessages(needsUpdate, { refresh: 'affected' });
-        }
-      } catch { /* ignore */ }
-      return;
-    }
-
-    const lastMsg = apiGetChatMessages(-1, allOpts)?.[0] || null;
-    const isHide = getFxGlobalConfig().hide_injected_text;
-
-    if (lastMsg && fxIsOwnedFeixunFloor(lastMsg) && lastMsg.data.is_consolidated) {
-      const currentMap = lastMsg.data.fx_records_map || {};
-      Object.keys(pendingMap).forEach((key) => {
-        if (!currentMap[key]) currentMap[key] = [];
-        currentMap[key] = [...currentMap[key], ...pendingMap[key]];
-        pendingMap[key].forEach((m) => { m.isInjected = true; m.injectedFloorId = lastMsg.message_id; });
-      });
-      lastMsg.data.fx_records_map = currentMap;
-      lastMsg.data.fx_owner_floor_id = lastMsg.message_id;
-      const newText = isHide ? '' : formatConsolidatedRecordsText(currentMap);
-      await apiSetChatMessages([{ message_id: lastMsg.message_id, data: lastMsg.data, message: newText }], { refresh: 'affected' });
-    } else {
-      const expectedFloorId = (lastMsg ? lastMsg.message_id : 0) + 1;
-      const newData = {
-        is_feixun_record: true,
-        is_consolidated: true,
-        fx_owner_floor_id: expectedFloorId,
-        fx_records_map: JSON.parse(JSON.stringify(pendingMap)),
-      };
-      const newText = isHide ? '' : formatConsolidatedRecordsText(newData.fx_records_map);
-      await apiCreateChatMessages([{ role: 'user', message: newText, data: newData }], { insert_before: 'end' });
-
-      const lastNewId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
-      const startNewId = Math.max(1, lastNewId - 20);
-      const createdMsg = lastNewId >= 1
-        ? (apiGetChatMessages(`${startNewId}-${lastNewId}`, allOpts) || [])
-            .reverse()
-            .find((m) => fxIsOwnedFeixunFloor(m) && m.data.is_consolidated)
-        : null;
-      if (createdMsg && createdMsg.data.fx_owner_floor_id !== createdMsg.message_id) {
-        createdMsg.data.fx_owner_floor_id = createdMsg.message_id;
-        await apiSetChatMessages([{ message_id: createdMsg.message_id, data: createdMsg.data }], { refresh: 'none' });
+    for (let pass = 0; pass < MAX_SYNC_PASSES; pass++) {
+      sharedQueue.pendingPhysicalResync = false;
+      if (sharedQueue.isMainGenerating) {
+        sharedQueue.pendingPhysicalSyncAfterMainGen = true;
+        break;
       }
-      Object.keys(pendingMap).forEach((key) => {
-        pendingMap[key].forEach((m) => {
-          m.isInjected = true;
-          m.injectedFloorId = createdMsg ? createdMsg.message_id : -999;
-        });
-      });
-      console.log(`[终端] 统合楼层同步记录 ${pendingCount} 条`);
-    }
 
-    const markPlan = {};
-    Object.keys(pendingMap).forEach((key) => {
-      markPlan[key] = pendingMap[key].map((m) => ({ globalMsgId: m.globalMsgId, injectedFloorId: m.injectedFloorId }));
-    });
-    await withStoreLock(async () => {
-      const freshLogs = getFeixunLogs();
-      Object.keys(markPlan).forEach((key) => {
-        const arr = freshLogs[key];
-        if (!arr) return;
-        markPlan[key].forEach((plan) => {
-          const msg = arr.find((m) => m.globalMsgId === plan.globalMsgId);
-          if (msg) { msg.isInjected = true; msg.injectedFloorId = plan.injectedFloorId; }
+      const panelOpen = Boolean(uiHooks.isPanelVisible());
+      const { pendingMap, hasPending, pendingCount } = collectPendingFeixunMap(panelOpen);
+
+      await cleanDirtyFeixunData(true);
+      await mergeAdjacentFeixunFloors(allOpts, formatConsolidatedRecordsText);
+
+      if (!hasPending) {
+        await repairRecentFeixunDisplayText(allOpts);
+        if (!sharedQueue.pendingPhysicalResync) break;
+        continue;
+      }
+
+      const isHide = getFxGlobalConfig().hide_injected_text;
+      const plan = resolveFeixunInjectionTarget(allOpts);
+      let injectedFloorId = null;
+
+      if (plan.mode === 'append' && plan.targetFloor) {
+        const targetFloor = plan.targetFloor;
+        const mergedMap = mergeRecordsMaps(
+          extractFloorRecordsMap(targetFloor),
+          JSON.parse(JSON.stringify(pendingMap))
+        );
+        const nextData = {
+          ...(targetFloor.data || {}),
+          is_feixun_record: true,
+          is_consolidated: true,
+          fx_owner_floor_id: targetFloor.message_id,
+          fx_records_map: mergedMap,
+        };
+        delete nextData.fx_char;
+        delete nextData.fx_records;
+        const newText = isHide ? '' : formatConsolidatedRecordsText(mergedMap);
+        await apiSetChatMessages(
+          [{ message_id: targetFloor.message_id, data: nextData, message: newText }],
+          { refresh: 'affected' }
+        );
+        injectedFloorId = targetFloor.message_id;
+      } else {
+        const clonedPending = JSON.parse(JSON.stringify(pendingMap));
+        const pendingIdSet = new Set();
+        Object.values(clonedPending).forEach((arr) => {
+          (arr || []).forEach((m) => { if (m?.globalMsgId) pendingIdSet.add(m.globalMsgId); });
+        });
+        const newData = {
+          is_feixun_record: true,
+          is_consolidated: true,
+          fx_owner_floor_id: plan.expectedFloorId,
+          fx_records_map: clonedPending,
+        };
+        const newText = isHide ? '' : formatConsolidatedRecordsText(newData.fx_records_map);
+        await apiCreateChatMessages(
+          [{ role: 'user', message: newText, data: newData }],
+          { insert_before: plan.insertBefore, refresh: 'affected' }
+        );
+
+        const createdMsg = findCreatedFeixunFloor(plan.expectedFloorId, pendingIdSet, allOpts);
+        if (!createdMsg) {
+          console.warn('[终端] 飞讯楼层创建校验未命中，保留待同步状态以便重试');
+          break;
+        }
+        if (createdMsg.data.fx_owner_floor_id !== createdMsg.message_id) {
+          const healedData = { ...createdMsg.data, fx_owner_floor_id: createdMsg.message_id };
+          createdMsg.data = healedData;
+          await apiSetChatMessages([{ message_id: createdMsg.message_id, data: healedData }], { refresh: 'none' });
+        }
+        injectedFloorId = createdMsg.message_id;
+        console.log(`[终端] 统合楼层同步记录 ${pendingCount} 条（楼层 #${injectedFloorId}）`);
+      }
+
+      const markPlan = {};
+      Object.keys(pendingMap).forEach((key) => {
+        markPlan[key] = pendingMap[key].map((m) => {
+          m.isInjected = true;
+          m.injectedFloorId = injectedFloorId;
+          return { globalMsgId: m.globalMsgId, injectedFloorId };
         });
       });
-      await saveFeixunLogs(freshLogs);
-    });
+      await withStoreLock(async () => {
+        const freshLogs = getFeixunLogs();
+        Object.keys(markPlan).forEach((key) => {
+          const arr = freshLogs[key];
+          if (!arr) return;
+          markPlan[key].forEach((p) => {
+            const msg = arr.find((m) => m.globalMsgId === p.globalMsgId);
+            if (msg) { msg.isInjected = true; msg.injectedFloorId = p.injectedFloorId; }
+          });
+        });
+        await saveFeixunLogs(freshLogs);
+      });
+
+      if (!sharedQueue.pendingPhysicalResync) break;
+    }
   } catch (e) {
     console.error('[终端] 消息统合注入失败', e);
   } finally {

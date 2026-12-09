@@ -1,5 +1,6 @@
 # `plot-logic`（剧情逻辑与漂泊行迹内核）— 功能契约、模块映射与验收清单
 
+> **开发速查路由与运行态快照**：见 [INDEX.md](./INDEX.md)（Zone A 意图路由/红线 + Zone B 自动符号行号表）。
 > **重构阶段状态**：`V2.4 Round 8 全量统一 14 项支线 + 20 主线版 + 官方双弧波线总览与主线分支树`
 > **对应卡片脚本配置**：`index.yaml`（`剧情逻辑` id `c1ec74d0-112e-474a-8281-617626c42255`，按钮 `🎬 剧情控制台`）
 
@@ -14,10 +15,10 @@
 | **支线共享纯函数** | `COMPANION_TITLE_RE`, `OFFICIAL_SIDE_QUEST_KEYS`, `BUILTIN_COMPANIONS`, `compareVersionStr`, `isCompanionCompleted`, `computeAutoCompletedCompanions`, `getCompanionsUnlockedAtVersion`, `getSideQuestDisplayName`, `getCompanionStatusList` | `shared/contracts/companion.js` | 跨 `plot-logic`、`regex-opening`、`status-bar` 统一 14 项支线命名、版本排序与自动解锁语义（保留内部 MVU 键名） |
 | **手动指令执行器** | `manualAction(commandObj, hooks, request)`、`plotRuntimeState` | `core/manual-actions.js` | 返回 `Promise<{ ok, reason?, message?, unlockedCompanions?, statData? }>`；支持推进/后日谈切换/章节与场景跳转/开启支线/退出支线/设置支线完成/记录偏移/拒绝AI推进/撤销回滚 |
 | **跨版本/跨幕跳转衔接桥** | `computeJumpContextPlan`, `computeSkippedVersions`, `buildJumpTransitionCommand`, `injectPromptToChatInput`, `activateSkippedSummaries`, `clearSkippedSummaries`, `getSkippedSummariesState`, `subscribeTempSummariesChanged` | `core/jump-handoff.js`、`core/jump-plan.js` | 分解跳过整版与小版本前置分幕（严格排除 14 项支线与 `1.4/2.1/2.3`），安全桥接 `WUWA_WB_CTRL.activateTempJumpSummaries({ versions, parts })` 与 `#send_textarea` |
-| **运行时事件订阅** | `subscribeRuntimeEvents(listener)`、`getPendingAiAdvanceOffer()` | `core/runtime-flow.js` | 广播 `state-updated`、`ai-offer`、`story-map-updated`、`temp-summaries-changed`；`getPendingAiAdvanceOffer()` 返回当前挂起的 AI 推进建议 |
-| **跨模块打开事件** | `wuwa:plot-open`（`detail?: { view }`） | `index.js` / `ui/**` | 供状态栏（顶栏/悬浮条/剧情页）与开场白快捷唤起漂泊行迹面板（支持 `current` / `atlas` / `companions`） |
-| **本地 UI 持久化键** | `wuwa.plotTrail.displayMode` (`'full' \| 'minimal'`)、`wuwa.plotTrail.tourSeen.v1` (`'1'`) | `ui/ui-helpers.js` | 包裹 `localStorage` 异常容错，记忆模式偏好与 5 步聚光灯引导已读状态 |
-| **6 项提示词注入** | `Story_Transition_Prompt`, `Plot_Title_Trigger`, `Location_Scan_Trigger`, `Current_Node_Scan_Trigger`, `Next_Node_Scan_Trigger`, `Rover_Identity_Scan_Trigger` | `core/prompt-injections.js` | 支线期间 `剧情显示` 保留 `vX.Y Part N` 或对应大纲触发关键字，确保原生绿灯与 `worldbook-ctrl` 自动临亮 100% 命中 |
+| **运行时事件订阅** | `subscribeRuntimeEvents(listener)`、`getPendingAiAdvanceOffer()`、`getStoryStateEpoch()`、`bumpStoryStateEpoch()` | `core/runtime-flow.js`、`core/runtime-events.js` | 广播 `state-updated`、`ai-offer`、`story-map-updated`、`temp-summaries-changed`、`chat-changed`；`getPendingAiAdvanceOffer()` 返回挂起建议；`getStoryStateEpoch()` 供 UI 替代 1s 全量 `JSON.stringify` |
+| **跨模块打开与跳转事件** | `wuwa:plot-open`（`cancelable` + `preventDefault`）、`[data-opening-jump]`、宿主桥 `wuwa:worldbook-synced` / `wuwa:wb-temp-summaries-changed` / `wuwa:v1-migrated` | `index.js`、`core/v1-migration-flow.js` | `index.js` 使用 `DisposableStore` + `listenHostEvent` + `listenTavernEvent` + `bindRuntimeUnload`（原生 `pagehide`）托管全生命周期；`[data-opening-jump]` 使用宿主文档原生事件委托切回 `message_id: 0` 指定 swipe；`index.js` 单点监听 `wuwa:wb-temp-summaries-changed` 并转发 `temp-summaries-changed` |
+| **本地 UI 持久化键** | `wuwa.plotTrail.displayMode` (`'full' \| 'minimal'`)、`wuwa.plotTrail.tourSeen.v1` (`'1'`)、`wuwa_story_ui_dark` | `ui/ui-helpers.js`、`core/host-env.js` | 包裹存储异常容错，记忆模式、深浅色与 5 步聚光灯引导已读状态 |
+| **6 项提示词注入** | `Story_Transition_Prompt`, `Plot_Title_Trigger`, `Location_Scan_Trigger`, `Current_Node_Scan_Trigger`, `Next_Node_Scan_Trigger`, `Rover_Identity_Scan_Trigger` | `core/prompt-injections.js` | 维护 `lastInjectedMap` 快照脏检查（零变更时零注入调用，含置空清理 `uninjectPrompts`），支线期间 `剧情显示` 保留 `vX.Y Part N` 或对应大纲触发关键字 |
 
 ---
 
@@ -36,17 +37,19 @@
 ## 3. 核心模块划分（全部逻辑与 UI 模块单一职责）
 
 ### 3.1 数据与内核（`data/` & `core/`）
-1. `data/story-db.js`、`data/catalog.js` & `data/journey-assets.js`：20 版 62 幕主线 + 14 项统一支线（含多幕场景与无剧透悬疑简介）、版本主标题与图床/官方头像路径表。
+1. `data/story-db.js`、`data/catalog.js` & `data/journey-assets.js`：20 版 62 幕主线 + 14 项统一支线（含多幕场景与无剧透悬疑简介）、版本主标题与图床/官方头像路径表；`story-db.js` 同步发布 `WuWaShared` 并复用 `shared/contracts/story-shared.js` 与 `shared/utils/common.js`。
 2. `data/attitude-prompts.js`：三轴好感态度、主线/后日谈/支线过渡提示词模板与场景直达字段构造器。
-3. `core/host-env.js` & `core/jump-plan.js` & `core/jump-handoff.js`：宿主接口、纯主线跳转区间分解（跨版 + 同版跨幕前置分幕）与 `WUWA_WB_CTRL` 安全桥接。
-4. `core/story-step-engine.js` / `core/story-state-v3.js` / `core/story-calculator.js` / `core/prompt-injections.js` / `core/manual-actions.js` / `core/mvu-guards.js` / `core/runtime-flow.js` / `core/ai-offer-flow.js` / `core/v1-migration-flow.js`。
+3. `core/host-env.js` & `core/jump-plan.js` & `core/jump-handoff.js`：精简宿主桥（复用 `shared/bridge/host.js`、`tavern-api.js`、`contracts/mvu-keys.js`）、纯主线跳转区间分解与 `WUWA_WB_CTRL` 安全桥接。
+4. `core/relation-rules.js` & `core/backup-context.js`：角色归属（牵绊/同伴）判定、亲密关系正则、新建男性角色防误入与 `是否经历初夜 → 已经历初夜` 单向迁移规则（供 `mvu-guards.js` 与 `story-state-v3.js` 共用）；手动操作备份快照与 AI 指令袋恢复辅助。
+5. `core/story-step-engine.js` / `core/story-state-v3.js` / `core/story-calculator.js` / `core/prompt-injections.js` / `core/manual-actions.js` / `core/mvu-guards.js` / `core/runtime-events.js` / `core/runtime-flow.js` / `core/ai-offer-flow.js` / `core/v1-migration-flow.js`：`story-step-engine.js` 从 `BUILTIN_COMPANIONS` 派生 14 项支线元数据；`runtime-flow.js` 使用 `2500ms` + `document.hidden` 跳过 + `heartbeatBusy` 防重入锁与可取消持久化定时器；`CHAT_CHANGED` 与 `teardown()` 全量清理事件/定时器/注入缓存与运行态。
 
 ### 3.2 漂泊行迹全屏 UI（`ui/`）
-1. `ui/plot-trail-shell.js` & `ui/trail-delegates.js`：Shadow DOM 主控制器、1 秒心跳防抖与会话状态管理（`expandedVersions`、`expandedBranchAnchors`、`lastExpandedByRegion`、`companionSearchQuery`）、Bug #1 跨区选择无回弹与「定位 / 打开卷宗」职责分离。
-2. `ui/trail-chrome.js` & `ui/bg-stage-controller.js`：样式聚合（含 `01-route-tree.css`）、顶栏分段导航（`总览 | 路线 | 支线`）、简洁模式 `.crumb` 三态分化（`地区总览` / 地区筛选名 / `支线`）、通知条与双缓冲 Over-Fade 背景。
-3. `ui/atlas-region-view.js`、`ui/version-stack-view.js`、`ui/branch-tree-model.js`、`ui/tree-svg-connectors.js` & `ui/minimal-views.js`：官方双弧圆环与 Catmull-Rom 流动声波总览、金色脊梁主线轴 + 分支连线支线树（含 3+ 支线折叠收纳与自触发保护 `MutationObserver`）、零 `<img>` 纯文字树状简洁模式。
-4. `ui/companions-view.js`、`ui/folio-view.js`、`ui/folio-dock.js`、`ui/folio-ledger.js` & `ui/ui-helpers.js`：统一 14 项支线目录（分类型统计、原位保焦实时检索）、多幕支线卷宗左右/键盘翻阅及卷宗内启停/完成操作、简洁模式去头图纯文字卷宗。
-5. `ui/command-dock.js`、`ui/spotlight-tour.js`、`ui/tour-search-ui.js`、`ui/confirm-dialog.js`、`ui/jump-handoff-dialog.js`、`ui/trail-actions.js`、`ui/interaction-utils.js` & `ui/styles/00~06*.css`。
+1. `ui/plot-trail-shell.js`、`ui/trail-delegates.js`、`ui/trail-snapshot.js`、`ui/trail-stage-ops.js`、`ui/skeleton-dom.js` & `ui/dom-kit.js`：Shadow DOM 主控制器与骨架挂载、1 秒心跳防抖、会话状态管理与定位/局部刷新，实现跨区选择无回弹与「定位 / 打开卷宗」职责分离。
+2. `ui/trail-chrome.js`、`ui/bg-stage-controller.js` & `ui/media-loader.js`：样式聚合、顶栏分段导航（`总览 | 路线 | 支线`）、简洁模式 `.crumb` 三态分化、通知条、图床路径解析与双缓冲 Over-Fade 背景。
+3. `ui/atlas-region-view.js`、`ui/atlas-wave-svg.js`、`ui/version-stack-view.js`、`ui/branch-tree-model.js`、`ui/tree-svg-connectors.js` & `ui/minimal-views.js`：双弧圆环与 Catmull-Rom 流动声波总览、金色脊梁主线轴 + 分支连线支线树（含 3+ 支线折叠收纳）、零 `<img>` 纯文字树状简洁模式。
+4. `ui/companions-view.js`、`ui/folio-view.js`、`ui/folio-model.js`、`ui/folio-dock.js`、`ui/folio-ledger.js`、`ui/progress-model.js` & `ui/ui-helpers.js`：统一 14 项支线目录（原位保焦实时检索）、多幕支线卷宗翻阅及启停/完成操作、简洁模式去头图纯文字卷宗。
+5. `ui/command-dock.js`、`ui/advance-actions.js`、`ui/jump-companion-actions.js`、`ui/jump-picker-dialog.js`、`ui/jump-handoff-dialog.js`、`ui/confirm-dialog.js`、`ui/trail-actions.js`、`ui/spotlight-tour.js`、`ui/tour-geometry.js`、`ui/tour-search-ui.js` & `ui/interaction-utils.js`：底栏一级焦点舱、推进/跳转/伴星确认弹窗、5 步聚光灯引导与搜索抽屉。
+6. `ui/styles/`（共 11 个样式分片）：`00-chrome-layers.css`、`00-tokens-theme.css`、`01-atlas-region.css`、`01-region-mobile.css`、`01-route-tree.css`、`02-folio-dock.css`、`03-companions.css`、`04-dialogs-mobile.css`、`05-stack-minimal.css`、`06-chrome-command-tour.css`、`07-minimal-mode.css`。
 
 ---
 

@@ -132,9 +132,11 @@ export function bindForumSearchBar(doc, store, { onSearch }) {
   if (!btnEl || !barEl || !inputEl) return;
   const syncClear = () => { if (clearEl?.style) clearEl.style.display = inputEl.value ? 'inline' : 'none'; };
   const fire = (q) => { resetForumPageLimit(); onSearch?.(String(q || '')); };
-  let focusTid = null;
+  let [focusTid, searchTid] = [null, null];
   const clearFocusTid = () => { if (focusTid) { clearTimeout(focusTid); focusTid = null; } };
+  const clearSearchTid = () => { if (searchTid) { clearTimeout(searchTid); searchTid = null; } };
   store.add(clearFocusTid);
+  store.add(clearSearchTid);
 
   store.listen(btnEl, 'click', (e) => {
     e.stopPropagation();
@@ -146,15 +148,26 @@ export function bindForumSearchBar(doc, store, { onSearch }) {
     if (willOpen) {
       focusTid = setTimeout(() => { focusTid = null; try { inputEl.focus?.(); } catch { /* ignore */ } }, 180);
     } else {
+      clearSearchTid();
       const had = Boolean(inputEl.value);
       inputEl.value = '';
       syncClear();
       if (had) fire('');
     }
   });
-  store.listen(inputEl, 'input', () => { syncClear(); fire(inputEl.value); });
+  store.listen(inputEl, 'input', () => {
+    syncClear();
+    clearSearchTid();
+    const val = String(inputEl.value || '');
+    if (val === '') { fire(''); return; }
+    searchTid = setTimeout(() => { searchTid = null; fire(inputEl.value); }, 150);
+  });
+  store.listen(inputEl, 'keydown', (e) => {
+    if (e.key === 'Enter') { clearSearchTid(); fire(inputEl.value); }
+  });
   if (clearEl) {
     store.listen(clearEl, 'click', () => {
+      clearSearchTid();
       inputEl.value = ''; syncClear(); fire('');
       try { inputEl.focus?.(); } catch { /* ignore */ }
     });
@@ -219,7 +232,7 @@ export async function handleForumViewClick(ev, ctx) {
     },
   })) return;
   if (await handleForumDetailAction(act, actEl, ev, { onRefreshFeed: () => renderForumFeed(false), onToast: showForumToast })) return;
-  if (act === 'load-more') { if (expandForumPageLimit(forumState.filteredTotal || 0)) renderForumFeed(false); return; }
+  if (act === 'load-more') { if (expandForumPageLimit(forumState.filteredTotal || 0)) (ctx.appendForumFeedPage || renderForumFeed)(false); return; }
   if (act === 'toggle-hot-expand') {
     const chipsEl = doc.querySelector('#fx-frm-hot-chip-bar .fx-chip-scroll');
     if (chipsEl && !forumState.hotExpanded) forumState.hotScrollLeft = chipsEl.scrollLeft;
@@ -246,7 +259,8 @@ export async function handleForumViewClick(ev, ctx) {
     if (!pid) return;
     await toggleForumLike({ postId: pid });
     if (getDetailPostId() === pid) renderForumDetail(false, doClosePostDetail);
-    renderForumFeed(false);
+    if (typeof ctx.patchForumLikeInPlace === 'function') ctx.patchForumLikeInPlace(pid);
+    else renderForumFeed(false);
   } else if (act === 'toggle-sync') {
     ev.stopPropagation();
     const pid = actEl.getAttribute('data-id');
@@ -254,7 +268,8 @@ export async function handleForumViewClick(ev, ctx) {
     const excluded = await toggleForumPostMainlineSync(pid);
     syncForumToWorldbook().catch(() => {});
     if (getDetailPostId() === pid) renderForumDetail(false, doClosePostDetail);
-    renderForumFeed(false);
+    if (typeof ctx.refreshForumSyncChipsInPlace === 'function') ctx.refreshForumSyncChipsInPlace();
+    else renderForumFeed(false);
     showForumToast(excluded ? '已排除出正文同步' : '已恢复正文同步');
   } else if (act === 'delete-post') {
     ev.stopPropagation();

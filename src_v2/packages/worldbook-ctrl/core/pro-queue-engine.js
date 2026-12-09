@@ -3,6 +3,7 @@
  * @description 优先级 3：常规环境在场状态扫描与七类队列式惰性淘汰引擎 (logicScanContext)
  */
 
+import { isValidUid } from '../../../shared/utils/common.js';
 import {
   getHostWin,
   getByPath,
@@ -23,7 +24,7 @@ import { matchFemalePresence } from './pro-scan-overrides.js';
 
 const EVICTED_GRACE_MS = 3 * 60 * 1000;
 
-export async function logicScanContext(localData, roundWb) {
+export async function logicScanContext(localData, roundWb = null, roundCtx = null) {
   const hasHelper =
     Boolean(globalThis.TavernHelper || getHostWin()?.TavernHelper) ||
     typeof globalThis.getVariables === 'function';
@@ -36,15 +37,20 @@ export async function logicScanContext(localData, roundWb) {
     }
 
     let maxProCount = 3;
+    let manualProKeys = [];
     let tempLiteChars = [];
     let manualProSeenPresent = [];
     let tempLiteSeenPresent = [];
     let nextEventSeen = [];
     let nextEventEvictedAt = {};
 
-    const initialGlobals = await getGlobalVars();
+    const initialGlobals =
+      roundCtx && roundCtx.globals ? roundCtx.globals : await getGlobalVars();
     if (initialGlobals.wuwa_max_pro_count !== undefined) {
       maxProCount = parseInt(initialGlobals.wuwa_max_pro_count, 10);
+    }
+    if (Array.isArray(initialGlobals.wuwa_manual_pro_chars)) {
+      manualProKeys = [...initialGlobals.wuwa_manual_pro_chars];
     }
     if (Array.isArray(initialGlobals.wuwa_temp_lite_chars)) {
       tempLiteChars = [...initialGlobals.wuwa_temp_lite_chars];
@@ -65,27 +71,35 @@ export async function logicScanContext(localData, roundWb) {
       nextEventEvictedAt = { ...initialGlobals.wuwa_next_event_evicted_at };
     }
 
-    const vars = await getMessageVars(-1);
+    const vars =
+      roundCtx && roundCtx.msgVars !== undefined ? roundCtx.msgVars : await getMessageVars(-1);
     const allRoles = getByPath(vars, 'stat_data.角色') || {};
     const nextEventText = getByPath(vars, 'stat_data.剧情.主线进度.下一节点', '') || '';
     const ops = [];
     const mode = SWITCHER_STATE.simpTradMode;
-    const customRoverActive = await shouldBlockRoverEntries();
+    const customRoverActive = await shouldBlockRoverEntries(roundCtx);
 
     const allCharInfos = [];
 
     (localData.pairs || []).forEach((char) => {
+      const manualProIndex = manualProKeys.indexOf(char.coreKey);
+      const isManualPro = manualProIndex !== -1;
+      const isTempLite = tempLiteChars.includes(char.coreKey);
+      char.isManualPro = isManualPro;
+      char.manualProIndex = manualProIndex;
+      char.isTempLite = isTempLite;
+
       if (customRoverActive && isRoverPairEntry(char)) {
-        if (char.proEnabled && char.proUid) ops.push({ uid: char.proUid, enable: false });
-        if (char.liteEnabled && char.liteUid) ops.push({ uid: char.liteUid, enable: false });
+        if (char.proEnabled && isValidUid(char.proUid)) ops.push({ uid: char.proUid, enable: false });
+        if (char.liteEnabled && isValidUid(char.liteUid)) ops.push({ uid: char.liteUid, enable: false });
         return;
       }
       if ((char.simpTrad === 'simp' && mode === 'trad') || (char.simpTrad === 'trad' && mode === 'simp')) {
-        if (char.proEnabled && char.proUid) ops.push({ uid: char.proUid, enable: false });
-        if (char.liteEnabled && char.liteUid) ops.push({ uid: char.liteUid, enable: false });
+        if (char.proEnabled && isValidUid(char.proUid)) ops.push({ uid: char.proUid, enable: false });
+        if (char.liteEnabled && isValidUid(char.liteUid)) ops.push({ uid: char.liteUid, enable: false });
         return;
       }
-      if (!char.proEnabled && !char.liteEnabled && (char.proUid || char.liteUid)) {
+      if (!char.proEnabled && !char.liteEnabled && (isValidUid(char.proUid) || isValidUid(char.liteUid))) {
         return;
       }
 
@@ -94,7 +108,7 @@ export async function logicScanContext(localData, roundWb) {
       let category = 'autoCandidate';
       if (char.isPinned) {
         category = 'pinned';
-      } else if (char.isManualPro) {
+      } else if (isManualPro) {
         if (isPresent) {
           category = 'manualPro';
           if (!manualProSeenPresent.includes(char.coreKey)) {
@@ -105,7 +119,7 @@ export async function logicScanContext(localData, roundWb) {
         } else {
           category = 'manualPro';
         }
-      } else if (isPresent && tempLiteChars.includes(char.coreKey)) {
+      } else if (isPresent && isTempLite) {
         category = 'tempLite';
         if (!tempLiteSeenPresent.includes(char.coreKey)) {
           tempLiteSeenPresent.push(char.coreKey);
@@ -139,7 +153,7 @@ export async function logicScanContext(localData, roundWb) {
           }
         }
 
-        if (tempLiteChars.includes(char.coreKey)) {
+        if (isTempLite) {
           category = 'absentLite';
           const tlIdx = nextEventSeen.indexOf(char.coreKey);
           if (tlIdx >= 0) nextEventSeen.splice(tlIdx, 1);
@@ -244,6 +258,9 @@ export async function logicScanContext(localData, roundWb) {
       tempLiteSeenPresent = tempLiteSeenPresent.filter((k) => !tempLiteToRemove.includes(k));
       updateVars.wuwa_temp_lite_chars = tempLiteChars;
       updateVars.wuwa_temp_lite_seen_present = tempLiteSeenPresent;
+      (localData.pairs || []).forEach((pair) => {
+        pair.isTempLite = tempLiteChars.includes(pair.coreKey);
+      });
       console.log('[WuWa Logic] 🧹 暂时Lite清理：已移除离场角色', tempLiteToRemove);
     }
 
@@ -258,12 +275,13 @@ export async function logicScanContext(localData, roundWb) {
     }
 
     if (manualProToRemove.length > 0) {
-      const currentManualPro = Array.isArray(initialGlobals.wuwa_manual_pro_chars)
-        ? initialGlobals.wuwa_manual_pro_chars
-        : [];
-      updateVars.wuwa_manual_pro_chars = currentManualPro.filter(
-        (k) => !manualProToRemove.includes(k)
-      );
+      const nextManualPro = manualProKeys.filter((k) => !manualProToRemove.includes(k));
+      updateVars.wuwa_manual_pro_chars = nextManualPro;
+      (localData.pairs || []).forEach((pair) => {
+        const nextIdx = nextManualPro.indexOf(pair.coreKey);
+        pair.isManualPro = nextIdx !== -1;
+        pair.manualProIndex = nextIdx;
+      });
       console.log('[WuWa Logic] 🔓 手动Pro离场降级：已移除', manualProToRemove);
     }
 
@@ -285,21 +303,21 @@ export async function logicScanContext(localData, roundWb) {
         .sort()
         .map((k) => `${k}:${nextEventEvictedAt[k]}`)
         .join(',');
-    if (nextEventSnap !== runtimeState.lastNextEventSnapshot) {
+    const nextEventChanged = nextEventSnap !== runtimeState.lastNextEventSnapshot;
+    if (nextEventChanged) {
       runtimeState.lastNextEventSnapshot = nextEventSnap;
-      await updateGlobalVars((v) => {
-        setByPath(v, 'wuwa_next_event_seen', [...nextEventSeen]);
-        if (Object.keys(nextEventEvictedAt).length === 0) {
-          unsetByPath(v, 'wuwa_next_event_evicted_at');
-        } else {
-          setByPath(v, 'wuwa_next_event_evicted_at', { ...nextEventEvictedAt });
-        }
-        return v;
-      });
     }
 
-    if (Object.keys(updateVars).length > 0) {
+    if (nextEventChanged || Object.keys(updateVars).length > 0) {
       await updateGlobalVars((v) => {
+        if (nextEventChanged) {
+          setByPath(v, 'wuwa_next_event_seen', [...nextEventSeen]);
+          if (Object.keys(nextEventEvictedAt).length === 0) {
+            unsetByPath(v, 'wuwa_next_event_evicted_at');
+          } else {
+            setByPath(v, 'wuwa_next_event_evicted_at', { ...nextEventEvictedAt });
+          }
+        }
         for (const k of Object.keys(updateVars)) {
           const val = updateVars[k];
           if (val === null || (Array.isArray(val) && val.length === 0)) {
@@ -324,11 +342,11 @@ export async function logicScanContext(localData, roundWb) {
     allCharInfos.forEach((info) => {
       const char = info.char;
       if (shouldBePro.has(char.coreKey)) {
-        if (!char.proEnabled && char.proUid) ops.push({ uid: char.proUid, enable: true });
-        if (char.liteEnabled && char.liteUid) ops.push({ uid: char.liteUid, enable: false });
+        if (!char.proEnabled && isValidUid(char.proUid)) ops.push({ uid: char.proUid, enable: true });
+        if (char.liteEnabled && isValidUid(char.liteUid)) ops.push({ uid: char.liteUid, enable: false });
       } else {
-        if (!char.liteEnabled && char.liteUid) ops.push({ uid: char.liteUid, enable: true });
-        if (char.proEnabled && char.proUid) ops.push({ uid: char.proUid, enable: false });
+        if (!char.liteEnabled && isValidUid(char.liteUid)) ops.push({ uid: char.liteUid, enable: true });
+        if (char.proEnabled && isValidUid(char.proUid)) ops.push({ uid: char.proUid, enable: false });
       }
     });
 

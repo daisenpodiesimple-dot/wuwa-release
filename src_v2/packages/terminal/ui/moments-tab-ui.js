@@ -14,24 +14,24 @@ import { buildMomentsPlan } from '../core/moments-planner.js';
 import { loadMomentsCoverUrl } from '../core/moments-media.js';
 import { requestMomentsFeed, requestMomentReactions } from '../core/moments-engine.js';
 import {
-  resetMomentsPageLimit, expandMomentsPageLimit, isMomentsSortByTimeEnabled, toggleMomentsSortByTime,
+  getMomentsPageLimit, resetMomentsPageLimit, expandMomentsPageLimit, isMomentsSortByTimeEnabled, toggleMomentsSortByTime,
 } from '../core/feed-time-pager.js';
 import { syncHeaderAndViews, switchRootTab } from './shell-layout.js';
 import { bindEmojiTokenInput, insertEmojiTokenAtCursor } from './composer-tokens.js';
 import { createImmersiveScrollController, createOverlayScrollbarController } from './kit/media.js';
 import { createToastController } from './kit/toast.js';
-import { bindScrollLoadMore } from './kit/list-widgets.js';
+import { bindScrollLoadMore, renderPager } from './kit/list-widgets.js';
 import { bindAvatarFallback } from './kit/avatar-media.js';
 import { fxCloseEmojiPanel, fxOpenScopedEmojiPicker } from './emoji-panel-ui.js';
 import {
   hydrateMomentPhotos, updateDiscoverBadge, renderDiscoverTab as renderDiscoverTabBase,
-  buildMomentsStreamHtml, buildInteractBoxHtml, buildReplyDrawerInnerHtml, buildMainlineSyncChipHtml,
+  buildMomentsStreamHtml, buildMomentsSliceHtml, buildInteractBoxHtml, buildReplyDrawerInnerHtml,
 } from './moments-render.js';
 import {
   setMomentsHasCustomCover, syncComposeWorldPlace, openMomentsDigestModal,
   openRefreshRegionSheet, updateComposeAudienceUI, applyMomentsSearchFilter, bindMomentsComposeAndOverlays,
 } from './moments-compose-ui.js';
-import { mountMomentsTemplate, handleMomentsStreamClick } from './moments-tab-helpers.js';
+import { mountMomentsTemplate, handleMomentsStreamClick, computeMomentsBaseSig, refreshSyncChipsInPlace } from './moments-tab-helpers.js';
 
 export { updateDiscoverBadge, openMomentsDigestModal };
 
@@ -42,7 +42,30 @@ export function renderDiscoverTab() {
 
 const replyState = { activeReplyPostId: '', activeReplyTarget: '', activeReplyCommentId: '' };
 let momentsMountStore = null;
+let streamInputsStore = null;
+let replyDrawerStore = null;
 let syncMomentsScrollbar = null;
+let lastMomBaseSig = '';
+let lastMomLimit = 0;
+let lastMomQuery = '';
+let lastMomHasSearch = false;
+
+const resetMomentsRenderCache = () => { lastMomBaseSig = ''; lastMomLimit = 0; lastMomQuery = ''; lastMomHasSearch = false; };
+const disposeReplyDrawer = () => { replyDrawerStore?.dispose?.(); replyDrawerStore = null; };
+const disposeStreamInputs = () => { streamInputsStore?.dispose?.(); streamInputsStore = null; };
+
+function ensureMomentsScrollbar() {
+  if (!syncMomentsScrollbar && momentsMountStore) {
+    syncMomentsScrollbar = createOverlayScrollbarController({
+      scrollSel: '#fx-mom-scroll', trackSel: '#fx-mom-scrollbar', thumbSel: '#fx-mom-scrollbar-thumb', disposables: momentsMountStore,
+    });
+  }
+  return syncMomentsScrollbar;
+}
+
+const syncMomentsSig = (plan = null) => {
+  if (lastMomBaseSig) lastMomBaseSig = computeMomentsBaseSig(plan || buildMomentsPlan(null), replyState);
+};
 
 const momentsToast = createToastController({ id: 'fx-mom-toast-pill' });
 
@@ -78,25 +101,10 @@ function syncScrollHeaderState(immediate = false) {
   syncMomentsScrollbar?.(immediate);
 }
 
-function refreshSyncChipsInPlace() {
-  const p$ = getJQ();
-  if (!p$) return;
-  const plan = buildMomentsPlan(null);
-  const syncOn = getMomentsConfig().sync_to_mainline !== false;
-  plan.posts.forEach((post) => {
-    const $slot = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${post.id}"] .fx-mom-head-sync`);
-    if (!$slot.length) return;
-    if (!syncOn) { $slot.empty(); return; }
-    $slot.html(buildMainlineSyncChipHtml({
-      syncOn, isSynced: plan.syncedPostIds.has(post.id), excluded: Boolean(post.excludeFromMainline),
-      actionAttrName: 'data-mom-action', idAttrName: 'data-post-id', actionTargetId: post.id, itemLabel: '这条动态',
-    }));
-  });
-}
-
 function setCardReplyDrawerState(postId, open, targetAuthor = '', commentId = '') {
   const p$ = getJQ();
   if (!p$) return;
+  disposeReplyDrawer();
   p$('#fx-mom-stream .fx-mom-reply-wrap.is-open').each(function () {
     const wid = p$(this).attr('data-reply-wrap');
     if (wid !== postId || !open) {
@@ -109,6 +117,7 @@ function setCardReplyDrawerState(postId, open, targetAuthor = '', commentId = ''
   if (!open || !postId) {
     replyState.activeReplyPostId = ''; replyState.activeReplyTarget = ''; replyState.activeReplyCommentId = '';
     fxCloseEmojiPanel(false);
+    syncMomentsSig();
     return;
   }
 
@@ -118,11 +127,13 @@ function setCardReplyDrawerState(postId, open, targetAuthor = '', commentId = ''
   const $card = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${postId}"]`);
   const $wrap = $card.find(`.fx-mom-reply-wrap[data-reply-wrap="${postId}"]`);
   const $inner = $wrap.find('.fx-mom-reply-inner').html(buildReplyDrawerInnerHtml(postId, targetAuthor));
-  bindEmojiTokenInput($inner.find('.fx-mom-reply-input')[0]);
+  replyDrawerStore = new DisposableStore();
+  bindEmojiTokenInput($inner.find('.fx-mom-reply-input')[0], null, replyDrawerStore);
   $card.find('[data-mom-action="comment"]').addClass('is-active');
   if (commentId) $card.find(`.fx-mom-comment-row[data-mom-comment-id="${commentId}"]`).addClass('is-replying');
   void $wrap[0]?.offsetHeight;
   $wrap.addClass('is-open');
+  syncMomentsSig();
   trackTimer(momentsMountStore, () => { try { $inner.find('.fx-mom-reply-input')[0]?.focus?.(); } catch { /* ignore */ } }, 50);
 }
 
@@ -169,16 +180,72 @@ export function renderMomentsView() {
   const scrollEl = p$('#fx-mom-scroll')[0];
   const targetTop = typeof uiState.pendingMomentsScrollTop === 'number' ? uiState.pendingMomentsScrollTop : scrollEl ? scrollEl.scrollTop : 0;
   uiState.pendingMomentsScrollTop = null;
+  ensureMomentsScrollbar();
   const $stream = p$('#fx-mom-stream');
-  const hasSearch = Boolean(String(p$('#fx-mom-search-input').val() || '').trim());
-  $stream.html(buildMomentsStreamHtml(plan, { ...replyState, hasSearch }));
-  $stream.find('.fx-mom-reply-input').each(function () { bindEmojiTokenInput(this); });
-  hydrateMomentPhotos($stream);
-  applyMomentsSearchFilter();
+  const streamEl = $stream[0];
+  const q = String(p$('#fx-mom-search-input').val() || '').trim();
+  const hasSearch = Boolean(q);
+  const limit = getMomentsPageLimit();
+  const baseSig = computeMomentsBaseSig(plan, replyState);
+  const canSkipAll = Boolean(streamEl?.children?.length && baseSig === lastMomBaseSig && hasSearch === lastMomHasSearch && (hasSearch || limit === lastMomLimit));
+
+  if (canSkipAll) {
+    if (q !== lastMomQuery) { lastMomQuery = q; applyMomentsSearchFilter(); }
+  } else {
+    disposeReplyDrawer();
+    disposeStreamInputs();
+    streamInputsStore = new DisposableStore();
+    $stream.html(buildMomentsStreamHtml(plan, { ...replyState, hasSearch }));
+    $stream.find('.fx-mom-reply-input').each(function () { bindEmojiTokenInput(this, null, streamInputsStore); });
+    hydrateMomentPhotos($stream);
+    applyMomentsSearchFilter();
+    lastMomBaseSig = baseSig; lastMomLimit = limit; lastMomQuery = q; lastMomHasSearch = hasSearch;
+  }
   if (scrollEl && targetTop > 0) {
     const prevBeh = scrollEl.style.scrollBehavior;
     scrollEl.style.scrollBehavior = 'auto'; scrollEl.scrollTop = targetTop; scrollEl.style.scrollBehavior = prevBeh;
   }
+  syncScrollHeaderState(true);
+}
+
+function appendMomentsPage() {
+  const p$ = getJQ();
+  const streamEl = p$?.('#fx-mom-stream')[0];
+  if (!streamEl || typeof streamEl.insertAdjacentHTML !== 'function' || lastMomHasSearch) { renderMomentsView(); return; }
+  const plan = buildMomentsPlan(null);
+  const baseSig = computeMomentsBaseSig(plan, replyState);
+  const prevCards = streamEl.querySelectorAll('.fx-mom-card');
+  const nextLimit = getMomentsPageLimit();
+  if (baseSig !== lastMomBaseSig || prevCards.length === 0 || nextLimit <= prevCards.length) { renderMomentsView(); return; }
+
+  streamEl.querySelectorAll('.fx-feed-more-wrap, .fx-feed-more-end').forEach((el) => el.remove());
+  const prevChildCount = streamEl.children.length;
+  const sliceHtml = buildMomentsSliceHtml(plan, prevCards.length, nextLimit, { ...replyState, includePager: true });
+  streamEl.insertAdjacentHTML('beforeend', sliceHtml);
+  const newCards = Array.from(streamEl.children).slice(prevChildCount).filter((el) => el.classList?.contains('fx-mom-card'));
+  if (newCards.length) {
+    if (!streamInputsStore) streamInputsStore = new DisposableStore();
+    newCards.forEach((card) => card.querySelectorAll('.fx-mom-reply-input').forEach((inp) => bindEmojiTokenInput(inp, null, streamInputsStore)));
+    hydrateMomentPhotos(p$(newCards));
+  }
+  lastMomLimit = nextLimit;
+  syncScrollHeaderState(true);
+}
+
+function removeMomentCardInPlace(postId) {
+  const p$ = getJQ();
+  const streamEl = p$?.('#fx-mom-stream')[0];
+  if (!streamEl) { renderMomentsView(); return; }
+  p$(`#fx-mom-stream .fx-mom-card[data-post-id="${postId}"]`).remove();
+  const remaining = streamEl.querySelectorAll('.fx-mom-card').length;
+  if (remaining === 0) { resetMomentsRenderCache(); renderMomentsView(); return; }
+  if (!lastMomHasSearch) {
+    streamEl.querySelectorAll('.fx-feed-more-wrap, .fx-feed-more-end').forEach((el) => el.remove());
+    const pagerHtml = renderPager({ shownCount: remaining, totalCount: getMomentsStore().posts.length, pageSize: 10, action: 'load-more', actionAttr: 'data-mom-action' });
+    if (pagerHtml) streamEl.insertAdjacentHTML('beforeend', pagerHtml);
+  }
+  refreshSyncChipsInPlace(p$);
+  syncMomentsSig();
   syncScrollHeaderState(true);
 }
 
@@ -217,7 +284,7 @@ async function submitInlineReply(postId) {
     setCardReplyDrawerState('', false);
     const freshPost = getMomentsStore().posts.find((x) => x && x.id === postId);
     if (freshPost) $card.find(`.fx-mom-interact-slot[data-interact-slot="${postId}"]`).html(buildInteractBoxHtml(freshPost));
-    refreshSyncChipsInPlace(); syncMomentsToWorldbookIfNeeded().catch(() => {});
+    refreshSyncChipsInPlace(p$); syncMomentsSig(); syncMomentsToWorldbookIfNeeded().catch(() => {});
     showMomentsToast('评论已发送', false);
     if (getMomentsConfig().auto_react_player) {
       setCardReactBusyInPlace(postId, true);
@@ -237,13 +304,16 @@ export function mountAndBindMomentsUI(disposables = null) {
   const store = new DisposableStore();
   momentsMountStore = store;
   if (disposables?.add) disposables.add(() => store.dispose());
-  store.add(() => { momentsToast.hide(); if (momentsMountStore === store) { momentsMountStore = null; syncMomentsScrollbar = null; } });
+  store.add(() => {
+    momentsToast.hide();
+    disposeReplyDrawer();
+    disposeStreamInputs();
+    resetMomentsRenderCache();
+    if (momentsMountStore === store) { momentsMountStore = null; syncMomentsScrollbar = null; }
+  });
 
   mountMomentsTemplate(p$, doc);
-  bindEmojiTokenInput(doc.getElementById('fx-mom-compose-text'));
-  syncMomentsScrollbar = createOverlayScrollbarController({
-    scrollSel: '#fx-mom-scroll', trackSel: '#fx-mom-scrollbar', thumbSel: '#fx-mom-scrollbar-thumb', disposables: store,
-  });
+  bindEmojiTokenInput(doc.getElementById('fx-mom-compose-text'), null, store);
 
   const onIdClick = (id, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, 'click', fn); };
   onIdClick('fx-discover-open-moments', () => { openMomentsSubView().catch(() => {}); });
@@ -261,7 +331,7 @@ export function mountAndBindMomentsUI(disposables = null) {
     bindScrollLoadMore(scrollEl, {
       threshold: 140,
       canLoadMore: () => !String(doc.getElementById('fx-mom-search-input')?.value || '').trim(),
-      onLoadMore: () => { if (expandMomentsPageLimit(getMomentsStore().posts.length)) renderMomentsView(); },
+      onLoadMore: () => { if (expandMomentsPageLimit(getMomentsStore().posts.length)) appendMomentsPage(); },
       disposables: store,
     });
   }
@@ -272,7 +342,6 @@ export function mountAndBindMomentsUI(disposables = null) {
     renderMomentsView();
     showMomentsToast(on ? '已按时间从新到旧排序' : '已恢复默认排序', false);
   });
-  syncMomentsScrollbar(true);
   onIdClick('fx-mom-hero-avatar', (e) => { e.stopPropagation(); switchRootTab('me'); });
 
   bindMomentsComposeAndOverlays({
@@ -287,7 +356,8 @@ export function mountAndBindMomentsUI(disposables = null) {
     bindAvatarFallback(streamEl, { disposables: store });
     store.listen(streamEl, 'click', (ev) => handleMomentsStreamClick(ev, {
       p$, scrollEl, store, state: replyState, setCardReplyDrawerState, setCardReactBusyInPlace,
-      refreshSyncChipsInPlace, openSharedEmojiPicker, submitInlineReply, renderMomentsView, showMomentsToast,
+      refreshSyncChipsInPlace: () => refreshSyncChipsInPlace(p$), openSharedEmojiPicker, submitInlineReply,
+      renderMomentsView, appendMomentsPage, removeMomentCardInPlace, syncMomentsSig, showMomentsToast,
     }));
     store.listen(streamEl, 'keydown', (ev) => {
       const inp = asElement(ev.target)?.closest?.('.fx-mom-reply-input');

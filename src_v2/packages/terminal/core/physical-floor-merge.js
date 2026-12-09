@@ -194,3 +194,91 @@ export async function mergeAdjacentFeixunFloors(
     return false;
   }
 }
+
+const TARGET_SCAN_BATCH = 20;
+
+/**
+ * 解析本次飞讯正文注入的目标落点：
+ * - 若最新楼层本身是受管飞讯楼层 → 直接追加并入该楼层
+ * - 若最新楼层是非飞讯的 user 楼层 → 逐批向上查找：
+ *   - 在遇到 assistant 楼层之前找到已有飞讯楼层 → 直接追加并入该飞讯楼层
+ *   - 遇到 assistant 楼层 → 在其正下方插入新楼层（insert_before = assistant.message_id + 1）
+ *   - 触达 0 楼仍未遇到 assistant → 在 0 楼正下方插入（insert_before = 1），绝不插在开场白之前
+ * - 其余情况（assistant / system / 0 楼 / 空聊天）→ 在末尾插入（insert_before = 'end'）
+ */
+export function resolveFeixunInjectionTarget(
+  allOpts = { role: 'all', hide_state: 'all', include_swipes: false }
+) {
+  const lastMsg = apiGetChatMessages(-1, allOpts)?.[0] || null;
+  if (!lastMsg) {
+    return { mode: 'create', insertBefore: 'end', expectedFloorId: 0 };
+  }
+  if (fxIsOwnedFeixunFloor(lastMsg)) {
+    return { mode: 'append', targetFloor: lastMsg };
+  }
+  if (lastMsg.message_id > 0 && lastMsg.role === 'user') {
+    let cursor = lastMsg.message_id - 1;
+    let earliestUserId = lastMsg.message_id;
+    while (cursor >= 0) {
+      const batchStart = Math.max(0, cursor - (TARGET_SCAN_BATCH - 1));
+      const batch = (apiGetChatMessages(`${batchStart}-${cursor}`, allOpts) || [])
+        .slice()
+        .sort((a, b) => (b?.message_id ?? -1) - (a?.message_id ?? -1));
+      for (const msg of batch) {
+        if (!msg || typeof msg.message_id !== 'number') continue;
+        if (fxIsOwnedFeixunFloor(msg)) {
+          return { mode: 'append', targetFloor: msg };
+        }
+        if (msg.role === 'assistant') {
+          const insertBefore = msg.message_id + 1;
+          return { mode: 'create', insertBefore, expectedFloorId: insertBefore };
+        }
+        if (msg.message_id === 0) {
+          return { mode: 'create', insertBefore: 1, expectedFloorId: 1 };
+        }
+        if (msg.role === 'user') {
+          earliestUserId = Math.min(earliestUserId, msg.message_id);
+        }
+      }
+      if (batchStart === 0) break;
+      cursor = batchStart - 1;
+    }
+    const fallbackBefore = Math.max(1, earliestUserId);
+    return { mode: 'create', insertBefore: fallbackBefore, expectedFloorId: fallbackBefore };
+  }
+  return { mode: 'create', insertBefore: 'end', expectedFloorId: lastMsg.message_id + 1 };
+}
+
+function floorContainsPendingIds(floor, pendingIdSet) {
+  if (!fxIsOwnedFeixunFloor(floor)) return false;
+  if (!pendingIdSet || pendingIdSet.size === 0) return Boolean(floor.data?.is_consolidated);
+  const map = extractFloorRecordsMap(floor);
+  return Object.values(map).some(
+    (arr) => Array.isArray(arr) && arr.some((r) => r?.globalMsgId && pendingIdSet.has(r.globalMsgId))
+  );
+}
+
+/**
+ * 在 createChatMessages 之后定位并校验刚刚创建的受管飞讯楼层（防静默失败或并发偏移误认老楼）
+ */
+export function findCreatedFeixunFloor(
+  expectedFloorId,
+  pendingIdSet,
+  allOpts = { role: 'all', hide_state: 'all', include_swipes: false }
+) {
+  if (typeof expectedFloorId === 'number' && expectedFloorId >= 1) {
+    const direct = apiGetChatMessages(expectedFloorId, allOpts)?.[0];
+    if (floorContainsPendingIds(direct, pendingIdSet)) return direct;
+  }
+  const lastNewId = apiGetChatMessages(-1, allOpts)?.[0]?.message_id || 0;
+  if (lastNewId < 1) return null;
+  const anchor = typeof expectedFloorId === 'number' && expectedFloorId >= 1
+    ? Math.min(expectedFloorId, lastNewId)
+    : lastNewId;
+  const scanStart = Math.max(1, anchor - 5);
+  const scanEnd = Math.min(lastNewId, Math.max(anchor + 5, lastNewId));
+  const candidates = (apiGetChatMessages(`${scanStart}-${scanEnd}`, allOpts) || [])
+    .slice()
+    .sort((a, b) => (b?.message_id ?? -1) - (a?.message_id ?? -1));
+  return candidates.find((m) => floorContainsPendingIds(m, pendingIdSet)) || null;
+}

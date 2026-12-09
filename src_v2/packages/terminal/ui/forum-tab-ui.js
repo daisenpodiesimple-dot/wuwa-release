@@ -7,20 +7,22 @@ import { DisposableStore } from '../../../shared/utils/dom.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
+import { getCurrentGameTime } from '../core/time-quote.js';
 import { getForumConfig, getForumStore, getForumUnreadMeta, markForumRead } from '../core/forum-store.js';
 import { getForumUnlockStatus, getUnlockedForumIds, getUnlockedContactSet, getMainlineSyncedForumPostIds } from '../core/forum-planner.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
-import { resetForumPageLimit, expandForumPageLimit, getOrderedForumPosts, isForumSortByTimeEnabled, toggleForumSortByTime } from '../core/feed-time-pager.js';
+import { getForumPageLimit, resetForumPageLimit, expandForumPageLimit, getOrderedForumPosts, isForumSortByTimeEnabled, toggleForumSortByTime } from '../core/feed-time-pager.js';
 import { syncHeaderAndViews } from './shell-layout.js';
 import { closeModal } from './kit/dialog.js';
 import { createToastController } from './kit/toast.js';
-import { bindScrollLoadMore } from './kit/list-widgets.js';
+import { bindScrollLoadMore, renderPager } from './kit/list-widgets.js';
 import { createImmersiveScrollController } from './kit/media.js';
 import { bindEmojiTokenInput } from './composer-tokens.js';
 import { bindForumPersonaEvents, openForumPersonaSheet, closeForumPersonaSheet, isForumPersonaSheetOpen, renderPersonaBars } from './forum-persona-ui.js';
 import { setForumComposeForum, clearPendingForumPhoto, clearPendingForumScene, closeForumSheets, isForumSheetOpen, bindForumComposeEvents } from './forum-compose-ui.js';
 import { getDetailPostId, resetForumDetailState, renderForumDetail, openPostDetail, closePostDetail, submitDetailReply, resizeForumReplyInput } from './forum-detail-ui.js';
 import { bindForumGuessEvents } from './forum-guess-ui.js';
+import { buildMainlineSyncChipHtml } from './moments-render.js';
 import { buildForumHotBarHtml, buildForumFeedHtml, buildForumPostSearchText, applyFlipAvatarMotion, hydrateForumMediaImages } from './forum-render.js';
 import {
   mountForumTemplate, applyForumHeaderChrome, renderForumStageView, wireHotChipsBar, bindForumSearchBar,
@@ -30,6 +32,46 @@ import {
 const forumState = { activeForum: 'all', searchQuery: '', hotExpanded: false, hotScrollLeft: 0, filteredTotal: 0 };
 let forumMountStore = null;
 let syncHotChipsFn = null;
+let [lastStageSig, lastHotSig, lastFeedBaseSig, lastFeedLimit] = ['', '', '', 0];
+
+const resetForumRenderCache = () => {
+  lastStageSig = '';
+  lastHotSig = '';
+  lastFeedBaseSig = '';
+  lastFeedLimit = 0;
+};
+
+function computeStageSig(unlockStatus, store) {
+  const uSig = Object.entries(unlockStatus || {}).map(([k, v]) => `${k}:${v?.unlocked ? 1 : 0}:${v?.count || 0}`).join(',');
+  const rSig = Object.entries(store?.unreadByForum || {}).map(([k, v]) => `${k}:${v || 0}`).join(',');
+  return `${forumState.activeForum}|${uSig}|${rSig}`;
+}
+
+function getFilteredForumCtx(preloaded = null) {
+  const store = preloaded?.store || getForumStore();
+  const unlockStatus = preloaded?.unlockStatus || getForumUnlockStatus();
+  const unlockedIds = getUnlockedForumIds(unlockStatus);
+  const unlockedSet = new Set(unlockedIds);
+  const q = forumState.searchQuery.trim().toLowerCase();
+  const filtered = getOrderedForumPosts(store.posts || []).filter((post) => (
+    post && unlockedSet.has(post.forum) &&
+    (forumState.activeForum === 'all' || post.forum === forumState.activeForum) &&
+    (!q || buildForumPostSearchText(post).includes(q))
+  ));
+  const syncOn = getForumConfig().sync_to_mainline !== false;
+  const syncedSet = syncOn ? getMainlineSyncedForumPostIds() : new Set();
+  return { store, unlockStatus, unlockedIds, q, filtered, syncOn, syncedSet };
+}
+
+function computeFeedBaseSig(ctx) {
+  const { store, unlockedIds, q, filtered, syncOn, syncedSet } = ctx;
+  const masksSig = Object.keys(store.revealedMasks || {}).length;
+  const cooldownSig = Object.entries(store.guessCooldowns || {}).map(([k, v]) => `${k}=${v}`).sort().join(',');
+  const postsSig = filtered.map((p) => (
+    `${p.id}:${p.likes || 0}:${p.liked ? 1 : 0}:${p.excludeFromMainline ? 1 : 0}:${syncedSet.has(p.id) ? 1 : 0}:${(p.replies || []).map((r) => `${r.id}:${r.subs?.length || 0}`).join(',')}`
+  )).join('|');
+  return `${forumState.activeForum}|${q}|${isForumSortByTimeEnabled() ? 1 : 0}|${getCurrentGameTime()}|${unlockedIds.join(',')}|${syncOn ? 1 : 0}|${masksSig}|${cooldownSig}|${postsSig}`;
+}
 
 const forumToast = createToastController({ id: 'fx-frm-toast-pill' });
 
@@ -65,30 +107,91 @@ function renderForumNotifPill() {
 function renderForumFeed(stagger = false, preloaded = null) {
   const p$ = getJQ();
   if (!p$) return;
-  const store = preloaded?.store || getForumStore();
-  const unlockStatus = preloaded?.unlockStatus || getForumUnlockStatus();
-  const unlockedIds = getUnlockedForumIds(unlockStatus);
-  const unlockedSet = new Set(unlockedIds);
+  const ctx = getFilteredForumCtx(preloaded);
+  const { store, unlockedIds, q, filtered, syncOn, syncedSet } = ctx;
 
   renderForumNotifPill();
-  p$('#fx-frm-hot-slot').html(buildForumHotBarHtml(store.hotWords, forumState.activeForum, unlockedIds, forumState.hotExpanded));
-  syncHotChipsFn?.();
+  const fids = forumState.activeForum === 'all' ? unlockedIds : [forumState.activeForum];
+  const hotSig = `${forumState.activeForum}|${forumState.hotExpanded ? 1 : 0}|${fids.map((id) => `${id}:${(store.hotWords?.[id] || []).join(',')}`).join(';')}`;
+  if (hotSig !== lastHotSig) {
+    p$('#fx-frm-hot-slot').html(buildForumHotBarHtml(store.hotWords, forumState.activeForum, unlockedIds, forumState.hotExpanded));
+    syncHotChipsFn?.();
+    lastHotSig = hotSig;
+  }
 
-  const q = forumState.searchQuery.trim().toLowerCase();
   p$('#fx-frm-pop-sort').toggleClass('is-active', isForumSortByTimeEnabled());
-  const filtered = getOrderedForumPosts(store.posts || []).filter((post) => (
-    post && unlockedSet.has(post.forum) &&
-    (forumState.activeForum === 'all' || post.forum === forumState.activeForum) &&
-    (!q || buildForumPostSearchText(post).includes(q))
-  ));
   forumState.filteredTotal = filtered.length;
+  const limit = getForumPageLimit();
+  const baseSig = computeFeedBaseSig(ctx);
+  const feedEl = p$('#fx-frm-feed')[0];
+  if (!stagger && feedEl?.children?.length > 0 && baseSig === lastFeedBaseSig && limit === lastFeedLimit) return;
 
-  const syncOn = getForumConfig().sync_to_mainline !== false;
-  const syncedSet = syncOn ? getMainlineSyncedForumPostIds() : new Set();
   const $feed = p$('#fx-frm-feed').html(buildForumFeedHtml(filtered, forumState.activeForum, {
     stagger, unlockedCount: unlockedIds.length, searchQuery: q, syncedSet, syncOn, store, unlockedContactSet: getUnlockedContactSet(),
   }));
   hydrateForumMediaImages($feed[0]);
+  lastFeedBaseSig = baseSig;
+  lastFeedLimit = limit;
+}
+
+function appendForumFeedPage() {
+  const p$ = getJQ();
+  const feedEl = p$?.('#fx-frm-feed')[0];
+  if (!feedEl || typeof feedEl.insertAdjacentHTML !== 'function') { renderForumFeed(false); return; }
+  const ctx = getFilteredForumCtx(null);
+  const { store, unlockedIds, q, filtered, syncOn, syncedSet } = ctx;
+  const baseSig = computeFeedBaseSig(ctx);
+  const prevCards = feedEl.querySelectorAll('.fx-frm-card');
+  const nextLimit = getForumPageLimit();
+  if (baseSig !== lastFeedBaseSig || prevCards.length === 0 || nextLimit <= prevCards.length) { renderForumFeed(false, { store, unlockStatus: ctx.unlockStatus }); return; }
+
+  feedEl.querySelectorAll('.fx-feed-more-wrap, .fx-feed-more-end').forEach((el) => el.remove());
+  const prevChildCount = feedEl.children.length;
+  const unlockedContactSet = getUnlockedContactSet();
+  let newHtml = '';
+  for (let i = prevCards.length; i < Math.min(nextLimit, filtered.length); i += 10) {
+    newHtml += buildForumFeedHtml(filtered.slice(i, Math.min(i + 10, nextLimit, filtered.length)), forumState.activeForum, {
+      stagger: false, unlockedCount: unlockedIds.length, searchQuery: q, syncedSet, syncOn, store, unlockedContactSet,
+    });
+  }
+  const pagerHtml = renderPager({ shownCount: Math.min(nextLimit, filtered.length), totalCount: filtered.length, pageSize: 10, action: 'load-more', actionAttr: 'data-frm-action' });
+  feedEl.insertAdjacentHTML('beforeend', newHtml + pagerHtml);
+  Array.from(feedEl.children).slice(prevChildCount).forEach((el) => { if (el.classList?.contains('fx-frm-card')) hydrateForumMediaImages(el); });
+  lastFeedLimit = nextLimit;
+}
+
+function patchForumLikeInPlace(postId) {
+  const p$ = getJQ();
+  const post = getForumStore().posts.find((x) => x && x.id === postId);
+  const $btn = p$?.(`#fx-frm-feed .fx-frm-card[data-id="${postId}"] [data-frm-action="like-post"]`);
+  if (!post || !$btn?.length) { renderForumFeed(false); return; }
+  $btn.toggleClass('is-liked', Boolean(post.liked));
+  $btn.find('i').attr('class', `${post.liked ? 'fa-solid' : 'fa-regular'} fa-heart`);
+  $btn.find('span').text(String(post.likes || 0));
+  if (lastFeedBaseSig) lastFeedBaseSig = computeFeedBaseSig(getFilteredForumCtx(null));
+}
+
+function refreshForumSyncChipsInPlace() {
+  const p$ = getJQ();
+  const feedEl = p$?.('#fx-frm-feed')[0];
+  if (!feedEl) return;
+  const ctx = getFilteredForumCtx(null);
+  const postMap = new Map((ctx.store.posts || []).map((x) => [x.id, x]));
+  feedEl.querySelectorAll('.fx-frm-card[data-id]').forEach((card) => {
+    const pid = card.getAttribute('data-id');
+    const post = postMap.get(pid);
+    const leftEl = card.querySelector('.fx-frm-foot-left');
+    if (!post || !leftEl) return;
+    const nextHtml = ctx.syncOn ? buildMainlineSyncChipHtml({
+      syncOn: true, isSynced: ctx.syncedSet.has(pid), excluded: Boolean(post.excludeFromMainline),
+      actionAttrName: 'data-frm-action', idAttrName: 'data-id', actionTargetId: pid, itemLabel: '这篇帖子',
+    }) : '';
+    if (leftEl._fxSyncHtml === nextHtml) return;
+    leftEl._fxSyncHtml = nextHtml;
+    leftEl.querySelector('.fx-mom-sync-chip')?.remove();
+    if (nextHtml) leftEl.insertAdjacentHTML('afterbegin', nextHtml);
+  });
+  if (lastFeedBaseSig) lastFeedBaseSig = computeFeedBaseSig(ctx);
 }
 
 const doClosePostDetail = () => closePostDetail({ onAfterClose: () => { renderForumFeed(false); syncChrome(); } });
@@ -120,6 +223,7 @@ function selectForumWithMotion(nextForum, triggerEl) {
   }
   const store = getForumStore();
   renderForumStageView(p$, unlockStatus, store, forumState, syncChrome);
+  lastStageSig = computeStageSig(unlockStatus, store);
   renderForumFeed(true, { store, unlockStatus });
 
   const targetEl = nextForum !== 'all' ? p$('#fx-frm-hero-avatar')[0] : p$(`#fx-frm-grid [data-flip-orb="${prevForum}"]`)[0];
@@ -141,7 +245,11 @@ export function renderForumView() {
   const store = getForumStore();
   const unlockStatus = getForumUnlockStatus();
   p$('#fx-frm-fab-refresh').toggleClass('is-spinning', isTaskInFlight('forum', (t) => !t._finished && t.payload?.mode === 'feed'));
-  renderForumStageView(p$, unlockStatus, store, forumState, syncChrome);
+  const stageSig = computeStageSig(unlockStatus, store);
+  if (stageSig !== lastStageSig || !p$('#fx-frm-grid')[0]?.children?.length) {
+    renderForumStageView(p$, unlockStatus, store, forumState, syncChrome);
+    lastStageSig = stageSig;
+  }
   renderForumFeed(false, { store, unlockStatus });
   renderPersonaBars();
   uiHooks.updateDiscoverBadge();
@@ -190,6 +298,7 @@ export function resetForumUiForChatChange() {
   forumState.activeForum = 'all';
   forumState.hotExpanded = false;
   forumState.hotScrollLeft = 0;
+  resetForumRenderCache();
   resetForumDetailState();
   clearPendingForumPhoto();
   clearPendingForumScene();
@@ -207,12 +316,13 @@ export function mountAndBindForumUI(disposables = null) {
   if (disposables?.add) disposables.add(() => store.dispose());
   store.add(() => {
     forumToast.hide();
+    resetForumRenderCache();
     if (forumMountStore === store) { forumMountStore = null; syncHotChipsFn = null; }
   });
 
   mountForumTemplate(p$, doc);
-  bindEmojiTokenInput(doc.getElementById('fx-frm-reply-input'));
-  bindEmojiTokenInput(doc.getElementById('fx-frm-compose-text'));
+  bindEmojiTokenInput(doc.getElementById('fx-frm-reply-input'), null, store);
+  bindEmojiTokenInput(doc.getElementById('fx-frm-compose-text'), null, store);
   bindForumPersonaEvents(store);
   bindForumComposeEvents(store);
   bindForumGuessEvents();
@@ -225,7 +335,7 @@ export function mountAndBindForumUI(disposables = null) {
     store.listen(scrollEl, 'scroll', () => syncForumScrollHeader(false), { passive: true });
     bindScrollLoadMore(scrollEl, {
       threshold: 140,
-      onLoadMore: () => { if (expandForumPageLimit(forumState.filteredTotal || 0)) renderForumFeed(false); },
+      onLoadMore: () => { if (expandForumPageLimit(forumState.filteredTotal || 0)) appendForumFeedPage(); },
       disposables: store,
     });
   }
@@ -257,6 +367,7 @@ export function mountAndBindForumUI(disposables = null) {
     store.listen(viewEl, 'click', (ev) => handleForumViewClick(ev, {
       doc, store, forumState, syncHotChipsFn, renderForumView, renderForumFeed, renderForumDetail,
       doOpenPostDetail, doClosePostDetail, selectForumWithMotion, showForumToast,
+      appendForumFeedPage, patchForumLikeInPlace, refreshForumSyncChipsInPlace,
     }));
   }
 }

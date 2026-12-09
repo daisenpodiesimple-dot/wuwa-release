@@ -3,18 +3,11 @@
  * @description 飞讯聊天会话视图：消息列表渲染、表情与引用渲染、委托事件绑定与批量操作栏
  */
 
-import { asElement } from '../../../shared/utils/dom.js';
 import { getHostWin, getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { sharedQueue, uiState } from '../core/state.js';
-import {
-  getFeixunLogs,
-  getUnreadCounts,
-  saveUnreadCounts,
-  getFxGlobalConfig,
-  getFxUserProfile,
-} from '../core/storage-config.js';
-import { fxResolveSignature } from '../core/time-quote.js';
-import { fxEmojiImgLoadHandler, fxEmojiImgErrorHandler, fxEmojiManualRetry } from '../core/emoji-system.js';
+import { getFeixunLogs, getUnreadCounts, saveUnreadCounts, getFxGlobalConfig, getFxUserProfile } from '../core/storage-config.js';
+import { fxResolveSignature, fxParseGameTime, getCurrentGameTime } from '../core/time-quote.js';
+import { fxEmojiImgLoadHandler, fxEmojiImgErrorHandler, fxEmojiManualRetry, fxGetFavoriteEmojis } from '../core/emoji-system.js';
 import { handlePokeAction } from '../core/poke-runner.js';
 import { fxRerollProactiveMessage } from '../core/proactive-reroll.js';
 import { updateBatchBarUI, fxEnterBatchMode, fxExitBatchMode, fxEditMessage } from '../core/send-delete.js';
@@ -26,16 +19,8 @@ import { showToast } from './kit/toast.js';
 import { bindImageRetryHandler } from './kit/avatar-media.js';
 import { setHeaderSubtitle } from './shell/shell-header.js';
 import {
-  doForceScroll,
-  triggerPokeShake,
-  updateSendButtonIcon,
-  fxClearPendingReply,
-  fxSetPendingReply,
-  fxRestoreDraftFromMessages,
-  fxJumpToQuotedMessage,
-  fxFixTime,
-  fxEditTime,
-  bindChatSendAndBatchBar,
+  doForceScroll, triggerPokeShake, updateSendButtonIcon, fxClearPendingReply, fxSetPendingReply,
+  fxRestoreDraftFromMessages, fxJumpToQuotedMessage, fxFixTime, fxEditTime, bindChatSendAndBatchBar,
 } from './chat-actions-ui.js';
 import { resetComposerTokens } from './composer-tokens.js';
 import { openCharTagsModal } from './char-tags-modal.js';
@@ -44,36 +29,51 @@ import { advancePendingRedPackets } from '../core/payment-engine.js';
 import { openTransferActionModal, openRedPacketModal } from './payment-ui.js';
 import { resetMentionState, closeMentionPopup, handleMentionKeydown, bindChatMentionEvents } from './chat-mention-ui.js';
 import { closePlusDrawer, clearPendingAttachment, bindChatComposerEvents } from './chat-composer-ui.js';
-import {
-  buildTypingRowHtml,
-  buildChatAreaHtml,
-  clearTimeHideTimers,
-  bindChatHoverReveal,
-  bindChatAreaScroll,
-} from './chat-view-render.js';
+import * as render from './chat-view-render.js';
 
 export { doForceScroll, triggerPokeShake, updateSendButtonIcon, fxRestoreDraftFromMessages };
 
 let fxWasNearBottom = true;
 const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null };
 const activeTimeHideTimers = new Set();
+const renderedChat = { charKey: '', bm: false, startIdx: 0, msgIds: [], sigs: new Map(), lastDividerState: null };
 
-function snapshotNearBottom(doc) {
-  const a = doc?.getElementById('fx-chat-area');
-  if (a) fxWasNearBottom = a.scrollHeight - a.scrollTop - a.clientHeight <= 100;
+function resetRenderedChat() {
+  renderedChat.charKey = ''; renderedChat.bm = false; renderedChat.startIdx = 0;
+  renderedChat.msgIds = []; renderedChat.sigs.clear(); renderedChat.lastDividerState = null;
 }
+
+function buildRenderCtx(charKey, logs) {
+  const fxRetainCount = Math.max(0, parseInt(getFxGlobalConfig().retain_raw_count, 10) || 0);
+  let lastUserIndex = -1;
+  for (let i = logs.length - 1; i >= 0; i--) if (logs[i].isUser && logs[i].type !== 'poke') { lastUserIndex = i; break; }
+  return {
+    charKey, logs, bm: Boolean(uiState.batchMode && uiState.batchCharKey === charKey),
+    fxHiddenFromIdx: logs.length - fxRetainCount, lastUserIndex, userName: getPlayerName(), userAvatar: getFxUserProfile().avatar,
+    isGroup: charKey.startsWith('group_'), nowGameParsed: fxParseGameTime(getCurrentGameTime()), favEmojiSet: new Set(fxGetFavoriteEmojis()),
+  };
+}
+
+const msgSig = (ctx, logs, i) => render.computeMsgRenderSig(logs[i], {
+  index: i, totalCount: logs.length, isLastUser: i === ctx.lastUserIndex, isHidden: i < ctx.fxHiddenFromIdx,
+  isGroup: ctx.isGroup, bm: ctx.bm, isSelected: Boolean(ctx.bm && uiState.batchSelected.has(logs[i].msgId)),
+});
+
+function syncTypingRowInArea($area, charKey, animateLast) {
+  if (!$area?.length) return false;
+  $area.find('.fx-typing-row').remove();
+  const html = render.buildTypingRowHtml(charKey, animateLast);
+  if (html) $area.append(html);
+  return Boolean(html);
+}
+
+const hydrateNodesPhotos = (p$, nodes) => { if (p$ && nodes?.length) hydrateChatPhotos(p$(nodes)); };
+const snapshotNearBottom = (doc) => { const a = doc?.getElementById('fx-chat-area'); if (a) fxWasNearBottom = a.scrollHeight - a.scrollTop - a.clientHeight <= 100; };
 
 export function fxSyncTypingBubbleUI(charKey, animateLast = true) {
   if (uiState.currentChatChar !== charKey) return;
-  const p$ = getJQ();
-  if (!p$) return;
-  const $area = p$('#fx-chat-area');
-  if (!$area.length) return;
-  $area.find('.fx-typing-row').remove();
-  const html = buildTypingRowHtml(charKey, animateLast);
-  if (!html) return;
-  $area.append(html);
-  if ($area[0]) $area[0].scrollTop = $area[0].scrollHeight;
+  const $area = getJQ()?.('#fx-chat-area');
+  if ($area?.length && syncTypingRowInArea($area, charKey, animateLast) && $area[0]) $area[0].scrollTop = $area[0].scrollHeight;
 }
 
 export async function openChat(charKey) {
@@ -82,31 +82,103 @@ export async function openChat(charKey) {
   uiState.currentChatChar = charKey;
   uiState.loadedCount[charKey] = uiState.pageSize;
   const isGroup = charKey.startsWith('group_');
-
   const unreads = getUnreadCounts();
-  if (unreads[charKey]) {
-    unreads[charKey] = 0;
-    await saveUnreadCounts(unreads);
-    updateFloatingBallBadge();
-  }
+  if (unreads[charKey]) { unreads[charKey] = 0; await saveUnreadCounts(unreads); updateFloatingBallBadge(); }
 
   switchSubView('chat');
   if (isGroup) refreshGroupHeaderUI(charKey);
   else setHeaderSubtitle(fxResolveSignature(charKey) || '');
 
-  uiState.activeEmojiTabId = null;
-  uiState.emojiManageMode = false;
+  uiState.activeEmojiTabId = null; uiState.emojiManageMode = false;
   p$('#fx-emoji-panel').empty().hide();
-  closePlusDrawer();
-  clearPendingAttachment();
-  fxClearPendingReply();
-  resetComposerTokens();
-  resetMentionState();
+  closePlusDrawer(); clearPendingAttachment(); fxClearPendingReply(); resetComposerTokens(); resetMentionState();
   p$('#fx-input').val('').css('height', 'auto');
-  updateChatRelBarUI(charKey);
-  updateSendButtonIcon();
-  renderChatMessages(charKey, false);
+  updateChatRelBarUI(charKey); updateSendButtonIcon(); renderChatMessages(charKey, false);
   if (isGroup) advancePendingRedPackets(charKey).catch(() => {});
+}
+
+function patchChangedRows(charKey, logs, ctx, fromIdx, toIdx) {
+  for (let i = fromIdx; i < toIdx; i++) if (renderedChat.sigs.get(logs[i].msgId) !== msgSig(ctx, logs, i)) patchChatMessage(charKey, logs[i].msgId);
+}
+
+export function patchChatMessage(charKey, msgId) {
+  const [p$, doc] = [getJQ(), getHostDoc()];
+  const areaEl = p$?.('#fx-chat-area')[0];
+  const logs = getFeixunLogs()[charKey] || [];
+  const idx = logs.findIndex((m) => m.msgId === msgId);
+  const oldRow = areaEl && idx !== -1 && uiState.currentChatChar === charKey ? render.findMsgRowEl(areaEl, msgId) : null;
+  if (!doc || !oldRow) return false;
+  const ctx = buildRenderCtx(charKey, logs);
+  const rowHtml = render.buildChatMsgRowHtml({
+    ...ctx, msg: logs[idx], index: idx, totalCount: logs.length, isTimeValid: Boolean(fxParseGameTime(logs[idx].gameTime)), animClass: '',
+  });
+  const nextRow = render.replaceRowElWithHtml(areaEl, doc, oldRow, rowHtml);
+  renderedChat.sigs.set(msgId, msgSig(ctx, logs, idx));
+  if (nextRow) hydrateNodesPhotos(p$, [nextRow]);
+  return true;
+}
+
+export function appendChatMessage(charKey, msgOrList = null, { animate = true, animateCount = 1, autoScroll = true } = {}) {
+  const [p$, doc] = [getJQ(), getHostDoc()];
+  if (!p$ || !doc || uiState.currentChatChar !== charKey) return false;
+  const $area = p$('#fx-chat-area'), areaEl = $area[0];
+  const rawLogs = getFeixunLogs()[charKey] || [];
+  const extra = msgOrList ? (Array.isArray(msgOrList) ? msgOrList : [msgOrList]) : [];
+  const prevEnd = renderedChat.startIdx + renderedChat.msgIds.length;
+  const existingSet = new Set(rawLogs.map((m) => m.msgId));
+  const missing = extra.filter((m) => m && !existingSet.has(m.msgId));
+  const logs = missing.length ? rawLogs.concat(missing) : rawLogs;
+  const bm = Boolean(uiState.batchMode && uiState.batchCharKey === charKey);
+  if (!areaEl || renderedChat.charKey !== charKey || renderedChat.bm !== bm || logs.length <= prevEnd) {
+    renderChatMessages(charKey, animate, animateCount, autoScroll); return true;
+  }
+  $area.find('.fx-chat-empty-tip').remove();
+  const ctx = buildRenderCtx(charKey, logs);
+  patchChangedRows(charKey, logs, ctx, renderedChat.startIdx, prevEnd);
+  const animFrom = animate ? Math.max(prevEnd, logs.length - Math.max(1, parseInt(String(animateCount), 10) || 1)) : -1;
+  const slice = render.buildChatSliceHtml({ ...ctx, logs, fromIdx: prevEnd, toIdx: logs.length, animateFromIndex: animFrom, dividerState: renderedChat.lastDividerState });
+  const inserted = render.appendHtmlToArea(areaEl, doc, slice.html, $area.find('.fx-typing-row')[0] || null);
+  renderedChat.msgIds.push(...slice.msgIds);
+  for (const [k, v] of slice.sigs) renderedChat.sigs.set(k, v);
+  renderedChat.lastDividerState = slice.dividerState;
+  syncTypingRowInArea($area, charKey, animate);
+  hydrateNodesPhotos(p$, inserted);
+  if (autoScroll && !ctx.bm) { fxWasNearBottom = true; doForceScroll(); }
+  return true;
+}
+
+export function prependChatHistory(charKey) {
+  const [p$, doc] = [getJQ(), getHostDoc()];
+  if (!p$ || !doc || uiState.currentChatChar !== charKey) return false;
+  const $area = p$('#fx-chat-area'), areaEl = $area[0];
+  const logs = getFeixunLogs()[charKey] || [];
+  const prevStart = renderedChat.startIdx;
+  const newStart = logs.length - Math.min(uiState.loadedCount[charKey] || uiState.pageSize, logs.length);
+  if (!areaEl || newStart >= prevStart || renderedChat.charKey !== charKey) return false;
+  $area.find('#fx-load-more').remove();
+  const [prevHeight, prevTop] = [areaEl.scrollHeight, areaEl.scrollTop];
+  const ctx = buildRenderCtx(charKey, logs);
+  const slice = render.buildChatSliceHtml({ ...ctx, logs, fromIdx: newStart, toIdx: prevStart, animateFromIndex: -1 });
+  const firstOld = render.findMsgRowEl(areaEl, logs[prevStart]?.msgId);
+  let prevNode = firstOld?.previousElementSibling ?? null;
+  if (!prevNode && firstOld && areaEl.children) {
+    const children = Array.from(areaEl.children);
+    const idx = children.indexOf(firstOld);
+    if (idx > 0) prevNode = children[idx - 1] || null;
+  }
+  if (prevNode?.classList?.contains?.('fx-time-divider')) {
+    const fp = fxParseGameTime(logs[prevStart]?.gameTime);
+    const keep = fp && slice.dividerState && (slice.dividerState.msgsSinceLastDivider >= 12 || !slice.dividerState.lastShownDividerParsed || Math.abs(fp.totalMinutes - slice.dividerState.lastShownDividerParsed.totalMinutes) >= 30);
+    if (!keep) { if (typeof prevNode.remove === 'function') prevNode.remove(); else areaEl.removeChild?.(prevNode); }
+  }
+  const lm = newStart > 0 ? '<div class="fx-load-more" id="fx-load-more"><i class="fa-solid fa-chevron-up"></i> 上拉加载更多</div>' : '';
+  const inserted = render.prependHtmlToArea(areaEl, doc, lm + slice.html);
+  renderedChat.startIdx = scrollPagState.startIdx = newStart;
+  renderedChat.msgIds = slice.msgIds.concat(renderedChat.msgIds);
+  for (const [k, v] of slice.sigs) renderedChat.sigs.set(k, v);
+  hydrateNodesPhotos(p$, inserted);
+  areaEl.scrollTop = prevTop + (areaEl.scrollHeight - prevHeight);
+  return true;
 }
 
 export function renderChatMessages(charKey, animateLast = false, animateCount = 1, autoScroll = true) {
@@ -114,182 +186,91 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
   if (!p$) return;
   if (uiState.batchMode && uiState.batchCharKey !== charKey) fxExitBatchMode();
   if (uiState.pendingReply && uiState.pendingReply.charKey !== charKey) fxClearPendingReply();
-  updateCurrentTimeBarUI();
-  clearTimeHideTimers(p$, activeTimeHideTimers);
+  updateCurrentTimeBarUI(); render.clearTimeHideTimers(p$, activeTimeHideTimers);
   if (scrollPagState.timer) { clearTimeout(scrollPagState.timer); scrollPagState.timer = null; }
 
   const logs = getFeixunLogs()[charKey] || [];
-  const $area = p$('#fx-chat-area').empty();
-  const fxRetainCount = Math.max(0, parseInt(getFxGlobalConfig().retain_raw_count, 10) || 0);
-  const bm = Boolean(uiState.batchMode && uiState.batchCharKey === charKey);
-  $area.toggleClass('fx-batch-mode', bm);
-
   if (!uiState.loadedCount[charKey]) uiState.loadedCount[charKey] = uiState.pageSize;
   const startIdx = logs.length - Math.min(uiState.loadedCount[charKey], logs.length);
-  scrollPagState.charKey = charKey;
-  scrollPagState.startIdx = startIdx;
-  scrollPagState.loading = false;
+  const bm = Boolean(uiState.batchMode && uiState.batchCharKey === charKey);
+  const $area = p$('#fx-chat-area'), areaEl = $area[0];
+  const hasDom = Boolean(areaEl?.children?.length && renderedChat.charKey === charKey && renderedChat.bm === bm && renderedChat.msgIds.length > 0);
+  const prevEnd = renderedChat.startIdx + renderedChat.msgIds.length;
+  const sameSlice = hasDom && logs.length >= prevEnd && renderedChat.msgIds.every((id, k) => logs[renderedChat.startIdx + k]?.msgId === id);
 
-  $area.html(buildChatAreaHtml({
-    charKey,
-    logs,
-    startIdx,
-    animateLast,
-    animateCount,
-    bm,
-    fxHiddenFromIdx: logs.length - fxRetainCount,
-    userName: getPlayerName(),
-    userAvatar: getFxUserProfile().avatar,
-    isGroup: charKey.startsWith('group_'),
-  }));
-  hydrateChatPhotos($area);
-
-  if (autoScroll && !bm) {
-    fxWasNearBottom = true;
-    doForceScroll();
+  if (sameSlice && logs.length > prevEnd) { appendChatMessage(charKey, null, { animate: animateLast, animateCount, autoScroll }); return; }
+  if (sameSlice && startIdx < renderedChat.startIdx) { prependChatHistory(charKey); return; }
+  if (sameSlice && logs.length === prevEnd) {
+    patchChangedRows(charKey, logs, buildRenderCtx(charKey, logs), renderedChat.startIdx, logs.length);
+    syncTypingRowInArea($area, charKey, animateLast);
+    if (autoScroll && !bm) { fxWasNearBottom = true; doForceScroll(); }
+    return;
   }
+
+  resetRenderedChat();
+  $area.empty().toggleClass('fx-batch-mode', bm);
+  scrollPagState.charKey = charKey; scrollPagState.startIdx = startIdx; scrollPagState.loading = false;
+  const ctx = buildRenderCtx(charKey, logs);
+  const built = render.buildChatAreaWithMeta({ ...ctx, startIdx, animateLast, animateCount });
+  $area.html(built.html);
+  Object.assign(renderedChat, { charKey, bm, startIdx, msgIds: built.slice.msgIds, sigs: built.slice.sigs, lastDividerState: built.slice.dividerState });
+  hydrateChatPhotos($area);
+  if (autoScroll && !bm) { fxWasNearBottom = true; doForceScroll(); }
 }
 
 export function bindChatViewEvents(disposables) {
-  const p$ = getJQ();
-  const doc = getHostDoc();
-  const hw = getHostWin();
+  const [p$, doc, hw] = [getJQ(), getHostDoc(), getHostWin()];
   if (!p$ || !doc) return;
-
   const panelEl = doc.getElementById('fx-main-panel');
-  if (panelEl) {
-    bindImageRetryHandler(panelEl, {
-      selector: 'img[data-orig-src]',
-      onLoad: fxEmojiImgLoadHandler,
-      onError: fxEmojiImgErrorHandler,
-      disposables,
-    });
-  }
+  if (panelEl) bindImageRetryHandler(panelEl, { selector: 'img[data-orig-src]', onLoad: fxEmojiImgLoadHandler, onError: fxEmojiImgErrorHandler, disposables });
 
-  const $area = p$('#fx-chat-area');
-  const areaEl = $area[0];
-  let avatarClickTimer = null;
-  let lastAvatarClickTarget = null;
+  const $area = p$('#fx-chat-area'), areaEl = $area[0];
   const focusTimers = new Set();
   let resizeTimer = null;
 
   disposables.add(() => {
-    if (avatarClickTimer) { clearTimeout(avatarClickTimer); avatarClickTimer = null; }
-    lastAvatarClickTarget = null;
     for (const tid of focusTimers) clearTimeout(tid);
     focusTimers.clear();
     if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = null; }
     if (scrollPagState.timer) { clearTimeout(scrollPagState.timer); scrollPagState.timer = null; }
-    scrollPagState.loading = false;
-    clearTimeHideTimers(p$, activeTimeHideTimers);
+    scrollPagState.loading = false; resetRenderedChat(); render.clearTimeHideTimers(p$, activeTimeHideTimers);
   });
 
   if (areaEl) {
     bindImageRetryHandler(areaEl, { selector: 'img.feixun-emoji', onRetry: (img) => fxEmojiManualRetry(img), disposables });
-    bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimers);
-    bindChatAreaScroll(
-      areaEl, p$, disposables, scrollPagState,
-      (targetChar, prevHeight) => {
-        uiState.loadedCount[targetChar] = (uiState.loadedCount[targetChar] || uiState.pageSize) + uiState.pageSize;
-        renderChatMessages(targetChar, false, 1, false);
-        const newArea = p$('#fx-chat-area')[0];
-        if (newArea) newArea.scrollTop = newArea.scrollHeight - prevHeight;
-      },
-      (nearBottom) => { fxWasNearBottom = nearBottom; }
-    );
-
-    disposables.listen(areaEl, 'click', (e) => {
-      const target = asElement(e.target);
-      if (!target) return;
-
-      const actEl = target.closest('[data-action]');
-      if (actEl) {
-        e.stopPropagation();
-        const [act, ck, mid] = [actEl.getAttribute('data-action'), actEl.getAttribute('data-char'), actEl.getAttribute('data-msgid')];
+    render.bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimers);
+    render.bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, (targetChar) => {
+      uiState.loadedCount[targetChar] = (uiState.loadedCount[targetChar] || uiState.pageSize) + uiState.pageSize;
+      if (!prependChatHistory(targetChar)) renderChatMessages(targetChar, false, 1, false);
+    }, (nearBottom) => { fxWasNearBottom = nearBottom; });
+    render.bindChatAreaClicks(areaEl, p$, disposables, {
+      onAction: (act, ck, mid) => {
         if (act === 'delete-msg') fxEnterBatchMode(ck, mid);
         else if (act === 'edit-msg') fxEditMessage(ck, mid);
         else if (act === 'reply-msg') fxSetPendingReply(ck, mid);
         else if (act === 'reroll-proactive') fxRerollProactiveMessage(ck, mid);
-        return;
-      }
-
-      const quoteEl = target.closest('.fx-msg-quote');
-      if (quoteEl) { e.stopPropagation(); fxJumpToQuotedMessage(quoteEl.getAttribute('data-char'), quoteEl.getAttribute('data-target-msgid')); return; }
-
-      const pillEl = target.closest('.fx-time-divider-pill');
-      if (pillEl) {
-        e.stopPropagation();
-        const expanded = pillEl.getAttribute('data-expanded') === '1';
-        pillEl.textContent = expanded ? (pillEl.getAttribute('data-short') || '') : (pillEl.getAttribute('data-full') || '');
-        pillEl.setAttribute('data-expanded', expanded ? '0' : '1');
-        return;
-      }
-
-      const timeEl = target.closest('.fx-msg-time');
-      if (timeEl) {
-        const [ck, mid] = [timeEl.getAttribute('data-char'), timeEl.getAttribute('data-msgid')];
-        if (target.closest('.fx-time-fix')) { e.stopPropagation(); fxFixTime(ck, mid); }
-        else fxEditTime(ck, mid);
-        return;
-      }
-
-      const maskEl = target.closest('.fx-batch-row-mask');
-      if (maskEl) {
-        e.stopPropagation();
-        if (!uiState.batchMode) return;
-        const msgId = maskEl.getAttribute('data-msgid');
-        if (!msgId) return;
-        if (uiState.batchSelected.has(msgId)) uiState.batchSelected.delete(msgId);
-        else uiState.batchSelected.add(msgId);
-        p$(maskEl).closest('.fx-msg-row, .fx-msg-poke-wrapper').toggleClass('fx-batch-selected', uiState.batchSelected.has(msgId));
-        updateBatchBarUI();
-        return;
-      }
-
-      const payEl = target.closest('.fx-pay-card');
-      if (payEl && !uiState.batchMode) {
-        e.stopPropagation();
-        const kind = payEl.getAttribute('data-pay-card');
-        const msgId = payEl.getAttribute('data-msgid') || '';
+      },
+      onQuote: fxJumpToQuotedMessage, onTimeFix: fxFixTime, onTimeEdit: fxEditTime, onBatchChange: updateBatchBarUI,
+      onPayCard: (kind, msgId) => {
         const key = uiState.currentChatChar;
-        if (key && msgId) {
-          if (kind === 'transfer') openTransferActionModal(key, msgId);
-          else if (kind === 'redpacket') openRedPacketModal(key, msgId);
-        }
-        return;
-      }
-
-      const avEl = target.closest('.fx-msg-avatar:not(.fx-msg-avatar-mine)');
-      if (avEl) {
-        const targetName = avEl.getAttribute('data-sender');
-        if (!targetName) return;
-        if (avatarClickTimer && lastAvatarClickTarget === avEl) {
-          clearTimeout(avatarClickTimer); avatarClickTimer = null; lastAvatarClickTarget = null;
-          if (sharedQueue.isQueueRunning) { showToast('后台任务处理中，请稍后再戳。', { type: 'warning' }); return; }
-          if (uiState.currentChatChar) handlePokeAction(uiState.currentChatChar, targetName);
-          return;
-        }
-        if (avatarClickTimer) clearTimeout(avatarClickTimer);
-        lastAvatarClickTarget = avEl;
-        const profileKey = uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_') ? uiState.currentChatChar : targetName;
-        avatarClickTimer = setTimeout(() => { avatarClickTimer = null; lastAvatarClickTarget = null; openCharTagsModal(profileKey); }, 260);
-        return;
-      }
-
-      if (uiState.batchMode || target.closest('.fx-emoji-fav-btn, .fx-load-more, .fx-pay-card')) return;
-      const $row = p$(target).closest('.fx-msg-row');
-      if (!$row.length) { p$('#fx-chat-area .fx-msg-row.fx-time-revealed').removeClass('fx-time-revealed'); return; }
-      const rowEl = $row[0];
-      p$('#fx-chat-area .fx-msg-row.fx-time-revealed').each(function () { if (this !== rowEl) p$(this).removeClass('fx-time-revealed'); });
-      $row.toggleClass('fx-time-revealed');
+        if (key && msgId) { if (kind === 'transfer') openTransferActionModal(key, msgId); else if (kind === 'redpacket') openRedPacketModal(key, msgId); }
+      },
+      onAvatarDblClick: (name) => {
+        if (sharedQueue.isQueueRunning) { showToast('后台任务处理中，请稍后再戳。', { type: 'warning' }); return; }
+        if (uiState.currentChatChar) handlePokeAction(uiState.currentChatChar, name);
+      },
+      onAvatarClick: (name) => openCharTagsModal(uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_') ? uiState.currentChatChar : name),
     });
   }
 
   const scrollBtnEl = doc.getElementById('fx-scroll-bottom-btn');
   if (scrollBtnEl) {
     disposables.listen(scrollBtnEl, 'click', () => {
-      $area.animate({ scrollTop: $area[0].scrollHeight }, 200);
-      p$('#fx-scroll-bottom-btn').removeClass('is-show');
+      if (areaEl) {
+        if (typeof areaEl.scrollTo === 'function') areaEl.scrollTo({ top: areaEl.scrollHeight, behavior: 'smooth' });
+        else areaEl.scrollTop = areaEl.scrollHeight;
+      }
+      scrollBtnEl.classList.remove('is-show');
     });
   }
 
@@ -308,8 +289,9 @@ export function bindChatViewEvents(disposables) {
     });
     disposables.listen(inputEl, 'input', () => {
       inputEl.style.height = 'auto';
-      inputEl.style.height = Math.min(inputEl.scrollHeight, 116) + 'px';
-      inputEl.style.overflowY = inputEl.scrollHeight > 116 ? 'auto' : 'hidden';
+      const sh = inputEl.scrollHeight;
+      inputEl.style.height = Math.min(sh, 116) + 'px';
+      inputEl.style.overflowY = sh > 116 ? 'auto' : 'hidden';
       if (fxWasNearBottom) doForceScroll();
       updateSendButtonIcon();
     });
@@ -325,21 +307,14 @@ export function bindChatViewEvents(disposables) {
       e.stopPropagation();
       const $ep = p$('#fx-emoji-panel');
       if ($ep.is(':visible') && !$ep.hasClass('is-moments-picker')) { fxRestoreEmojiPanelToChat(); return; }
-      fxRestoreEmojiPanelToChat();
-      closeMentionPopup();
-      closePlusDrawer();
+      fxRestoreEmojiPanelToChat(); closeMentionPopup(); closePlusDrawer();
       uiState.emojiManageMode = false;
       fxOpenAnchoredEmojiPanel(emojiBtnEl, () => fxRenderEmojiPanel(uiState.currentChatChar));
     });
   }
 
-  disposables.listen(doc, 'click', (e) => {
-    if (!p$(e.target).closest('#fx-mention-panel, #fx-input').length) closeMentionPopup();
-  });
-
-  bindChatMentionEvents(disposables);
-  bindChatComposerEvents(disposables);
-  bindChatSendAndBatchBar(doc, p$, disposables);
+  disposables.listen(doc, 'click', (e) => { if (!p$(e.target).closest('#fx-mention-panel, #fx-input').length) closeMentionPopup(); });
+  bindChatMentionEvents(disposables); bindChatComposerEvents(disposables); bindChatSendAndBatchBar(doc, p$, disposables);
 
   const handleViewportResize = () => {
     if (!uiState.currentChatChar || uiState.batchMode || !fxWasNearBottom) return;

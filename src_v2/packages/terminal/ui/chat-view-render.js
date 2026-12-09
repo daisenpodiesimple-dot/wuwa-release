@@ -5,6 +5,7 @@
 
 import { asElement, escHtml } from '../../../shared/utils/dom.js';
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
+import { getHostWin } from '../core/host-env.js';
 import { sharedQueue, uiState } from '../core/state.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from '../core/image-cache.js';
 import {
@@ -52,7 +53,7 @@ export function buildTypingRowHtml(charKey, animateLast) {
   const anim = animateLast ? 'fx-anim-fade-up-delayed' : 'fx-anim-fade-up';
   return (
     `<div class="fx-msg-row other fx-typing-row ${anim}">` +
-      `<img src="${escHtml(tAvatar)}" class="fx-msg-avatar" alt="">` +
+      `<img src="${escHtml(tAvatar)}" class="fx-msg-avatar" loading="lazy" decoding="async" alt="">` +
       `<div class="fx-msg-wrapper other">` +
         `<div class="fx-msg-sender"><span>${escHtml(getDisplayName(tName))}</span></div>` +
         `<div class="fx-msg-bubble fx-typing-bubble"><div class="fx-typing-indicator"><div class="fx-dot"></div><div class="fx-dot"></div><div class="fx-dot"></div></div></div>` +
@@ -71,7 +72,7 @@ export function buildChatTextWithEmojisHtml(rawContent, { isMine, isStandaloneEm
     },
     renderEmoji: (resolved) => {
       const escKey = escHtml(resolved.key);
-      const imgHtml = `<img src="${escHtml(resolved.src)}" data-orig-src="${escHtml(resolved.origSrc)}" class="feixun-emoji" data-mom-emoji-name="${escKey}" alt="${escKey}">`;
+      const imgHtml = `<img src="${escHtml(resolved.src)}" data-orig-src="${escHtml(resolved.origSrc)}" class="feixun-emoji" data-mom-emoji-name="${escKey}" loading="lazy" decoding="async" alt="${escKey}">`;
       const isFav = favEmojiSet.has(resolved.key);
       const favBtnHtml = `<button type="button" class="fx-emoji-fav-btn${isFav ? ' is-fav' : ''}" data-emoji-key="${escKey}" title="${isFav ? '取消收藏' : '加入收藏'}" aria-label="收藏表情"><i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>`;
       return isStandaloneEmoji
@@ -81,7 +82,20 @@ export function buildChatTextWithEmojisHtml(rawContent, { isMine, isStandaloneEm
   });
 }
 
-function buildChatMsgRowHtml({
+export function computeMsgRenderSig(msg, { index, totalCount, isLastUser, isHidden, isGroup, bm, isSelected }) {
+  const pay = msg.transfer
+    ? `tx:${msg.transfer.status}:${msg.transfer.amount}:${msg.transfer.note || ''}`
+    : msg.redpacket
+      ? `rp:${msg.redpacket.status}:${msg.redpacket.screenPending ? 1 : 0}:${msg.redpacket.screenFailed ? 1 : 0}:${msg.redpacket.note || ''}`
+      : '';
+  const photo = msg.photo ? `ph:${msg.photo.imageId || ''}:${msg.photo.place || ''}:${msg.photo.desc || ''}` : '';
+  const loc = msg.location ? `loc:${msg.location.place || ''}` : '';
+  const rep = msg.replyTo ? `rep:${msg.replyTo.msgId || ''}:${msg.replyTo.content || ''}` : '';
+  const reroll = index === totalCount - 1 && !bm && !isGroup && !msg.isUser && msg.type !== 'poke' ? 1 : 0;
+  return `${msg.msgId}|${msg.type || ''}|${msg.isUser ? 1 : 0}|${msg.senderName || ''}|${msg.content || ''}|${msg.gameTime || ''}|${isLastUser ? 1 : 0}|${isHidden ? 1 : 0}|${isSelected ? 1 : 0}|${reroll}|${pay}|${photo}|${loc}|${rep}`;
+}
+
+export function buildChatMsgRowHtml({
   msg, index, totalCount, charKey, isGroup, userName, userAvatar, bm, lastUserIndex, fxHiddenFromIdx, isTimeValid, favEmojiSet, animClass,
 }) {
   if (msg.type === 'poke') {
@@ -120,8 +134,8 @@ function buildChatMsgRowHtml({
 
   const targetAvatar = isGroup ? fxResolveAvatar(msg.senderName) : fxResolveAvatar(charKey);
   const avatarHtml = isMine
-    ? userAvatar ? `<img src="${escHtml(userAvatar)}" class="fx-msg-avatar fx-msg-avatar-mine" alt="">` : ''
-    : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="单击查看资料 · 双击戳一戳" data-sender="${escHtml(msg.senderName)}" alt="">`;
+    ? userAvatar ? `<img src="${escHtml(userAvatar)}" class="fx-msg-avatar fx-msg-avatar-mine" loading="lazy" decoding="async" alt="">` : ''
+    : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="单击查看资料 · 双击戳一戳" data-sender="${escHtml(msg.senderName)}" loading="lazy" decoding="async" alt="">`;
 
   const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
   const editBtnHtml = !bm && index === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑'}"></i>` : '';
@@ -146,27 +160,15 @@ function buildChatMsgRowHtml({
   );
 }
 
-export function buildChatAreaHtml({ charKey, logs, startIdx, animateLast, animateCount, bm, fxHiddenFromIdx, userName, userAvatar, isGroup }) {
-  const chunks = [];
-  if (logs.length === 0) {
-    chunks.push(`<div class="fx-chat-empty-tip">${isGroup ? '群聊创建成功，开始聊天吧！' : '我们已经是好友了，快来打个招呼吧！'}</div>`);
-  }
-  let lastUserIndex = -1;
-  for (let i = logs.length - 1; i >= 0; i--) {
-    if (logs[i].isUser && logs[i].type !== 'poke') { lastUserIndex = i; break; }
-  }
-  const safeAnimateCount = Math.max(1, parseInt(String(animateCount), 10) || 1);
-  const animateFromIndex = animateLast ? Math.max(startIdx, logs.length - safeAnimateCount) : -1;
-  if (startIdx > 0) {
-    chunks.push('<div class="fx-load-more" id="fx-load-more"><i class="fa-solid fa-chevron-up"></i> 上拉加载更多</div>');
-  }
-  const nowGameParsed = fxParseGameTime(getCurrentGameTime());
-  const favEmojiSet = new Set(fxGetFavoriteEmojis());
-  let lastValidTimeParsed = null;
-  let lastShownDividerParsed = null;
-  let msgsSinceLastDivider = 0;
-
-  for (let i = startIdx; i < logs.length; i++) {
+export function buildChatSliceHtml({
+  charKey, logs, fromIdx, toIdx, animateFromIndex = -1, bm, fxHiddenFromIdx, userName, userAvatar, isGroup,
+  lastUserIndex, nowGameParsed, favEmojiSet, dividerState = null,
+}) {
+  const chunks = [], msgIds = [], sigs = new Map();
+  let lastValidTimeParsed = dividerState?.lastValidTimeParsed || null;
+  let lastShownDividerParsed = dividerState?.lastShownDividerParsed || null;
+  let msgsSinceLastDivider = dividerState?.msgsSinceLastDivider || 0;
+  for (let i = fromIdx; i < toIdx; i++) {
     const msg = logs[i];
     const animClass = animateFromIndex >= 0 && i >= animateFromIndex ? 'fx-anim-fade-up' : '';
     const curTimeParsed = fxParseGameTime(msg.gameTime);
@@ -179,14 +181,33 @@ export function buildChatAreaHtml({ charKey, logs, startIdx, animateLast, animat
     }
     if (isTimeValid) lastValidTimeParsed = curTimeParsed;
     msgsSinceLastDivider++;
-    chunks.push(buildChatMsgRowHtml({
-      msg, index: i, totalCount: logs.length, charKey, isGroup, userName, userAvatar, bm, lastUserIndex, fxHiddenFromIdx, isTimeValid, favEmojiSet, animClass,
-    }));
+    chunks.push(buildChatMsgRowHtml({ msg, index: i, totalCount: logs.length, charKey, isGroup, userName, userAvatar, bm, lastUserIndex, fxHiddenFromIdx, isTimeValid, favEmojiSet, animClass }));
+    msgIds.push(msg.msgId);
+    sigs.set(msg.msgId, computeMsgRenderSig(msg, { index: i, totalCount: logs.length, isLastUser: i === lastUserIndex, isHidden: i < fxHiddenFromIdx, isGroup, bm, isSelected: Boolean(bm && uiState.batchSelected.has(msg.msgId)) }));
   }
+  return { html: chunks.join(''), msgIds, sigs, dividerState: { lastValidTimeParsed, lastShownDividerParsed, msgsSinceLastDivider } };
+}
+
+export function buildChatAreaWithMeta(opts) {
+  const { charKey, logs, startIdx, animateLast, animateCount, bm, fxHiddenFromIdx, userName, userAvatar, isGroup } = opts;
+  const chunks = [];
+  if (logs.length === 0) chunks.push(`<div class="fx-chat-empty-tip">${isGroup ? '群聊创建成功，开始聊天吧！' : '我们已经是好友了，快来打个招呼吧！'}</div>`);
+  let lastUserIndex = -1;
+  for (let i = logs.length - 1; i >= 0; i--) if (logs[i].isUser && logs[i].type !== 'poke') { lastUserIndex = i; break; }
+  const safeAnimCnt = Math.max(1, parseInt(String(animateCount), 10) || 1);
+  const animateFromIndex = animateLast ? Math.max(startIdx, logs.length - safeAnimCnt) : -1;
+  if (startIdx > 0) chunks.push('<div class="fx-load-more" id="fx-load-more"><i class="fa-solid fa-chevron-up"></i> 上拉加载更多</div>');
+  const slice = buildChatSliceHtml({
+    charKey, logs, fromIdx: startIdx, toIdx: logs.length, animateFromIndex, bm, fxHiddenFromIdx, userName, userAvatar, isGroup,
+    lastUserIndex, nowGameParsed: fxParseGameTime(getCurrentGameTime()), favEmojiSet: new Set(fxGetFavoriteEmojis()),
+  });
+  if (slice.html) chunks.push(slice.html);
   const typingHtml = buildTypingRowHtml(charKey, animateLast);
   if (typingHtml) chunks.push(typingHtml);
-  return chunks.join('');
+  return { html: chunks.join(''), slice, lastUserIndex };
 }
+
+export const buildChatAreaHtml = (opts) => buildChatAreaWithMeta(opts).html;
 
 export function clearTimeHideTimers(p$, activeTimeHideTimers) {
   for (const tid of activeTimeHideTimers) clearTimeout(tid);
@@ -222,20 +243,133 @@ export function bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimer
 }
 
 export function bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, onNeedMore, onBottomState) {
-  disposables.listen(areaEl, 'scroll', () => {
+  const hw = getHostWin();
+  const scrollBtnEl = areaEl.ownerDocument?.getElementById('fx-scroll-bottom-btn') || null;
+  let rafId = 0, cancelFn = null;
+  const cancelRaf = () => { if (rafId) { try { (cancelFn || clearTimeout)(rafId); } catch { /* ignore */ } rafId = 0; cancelFn = null; } };
+  disposables.add(cancelRaf);
+  const flushScroll = () => {
+    rafId = 0; cancelFn = null;
     if (areaEl.scrollTop < 50 && scrollPagState.startIdx > 0 && !scrollPagState.loading && scrollPagState.charKey) {
       scrollPagState.loading = true;
       const targetChar = scrollPagState.charKey;
       p$('#fx-load-more').html('<i class="fa-solid fa-spinner fa-spin"></i>');
       const prevHeight = areaEl.scrollHeight;
-      scrollPagState.timer = setTimeout(() => {
-        scrollPagState.timer = null;
-        onNeedMore(targetChar, prevHeight);
-        scrollPagState.loading = false;
-      }, 100);
+      scrollPagState.timer = setTimeout(() => { scrollPagState.timer = null; onNeedMore(targetChar, prevHeight); scrollPagState.loading = false; }, 100);
     }
-    const distFromBottom = areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight;
-    onBottomState(distFromBottom <= 100);
-    p$('#fx-scroll-bottom-btn').toggleClass('is-show', distFromBottom > 200);
+    const dist = areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight;
+    onBottomState(dist <= 100);
+    if (scrollBtnEl) scrollBtnEl.classList.toggle('is-show', dist > 200);
+    else p$('#fx-scroll-bottom-btn').toggleClass('is-show', dist > 200);
+  };
+  disposables.listen(areaEl, 'scroll', () => {
+    if (rafId) return;
+    const raf = hw?.requestAnimationFrame || globalThis.requestAnimationFrame;
+    if (typeof raf === 'function') { cancelFn = hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame; rafId = raf(flushScroll); }
+    else { cancelFn = clearTimeout; rafId = setTimeout(flushScroll, 16); }
   }, { passive: true });
+}
+
+export function findMsgRowEl(areaEl, msgId) {
+  const ch = areaEl && msgId ? areaEl.children : null;
+  if (!ch) return null;
+  for (let i = 0; i < ch.length; i++) if (ch[i]?.getAttribute?.('data-row-msgid') === msgId) return ch[i];
+  return null;
+}
+const parseHtmlNodes = (doc, html) => { if (!doc || !html) return []; const t = doc.createElement('div'); t.innerHTML = html; return t.children ? Array.from(t.children) : []; };
+
+export function appendHtmlToArea(areaEl, doc, html, beforeEl = null) {
+  const nodes = parseHtmlNodes(doc, html);
+  for (const node of nodes) {
+    if (beforeEl && typeof areaEl.insertBefore === 'function') areaEl.insertBefore(node, beforeEl);
+    else areaEl.appendChild(node);
+  }
+  return nodes;
+}
+
+export function prependHtmlToArea(areaEl, doc, html) {
+  const nodes = parseHtmlNodes(doc, html);
+  const first = areaEl.children?.[0] || null;
+  if (typeof areaEl.insertBefore === 'function') { for (const node of nodes) areaEl.insertBefore(node, first); }
+  else { const rest = areaEl.children ? Array.from(areaEl.children) : []; areaEl.children = []; nodes.forEach((n) => areaEl.appendChild(n)); rest.forEach((o) => areaEl.appendChild(o)); }
+  return nodes;
+}
+
+export function replaceRowElWithHtml(areaEl, doc, oldRow, html) {
+  const nextRow = parseHtmlNodes(doc, html)[0] || null;
+  if (!oldRow || !nextRow) return null;
+  if (typeof oldRow.replaceWith === 'function') oldRow.replaceWith(nextRow);
+  else if (typeof areaEl?.insertBefore === 'function') {
+    areaEl.insertBefore(nextRow, oldRow);
+    if (typeof oldRow.remove === 'function') oldRow.remove();
+    else if (typeof areaEl.removeChild === 'function') areaEl.removeChild(oldRow);
+  } else if (areaEl?.children) {
+    const idx = Array.from(areaEl.children).indexOf(oldRow);
+    if (idx >= 0 && typeof areaEl.children.splice === 'function') { nextRow.parentNode = areaEl; oldRow.parentNode = null; areaEl.children.splice(idx, 1, nextRow); }
+  }
+  return nextRow;
+}
+
+export function bindChatAreaClicks(areaEl, p$, disposables, ops) {
+  let avatarClickTimer = null, lastAvatarClickTarget = null;
+  disposables.add(() => { if (avatarClickTimer) { clearTimeout(avatarClickTimer); avatarClickTimer = null; } lastAvatarClickTarget = null; });
+  disposables.listen(areaEl, 'click', (e) => {
+    const target = asElement(e.target);
+    if (!target) return;
+    const actEl = target.closest('[data-action]');
+    if (actEl) { e.stopPropagation(); ops.onAction(actEl.getAttribute('data-action'), actEl.getAttribute('data-char'), actEl.getAttribute('data-msgid')); return; }
+    const quoteEl = target.closest('.fx-msg-quote');
+    if (quoteEl) { e.stopPropagation(); ops.onQuote(quoteEl.getAttribute('data-char'), quoteEl.getAttribute('data-target-msgid')); return; }
+    const pillEl = target.closest('.fx-time-divider-pill');
+    if (pillEl) {
+      e.stopPropagation();
+      const exp = pillEl.getAttribute('data-expanded') === '1';
+      pillEl.textContent = exp ? (pillEl.getAttribute('data-short') || '') : (pillEl.getAttribute('data-full') || '');
+      pillEl.setAttribute('data-expanded', exp ? '0' : '1');
+      return;
+    }
+    const timeEl = target.closest('.fx-msg-time');
+    if (timeEl) {
+      const [ck, mid] = [timeEl.getAttribute('data-char'), timeEl.getAttribute('data-msgid')];
+      if (target.closest('.fx-time-fix')) { e.stopPropagation(); ops.onTimeFix(ck, mid); } else ops.onTimeEdit(ck, mid);
+      return;
+    }
+    const maskEl = target.closest('.fx-batch-row-mask');
+    if (maskEl) {
+      e.stopPropagation();
+      if (!uiState.batchMode) return;
+      const mid = maskEl.getAttribute('data-msgid');
+      if (!mid) return;
+      if (uiState.batchSelected.has(mid)) uiState.batchSelected.delete(mid); else uiState.batchSelected.add(mid);
+      p$(maskEl).closest('.fx-msg-row, .fx-msg-poke-wrapper').toggleClass('fx-batch-selected', uiState.batchSelected.has(mid));
+      ops.onBatchChange();
+      return;
+    }
+    const payEl = target.closest('.fx-pay-card');
+    if (payEl && !uiState.batchMode) {
+      e.stopPropagation();
+      ops.onPayCard(payEl.getAttribute('data-pay-card'), payEl.getAttribute('data-msgid') || '');
+      return;
+    }
+    const avEl = target.closest('.fx-msg-avatar:not(.fx-msg-avatar-mine)');
+    if (avEl) {
+      const name = avEl.getAttribute('data-sender');
+      if (!name) return;
+      if (avatarClickTimer && lastAvatarClickTarget === avEl) {
+        clearTimeout(avatarClickTimer); avatarClickTimer = null; lastAvatarClickTarget = null;
+        ops.onAvatarDblClick(name);
+        return;
+      }
+      if (avatarClickTimer) clearTimeout(avatarClickTimer);
+      lastAvatarClickTarget = avEl;
+      avatarClickTimer = setTimeout(() => { avatarClickTimer = null; lastAvatarClickTarget = null; ops.onAvatarClick(name); }, 260);
+      return;
+    }
+    if (uiState.batchMode || target.closest('.fx-emoji-fav-btn, .fx-load-more, .fx-pay-card')) return;
+    const $row = p$(target).closest('.fx-msg-row');
+    if (!$row.length) { p$('#fx-chat-area .fx-msg-row.fx-time-revealed').removeClass('fx-time-revealed'); return; }
+    const rowEl = $row[0];
+    p$('#fx-chat-area .fx-msg-row.fx-time-revealed').each(function () { if (this !== rowEl) p$(this).removeClass('fx-time-revealed'); });
+    $row.toggleClass('fx-time-revealed');
+  });
 }

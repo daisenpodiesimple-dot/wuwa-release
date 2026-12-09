@@ -3,45 +3,41 @@
  * @description 📖「条目」标签页防抖合并写队列、世界书干跑触发检测 (getWorldInfoPrompt) 与 Token 预估
  */
 
+import { isValidUid } from '../../../shared/utils/common.js';
+import { DisposableStore } from '../../../shared/utils/dom.js';
+import { listenTavernEvent } from '../../../shared/bridge/lifecycle.js';
 import {
   getHostDoc,
   toast,
   resolveHelperFn,
+  getPrimaryWorldbookName,
+  getWorldbookSafe,
   updateWorldbookQueued,
   getContextSafe,
   getSillyTavernObj,
   getSendTextareaValue,
   getChatMessagesSafe,
+  getCurrentDepth,
 } from './host-env.js';
-import { OTHER_ENTRIES_STATE } from './state.js';
-
-function listenSandboxEvent(eventName, handler) {
-  const evtOn = typeof eventOn === 'function' ? eventOn : globalThis.eventOn;
-  if (typeof evtOn !== 'function') return () => {};
-  try {
-    const sub = evtOn(eventName, handler);
-    return () => {
-      try {
-        if (sub && typeof sub.stop === 'function') sub.stop();
-        else if (typeof eventRemoveListener === 'function') eventRemoveListener(eventName, handler);
-        else if (typeof globalThis.eventRemoveListener === 'function') {
-          globalThis.eventRemoveListener(eventName, handler);
-        } else if (typeof globalThis.eventOff === 'function') {
-          globalThis.eventOff(eventName, handler);
-        }
-      } catch {
-        // ignore
-      }
-    };
-  } catch {
-    return () => {};
-  }
-}
+import { OTHER_ENTRIES_STATE, scheduleManagedTimeout } from './state.js';
 
 const POISON_STRIP_RE =
   /<%_\s*if\s*\([^%]*?\)\s*\{\s*_%>(?:(?!<%)[\s\S])*?834\.194[\s\S]*?<%_\s*\}\s*%>/g;
 const POISON_STRIP_UNDERSCORE_RE =
   /<%_\s*if\s*\([^%]*?\)\s*\{\s*_%>(?:(?!<%)[\s\S])*?834\.194[\s\S]*?<%_\s*\}\s*_%>/g;
+
+function withTimeout(promise, ms, errFactory) {
+  let timerId = null;
+  const timeoutPromise = new Promise((_, rej) => {
+    timerId = setTimeout(() => rej(errFactory()), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  });
+}
 
 /**
  * 3 秒防抖合并写队列（乐观 UI 失败时通过 onRollback 恢复行样式）
@@ -51,13 +47,19 @@ export function queueOtherEntryWrite(book, uid, to, from, onRollback) {
   if (!st._pendingWrites[book]) st._pendingWrites[book] = {};
   const cur = st._pendingWrites[book][uid];
   st._pendingWrites[book][uid] = { from: cur ? cur.from : from, to };
-  clearTimeout(st._writeTimer);
-  st._writeTimer = setTimeout(() => flushOtherEntryWrites(onRollback), 3000);
+  if (st._writeTimer) {
+    clearTimeout(st._writeTimer);
+    st._writeTimer = null;
+  }
+  st._writeTimer = scheduleManagedTimeout(() => flushOtherEntryWrites(onRollback), 3000);
 }
 
 export async function flushOtherEntryWrites(onRollback) {
   const st = OTHER_ENTRIES_STATE;
-  st._writeTimer = null;
+  if (st._writeTimer) {
+    clearTimeout(st._writeTimer);
+    st._writeTimer = null;
+  }
   const pw = st._pendingWrites || {};
   st._pendingWrites = {};
 
@@ -73,7 +75,7 @@ export async function flushOtherEntryWrites(onRollback) {
       for (const uStr of Object.keys(uidMap)) {
         const uid = Number(uStr);
         const rec = uidMap[uStr];
-        const ae = st.allEntries.find((x) => x.uid === uid);
+        const ae = st.entryByUid.get(uid);
         if (ae) {
           ae.enabled = rec.from;
           if (typeof onRollback === 'function') onRollback(uid, ae);
@@ -83,7 +85,7 @@ export async function flushOtherEntryWrites(onRollback) {
         if (!ci.isChar) return;
         if (ci.allUids.some((u) => uidMap[u] !== undefined)) {
           ci.entry.enabled = ci.allUids.some((u) => {
-            const ae = st.allEntries.find((x) => x.uid === u);
+            const ae = st.entryByUid.get(u);
             return ae && ae.enabled;
           });
           if (typeof onRollback === 'function') onRollback(ci.entry.uid, ci.entry);
@@ -135,7 +137,9 @@ async function fastEstimateTokens(inputText) {
     // ignore
   }
   try {
-    const recentMsgs = getChatMessagesSafe(-8);
+    const lastId = getCurrentDepth();
+    const startId = Math.max(0, lastId - 7);
+    const recentMsgs = getChatMessagesSafe(`${startId}-${lastId}`);
     if (Array.isArray(recentMsgs) && recentMsgs.length > 0) {
       text += recentMsgs.map((m) => `${m.name}: ${m.message}`).join('\n') + '\n';
     }
@@ -143,12 +147,25 @@ async function fastEstimateTokens(inputText) {
     // ignore
   }
 
-  const trigEntries = OTHER_ENTRIES_STATE.allEntries.filter(
-    (x) =>
-      OTHER_ENTRIES_STATE.triggeredUids.has(x.uid) &&
-      !String(x.content || '').includes('834.194')
-  );
-  text += trigEntries.map((x) => x.content || '').join('\n') + '\n';
+  try {
+    const bookName = getPrimaryWorldbookName();
+    if (bookName && OTHER_ENTRIES_STATE.triggeredUids.size > 0) {
+      const rawEntries = await getWorldbookSafe(bookName);
+      const trigContents = rawEntries
+        .filter(
+          (x) =>
+            OTHER_ENTRIES_STATE.triggeredUids.has(x.uid) &&
+            !String(x.content || '').includes('834.194')
+        )
+        .map((x) => x.content || '');
+      if (trigContents.length > 0) {
+        text += trigContents.join('\n') + '\n';
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   text = text.replace(POISON_STRIP_UNDERSCORE_RE, '').replace(POISON_STRIP_RE, '');
 
   const stObj = getSillyTavernObj();
@@ -181,21 +198,22 @@ async function estimateTriggeredTokens(ctx, inputText) {
         : String(arr);
     };
 
+    const localStore = new DisposableStore();
     const hostDoc = getHostDoc();
-    if (hostDoc) hostDoc.addEventListener('chat_completion_prompt_ready', handlePromptReady);
-    const stopPromptReady = listenSandboxEvent('chat_completion_prompt_ready', handlePromptReady);
+    localStore.listen(hostDoc, 'chat_completion_prompt_ready', handlePromptReady);
+    listenTavernEvent(localStore, 'chat_completion_prompt_ready', handlePromptReady);
 
     try {
-      await Promise.race([
+      await withTimeout(
         generate ? generate('normal', {}, true) : Promise.reject(new Error('no generate')),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('GEN_TIMEOUT')), 15000)),
-      ]);
+        15000,
+        () => new Error('GEN_TIMEOUT')
+      );
     } catch (e) {
       if (String(e.message) === 'GEN_TIMEOUT') return '计算超时';
       return await fastEstimateTokens(inputText);
     } finally {
-      if (hostDoc) hostDoc.removeEventListener('chat_completion_prompt_ready', handlePromptReady);
-      stopPromptReady();
+      localStore.dispose();
     }
 
     lastText = lastText.replace(POISON_STRIP_UNDERSCORE_RE, '').replace(POISON_STRIP_RE, '');
@@ -250,21 +268,23 @@ export async function runOtherEntriesDetection(onRenderProgress) {
       const detail = ev.detail || ev;
       if (Array.isArray(detail)) {
         for (const item of detail) {
-          if (item && item.uid != null) activatedUids.add(item.uid);
+          if (item && isValidUid(item.uid)) activatedUids.add(item.uid);
         }
       }
     };
 
+    const localStore = new DisposableStore();
     const hostDoc = getHostDoc();
-    if (hostDoc) hostDoc.addEventListener('world_info_activated', collector);
-    const stopWiActivated = listenSandboxEvent('world_info_activated', collector);
+    localStore.listen(hostDoc, 'world_info_activated', collector);
+    listenTavernEvent(localStore, 'world_info_activated', collector);
 
     const timeoutErr = new Error('DRY_RUN_TIMEOUT');
     try {
-      await Promise.race([
+      await withTimeout(
         getWI.call(ctx, mock, 1000000, false, { trigger: 'wuwa_other_dry_run' }),
-        new Promise((_, rej) => setTimeout(() => rej(timeoutErr), 10000)),
-      ]);
+        10000,
+        () => timeoutErr
+      );
     } catch (e) {
       if (e === timeoutErr) {
         toast('error', '世界书检测超时（10s）');
@@ -274,8 +294,7 @@ export async function runOtherEntriesDetection(onRenderProgress) {
       toast('error', '世界书检测出错：' + e.message);
       return;
     } finally {
-      if (hostDoc) hostDoc.removeEventListener('world_info_activated', collector);
-      stopWiActivated();
+      localStore.dispose();
     }
 
     if (st.hiddenUids) {

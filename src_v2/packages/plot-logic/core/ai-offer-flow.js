@@ -36,6 +36,7 @@ import {
   syncPlotRuntimeFlags,
 } from './manual-actions.js';
 import {
+  bumpStoryStateEpoch,
   emitRuntimeEvent,
   hasRuntimeSubscribers,
   setPendingAiAdvanceOffer,
@@ -43,7 +44,30 @@ import {
 
 const activeJumpStamps = new Set();
 const activeAdvanceStamps = new Set();
+const pendingOfferTimers = new Set();
 let lastOfferToastKey = '';
+
+function scheduleTrackedOfferTask(fn, delayMs = 10) {
+  const id = setTimeout(() => {
+    pendingOfferTimers.delete(id);
+    fn();
+  }, delayMs);
+  pendingOfferTimers.add(id);
+  return id;
+}
+
+/**
+ * 清理 AI 推进/跳转建议流中的延迟定时器与去重时间戳状态
+ */
+export function resetAiOfferFlowState() {
+  for (const id of pendingOfferTimers) {
+    clearTimeout(id);
+  }
+  pendingOfferTimers.clear();
+  activeJumpStamps.clear();
+  activeAdvanceStamps.clear();
+  lastOfferToastKey = '';
+}
 
 async function persistStatMutation(statData, hooks, actionLabel) {
   const mvuData = (await readMvuMessage(-1)) || {};
@@ -51,6 +75,7 @@ async function persistStatMutation(statData, hooks, actionLabel) {
   syncInjections(statData);
   await replaceMvuMessage(mvuData, -1);
   syncPlotRuntimeFlags(statData, actionLabel);
+  bumpStoryStateEpoch();
   hooks?.onUiUpdate?.(statData);
   emitRuntimeEvent('state-updated', { statData, actionLabel });
   return statData;
@@ -99,7 +124,7 @@ function resolveHooksAndData(arg1, arg2) {
 
 export function scheduleAiJumpFlow(dataOrHooks, maybeHooks = {}) {
   const { isHooksOnly, hooks } = resolveHooksAndData(dataOrHooks, maybeHooks);
-  setTimeout(async () => {
+  scheduleTrackedOfferTask(async () => {
     if (hooks.isDisposed?.()) return;
     const data = isHooksOnly ? (await readMvuMessage(-1))?.stat_data : dataOrHooks;
     if (!data?.指令 || (!data.指令.跳转版本 && !data.指令.跳转版本_选项)) return;
@@ -204,7 +229,7 @@ function formatUnlockedCompanionsHint(unlockedCompanions) {
 
 export function scheduleAiAdvanceFlow(dataOrHooks, maybeHooks = {}) {
   const { isHooksOnly, hooks } = resolveHooksAndData(dataOrHooks, maybeHooks);
-  setTimeout(async () => {
+  scheduleTrackedOfferTask(async () => {
     if (hooks.isDisposed?.()) return;
     const data = isHooksOnly ? (await readMvuMessage(-1))?.stat_data : dataOrHooks;
     if (!data || data.指令?.推进剧情 !== true) return;

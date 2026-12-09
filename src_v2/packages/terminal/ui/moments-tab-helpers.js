@@ -5,22 +5,48 @@
 
 import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { MOMENTS_REFRESH_GROUPS, matchesRefreshRegion } from '../data/char-regions.js';
+import { getCurrentGameTime } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
 import {
-  MOMENTS_PLAYER_TOKEN, getMomentsStore, markMomentNotificationsRead,
+  MOMENTS_PLAYER_TOKEN, getMomentsConfig, getMomentsStore, markMomentNotificationsRead,
   togglePlayerMomentLike, toggleMomentMainlineSync, deleteMomentPost, deleteMomentComment,
 } from '../core/moments-store.js';
-import { resolveMomentActorName } from '../core/moments-planner.js';
+import { resolveMomentActorName, buildMomentsPlan } from '../core/moments-planner.js';
 import { requestMomentReactions, cancelQueuedMomentPostTasks } from '../core/moments-engine.js';
-import { expandMomentsPageLimit, ensureMomentsPageForIndex } from '../core/feed-time-pager.js';
+import { expandMomentsPageLimit, ensureMomentsPageForIndex, isMomentsSortByTimeEnabled } from '../core/feed-time-pager.js';
 import { openCharTagsModal } from './char-tags-modal.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 import { openModal, closeModal, confirmDialog, openLightbox } from './kit/dialog.js';
 import {
-  updateDiscoverBadge, buildDigestModalContent, buildNotifModalHtml, buildInteractBoxHtml,
+  updateDiscoverBadge, buildDigestModalContent, buildNotifModalHtml, buildInteractBoxHtml, buildMainlineSyncChipHtml,
 } from './moments-render.js';
 import momentsViewHtml from './templates/moments-view.html';
+
+export function refreshSyncChipsInPlace(p$) {
+  if (!p$) return;
+  const plan = buildMomentsPlan(null);
+  const syncOn = getMomentsConfig().sync_to_mainline !== false;
+  plan.posts.forEach((post) => {
+    const $slot = p$(`#fx-mom-stream .fx-mom-card[data-post-id="${post.id}"] .fx-mom-head-sync`);
+    if (!$slot.length) return;
+    if (!syncOn) { if ($slot[0].childElementCount > 0 || $slot[0].textContent) $slot.empty(); return; }
+    const nextHtml = buildMainlineSyncChipHtml({
+      syncOn, isSynced: plan.syncedPostIds.has(post.id), excluded: Boolean(post.excludeFromMainline),
+      actionAttrName: 'data-mom-action', idAttrName: 'data-post-id', actionTargetId: post.id, itemLabel: '这条动态',
+    });
+    if ($slot[0]._fxSyncHtml !== nextHtml) { $slot[0]._fxSyncHtml = nextHtml; $slot.html(nextHtml); }
+  });
+}
+
+export function computeMomentsBaseSig(plan, replyState) {
+  const syncOn = getMomentsConfig().sync_to_mainline !== false;
+  const synced = plan.syncedPostIds || new Set();
+  const postsSig = (plan.posts || []).map((p) => (
+    `${p.id}:${p.text?.length || 0}:${(p.likes || []).join(',')}:${(p.comments || []).map((c) => c.id).join(',')}:${p.excludeFromMainline ? 1 : 0}:${synced.has(p.id) ? 1 : 0}:${isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === p.id) ? 1 : 0}`
+  )).join('|');
+  return `${getCurrentGameTime()}|${syncOn ? 1 : 0}|${isMomentsSortByTimeEnabled() ? 1 : 0}|${(plan.friends || []).join(',')}|${replyState.activeReplyPostId}:${replyState.activeReplyTarget}:${replyState.activeReplyCommentId}|${postsSig}`;
+}
 
 export function mountMomentsTemplate(p$, doc) {
   if (doc.getElementById('fx-view-moments')) return;
@@ -150,7 +176,7 @@ export async function handleMomentsStreamClick(ev, ctx) {
     await deleteMomentComment(postId, commentId);
     const fresh = getMomentsStore().posts.find((x) => x && x.id === postId);
     if (fresh) p$(`#fx-mom-stream .fx-mom-interact-slot[data-interact-slot="${postId}"]`).html(buildInteractBoxHtml(fresh, state.activeReplyPostId === postId ? state.activeReplyCommentId : ''));
-    refreshSyncChipsInPlace(); syncMomentsToWorldbookIfNeeded().catch(() => {});
+    refreshSyncChipsInPlace(); ctx.syncMomentsSig?.(); syncMomentsToWorldbookIfNeeded().catch(() => {});
     return;
   }
 
@@ -164,7 +190,7 @@ export async function handleMomentsStreamClick(ev, ctx) {
         await deleteMomentComment(postId, commentId);
         const fresh = getMomentsStore().posts.find((x) => x && x.id === postId);
         if (fresh) p$(`#fx-mom-stream .fx-mom-interact-slot[data-interact-slot="${postId}"]`).html(buildInteractBoxHtml(fresh));
-        refreshSyncChipsInPlace(); syncMomentsToWorldbookIfNeeded().catch(() => {});
+        refreshSyncChipsInPlace(); ctx.syncMomentsSig?.(); syncMomentsToWorldbookIfNeeded().catch(() => {});
       }
       return;
     }
@@ -209,7 +235,7 @@ export async function handleMomentsStreamClick(ev, ctx) {
     if (liked) { void actBtn.offsetWidth; $btn.addClass('is-pop'); }
     const fresh = getMomentsStore().posts.find((x) => x && x.id === postId);
     if (fresh) p$(`#fx-mom-stream .fx-mom-interact-slot[data-interact-slot="${postId}"]`).html(buildInteractBoxHtml(fresh, state.activeReplyPostId === postId ? state.activeReplyCommentId : ''));
-    refreshSyncChipsInPlace(); syncMomentsToWorldbookIfNeeded().catch(() => {});
+    refreshSyncChipsInPlace(); ctx.syncMomentsSig?.(); syncMomentsToWorldbookIfNeeded().catch(() => {});
   } else if (action === 'comment' && postId) {
     setCardReplyDrawerState(postId, !(state.activeReplyPostId === postId && !state.activeReplyTarget), '', '');
   } else if (action === 'react' && postId && !isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === postId)) {
@@ -218,16 +244,16 @@ export async function handleMomentsStreamClick(ev, ctx) {
     if (res?.skipped) setCardReactBusyInPlace(postId, false);
   } else if (action === 'toggle-sync' && postId) {
     const excluded = await toggleMomentMainlineSync(postId);
-    refreshSyncChipsInPlace(); syncMomentsToWorldbookIfNeeded().catch(() => {});
+    refreshSyncChipsInPlace(); ctx.syncMomentsSig?.(); syncMomentsToWorldbookIfNeeded().catch(() => {});
     showMomentsToast(excluded ? '已将该动态排除出正文同步' : '已恢复该动态正文同步', false);
   } else if (action === 'load-more') {
-    if (expandMomentsPageLimit(getMomentsStore().posts.length)) renderMomentsView();
+    if (expandMomentsPageLimit(getMomentsStore().posts.length)) (ctx.appendMomentsPage || renderMomentsView)();
   } else if (action === 'delete' && postId) {
     if (!(await confirmDialog({ title: '删除动态', message: '确定删除这条动态吗？', confirmText: '删除', danger: true }))) return;
     cancelQueuedMomentPostTasks(postId);
     if (state.activeReplyPostId === postId) setCardReplyDrawerState('', false);
     await deleteMomentPost(postId);
     syncMomentsToWorldbookIfNeeded().catch(() => {});
-    renderMomentsView();
+    (ctx.removeMomentCardInPlace || renderMomentsView)(postId);
   }
 }

@@ -139,22 +139,29 @@ function normalizeTrack(rawTrack, rawAlbum, idx, schemaVer, fb, embeddedLyrics) 
   const allTags = cleanStrArray([vocalType, roleTag, ...characters, ...storyCharacters, ...tags, region, version ? `${version}版本` : '']);
   const trackNumber = Number.isFinite(Number(rawTrack.trackNumber))
     ? Number(rawTrack.trackNumber) : (Number.isFinite(Number(rawTrack.index)) ? Number(rawTrack.index) : idx + 1);
-  const albumTitle = String(rawAlbum.title || rawAlbum.name || '').trim();
+  const [title, artist, albumTitle, albumName, albumTitleEn] = [
+    String(rawTrack.title || '').trim(),
+    String(rawTrack.artist || rawAlbum.artist || '鸣潮先约电台').trim(),
+    String(rawAlbum.title || rawAlbum.name || '').trim(),
+    String(rawAlbum.name || rawAlbum.title || '').trim(),
+    String(rawAlbum.titleEn || '').trim(),
+  ];
+  const _searchHay = [
+    id, title, artist, albumTitle, albumName, albumTitleEn, vocalType, roleTag, character,
+    ...characters, ...storyCharacters, region, version ? `${version} ${version}版本` : '',
+    ...tags, ...allTags,
+  ].filter(Boolean).join(' ').toLowerCase();
 
   return {
-    ...rawTrack,
-    id, trackNumber, index: Number.isFinite(Number(rawTrack.index)) ? Number(rawTrack.index) : trackNumber,
-    title: String(rawTrack.title || '').trim(),
-    artist: String(rawTrack.artist || rawAlbum.artist || '鸣潮先约电台').trim(),
-    duration: Number.isFinite(Number(rawTrack.duration)) ? Number(rawTrack.duration) : 0,
+    ...rawTrack, id, trackNumber, index: Number.isFinite(Number(rawTrack.index)) ? Number(rawTrack.index) : trackNumber,
+    title, artist, duration: Number.isFinite(Number(rawTrack.duration)) ? Number(rawTrack.duration) : 0,
     audio: String(rawTrack.audio || '').trim(), lyrics, hasLyrics, vocalType, isCharacterTheme,
     characters, storyCharacters, character, region, version, tags, scenes: tags.slice(), allTags,
     lang: rawTrack.lang ? String(rawTrack.lang).trim() : (fb?.lang || ''),
     ncmComments: rawTrack.ncmComments ?? fb?.ncmComments ?? null,
-    albumId: rawAlbum.id, albumTitle, albumName: String(rawAlbum.name || rawAlbum.title || '').trim(),
-    albumTitleEn: String(rawAlbum.titleEn || '').trim(),
+    albumId: rawAlbum.id, albumTitle, albumName, albumTitleEn,
     cover: String(rawTrack.cover || rawAlbum.cover || '').trim(),
-    blurredCover: String(rawTrack.blurredCover || rawAlbum.blurredCover || '').trim(),
+    blurredCover: String(rawTrack.blurredCover || rawAlbum.blurredCover || '').trim(), _searchHay,
   };
 }
 
@@ -242,7 +249,7 @@ export function normalizeAndEnrichCatalog(rawCatalog, builtinLookups = null, { e
     const album = {
       ...rawAlbum, id: String(rawAlbum.id).trim(), name, title, titleEn: String(rawAlbum.titleEn || '').trim(),
       artist: String(rawAlbum.artist || '').trim() || '鸣潮先约电台',
-      cover: String(rawAlbum.cover || '').trim(), blurredCover: String(rawAlbum.blurredCover || '').trim(),
+      cover: String(rawAlbum.cover || '').trim(), blurredCover: String(rawAlbum.blurredCover || normTracks[0]?.blurredCover || '').trim(),
       blurredDataUrl: String(rawAlbum.blurredDataUrl || '').trim(), accent: normalizeAccentRgb(rawAlbum.accent),
       region: normalizeRegionName(rawAlbum.region || normTracks[0]?.region || ''),
       version: normalizeVersionCode(rawAlbum.version || normTracks[0]?.version || ''),
@@ -262,7 +269,7 @@ export function normalizeAndEnrichCatalog(rawCatalog, builtinLookups = null, { e
 
   return {
     schemaVersion, version: String(rawCatalog?.version || '').trim() || '1.0-curated',
-    tagTaxonomy, albums, tracks, trackById, albumById, playlists, playlistById,
+    tagTaxonomy, facets, albums, tracks, trackById, albumById, playlists, playlistById,
   };
 }
 
@@ -357,12 +364,14 @@ export function filterTracksInCatalog(tracks, criteria = {}) {
     if (verList.length && !verList.includes(normalizeVersionCode(t.version))) return false;
     if (charList.length && !charList.some((ch) => matchesCharacter(t, ch))) return false;
     if (queryTokens.length) {
-      const roleStr = t.isCharacterTheme ? '角色曲' : (t.storyCharacters?.length ? '剧情相关' : '');
-      const hay = [
-        t.id, t.title, t.artist, t.albumTitle, t.albumName, t.albumTitleEn, t.vocalType, roleStr, t.character,
-        ...(t.characters || []), ...(t.storyCharacters || []), t.region, t.version ? `${t.version} ${t.version}版本` : '',
-        ...(t.tags || []), ...(t.allTags || []),
-      ].filter(Boolean).join(' ').toLowerCase();
+      const hay = typeof t._searchHay === 'string'
+        ? t._searchHay
+        : [
+          t.id, t.title, t.artist, t.albumTitle, t.albumName, t.albumTitleEn, t.vocalType,
+          t.isCharacterTheme ? '角色曲' : (t.storyCharacters?.length ? '剧情相关' : ''), t.character,
+          ...(t.characters || []), ...(t.storyCharacters || []), t.region, t.version ? `${t.version} ${t.version}版本` : '',
+          ...(t.tags || []), ...(t.allTags || []),
+        ].filter(Boolean).join(' ').toLowerCase();
       if (!queryTokens.every((tok) => hay.includes(tok))) return false;
     }
     return true;

@@ -158,7 +158,9 @@ test('终端 chat-appearance.css 严格限定作用域、排除媒体与报错�
   assert.doesNotMatch(css, /flex-direction:\s*column[\s\S]*?justify-content:\s*center/);
   assert.match(css, /display:\s*block;\s*\r?\n\s*align-content:\s*center;/);
 
-  const selectors = [...css.matchAll(/([^\{\}]+)\{/g)].map((m) => m[1].trim());
+  const cleanCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const extractSelectors = (text) => [...text.matchAll(/([^\{\}]+)\{/g)].map((m) => m[1].trim());
+  const selectors = extractSelectors(cleanCss);
   const bubbleSkinSelectors = selectors.filter((s) => s.includes('[data-fx-bubble'));
   assert.ok(bubbleSkinSelectors.length >= 10);
   for (const rawSel of bubbleSkinSelectors) {
@@ -174,13 +176,50 @@ test('终端 chat-appearance.css 严格限定作用域、排除媒体与报错�
       }
     }
   }
-  const wpOther = selectors.filter((s) => s.includes('.fx-has-wallpaper') && s.includes('.fx-msg-wrapper.other'));
-  assert.equal(wpOther.length, 2);
-  for (const sel of wpOther) {
-    assert.ok(sel.includes(':not(.fx-msg-bubble-transparent)'));
-    assert.ok(sel.includes(':not(.fx-msg-bubble-media)'));
-    assert.ok(sel.includes(':not(.fx-msg-bubble-error)'));
+  const wpSelectors = selectors.filter((s) => s.includes('.fx-has-wallpaper'));
+  assert.ok(wpSelectors.length >= 12);
+  for (const rawSel of wpSelectors) {
+    for (const part of rawSel.split(',').map((p) => p.trim())) {
+      assert.ok(part.includes('#fx-main-panel'), `壁纸规则未限定作用域: ${part}`);
+    }
   }
+  const assertWpOtherExclusions = (list, label) => {
+    for (const rawSel of list) {
+      for (const part of rawSel.split(',').map((p) => p.trim())) {
+        assert.ok(part.includes('#fx-main-panel'), `${label}未限定作用域: ${part}`);
+        assert.ok(part.includes('.fx-msg-bubble'), `${label}缺少 .fx-msg-bubble: ${part}`);
+        assert.ok(part.includes(':not(.fx-msg-bubble-transparent)'), `${label}未排除透明气泡: ${part}`);
+        assert.ok(part.includes(':not(.fx-msg-bubble-media)'), `${label}未排除媒体气泡: ${part}`);
+        assert.ok(part.includes(':not(.fx-msg-bubble-error)'), `${label}未排除报错气泡: ${part}`);
+      }
+    }
+  };
+  const wpOther = selectors.filter((s) => s.includes('.fx-has-wallpaper') && s.includes('.fx-msg-wrapper.other'));
+  assert.equal(wpOther.length, 4);
+  assertWpOtherExclusions(wpOther, '壁纸气泡规则');
+
+  const mobileMediaMatch = cleanCss.match(
+    /@media\s*\(hover:\s*none\)\s*and\s*\(pointer:\s*coarse\)\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/
+  );
+  assert.ok(mobileMediaMatch, '缺少触屏移动端壁纸降级 @media 规则');
+  const mobileBlock = mobileMediaMatch[1];
+  const mobileWpOther = extractSelectors(mobileBlock).filter(
+    (s) => s.includes('.fx-has-wallpaper') && s.includes('.fx-msg-wrapper.other')
+  );
+  assert.equal(mobileWpOther.length, 2);
+  assert.ok(mobileWpOther.some((s) => !s.includes('[data-theme="dark"]')));
+  assert.ok(mobileWpOther.some((s) => s.includes('[data-theme="dark"]')));
+  assertWpOtherExclusions(mobileWpOther, '移动端壁纸气泡规则');
+  assert.match(mobileBlock, /backdrop-filter:\s*none\s*;/);
+
+  const desktopCss = cleanCss.replace(mobileMediaMatch[0], '');
+  const desktopWpOther = extractSelectors(desktopCss).filter(
+    (s) => s.includes('.fx-has-wallpaper') && s.includes('.fx-msg-wrapper.other')
+  );
+  assert.equal(desktopWpOther.length, 2);
+  assert.ok(desktopWpOther.some((s) => !s.includes('[data-theme="dark"]')));
+  assert.ok(desktopWpOther.some((s) => s.includes('[data-theme="dark"]')));
+  assertWpOtherExclusions(desktopWpOther, '桌面端壁纸气泡规则');
 });
 
 test('楼层小手机 03-chat-appearance.css 修复时间分隔选择器、壁纸对比度与行内混排', () => {
@@ -912,8 +951,10 @@ async function waitForEditModal(root, expectedTitle = '') {
 
 test('status-bar profile-store.js 暂存 pendingEditMode 不污染缓存、拆分武器前缀并保存姓名与去重武器名', async () => {
   await withRestoredGlobals(
-    ['window', 'document', 'localStorage', '$', 'CSS', 'getVariables', 'replaceVariables', 'getAllVariables', 'Mvu', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    ['window', 'document', 'localStorage', '$', 'CSS', 'getVariables', 'replaceVariables', 'insertOrAssignVariables', 'updateVariablesWith', 'getAllVariables', 'Mvu', 'requestAnimationFrame', 'cancelAnimationFrame'],
     async () => {
+      delete globalThis.insertOrAssignVariables;
+      delete globalThis.updateVariablesWith;
       const env = setupGlobalEnv();
       const doc = createMiniDocument(env.hostWin);
       env.hostWin.document = doc;
@@ -925,15 +966,6 @@ test('status-bar profile-store.js 暂存 pendingEditMode 不污染缓存、拆�
       env.hostWin.cancelAnimationFrame = globalThis.cancelAnimationFrame;
 
       const sbRoot = createDomNode('DIV', { id: 'sb-root', className: 'sb-root', ownerDocument: doc });
-      for (const id of [
-        'pf-mode', 'pf-name', 'pf-gender', 'pf-age', 'pf-identity',
-        'pf-faction', 'pf-look', 'pf-persona', 'pf-extra',
-        'pf-scheme-wrap', 'pf-sp-official', 'pf-sp-custom', 'pf-combat',
-        'pf-power', 'pf-power-custom', 'pf-weapon-type', 'pf-weapon', 'pf-tacet',
-        'pf-attrs', 'profile-edit-overlay',
-      ]) {
-        sbRoot.appendChild(createDomNode(id === 'profile-edit-overlay' ? 'DIALOG' : 'DIV', { id, ownerDocument: doc }));
-      }
       const host = createDomNode('DIV', { id: 'wuwa-live-statusbar', ownerDocument: doc });
       doc.body.appendChild(host);
       const sr = host.attachShadow({ mode: 'open' });
@@ -951,10 +983,10 @@ test('status-bar profile-store.js 暂存 pendingEditMode 不污染缓存、拆�
         async replaceMvuData(next) { mvuStore = JSON.parse(JSON.stringify(next)); },
       };
 
-      const { setShadowRoot, byId } = await import('../packages/status-bar/core/dom-scope.js');
+      const { setShadowRoot } = await import('../packages/status-bar/core/dom-scope.js');
       const { state } = await import('../packages/status-bar/core/state-settings.js');
       const { disposeEditModal } = await import('../packages/status-bar/ui/edit-modal.js');
-      const { openProfileEdit, profileEditClose, profileEditSave, getProfileCached } = await import(
+      const { openProfileEdit, getProfileCached } = await import(
         '../packages/status-bar/core/profile-store.js'
       );
 
@@ -968,34 +1000,35 @@ test('status-bar profile-store.js 暂存 pendingEditMode 不污染缓存、拆�
         assert.equal(cancelDlg.classList.contains('is-open'), true);
         cancelDlg.querySelector('[data-modal-action="cancel"]').click();
         await cancelOpen;
-        assert.equal(byId('profile-edit-overlay').open, false);
+        assert.equal(cancelDlg.open, false);
 
-        // 2. 确认切换并打开档案弹窗：校验拆分字段与取消不污染缓存
+        // 2. 确认切换并打开统一表单弹窗：校验拆分字段与取消不污染缓存
         const confirmOpen = openProfileEdit();
         const confirmDlg = await waitForEditModal(sbRoot, '切换为自定义漂泊者');
         confirmDlg.querySelector('[data-modal-action="submit"]').click();
-        await confirmOpen;
+        const formDlg = await waitForEditModal(sbRoot, '编辑个人档案 · 自定义漂泊者');
         await tick(10);
-        assert.equal(byId('profile-edit-overlay').open, true);
-        assert.equal(byId('profile-edit-overlay').classList.contains('is-open'), true);
-        assert.equal(byId('pf-mode').textContent, '自定义漂泊者');
-        assert.equal(byId('pf-weapon-type').value, '迅刀');
-        assert.equal(byId('pf-weapon').value, '血誓盟约');
-        assert.equal(byId('pf-name').value, '旧名');
-        profileEditClose();
+        assert.equal(formDlg.open, true);
+        assert.equal(formDlg.classList.contains('is-open'), true);
+        assert.equal(formDlg.querySelector('[data-modal-select="武器类别"]').value, '迅刀');
+        assert.equal(formDlg.querySelector('[data-modal-input="常用武器"]').value, '血誓盟约');
+        assert.equal(formDlg.querySelector('[data-modal-input="姓名"]').value, '旧名');
+        formDlg.querySelector('[data-modal-action="cancel"]').click();
+        await confirmOpen;
         await tick(180);
-        assert.equal(byId('profile-edit-overlay').open, false);
-        assert.equal(byId('profile-edit-overlay').classList.contains('is-closing'), false);
+        assert.equal(formDlg.open, false);
+        assert.equal(formDlg.classList.contains('is-closing'), false);
         assert.equal((await getProfileCached()).模式, '原著漂泊者');
 
         // 3. 重新确认进入并保存：校验去重武器名与双通道落盘
         const reopen = openProfileEdit();
         (await waitForEditModal(sbRoot, '切换为自定义漂泊者')).querySelector('[data-modal-action="submit"]').click();
+        const reopenFormDlg = await waitForEditModal(sbRoot, '编辑个人档案 · 自定义漂泊者');
+        reopenFormDlg.querySelector('[data-modal-input="姓名"]').value = '漂子';
+        reopenFormDlg.querySelector('[data-modal-select="武器类别"]').value = '迅刀';
+        reopenFormDlg.querySelector('[data-modal-input="常用武器"]').value = '迅刀 · 迅刀 · 千古洑流';
+        reopenFormDlg.querySelector('[data-modal-action="submit"]').click();
         await reopen;
-        byId('pf-name').value = '漂子';
-        byId('pf-weapon-type').value = '迅刀';
-        byId('pf-weapon').value = '迅刀 · 迅刀 · 千古洑流';
-        await profileEditSave();
 
         assert.equal(mvuStore.stat_data.玩家.常用武器, '迅刀 · 千古洑流');
         assert.equal(chatVars.主角档案.模式, '自定义漂泊者');
@@ -1004,9 +1037,11 @@ test('status-bar profile-store.js 暂存 pendingEditMode 不污染缓存、拆�
         assert.equal(chatVars.主角档案.战斗信息.常用武器, '千古洑流');
 
         // 4. 已切换为自定义漂泊者后再次打开无需二次确认，且空姓名不覆盖已有姓名
-        await openProfileEdit();
-        byId('pf-name').value = '   ';
-        await profileEditSave();
+        const thirdOpen = openProfileEdit();
+        const thirdFormDlg = await waitForEditModal(sbRoot, '编辑个人档案 · 自定义漂泊者');
+        thirdFormDlg.querySelector('[data-modal-input="姓名"]').value = '   ';
+        thirdFormDlg.querySelector('[data-modal-action="submit"]').click();
+        await thirdOpen;
         assert.equal(chatVars.主角档案.基础信息.姓名, '漂子');
       } finally {
         disposeEditModal();
@@ -1357,8 +1392,9 @@ test('header-dock.js 地域风物识别与去红大头针检查', async () => {
         剧情: { 战斗状态: '非战斗', 剧情显示: 'v2.0 Part 1: 黎那汐塔' },
         角色: { 椿: { 是否在场: true } },
       });
-      assert.equal(headLoc.innerHTML.includes('📍'), false);
-      assert.ok(headLoc.innerHTML.includes('拉古那城·埃弗拉德金库'));
+      assert.equal(headLoc.textContent.includes('📍'), false);
+      assert.ok(headLoc.textContent.includes('拉古那城·埃弗拉德金库'));
+      assert.equal(headLoc.querySelector('.loc-place-item')?.querySelector('.txt-gradient')?.textContent, '拉古那城·埃弗拉德金库');
       assert.equal(sbRoot.getAttribute('data-region') || sbRoot.dataset.region, 'rina');
     } finally {
       setShadowRoot(null);
@@ -1376,8 +1412,9 @@ test('sync-hub / export-tavern / registry.js 已登记 status_bar 且 regex-open
   assert.equal(statusMeta.displayName, '浪潮状态栏');
   assert.equal(statusMeta.verifyToken, '__WUWA_STATUS_BAR_READY__');
 
+  const syncHubPrefsSrc = readV2('packages/sync-hub/core/prefs-handoff.js');
+  assert.match(syncHubPrefsSrc, /SCRIPT_DISPLAY_FALLBACK\s*=\s*\{[\s\S]*?status_bar:\s*['"]浪潮状态栏['"]/);
   const syncHubSrc = readV2('packages/sync-hub/index.js');
-  assert.match(syncHubSrc, /SCRIPT_DISPLAY_FALLBACK\s*=\s*\{[\s\S]*?status_bar:\s*['"]浪潮状态栏['"]/);
   const treeCallIdx = syncHubSrc.indexOf('syncManagedScriptTrees(');
   const regexCallIdx = syncHubSrc.indexOf('syncManagedRegexes(');
   assert.ok(treeCallIdx > 0 && regexCallIdx > 0 && treeCallIdx < regexCallIdx, 'syncManagedScriptTrees 必须在 syncManagedRegexes 之前调用');
@@ -2201,14 +2238,16 @@ test('顶栏场景展开按钮回归：template.html #head-row1 内含带 SVG �
   assert.match(toggleMarkup, /\bclass="[^"]*\bheader-expand-btn\b[^"]*"/);
   assert.match(toggleMarkup, /<svg\b[\s\S]*?<\/svg>/);
 
-  await withRestoredGlobals(['window', 'document', 'requestAnimationFrame'], async () => {
+  await withRestoredGlobals(['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame'], async () => {
     const env = setupGlobalEnv();
     const doc = createMiniDocument(env.hostWin);
     env.hostWin.document = doc;
     globalThis.document = doc;
     env.hostWin.getComputedStyle = () => ({ paddingLeft: '12', paddingRight: '12' });
-    globalThis.requestAnimationFrame = () => 0;
-    env.hostWin.requestAnimationFrame = () => 0;
+    globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+    globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+    env.hostWin.requestAnimationFrame = globalThis.requestAnimationFrame;
+    env.hostWin.cancelAnimationFrame = globalThis.cancelAnimationFrame;
 
     const host = createDomNode('DIV', { id: 'wuwa-live-statusbar', ownerDocument: doc });
     doc.body.appendChild(host);
@@ -2244,6 +2283,7 @@ test('顶栏场景展开按钮回归：template.html #head-row1 内含带 SVG �
         剧情: {},
         角色: {},
       });
+      await tick(20);
       assert.equal(toggleBtn.hidden, false);
       assert.equal(header.classList.contains('is-env-expanded'), false);
       assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
@@ -2278,8 +2318,14 @@ test('顶栏场景展开按钮回归：template.html #head-row1 内含带 SVG �
 
 test('行动页换行、角色名主题配色、默认立绘遮罩透明度 60% 与无假拖动横杠契约回归', async () => {
   const tokensCss = readV2('packages/status-bar/ui/styles/00-tokens-theme.css');
-  const panelsCss = readV2('packages/status-bar/ui/styles/02-panels-content.css');
-  const portraitFloatCss = readV2('packages/status-bar/ui/styles/03-portrait-floating.css');
+  const panelsCss =
+    readV2('packages/status-bar/ui/styles/02-panels-content.css') +
+    '\n' +
+    readV2('packages/status-bar/ui/styles/02b-panels-chars.css');
+  const portraitFloatCss =
+    readV2('packages/status-bar/ui/styles/03-portrait-stage.css') +
+    '\n' +
+    readV2('packages/status-bar/ui/styles/05-floating-hud.css');
   const editModalCss = readV2('packages/status-bar/ui/styles/04-edit-modal.css');
   const tplHtml = readV2('packages/status-bar/ui/template.html');
 
@@ -2441,12 +2487,12 @@ test('portrait-pool-edges.js 复用相同 data: URL 的 Blob URL、disposePortra
   });
 });
 
-test('Neon XHigh CSS 与模板回归：03-portrait-floating.css 渐变与 1.18 窄屏系数、01-dock-header.css 断行与触控热区及 template.html 文案', () => {
-  const portraitFloatCss = readV2('packages/status-bar/ui/styles/03-portrait-floating.css');
+test('Neon XHigh CSS 与模板回归：03-portrait-stage.css 渐变与 1.18 窄屏系数、01-dock-header.css 断行与触控热区及 template.html 文案', () => {
+  const portraitFloatCss = readV2('packages/status-bar/ui/styles/03-portrait-stage.css');
   const dockHeaderCss = readV2('packages/status-bar/ui/styles/01-dock-header.css');
   const tplHtml = readV2('packages/status-bar/ui/template.html');
 
-  // 1. 03-portrait-floating.css：昼夜渐进 scrim + 窄屏 1.18 统一线性系数（无 1.45/1.55 死区）
+  // 1. 03-portrait-stage.css：昼夜渐进 scrim + 窄屏 1.18 统一线性系数（无 1.45/1.55 死区）
   assert.match(
     portraitFloatCss,
     /rgba\(12,\s*19,\s*28,\s*0\.14\)\s*0%,\s*rgba\(12,\s*19,\s*28,\s*0\.28\)\s*34%,\s*rgba\(12,\s*19,\s*28,\s*0\.78\)\s*58%,\s*rgba\(12,\s*19,\s*28,\s*0\.93\)\s*100%/
@@ -2598,11 +2644,13 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
         await loadSettings();
         assert.equal(state.portraitOverlayOpacity, 85);
 
-        // c) tab-chars.js 使用水平 scrollTo 而非 scrollIntoView
+        // c) tab-chars.js / tab-chars-gestures.js 使用水平 scrollTo 而非 scrollIntoView
         const tabCharsSrc = readV2('packages/status-bar/ui/tab-chars.js');
-        const bindSwipeBlock = tabCharsSrc.match(/function bindCharSwipe\([\s\S]*?\n\}/)?.[0] || '';
-        assert.ok(bindSwipeBlock.length > 0, 'tab-chars.js 缺少 bindCharSwipe');
+        const tabCharsGesturesSrc = readV2('packages/status-bar/ui/tab-chars-gestures.js');
+        const bindSwipeBlock = tabCharsGesturesSrc.match(/function bindCharSwipe\([\s\S]*?\n\}/)?.[0] || '';
+        assert.ok(bindSwipeBlock.length > 0, 'tab-chars-gestures.js 缺少 bindCharSwipe');
         assert.doesNotMatch(tabCharsSrc, /\bscrollIntoView\b/, 'tab-chars.js 不应调用 scrollIntoView');
+        assert.doesNotMatch(tabCharsGesturesSrc, /\bscrollIntoView\b/, 'tab-chars-gestures.js 不应调用 scrollIntoView');
         assert.match(bindSwipeBlock, /\.scrollTo\b/, 'bindCharSwipe 应调用横向 scrollTo');
 
         setShadowRoot(sr);
@@ -2654,13 +2702,16 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
 });
 
 test('Round 8 CSS/HTML/入口契约：舞台锁高与宽屏无跳变、Grid 0fr↔1fr 平滑折叠、视口隔离与防挤压', () => {
-  const portraitFloatCss = readV2('packages/status-bar/ui/styles/03-portrait-floating.css');
+  const portraitFloatCss = readV2('packages/status-bar/ui/styles/03-portrait-stage.css');
   const dockHeaderCss = readV2('packages/status-bar/ui/styles/01-dock-header.css');
-  const panelsCss = readV2('packages/status-bar/ui/styles/02-panels-content.css');
+  const panelsCss =
+    readV2('packages/status-bar/ui/styles/02-panels-content.css') +
+    '\n' +
+    readV2('packages/status-bar/ui/styles/02b-panels-chars.css');
   const tplHtml = readV2('packages/status-bar/ui/template.html');
   const indexSrc = readV2('packages/status-bar/index.js');
 
-  // 1. 03-portrait-floating.css：舞台层锁高、::after will-change、宽屏右侧布局不带 :not(.portrait-focus)、#portrait-switch-btn left: 48px
+  // 1. 03-portrait-stage.css：舞台层锁高、::after will-change、宽屏右侧布局不带 :not(.portrait-focus)、#portrait-switch-btn left: 48px
   assert.match(
     portraitFloatCss,
     /\.char-portrait-layer,\s*\.char-portrait-layer-prev,\s*\.char-portrait-slot\s*\{[^}]*bottom:\s*auto;\s*height:\s*var\(--viewport-height,\s*380px\);/
@@ -2718,9 +2769,11 @@ test('Round 8 CSS/HTML/入口契约：舞台锁高与宽屏无跳变、Grid 0fr�
   assert.match(panelsCss, /\.char-badge-v\s*\{[^}]*min-width:\s*0;\s*overflow:\s*hidden;\s*text-overflow:\s*ellipsis;/);
   assert.match(panelsCss, /\.attitude-tip-wrap\s*\{[^}]*max-width:\s*100%;\s*min-width:\s*0;/);
 
-  assert.match(indexSrc, /PREWARM_TABS\s*=\s*\[[^\]]*'page-settings'/);
-  const collapseBlock = indexSrc.match(/function collapseCard\(card\)\s*\{[\s\S]*?\n\}/)?.[0] || '';
-  assert.ok(collapseBlock.length > 0);
+  const navChromeSrc = readV2('packages/status-bar/core/nav-chrome.js');
+  assert.match(indexSrc, /function scheduleInitialPortraitPrewarm\s*\(/);
+  assert.match(indexSrc, /if\s*\(!state\.tabRendered\['page-settings'\]\)\s*doRenderTab\('page-settings'/);
+  const collapseBlock = navChromeSrc.match(/export function collapseCard\(card\)\s*\{[\s\S]*?\n\}/)?.[0] || '';
+  assert.ok(collapseBlock.length > 0, 'nav-chrome.js 缺少 collapseCard');
   assert.doesNotMatch(collapseBlock, /\.tab-page|activateTabPage/);
   const switchTabBlock = indexSrc.match(/export function switchTab\([\s\S]*?\n\}/)?.[0] || '';
   const renderIdx = switchTabBlock.indexOf('doRenderTab(');
@@ -2933,15 +2986,17 @@ test('Round 8 立绘舞台与边缘计算回归：收起保活与跨角 is-swapp
 
 test('Round 8 顶栏溢出检测与设置折叠隔离：envOverflow / timeOverflow 与 syncCollapseBody inert/blur 闭环', async () => {
   await withRestoredGlobals(
-    ['window', 'document', 'localStorage', 'getVariables', 'replaceVariables', 'requestAnimationFrame'],
+    ['window', 'document', 'localStorage', 'getVariables', 'replaceVariables', 'requestAnimationFrame', 'cancelAnimationFrame'],
     async () => {
       const env = setupGlobalEnv();
       const doc = createMiniDocument(env.hostWin);
       env.hostWin.document = doc;
       globalThis.document = doc;
       env.hostWin.getComputedStyle = () => ({ paddingLeft: '12', paddingRight: '12' });
-      globalThis.requestAnimationFrame = () => 0;
-      env.hostWin.requestAnimationFrame = () => 0;
+      globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+      globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+      env.hostWin.requestAnimationFrame = globalThis.requestAnimationFrame;
+      env.hostWin.cancelAnimationFrame = globalThis.cancelAnimationFrame;
       globalThis.getVariables = () => ({});
       globalThis.replaceVariables = () => {};
 
@@ -2985,6 +3040,7 @@ test('Round 8 顶栏溢出检测与设置折叠隔离：envOverflow / timeOverfl
           剧情: {},
           角色: {},
         });
+        await tick(20);
         assert.equal(toggleBtn.hidden, true);
 
         const firstChip = envBox.querySelector('.env-chip');

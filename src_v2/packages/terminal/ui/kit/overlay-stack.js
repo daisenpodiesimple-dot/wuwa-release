@@ -9,6 +9,8 @@ import { registerRuntimeResettable } from '../../core/services/store-kit.js';
 
 export const OVERLAY_LAYER_TOKENS = Object.freeze({
   popover: { cssVar: 'var(--fx-z-popover, 60)', rank: 60 },
+  'island-backdrop': { cssVar: 'var(--fx-z-island-backdrop, 64)', rank: 64 },
+  island: { cssVar: 'var(--fx-z-island, 66)', rank: 66 },
   sheet: { cssVar: 'var(--fx-z-sheet, 100)', rank: 100 },
   'sheet-nested': { cssVar: 'var(--fx-z-sheet-nested, 106)', rank: 106 },
   modal: { cssVar: 'var(--fx-z-modal, 112)', rank: 112 },

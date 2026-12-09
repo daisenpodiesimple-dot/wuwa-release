@@ -5,40 +5,21 @@
 
 import { getRegionForVersion } from '../data/catalog.js';
 import { buildUnifiedSideQuestList, compareSideQuestPriority, groupSideQuestsByAnchor } from './branch-tree-model.js';
+import { btn, cleanChapterTitle, createStatePill, el, toPillTone } from './dom-kit.js';
+import { applyReliableBgVar, getRegionMeta, resolveRegionSealPath } from './media-loader.js';
+import { extractVersionArcTitle, resolveGroupProgressInfo, resolveMainProgressInfo } from './progress-model.js';
 import { createMainlineWaveformSvg, makeMainlineNodeIcon, makeSideQuestNodeIcon } from './tree-svg-connectors.js';
-import {
-  applyReliableBgVar, btn, cleanChapterTitle, createStatePill, el,
-  extractVersionArcTitle, getRegionMeta, resolveGroupProgressInfo, resolveMainProgressInfo, resolveRegionSealPath,
-} from './ui-helpers.js';
-
-const STATE_SORT_RANK = Object.freeze({ current: 0, postscript: 0, bookmarked: 0, available: 1, future: 2, done: 3 });
-const REGION_ROMAN_TEXT = Object.freeze({ jin: 'I', rina: 'II', lahai: 'III', meng: 'IV' });
-
-function toPillTone(state) {
-  if (state === 'done') return 'is-done';
-  if (state === 'available') return 'is-available';
-  if (state === 'future') return 'is-future';
-  if (state === 'postscript') return 'is-current is-postscript';
-  if (state === 'bookmarked') return 'is-current is-bookmarked';
-  return 'is-current';
-}
 
 function buildPillsByNodeId(rows, companionList) {
-  const mainRows = rows.filter((r) => !r.isOptional);
-  const branchRows = rows.filter((r) => r.isOptional);
   const lastMainByVer = new Map();
-  mainRows.forEach((r) => lastMainByVer.set(r.version, r.id));
-  const lastBranchByVer = new Map();
-  branchRows.forEach((r) => lastBranchByVer.set(r.version, r.id));
+  rows.forEach((r) => lastMainByVer.set(r.version, r.id));
 
   const pillsByNodeId = new Map();
   for (const c of Array.isArray(companionList) ? companionList : []) {
     const ver = c.unlockAtVer || c.sourceVer || '1.0';
     const targetId =
       lastMainByVer.get(ver) ||
-      lastBranchByVer.get(ver) ||
-      rows.find((r) => r.version === ver)?.anchorId ||
-      mainRows.filter((r) => r.regionId === getRegionForVersion(ver)?.id).slice(-1)[0]?.id;
+      rows.filter((r) => r.regionId === getRegionForVersion(ver)?.id).slice(-1)[0]?.id;
     if (!targetId) continue;
     if (!pillsByNodeId.has(targetId)) pillsByNodeId.set(targetId, []);
     pillsByNodeId.get(targetId).push(c);
@@ -47,12 +28,10 @@ function buildPillsByNodeId(rows, companionList) {
 }
 
 /**
- * 按版本号聚合同版本主线幕次，并挂靠统一支线与可选分支
+ * 按版本号聚合同版本主线幕次，并挂靠统一支线
  */
 export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowId, sideQuests = null) {
   const list = Array.isArray(rows) ? rows : [];
-  const mainRows = list.filter((r) => !r.isOptional);
-  const branchRows = list.filter((r) => r.isOptional);
   const pillsByNodeId = buildPillsByNodeId(list, companionList);
   const resolvedSides = Array.isArray(sideQuests)
     ? sideQuests
@@ -65,7 +44,7 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
   const sideByAnchor = groupSideQuestsByAnchor(resolvedSides);
 
   const byVer = new Map();
-  for (const row of mainRows) {
+  for (const row of list) {
     let grp = byVer.get(row.version);
     if (!grp) {
       grp = { version: row.version, regionId: row.regionId, vi: row.vi, acts: [] };
@@ -78,7 +57,6 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
   for (const grp of byVer.values()) {
     const progress = resolveGroupProgressInfo(grp.acts, activeInfo, bookmarkRowId);
     const activeAct = progress.activeActIdx >= 0 ? grp.acts[progress.activeActIdx] : grp.acts[0];
-    const actIds = new Set(grp.acts.map((a) => a.id));
     const companions = [];
     const seenChars = new Set();
     for (const act of grp.acts) {
@@ -86,9 +64,6 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
         if (!seenChars.has(comp.character)) { seenChars.add(comp.character); companions.push(comp); }
       }
     }
-    const forks = branchRows
-      .filter((r) => actIds.has(r.anchorId))
-      .map((forkRow) => ({ row: forkRow, anchorId: forkRow.anchorId, companions: pillsByNodeId.get(forkRow.id) || [] }));
 
     groups.push({
       version: grp.version,
@@ -100,7 +75,7 @@ export function buildVersionGroups(rows, companionList, activeInfo, bookmarkRowI
       coverArtRelPath: activeAct?.artRelPath || grp.acts[0]?.artRelPath || '',
       progress,
       companions,
-      forks,
+      forks: [],
       sideQuests: sideByAnchor[grp.version] || [],
     });
   }
@@ -173,45 +148,34 @@ function makeCollapsedStackColumn(doc, group, { isStale, onBgError, lazyRoot = n
   return col;
 }
 
-function makeBranchNodeTile(doc, item, { activeInfo, bookmarkRowId, isStale, onBgError, lazyRoot = null }) {
-  const isFork = Boolean(item.isForkRow);
-  const row = isFork ? item.row : null;
-  const progress = isFork ? resolveMainProgressInfo(row, activeInfo, bookmarkRowId) : null;
-  const state = isFork ? progress.state : item.state;
-  const stateCls = isFork ? progress.cls : item.stateCls;
-  const stateLabel = isFork ? progress.label : item.stateLabel;
-  const isTracked = state === 'current' || state === 'postscript';
-
-  const tile = isFork
-    ? btn(doc, '', `tile branch-node ${stateCls}${isTracked ? ' is-tracked' : ''}`, 'open-main-folio', {
-        key: row.id, vi: row.vi, pi: row.pi, version: row.version, regionId: row.regionId, anchor: row.anchorId || '',
-      })
-    : btn(doc, '', `tile branch-node ${stateCls}${isTracked ? ' is-tracked' : ''}`, 'open-companion-folio', {
-        character: item.key, questKey: item.key, key: `side:${item.key}`, regionId: item.regionId, unlockVer: item.unlockAtVer,
-      });
+function makeBranchNodeTile(doc, item, { isStale, onBgError, lazyRoot = null }) {
+  const isTracked = item.state === 'current' || item.state === 'postscript';
+  const tile = btn(doc, '', `tile branch-node ${item.stateCls}${isTracked ? ' is-tracked' : ''}`, 'open-companion-folio', {
+    character: item.key, questKey: item.key, key: `side:${item.key}`, regionId: item.regionId, unlockVer: item.unlockAtVer,
+  });
 
   const art = el(doc, 'span', 'print');
-  applyReliableBgVar(art, '--cover', isFork ? row.artRelPath : item.artRelPath, isStale, onBgError, { lazyRoot });
-  if (!isFork && item.actCount > 1) art.append(el(doc, 'span', 'stack-count-badge', `共 ${item.actCount} 幕`));
+  applyReliableBgVar(art, '--cover', item.artRelPath, isStale, onBgError, { lazyRoot });
+  if (item.actCount > 1) art.append(el(doc, 'span', 'stack-count-badge', `共 ${item.actCount} 幕`));
 
   const badges = el(doc, 'span', 'tile-badges');
-  badges.append(el(doc, 'span', `branch-status-tab state-pill ${toPillTone(state)}`, stateLabel));
+  badges.append(el(doc, 'span', `branch-status-tab state-pill ${toPillTone(item.state)}`, item.stateLabel));
 
   const plate = el(doc, 'span', 'caption node-plate');
-  const kindText = isFork ? row.kindLabel || '支线' : item.kindLabel || (item.questType === 'character' ? '伴星' : '支线');
+  const kindText = item.kindLabel || (item.questType === 'character' ? '伴星' : '支线');
   const kindTag = el(doc, 'span', 'branch-kind-tag', kindText);
-  kindTag.dataset.questType = isFork ? 'side' : item.questType || 'side';
+  kindTag.dataset.questType = item.questType || 'side';
   plate.append(
-    makeSideQuestNodeIcon(doc, isFork ? 'side' : item.questType),
+    makeSideQuestNodeIcon(doc, item.questType),
     kindTag,
-    el(doc, 'span', 'node-title', isFork ? cleanChapterTitle(row.title) : item.displayTitle)
+    el(doc, 'span', 'node-title', item.displayTitle)
   );
   tile.append(art, badges, plate);
   return tile;
 }
 
 function makeBranchAnchorColumn(doc, anchorKey, regionId, items, opts, stateCls = '') {
-  const { expandedBranchAnchors, activeInfo, bookmarkRowId, isStale, onBgError } = opts;
+  const { expandedBranchAnchors, isStale, onBgError, lazyRoot = null } = opts;
   const col = el(doc, 'div', `branch-anchor-col branch-cluster${stateCls ? ` ${stateCls}` : ''}`);
   col.dataset.anchorVer = anchorKey;
   col.dataset.regionId = regionId;
@@ -224,7 +188,7 @@ function makeBranchAnchorColumn(doc, anchorKey, regionId, items, opts, stateCls 
 
   const nodesBox = el(doc, 'div', `branch-nodes${isExpanded ? ' is-branch-expanded' : ''}`);
   for (const item of visible) {
-    nodesBox.append(makeBranchNodeTile(doc, item, { activeInfo, bookmarkRowId, isStale, onBgError }));
+    nodesBox.append(makeBranchNodeTile(doc, item, { isStale, onBgError, lazyRoot }));
   }
   if (hasOverflow) {
     const moreBtn = btn(doc, isExpanded ? '收起支线 ▴' : `+ 其余 ${hiddenCount} 条支线 ▾`, 'branch-more-btn', 'toggle-branch-group', { anchorVer: anchorKey });
@@ -233,14 +197,6 @@ function makeBranchAnchorColumn(doc, anchorKey, regionId, items, opts, stateCls 
   }
   col.append(nodesBox);
   return col;
-}
-
-function mergeCollapsedBranchItems(group, sideQuests, activeInfo, bookmarkRowId) {
-  const forks = (group.forks || []).map((f) => {
-    const prog = resolveMainProgressInfo(f.row, activeInfo, bookmarkRowId);
-    return { isForkRow: true, row: f.row, sortRank: STATE_SORT_RANK[prog.state] ?? 2, isNewlyUnlocked: false, timelineOrder: -1 };
-  });
-  return [...forks, ...(sideQuests || [])].sort(compareSideQuestPriority);
 }
 
 function makeDrawerActTile(doc, act, progress, { isStale, onBgError, lazyRoot = null }) {
@@ -291,10 +247,7 @@ function makeExpandedGroupBox(doc, group, opts) {
 
   const anchorPlateRow = el(doc, 'div', 'node-plate-row expanded-anchor-plate');
   const anchorPlate = el(doc, 'div', 'caption node-plate');
-  anchorPlate.append(
-    makeMainlineNodeIcon(doc),
-    el(doc, 'strong', 'node-title', group.versionTitle)
-  );
+  anchorPlate.append(makeMainlineNodeIcon(doc), el(doc, 'strong', 'node-title', group.versionTitle));
   const collapseBtn = btn(doc, '收起 ▴', 'stack-collapse-btn', 'toggle-version-stack', { version: group.version, regionId: group.regionId });
   collapseBtn.setAttribute('aria-expanded', 'true');
   anchorPlate.append(collapseBtn);
@@ -311,7 +264,7 @@ function makeExpandedGroupBox(doc, group, opts) {
   }
   box.append(drawer);
 
-  return { box, trailingForks: [...(group.forks || [])] };
+  return box;
 }
 
 function makeRegionDividerCol(doc, regionId, stateCls, { isStale, lazyRoot }) {
@@ -333,8 +286,7 @@ function makeRegionDividerCol(doc, regionId, stateCls, { isStale, lazyRoot }) {
 
   const textWrap = el(doc, 'div', 'region-divider-text');
   const titleRow = el(doc, 'div', 'region-divider-title-row');
-  const romanTxt = REGION_ROMAN_TEXT[regionId] || '';
-  if (romanTxt) titleRow.append(el(doc, 'span', 'region-divider-roman', romanTxt));
+  if (meta.roman && !meta.isFallback) titleRow.append(el(doc, 'span', 'region-divider-roman', meta.roman));
   titleRow.append(el(doc, 'span', 'region-divider-name', meta.name));
   textWrap.append(titleRow);
   if (meta.subtitle) textWrap.append(el(doc, 'span', 'region-divider-sub', meta.subtitle));
@@ -369,39 +321,30 @@ export function renderGroupedRegionRail(ctx) {
       if (prevMainWasDone) dividerCol.dataset.prevDone = 'true';
       rail.append(dividerCol);
     }
-    const anchoredSides = sideByAnchor[group.version] || [];
-    const branchOpts = { expandedBranchAnchors: branchExpanded, activeInfo, bookmarkRowId, isStale, onBgError, lazyRoot: rail };
+    const items = [...(sideByAnchor[group.version] || [])].sort(compareSideQuestPriority);
+  const branchOpts = { expandedBranchAnchors: branchExpanded, activeInfo, bookmarkRowId, isStale, onBgError, lazyRoot: rail };
+  if (!group.isStack) {
+    const act = group.acts[0];
+    const actProg = resolveMainProgressInfo(act, activeInfo, bookmarkRowId);
+    const col = el(doc, 'div', `column ${actProg.cls}`);
+    col.dataset.version = group.version;
+    col.dataset.regionId = group.regionId;
+    if (prevMainWasDone) col.dataset.prevDone = 'true';
+    col.append(makeSingleChapterTile(doc, act, actProg, { isStale, onBgError, lazyRoot: rail }));
+    rail.append(col);
+    if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, actProg.cls));
+    prevMainWasDone = actProg.state === 'done';
+    continue;
+  }
 
-    if (!group.isStack) {
-      const act = group.acts[0];
-      const actProg = resolveMainProgressInfo(act, activeInfo, bookmarkRowId);
-      const col = el(doc, 'div', `column ${actProg.cls}`);
-      col.dataset.version = group.version;
-      col.dataset.regionId = group.regionId;
-      if (prevMainWasDone) col.dataset.prevDone = 'true';
-      col.append(makeSingleChapterTile(doc, act, actProg, { isStale, onBgError, lazyRoot: rail }));
-      rail.append(col);
-      const items = mergeCollapsedBranchItems(group, anchoredSides, activeInfo, bookmarkRowId);
-      if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, actProg.cls));
-      prevMainWasDone = actProg.state === 'done';
-      continue;
-    }
-
-    if (expanded.has(group.version)) {
-      const { box, trailingForks } = makeExpandedGroupBox(doc, group, {
-        ...branchOpts, isJustExpanded: Boolean(justExpandedVersion && justExpandedVersion === group.version),
-      });
-      if (prevMainWasDone) box.dataset.prevDone = 'true';
-      rail.append(box);
-      const trailingItems = mergeCollapsedBranchItems({ forks: trailingForks }, anchoredSides, activeInfo, bookmarkRowId);
-      if (trailingItems.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, trailingItems, branchOpts, group.progress.cls));
-    } else {
-      const stackCol = makeCollapsedStackColumn(doc, group, { isStale, onBgError, lazyRoot: rail });
-      if (prevMainWasDone) stackCol.dataset.prevDone = 'true';
-      rail.append(stackCol);
-      const items = mergeCollapsedBranchItems(group, anchoredSides, activeInfo, bookmarkRowId);
-      if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, group.progress.cls));
-    }
+    const mainNode = expanded.has(group.version)
+      ? makeExpandedGroupBox(doc, group, {
+          ...branchOpts, isJustExpanded: Boolean(justExpandedVersion && justExpandedVersion === group.version),
+        })
+      : makeCollapsedStackColumn(doc, group, { isStale, onBgError, lazyRoot: rail });
+    if (prevMainWasDone) mainNode.dataset.prevDone = 'true';
+    rail.append(mainNode);
+    if (items.length > 0) rail.append(makeBranchAnchorColumn(doc, group.version, group.regionId, items, branchOpts, group.progress.cls));
     prevMainWasDone = isGroupDone;
   }
 }

@@ -156,30 +156,36 @@ export async function deployBetaArtifacts({
     return true;
   }
 
-  // 1. 外置热更新脚本 + scripts/manifest.json
+  // 1. 外置热更新脚本 + scripts/manifest.json（优先复用 build.mjs 落盘清单，保证本地与远端完全一致）
   const publishableScripts = scriptResults.filter((item) => !item.meta.skipR2Deploy);
+  const localManifestPath = path.join(r2ChannelDir, 'scripts', 'manifest.json');
+  const hasLocalManifest = fs.existsSync(localManifestPath);
   const scriptsMeta = {};
   for (const item of publishableScripts) {
     const buf = Buffer.from(item.code, 'utf8');
-    const fullHash = sha256hex(buf);
-    const shortHash = fullHash.slice(0, 8);
-    const fileName = `${item.meta.name}.${shortHash}.js`;
+    const fullHash = item.fullHash || sha256hex(buf);
+    const shortHash = item.shortHash || fullHash.slice(0, 8);
+    const fileName = item.hashedFileName || `${item.meta.name}.${shortHash}.js`;
     const key = `${channelPrefix}/scripts/${fileName}`;
     await uploadIfChanged(key, buf, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
-    scriptsMeta[item.meta.name] = {
-      version: item.meta.version || '2.0.0',
-      displayName: item.meta.displayName || item.meta.name,
-      file: fileName,
-      hash: fullHash,
-      shortHash,
-      size: buf.length,
-      updatedAt: nowIso,
-    };
+    if (!hasLocalManifest) {
+      scriptsMeta[item.meta.name] = {
+        version: item.meta.version || '2.0.0',
+        displayName: item.meta.displayName || item.meta.name,
+        file: fileName,
+        hash: fullHash,
+        shortHash,
+        size: buf.length,
+        updatedAt: nowIso,
+      };
+    }
   }
-  const sManifestBuf = Buffer.from(
-    JSON.stringify({ schema: 2, channel: channelPrefix, updatedAt: nowIso, scripts: scriptsMeta }, null, 2) + '\n',
-    'utf8'
-  );
+  const sManifestBuf = hasLocalManifest
+    ? fs.readFileSync(localManifestPath)
+    : Buffer.from(
+        JSON.stringify({ schema: 2, channel: channelPrefix, updatedAt: nowIso, scripts: scriptsMeta }, null, 2) + '\n',
+        'utf8'
+      );
   await uploadIfChanged(
     `${channelPrefix}/scripts/manifest.json`,
     sManifestBuf,
@@ -255,12 +261,21 @@ export async function deployBetaArtifacts({
         { isJsonManifest: true }
       );
     }
+    const wbBuf = releasePkg.wbPayloadBuf || Buffer.from(releasePkg.wbEncodedText, 'utf8');
     await uploadIfChanged(
       `${channelPrefix}/worldbook/${releasePkg.wbFileName}`,
-      Buffer.from(releasePkg.wbEncodedText, 'utf8'),
+      wbBuf,
       'application/octet-stream',
       'public, max-age=31536000, immutable'
     );
+    if (typeof releasePkg.changelogText === 'string') {
+      await uploadIfChanged(
+        `${channelPrefix}/changelog.md`,
+        Buffer.from(releasePkg.changelogText, 'utf8'),
+        'text/markdown; charset=utf-8',
+        'no-cache, no-store, must-revalidate'
+      );
+    }
     await uploadIfChanged(
       `${channelPrefix}/release-manifest.json`,
       Buffer.from(JSON.stringify(releasePkg.releaseManifest, null, 2) + '\n', 'utf8'),

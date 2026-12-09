@@ -1,10 +1,49 @@
 /**
  * @file options-parser.js
- * @description 行动界面楼层原文读取与 <selection> 选项标签解析
+ * @description 行动界面楼层原文读取与 <selection> 选项标签纯文本安全提取（零宿主 innerHTML 解析）
  */
 
-import { getHostDocument, resolveApiFn } from './dom-scope.js';
+import { resolveApiFn } from './dom-scope.js';
 import { state } from './state-settings.js';
+
+const NAMED_ENTITIES = {
+  amp: String.fromCharCode(38),
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+function decodeHtmlEntities(str) {
+  return String(str || '').replace(
+    new RegExp(`${String.fromCharCode(38)}(?:#x([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));`, 'g'),
+    (full, hex, dec, named) => {
+      if (hex) {
+        const cp = parseInt(hex, 16);
+        return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      if (dec) {
+        const cp = parseInt(dec, 10);
+        return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      const key = String(named || '').toLowerCase();
+      return key in NAMED_ENTITIES ? NAMED_ENTITIES[key] : full;
+    }
+  );
+}
+
+function stripUnsafeTagsToText(rawLine) {
+  // 纯字符串剥离标签与解码常见实体，严禁将未信任 AI 原文塞入宿主 DOM innerHTML
+  const withoutBlocks = String(rawLine || '')
+    .replace(/<(script|style|iframe|object|embed|svg)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '');
+  return decodeHtmlEntities(withoutBlocks)
+    .replace(/[\u{1F600}-\u{1F64F}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
  * 转义字符串为正则字面量安全形式（使用动态拼接避开 String.replace 的 $& 特殊替换符）
@@ -43,9 +82,9 @@ export function getOptionsSourceText() {
 }
 
 /**
- * 提取楼层原文中最后一个选项标签块内的按行选项
+ * 提取楼层原文中最后一个选项标签块内的按行纯文本选项
  * @param {string} [fallbackText]
- * @returns {Array<{ html: string, text: string, fast?: boolean }>}
+ * @returns {Array<{ text: string, fast?: boolean }>}
  */
 export function parseOptions(fallbackText) {
   try {
@@ -67,25 +106,11 @@ export function parseOptions(fallbackText) {
     }
     if (!lastContent) return [];
 
-    const doc = getHostDocument() || (typeof document !== 'undefined' ? document : null);
-    const lines = lastContent.split(/\r?\n/);
-    return lines
-      .map((l) => l && l.trim())
-      .filter((l) => !!l)
-      .map((line) => {
-        try {
-          if (!doc) return { html: line, text: line.replace(/<[^>]*>/g, '').trim() };
-          const tmp = doc.createElement('div');
-          tmp.innerHTML = line;
-          const clean = (tmp.textContent || '')
-            .replace(/[\u{1F600}-\u{1F64F}]/gu, '')
-            .trim();
-          return { html: line, text: clean };
-        } catch {
-          return null;
-        }
-      })
-      .filter((item) => item !== null && (item.text || item.html));
+    return lastContent
+      .split(/\r?\n/)
+      .map((line) => stripUnsafeTagsToText(line))
+      .filter(Boolean)
+      .map((text) => ({ text }));
   } catch {
     return [];
   }

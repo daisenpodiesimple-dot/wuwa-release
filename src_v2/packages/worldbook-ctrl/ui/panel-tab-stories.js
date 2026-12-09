@@ -1,11 +1,12 @@
 /**
  * @file panel-tab-stories.js
- * @description 主控制面板「✍️ 剧情」与「🎬 梗概」标签页渲染与策略/开关交互
+ * @description 主控制面板「✍️ 剧情」与「🎬 梗概」标签页批量渲染与委托策略/开关交互
  */
 
+import { isValidUid } from '../../../shared/utils/common.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { SWITCHER_CONFIG } from '../data/config.js';
-import { getJQ, toast } from '../core/host-env.js';
+import { getJQ, getMessageVars, toast } from '../core/host-env.js';
 import { SWITCHER_STATE, currentData, uiHooks } from '../core/state.js';
 import {
   matchSimpTradMode,
@@ -16,144 +17,133 @@ import {
 import { applyChanges } from '../core/worldbook-ops.js';
 import { toggleStrategy } from '../core/blue-strategy-sync.js';
 
-function escSingleAttr(str) {
-  return String(str || '').replace(/'/g, '&#39;');
-}
+let currentKind = 'story';
+let storyItemByUid = new Map();
+
+const STRATEGY_LABEL_MAP = {
+  manualBlue: { text: '🔵常驻', icon: '🔵 ' },
+  tempBlue: { text: '🔷临时', icon: '🔷 ' },
+  autoBlue: { text: '🔷自动', icon: '🔷 ' },
+  green: { text: '🟢触', icon: '⚡️ ' },
+};
 
 function renderStoryOrSummaryGlobalBtns(kind) {
   const $ = getJQ();
   if (!$) return;
+  currentKind = kind;
   const isStory = kind === 'story';
-  const items = isStory ? currentData.stories : currentData.summaries;
   const color = isStory ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
-  const label = isStory ? '剧情' : '梗概';
   const icon = isStory ? '✍️' : '🎬';
   const prefix = isStory ? 'wb-story' : 'wb-summary';
 
-  $('#wb-global-btns').html(`
-    <button id='${prefix}-all-on' style='flex:1;background:${color};color:white;border:none;padding:8px;border-radius:5px;cursor:pointer;font-weight:bold;opacity:0.9;'>${icon} 全部开启</button>
-    <button id='${prefix}-all-off' style='flex:1;background:${SWITCHER_CONFIG.colors.inactive};color:white;border:none;padding:8px;border-radius:5px;cursor:pointer;font-weight:bold;opacity:0.9;'>⛔ 全部关闭</button>`);
-
-  const mode = SWITCHER_STATE.simpTradMode;
-  const visible = items.filter((s) => matchSimpTradMode(s.simpTrad, mode));
-
-  $(`#${prefix}-all-on`).on('click', async () => {
-    if (!visible.length) return;
-    await applyChanges(
-      visible[0].bookName,
-      visible.map((s) => ({ uid: s.uid, enable: true }))
-    );
-    toast('success', `已开启当前模式所有${label}`);
-    uiHooks.loadDataAndRender();
-  });
-
-  $(`#${prefix}-all-off`).on('click', async () => {
-    if (!visible.length) return;
-    await applyChanges(
-      visible[0].bookName,
-      visible.map((s) => ({ uid: s.uid, enable: false }))
-    );
-    toast('success', `已关闭当前模式所有${label}`);
-    uiHooks.loadDataAndRender();
-  });
+  $('#wb-global-btns').html(
+    `<button id='${prefix}-all-on' class='wb-gbtn-lg' data-action='stories-all-on' data-kind='${kind}' style='background:${color};'>${icon} 全部开启</button>` +
+      `<button id='${prefix}-all-off' class='wb-gbtn-lg' data-action='stories-all-off' data-kind='${kind}' style='background:${SWITCHER_CONFIG.colors.inactive};'>⛔ 全部关闭</button>`
+  );
 }
 
 async function renderStoryOrSummaryList(kind) {
   const $ = getJQ();
   if (!$) return;
-  const $list = $('#wb-switcher-list').empty();
+  currentKind = kind;
+  const $list = $('#wb-switcher-list');
   const isStory = kind === 'story';
   const sourceList = isStory ? currentData.stories : currentData.summaries;
-  const emojiTag = isStory ? '✍️' : '🎬️';
   const emptyText = isStory
     ? '未找到当前模式下的剧情条目(需包含✍️)'
     : '未找到当前模式下的梗概条目(需包含🎬️)';
   const onColor = isStory ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
-  const activeNameColor = isStory ? 'white' : '#d6bcfa';
   const btnPrefix = isStory ? 'wb-btn-story' : 'wb-btn-summary';
 
   const mode = SWITCHER_STATE.simpTradMode;
   const visibleItems = sourceList.filter((s) => matchSimpTradMode(s.simpTrad, mode));
+  storyItemByUid = new Map(visibleItems.map((s) => [String(s.uid), s]));
+
   if (visibleItems.length === 0) {
-    $list.html(`<div style='text-align:center;color:#718096;padding:20px;'>${emptyText}</div>`);
+    $list.html(`<div class='wb-msg-muted'>${emptyText}</div>`);
     return;
   }
 
-  const scanText = await getFullContextVar();
-  const displayText = await getStoryDisplayText();
+  const msgVars = await getMessageVars(-1);
+  const scanText = await getFullContextVar(msgVars);
+  const displayText = await getStoryDisplayText(msgVars);
 
-  visibleItems.forEach((item) => {
+  const parts = [];
+  for (const item of visibleItems) {
     const stState = getStoryActivationState(item, scanText, displayText);
-    const strategyBtnText =
-      stState.mode === 'manualBlue'
-        ? '🔵常驻'
-        : stState.mode === 'tempBlue'
-          ? '🔷临时'
-          : stState.mode === 'autoBlue'
-            ? '🔷自动'
-            : '🟢触';
-    const strategyBtnColor =
-      stState.mode === 'manualBlue'
-        ? 'rgba(66,153,225,0.2)'
-        : stState.mode === 'tempBlue'
-          ? 'rgba(56,189,248,0.2)'
-          : stState.mode === 'autoBlue'
-            ? 'rgba(79,209,224,0.2)'
-            : 'rgba(72,187,120,0.2)';
-    const strategyBtnTextColor =
-      stState.mode === 'manualBlue'
-        ? '#63b3ed'
-        : stState.mode === 'tempBlue'
-          ? '#38bdf8'
-          : stState.mode === 'autoBlue'
-            ? '#4fd1e0'
-            : '#9ae6b4';
-    const activeIcon =
-      stState.mode === 'manualBlue'
-        ? '🔵 '
-        : stState.mode === 'autoBlue' || stState.mode === 'tempBlue'
-          ? '🔷 '
-          : '⚡️ ';
+    const meta = STRATEGY_LABEL_MAP[stState.mode] || STRATEGY_LABEL_MAP.green;
+    const strategyMode = stState.mode || 'green';
 
     let displayName = escHtml(item.name.replace(/🎬\uFE0F?|✍️/g, '').trim());
-    let nameStyle =
-      'font-weight:bold;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;';
-
+    let nameCls = 'wb-story-name';
     if (!item.enabled) {
-      nameStyle += 'color:#718096;';
+      nameCls += ' is-disabled';
     } else if (stState.active) {
-      displayName = activeIcon + displayName;
-      nameStyle += `color:${activeNameColor};`;
-    } else {
-      nameStyle += 'color:#a0aec0;opacity:0.6;';
+      displayName = meta.icon + displayName;
+      nameCls += isStory ? ' is-active' : ' is-active-sum';
     }
 
-    $list.append(`<div class='wb-item-row' data-name='${escSingleAttr(item.name)}' style='display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.05);border-radius:6px;border-left:3px solid transparent;'>
-      <div style='${nameStyle}'>${displayName}</div>
-      <div style='display:flex;align-items:center;gap:5px;'>
-        <button class='${btnPrefix}-strategy' data-uid='${item.uid}' style='background:${strategyBtnColor};color:${strategyBtnTextColor};border:1px solid ${strategyBtnTextColor};padding:4px 8px;border-radius:3px;cursor:pointer;font-size:11px;transition:0.2s;'>${strategyBtnText}</button>
-        <button class='${btnPrefix}-toggle' data-uid='${item.uid}' style='width:50px;background:${item.enabled ? onColor : SWITCHER_CONFIG.colors.inactive};color:white;border:none;padding:5px 10px;border-radius:3px;cursor:pointer;font-size:12px;transition:0.2s;'>${item.enabled ? 'ON' : 'OFF'}</button>
-      </div></div>`);
-  });
+    parts.push(
+      `<div class='wb-item-row' data-name='${escHtml(item.name)}'>` +
+        `<div class='${nameCls}'>${displayName}</div>` +
+        `<div class='wb-item-actions'>` +
+          `<button class='wb-strategy-btn ${btnPrefix}-strategy' data-action='story-strategy' data-uid='${item.uid}' data-mode='${strategyMode}'>${meta.text}</button>` +
+          `<button class='wb-toggle-btn ${btnPrefix}-toggle' data-action='story-toggle' data-uid='${item.uid}' style='background:${item.enabled ? onColor : SWITCHER_CONFIG.colors.inactive};'>${item.enabled ? 'ON' : 'OFF'}</button>` +
+        `</div>` +
+      `</div>`
+    );
+  }
 
-  $list.find(`.${btnPrefix}-toggle`).on('click', async function handleItemToggle() {
-    const uid = $(this).data('uid');
-    const target = sourceList.find((s) => s.uid === uid);
-    if (!target) return;
-    const nextState = !target.enabled;
-    await applyChanges(target.bookName, [{ uid: target.uid, enable: nextState }]);
-    target.enabled = nextState;
-    $(this)
-      .css('background', nextState ? onColor : SWITCHER_CONFIG.colors.inactive)
-      .text(nextState ? 'ON' : 'OFF');
-  });
+  $list.html(parts.join(''));
+}
 
-  $list.find(`.${btnPrefix}-strategy`).on('click', async function handleStrategyClick() {
-    const uid = $(this).data('uid');
-    const target = sourceList.find((s) => s.uid === uid);
-    if (!target) return;
-    await toggleStrategy(target.bookName, target.uid);
-  });
+async function batchToggleStoriesOrSummaries(kind, enable) {
+  const isStory = kind === 'story';
+  const items = isStory ? currentData.stories : currentData.summaries;
+  const label = isStory ? '剧情' : '梗概';
+  const mode = SWITCHER_STATE.simpTradMode;
+  const visible = items.filter((s) => matchSimpTradMode(s.simpTrad, mode));
+  if (!visible.length) return;
+  await applyChanges(
+    visible[0].bookName,
+    visible.map((s) => ({ uid: s.uid, enable })),
+    false,
+    { skipUiRefresh: true }
+  );
+  toast('success', `已${enable ? '开启' : '关闭'}当前模式所有${label}`);
+  uiHooks.loadDataAndRender();
+  uiHooks.refreshFloatingWindowContent();
+}
+
+export function getStoriesTabActions() {
+  return {
+    'stories-all-on': async (_e, actionEl) => {
+      const kind = actionEl.getAttribute('data-kind') || currentKind;
+      await batchToggleStoriesOrSummaries(kind, true);
+    },
+    'stories-all-off': async (_e, actionEl) => {
+      const kind = actionEl.getAttribute('data-kind') || currentKind;
+      await batchToggleStoriesOrSummaries(kind, false);
+    },
+    'story-toggle': async (_e, actionEl) => {
+      const uidKey = actionEl.getAttribute('data-uid') || '';
+      const target = storyItemByUid.get(uidKey);
+      if (!target || !isValidUid(target.uid)) return;
+      const nextState = !target.enabled;
+      const onColor =
+        currentKind === 'story' ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
+      await applyChanges(target.bookName, [{ uid: target.uid, enable: nextState }]);
+      target.enabled = nextState;
+      actionEl.style.background = nextState ? onColor : SWITCHER_CONFIG.colors.inactive;
+      actionEl.textContent = nextState ? 'ON' : 'OFF';
+    },
+    'story-strategy': async (_e, actionEl) => {
+      const uidKey = actionEl.getAttribute('data-uid') || '';
+      const target = storyItemByUid.get(uidKey);
+      if (!target || !isValidUid(target.uid)) return;
+      await toggleStrategy(target.bookName, target.uid);
+    },
+  };
 }
 
 export function renderGlobalButtonsStories() {

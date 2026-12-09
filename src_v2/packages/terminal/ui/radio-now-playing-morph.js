@@ -6,7 +6,7 @@
 import { getHostWin } from '../core/host-env.js';
 
 const SPRING_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const [OPEN_MS, CLOSE_MS, DRAG_CLOSE_MS, SNAP_MS, FLIP_MS, ORIGIN] = [340, 290, 240, 260, 400, '50% 0%'];
+const [OPEN_MS, ISLAND_OPEN_MS, CLOSE_MS, DRAG_CLOSE_MS, SNAP_MS, FLIP_MS, ORIGIN] = [340, 280, 290, 240, 260, 400, '50% 0%'];
 
 const isCompactMode = (m) => m === 'lyrics' || m === 'queue';
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
@@ -24,7 +24,7 @@ function parseTranslateY(tf) {
 export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } = {}) {
   let [activeTimer, dismissSnapTimer] = [null, null];
   let [activeSheetAnim, activeFlipAnim, clearFlipZ] = [null, null, null];
-  let [miniDragging, dismissOffsetY] = [false, 0];
+  let [miniDragging, dismissOffsetY, dragAppHeight] = [false, 0, 0];
 
   const scaleNow = () => Number(getScale?.()) || 1;
   const playingNow = () => Boolean(isPlayingFn?.());
@@ -40,10 +40,10 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
   function cancelFlip() { activeFlipAnim = cancelWaapi(activeFlipAnim); clearFlipZ?.(); clearFlipZ = null; }
   function clearSheetInline() {
     if (!sheetEl) return;
-    Object.assign(sheetEl.style, { transition: '', transform: '', transformOrigin: '', borderRadius: '', opacity: '' });
+    Object.assign(sheetEl.style, { transition: '', transform: '', transformOrigin: '', opacity: '' });
   }
-  function setSheetFrame(transform, borderRadius, opacity, transition = 'none') {
-    if (sheetEl) Object.assign(sheetEl.style, { transition, transformOrigin: ORIGIN, transform, borderRadius, opacity });
+  function setSheetFrame(transform, opacity, transition = 'none') {
+    if (sheetEl) Object.assign(sheetEl.style, { transition, transformOrigin: ORIGIN, transform, opacity });
   }
   function setBgScale(progress) {
     const views = getViewsEl();
@@ -54,28 +54,33 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
   function clearBgScale() {
     const views = getViewsEl();
     if (!views || (!views.style.transform && !views.style.transition)) return;
-    void views.offsetWidth;
     views.style.transition = '';
     views.style.transform = '';
   }
 
   function readLiveSheetFrame() {
-    if (!sheetEl || !sheetEl.classList.contains('open')) return { tf: '', rad: '', y: 0 };
+    if (!sheetEl || !sheetEl.classList.contains('open')) return { tf: '', y: 0 };
     let tf = sheetEl.style.transform || '';
-    let rad = sheetEl.style.borderRadius || '';
-    if ((!tf || !rad) && activeSheetAnim) {
+    if (!tf && activeSheetAnim) {
       const cs = getHostWin()?.getComputedStyle?.(sheetEl);
-      if (!tf && cs?.transform && cs.transform !== 'none') tf = cs.transform;
-      if (!rad && cs?.borderRadius) rad = cs.borderRadius;
+      if (cs?.transform && cs.transform !== 'none') tf = cs.transform;
     }
     const y = tf ? parseTranslateY(tf) : 0;
-    return { tf: tf ? `translate3d(0, ${y.toFixed(1)}px, 0) scale(1)` : '', rad: rad ? `${Math.round(parseFloat(rad) || 16)}px` : '', y };
+    return { tf: tf ? `translate3d(0, ${y.toFixed(1)}px, 0) scale(1)` : '', y };
   }
 
   function cancel() {
     cancelSheetMotion(); cancelFlip();
-    miniDragging = false; dismissOffsetY = 0;
+    miniDragging = false; dismissOffsetY = 0; dragAppHeight = 0;
     clearBgScale(); clearSheetInline();
+  }
+
+  function clearDragState() {
+    cancelSheetMotion(); cancelFlip();
+    miniDragging = false; dismissOffsetY = 0; dragAppHeight = 0;
+    clearBgScale();
+    appEl?.classList.remove('np-dragging');
+    sheetEl?.classList.remove('is-dragging');
   }
 
   function runSheetWaapi(frames, duration, onFinish) {
@@ -87,40 +92,42 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     activeTimer = setTimeout(done, duration + 30);
   }
 
-  function animateOpen({ animate = true, fromDrag = false, onComplete } = {}) {
+  function animateOpen({ animate = true, fromDrag = false, fromIsland = false, onComplete } = {}) {
     const wasOpen = Boolean(sheetEl?.classList.contains('open'));
-    const live = wasOpen ? readLiveSheetFrame() : { tf: '', rad: '', y: 0 };
+    const live = wasOpen ? readLiveSheetFrame() : { tf: '', y: 0 };
     clearBgScale(); cancelSheetMotion(); cancelFlip();
-    miniDragging = false; dismissOffsetY = 0;
+    miniDragging = false; dismissOffsetY = 0; dragAppHeight = 0;
     appEl?.classList.remove('np-dragging'); appEl?.classList.add('np-open');
     sheetEl?.classList.remove('is-dragging'); sheetEl?.classList.add('open');
 
     if (!sheetEl || !animate || prefersReducedMotion() || (wasOpen && !fromDrag && !live.tf)) {
       clearSheetInline(); onComplete?.(); return;
     }
-    const startTf = live.tf || `translate3d(0, ${getAppHeight().toFixed(1)}px, 0) scale(1)`;
-    const startRad = live.rad || '24px';
+    const useIslandOpen = Boolean(fromIsland && !wasOpen);
+    const dur = useIslandOpen ? ISLAND_OPEN_MS : OPEN_MS;
+    const startTf = useIslandOpen ? 'translate3d(0, -16px, 0) scale(0.92)' : (live.tf || `translate3d(0, ${getAppHeight().toFixed(1)}px, 0) scale(1)`);
+    const startOp = useIslandOpen ? 0 : 1;
     clearSheetInline();
 
     if (typeof sheetEl.animate === 'function') {
       runSheetWaapi(
-        [{ transform: startTf, borderRadius: startRad, opacity: 1 }, { transform: 'translate3d(0, 0, 0) scale(1)', borderRadius: '16px', opacity: 1 }],
-        OPEN_MS,
+        [{ transform: startTf, opacity: startOp }, { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }],
+        dur,
         () => { cancelSheetMotion(); clearSheetInline(); onComplete?.(); }
       );
       return;
     }
-    setSheetFrame(startTf, startRad, '1');
+    setSheetFrame(startTf, String(startOp));
     void sheetEl.offsetWidth;
-    setSheetFrame('translate3d(0, 0, 0) scale(1)', '', '1', `transform ${OPEN_MS}ms ${SPRING_EASE}, border-radius ${OPEN_MS}ms ${SPRING_EASE}`);
-    activeTimer = setTimeout(() => { activeTimer = null; clearSheetInline(); onComplete?.(); }, OPEN_MS + 20);
+    setSheetFrame('translate3d(0, 0, 0) scale(1)', '1', `transform ${dur}ms ${SPRING_EASE}, opacity ${dur}ms ${SPRING_EASE}`);
+    activeTimer = setTimeout(() => { activeTimer = null; clearSheetInline(); onComplete?.(); }, dur + 20);
   }
 
   function animateClose({ animate = true, fromDrag = false, onComplete } = {}) {
     const wasOpen = Boolean(sheetEl?.classList.contains('open'));
-    const live = wasOpen ? readLiveSheetFrame() : { tf: '', rad: '', y: 0 };
+    const live = wasOpen ? readLiveSheetFrame() : { tf: '', y: 0 };
     clearBgScale(); cancelSheetMotion(); cancelFlip();
-    miniDragging = false; dismissOffsetY = 0;
+    miniDragging = false; dismissOffsetY = 0; dragAppHeight = 0;
     appEl?.classList.remove('np-open', 'np-dragging');
     sheetEl?.classList.remove('is-dragging');
 
@@ -128,20 +135,20 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
       sheetEl?.classList.remove('open'); clearSheetInline(); onComplete?.(); return;
     }
     const [dur, appH] = [fromDrag ? DRAG_CLOSE_MS : CLOSE_MS, getAppHeight()];
-    const [startTf, startRad] = [live.tf || 'translate3d(0, 0, 0) scale(1)', live.rad || '16px'];
+    const startTf = live.tf || 'translate3d(0, 0, 0) scale(1)';
     clearSheetInline();
 
     if (typeof sheetEl.animate === 'function') {
       runSheetWaapi(
-        [{ transform: startTf, borderRadius: startRad, opacity: 1 }, { transform: `translate3d(0, ${appH.toFixed(1)}px, 0) scale(1)`, borderRadius: '24px', opacity: 1 }],
+        [{ transform: startTf, opacity: 1 }, { transform: `translate3d(0, ${appH.toFixed(1)}px, 0) scale(1)`, opacity: 1 }],
         dur,
         () => { sheetEl?.classList.remove('open'); cancelSheetMotion(); clearSheetInline(); onComplete?.(); }
       );
       return;
     }
-    setSheetFrame(startTf, startRad, '1');
+    setSheetFrame(startTf, '1');
     void sheetEl.offsetWidth;
-    setSheetFrame(`translate3d(0, ${appH.toFixed(1)}px, 0) scale(1)`, '24px', '1', `transform ${dur}ms ${SPRING_EASE}, border-radius ${dur}ms ${SPRING_EASE}`);
+    setSheetFrame(`translate3d(0, ${appH.toFixed(1)}px, 0) scale(1)`, '1', `transform ${dur}ms ${SPRING_EASE}`);
     activeTimer = setTimeout(() => { activeTimer = null; sheetEl?.classList.remove('open'); clearSheetInline(); onComplete?.(); }, dur + 20);
   }
 
@@ -149,26 +156,27 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     cancelSheetMotion(); cancelFlip();
     if (!sheetEl) return false;
     miniDragging = true; dismissOffsetY = 0;
+    dragAppHeight = getAppHeight();
     appEl?.classList.remove('np-open'); appEl?.classList.add('np-dragging');
     sheetEl.classList.add('open', 'is-dragging');
-    setSheetFrame(`translate3d(0, ${getAppHeight().toFixed(1)}px, 0) scale(1)`, '24px', '1');
+    setSheetFrame(`translate3d(0, ${dragAppHeight.toFixed(1)}px, 0) scale(1)`, '1');
     setBgScale(0);
     return true;
   }
 
   function updateMiniDrag(upDy) {
     if (!miniDragging || !sheetEl) return;
-    const appH = getAppHeight();
+    const appH = dragAppHeight || getAppHeight();
     const ty = Math.max(0, appH - Math.max(0, (Number(upDy) || 0) * 1.05));
     const p = clamp01(1 - ty / Math.max(1, appH));
-    setSheetFrame(`translate3d(0, ${ty.toFixed(1)}px, 0) scale(1)`, `${Math.round(24 - 8 * p)}px`, '1');
+    setSheetFrame(`translate3d(0, ${ty.toFixed(1)}px, 0) scale(1)`, '1');
     setBgScale(p);
   }
 
   function finishMiniDrag(commit, modeOrCb, maybeCb) {
     const onComplete = typeof modeOrCb === 'function' ? modeOrCb : maybeCb;
     const wasDragging = miniDragging;
-    miniDragging = false; clearBgScale();
+    miniDragging = false; dragAppHeight = 0; clearBgScale();
     appEl?.classList.remove('np-dragging'); sheetEl?.classList.remove('is-dragging');
     if (!wasDragging || !sheetEl) {
       if (!commit) appEl?.classList.remove('np-open');
@@ -182,6 +190,7 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     if (!sheetEl) return false;
     const live = activeSheetAnim || sheetEl.style.transform ? readLiveSheetFrame() : { y: 0 };
     dismissOffsetY = Math.max(0, live.y);
+    dragAppHeight = getAppHeight();
     cancelSheetMotion(); cancelFlip();
     miniDragging = false;
     appEl?.classList.add('np-dragging');
@@ -196,28 +205,29 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     appEl?.classList.add('np-dragging'); sheetEl.classList.add('is-dragging');
     const raw = (Number(dy) || 0) + dismissOffsetY;
     const ty = raw >= 0 ? raw : raw * 0.16;
-    setSheetFrame(`translate3d(0, ${ty.toFixed(1)}px, 0) scale(1)`, `${Math.round(16 + clamp01(ty / 80) * 10)}px`, '1');
-    setBgScale(1 - clamp01(ty / Math.max(1, getAppHeight() * 0.65)));
+    const appH = dragAppHeight || getAppHeight();
+    setSheetFrame(`translate3d(0, ${ty.toFixed(1)}px, 0) scale(1)`, '1');
+    setBgScale(1 - clamp01(ty / Math.max(1, appH * 0.65)));
   }
 
   function snapBackDismiss(isStillOpen) {
     const live = readLiveSheetFrame();
-    dismissOffsetY = 0; clearBgScale(); cancelSheetMotion();
+    dismissOffsetY = 0; dragAppHeight = 0; clearBgScale(); cancelSheetMotion();
     appEl?.classList.remove('np-dragging'); sheetEl?.classList.remove('is-dragging');
     if (!sheetEl) return;
     clearSheetInline();
     if (prefersReducedMotion() || !live.tf) return;
     if (typeof sheetEl.animate === 'function') {
       runSheetWaapi(
-        [{ transform: live.tf, borderRadius: live.rad || '16px', opacity: 1 }, { transform: 'translate3d(0, 0, 0) scale(1)', borderRadius: '16px', opacity: 1 }],
+        [{ transform: live.tf, opacity: 1 }, { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 }],
         SNAP_MS,
         () => { cancelSheetMotion(); if (!isStillOpen || isStillOpen()) clearSheetInline(); }
       );
       return;
     }
-    setSheetFrame(live.tf, live.rad || '16px', '1');
+    setSheetFrame(live.tf, '1');
     void sheetEl.offsetWidth;
-    setSheetFrame('translate3d(0, 0, 0) scale(1)', '', '1', `transform ${SNAP_MS}ms ${SPRING_EASE}, border-radius ${SNAP_MS}ms ease`);
+    setSheetFrame('translate3d(0, 0, 0) scale(1)', '1', `transform ${SNAP_MS}ms ${SPRING_EASE}`);
     dismissSnapTimer = setTimeout(() => { dismissSnapTimer = null; if (!isStillOpen || isStillOpen()) clearSheetInline(); }, SNAP_MS + 15);
   }
 
@@ -248,8 +258,8 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     clearFlipZ = () => { toEl.style.zIndex = prevZ; };
     activeFlipAnim = toEl.animate(
       [
-        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${startScale.toFixed(4)})`, borderRadius: enteringCompact ? '2px' : '44px' },
-        { transform: `translate3d(0, 0, 0) scale(${baseEndScale})`, borderRadius: enteringCompact ? '8px' : '12px' },
+        { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${startScale.toFixed(4)})` },
+        { transform: `translate3d(0, 0, 0) scale(${baseEndScale})` },
       ],
       { duration: FLIP_MS, easing: SPRING_EASE }
     );
@@ -261,6 +271,6 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
   return {
     animateOpen, animateClose, beginMiniDrag, updateMiniDrag, finishMiniDrag,
     runCoverCompactFlip, runCoverLyricsFlip: runCoverCompactFlip,
-    beginDismissDrag, applyDismissDrag, snapBackDismiss, cancel, destroy: cancel,
+    beginDismissDrag, applyDismissDrag, snapBackDismiss, clearDragState, cancel, destroy: cancel,
   };
 }

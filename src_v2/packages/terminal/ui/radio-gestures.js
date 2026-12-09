@@ -4,17 +4,38 @@
  */
 
 import { DisposableStore } from '../../../shared/utils/dom.js';
+import { getHostWin } from '../core/host-env.js';
 import { bindSwipeGesture, bindHorizontalDragScroll as kitBindHorizontalDragScroll } from './kit/gestures.js';
 
-/** 绑定垂直跟手拖拽（支持跨 iframe 宿主监听、pointer capture 防断线与瞬时速度计算） */
+function createFrameBatcher(hw) {
+  const win = hw || getHostWin();
+  const raf = typeof win?.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win)
+    : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
+  const caf = typeof win?.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win)
+    : (typeof globalThis.cancelAnimationFrame === 'function' ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
+  let rafId = 0;
+  let pending = null;
+  return {
+    schedule(fn) {
+      if (!raf) { fn(); return; }
+      pending = fn;
+      if (!rafId) rafId = raf(() => { rafId = 0; const next = pending; pending = null; next?.(); });
+    },
+    cancel() { pending = null; if (rafId && caf) caf(rafId); rafId = 0; },
+    nextFrame(fn) { if (raf) raf(fn); else setTimeout(fn, 16); },
+  };
+}
+
+/** 绑定垂直跟手拖拽（支持跨 iframe 宿主监听、pointer capture 防断线、单次几何缓存与瞬时速度计算） */
 export function bindVerticalDrag({ el, store, hw, doc, getScale, onDragEndStamp }, { dir, canStart, onStart, onMove, onEnd }) {
   if (!el || !store) return;
   const winTarget = hw && typeof hw.addEventListener === 'function' ? hw : doc;
+  const batcher = createFrameBatcher(hw);
   let [st, lastMoveEv, lastOwnEnd] = [null, null, 0];
-  const sc = () => Number(getScale?.()) || 1;
   const releaseCap = (id) => { try { el.releasePointerCapture?.(id); } catch { /* ignore */ } };
 
   const finish = (e, canceled = false) => {
+    batcher.cancel();
     if (!st) return;
     const cur = st;
     st = null;
@@ -23,14 +44,14 @@ export function bindVerticalDrag({ el, store, hw, doc, getScale, onDragEndStamp 
     const now = performance.now();
     lastOwnEnd = now;
     onDragEndStamp?.(now);
-    const dy = Number.isFinite(e?.clientY) ? ((e.clientY - cur.y0) / sc()) * dir : cur.lastDy;
+    const dy = Number.isFinite(e?.clientY) ? ((e.clientY - cur.y0) / cur.scale) * dir : cur.lastDy;
     onEnd(dy, now - cur.prevT > 90 ? 0 : cur.instVy, canceled);
   };
 
   const onMoveEv = (e) => {
     if (e === lastMoveEv || !st || e.pointerId !== st.id) return;
     lastMoveEv = e;
-    const scale = sc();
+    const scale = st.scale;
     const [dx, dy] = [(e.clientX - st.x0) / scale, ((e.clientY - st.y0) / scale) * dir];
     if (!st.active) {
       if (dy > 8 && Math.abs(dy) > Math.abs(dx) * 1.15) {
@@ -52,7 +73,8 @@ export function bindVerticalDrag({ el, store, hw, doc, getScale, onDragEndStamp 
       [st.hasVel, st.prevY, st.prevT] = [true, e.clientY, now];
     }
     st.lastDy = dy;
-    onMove(dy);
+    const activeSt = st;
+    batcher.schedule(() => { if (st === activeSt && activeSt.active) onMove(activeSt.lastDy); });
   };
 
   const onEndEv = (e) => { if (st && e.pointerId === st.id) finish(e, e.type === 'pointercancel'); };
@@ -64,8 +86,10 @@ export function bindVerticalDrag({ el, store, hw, doc, getScale, onDragEndStamp 
       else return;
     }
     if (canStart && !canStart(e)) { st = null; return; }
+    batcher.cancel();
     const now = performance.now();
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, prevY: e.clientY, prevT: now, instVy: 0, lastDy: 0, active: false, hasVel: false };
+    const scale = Number(getScale?.()) || 1;
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, prevY: e.clientY, prevT: now, instVy: 0, lastDy: 0, scale, active: false, hasVel: false };
   });
 
   [['pointermove', onMoveEv], ['pointerup', onEndEv], ['pointercancel', onEndEv]].forEach(([ev, fn]) => {
@@ -79,26 +103,26 @@ export function bindVerticalDrag({ el, store, hw, doc, getScale, onDragEndStamp 
   store.listen(el, 'click', (e) => {
     if (performance.now() - lastOwnEnd < 180) { e.stopPropagation(); e.preventDefault(); }
   }, { capture: true });
+  store.add(() => batcher.cancel());
 }
 
-/** 统一进度条与音量条指针拖拽（全量接入 DisposableStore） */
+/** 统一进度条与音量条指针拖拽（pointerdown 单次缓存矩形 + rAF 合批预览） */
 export function bindScrubberDrag(trackEl, opts = {}) {
   if (!trackEl) return () => {};
   const localStore = new DisposableStore();
   if (opts.disposables?.add) opts.disposables.add(() => localStore.dispose());
+  const batcher = createFrameBatcher(opts.hw);
+  localStore.add(() => batcher.cancel());
 
-  let activeId = null;
-  let scrubbing = false;
-  let lastRatio = 0;
-  let lastSeekTs = 0;
-  const ratioOf = (x) => {
-    const r = trackEl.getBoundingClientRect();
-    return r.width ? Math.max(0, Math.min(1, (x - r.left) / r.width)) : 0;
-  };
+  let [activeId, scrubbing, lastRatio, lastSeekTs, cachedLeft, cachedWidth] = [null, false, 0, 0, 0, 0];
+  const ratioOf = (x) => (cachedWidth ? Math.max(0, Math.min(1, (x - cachedLeft) / cachedWidth)) : 0);
 
   localStore.listen(trackEl, 'pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
+    const r = trackEl.getBoundingClientRect();
+    cachedLeft = r.left;
+    cachedWidth = r.width;
     activeId = e.pointerId;
     scrubbing = true;
     try { trackEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
@@ -113,14 +137,17 @@ export function bindScrubberDrag(trackEl, opts = {}) {
     e.stopPropagation();
     lastRatio = ratioOf(e.clientX);
     const dur = opts.getDuration?.() || 0;
-    opts.onPreview?.(lastRatio, lastRatio * dur);
+    const ratioSnapshot = lastRatio;
+    batcher.schedule(() => { if (scrubbing) opts.onPreview?.(ratioSnapshot, ratioSnapshot * dur); });
     const now = performance.now();
     if (dur > 0 && now - lastSeekTs > 95) { lastSeekTs = now; opts.onSeek?.(lastRatio, true); }
   });
   const finish = (e) => {
     if (!scrubbing || e.pointerId !== activeId) return;
     e.stopPropagation();
-    if (e.type !== 'pointercancel') opts.onSeek?.(ratioOf(e.clientX), false);
+    batcher.cancel();
+    const finalRatio = Number.isFinite(e.clientX) ? ratioOf(e.clientX) : lastRatio;
+    if (e.type !== 'pointercancel') opts.onSeek?.(finalRatio, false);
     scrubbing = false;
     activeId = null;
     trackEl.classList.remove('is-scrubbing');
@@ -144,6 +171,7 @@ export function bindRadioSheetGestures(ctx) {
 
   let suppressMiniTapUntil = 0;
   let lastDragEndAt = 0;
+  const swipeFbBatcher = createFrameBatcher(hw);
   const dragEnv = { store, hw, doc, getScale, onDragEndStamp: (ts) => { lastDragEndAt = ts; } };
 
   if (els.miniPlayer) {
@@ -167,8 +195,8 @@ export function bindRadioSheetGestures(ctx) {
         els.miniPlayer.classList.remove('is-swiping', 'swipe-feedback-next', 'swipe-feedback-prev');
         els.miniPlayer.style.transform = '';
         suppressMiniTapUntil = performance.now() + 200;
-        void els.miniPlayer.offsetWidth;
-        els.miniPlayer.classList.add(dir === 'next' ? 'swipe-feedback-next' : 'swipe-feedback-prev');
+        const cls = dir === 'next' ? 'swipe-feedback-next' : 'swipe-feedback-prev';
+        swipeFbBatcher.nextFrame(() => els.miniPlayer?.classList?.add(cls));
         if (dir === 'next') audio.next(); else audio.prev();
       },
     });
@@ -219,7 +247,7 @@ export function bindRadioSheetGestures(ctx) {
     bindVerticalDrag({ ...dragEnv, el: sheetEl }, {
       dir: 1,
       canStart: (e) => isSheetOpen() && !isMoreOpen() && !e.target?.closest?.(noSwipeSel)
-        && !(getMode() === 'lyrics' && e.target?.closest?.('.np-lyrics-stage') && ((els.npLyricsScroll?.scrollTop || 0) > 1 || lyricsUI?.isUserBrowsing?.()))
+        && !(getMode() === 'lyrics' && e.target?.closest?.('.np-lyrics-stage') && (e.pointerType === 'mouse' || (els.npLyricsScroll?.scrollTop || 0) > 1 || lyricsUI?.isUserBrowsing?.() || sheetEl?.classList?.contains('controls-hidden')))
         && !(getMode() === 'queue' && e.target?.closest?.('.np-queue-stage') && (els.npQueueScroll?.scrollTop || 0) > 1),
       onStart: (e) => {
         dismissFromLyricsStage = Boolean(getMode() === 'lyrics' && e.target?.closest?.('.np-lyrics-stage'));
@@ -272,9 +300,10 @@ export function bindHorizontalDragScroll({ rootEl, store, hw, getScale }) {
   }
 
   const winTarget = hw && typeof hw.addEventListener === 'function' ? hw : rootEl;
-  const sc = () => Number(getScale?.()) || 1;
+  const hBatcher = createFrameBatcher(hw);
   let [st, suppressClickUntil] = [null, 0];
   const endDrag = () => {
+    hBatcher.cancel();
     if (!st) return;
     const cur = st;
     st = null;
@@ -285,14 +314,18 @@ export function bindHorizontalDragScroll({ rootEl, store, hw, getScale }) {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     const scroller = e.target?.closest?.('.h-shelf');
     if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 2) return;
-    st = { scroller, id: e.pointerId, x0: e.clientX, startLeft: scroller.scrollLeft, dragged: false };
+    hBatcher.cancel();
+    const scale = Number(getScale?.()) || 1;
+    st = { scroller, id: e.pointerId, x0: e.clientX, startLeft: scroller.scrollLeft, scale, dragged: false };
   });
   const onMove = (e) => {
     if (!st || e.pointerId !== st.id) return;
-    const dx = (e.clientX - st.x0) / sc();
+    const dx = (e.clientX - st.x0) / st.scale;
     if (!st.dragged) { if (Math.abs(dx) < 5) return; st.dragged = true; st.scroller.classList.add('is-hdragging'); }
     e.preventDefault?.();
-    st.scroller.scrollLeft = st.startLeft - dx;
+    const activeSt = st;
+    const nextLeft = activeSt.startLeft - dx;
+    hBatcher.schedule(() => { if (st === activeSt && activeSt.dragged) activeSt.scroller.scrollLeft = nextLeft; });
   };
   const onUp = (e) => { if (st && e.pointerId === st.id) endDrag(); };
   [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp]].forEach(([ev, fn]) => {
@@ -300,6 +333,7 @@ export function bindHorizontalDragScroll({ rootEl, store, hw, getScale }) {
     if (winTarget && winTarget !== rootEl) store.listen(winTarget, ev, fn);
   });
   if (hw && typeof hw.addEventListener === 'function') store.listen(hw, 'blur', endDrag);
+  store.add(() => hBatcher.cancel());
   store.listen(rootEl, 'dragstart', (e) => { if (e.target?.closest?.('.h-shelf')) e.preventDefault(); });
   store.listen(rootEl, 'click', (e) => {
     if (performance.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }

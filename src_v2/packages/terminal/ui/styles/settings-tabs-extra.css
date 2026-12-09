@@ -4,9 +4,9 @@
 .fx-set-sub-scroll::-webkit-scrollbar-thumb { background: rgba(128, 138, 152, 0.25); border-radius: 2px; }
 
 .fx-set-view, #fx-view-set-general, #fx-view-set-feixun, #fx-view-set-moments, #fx-view-set-forum, #fx-view-set-bounty, #fx-view-set-oracle, #fx-view-api, #fx-view-about { background: transparent; overflow: hidden; }
-#fx-main-panel .fx-set-sub-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 22px; gap: 16px; }
+#fx-main-panel .fx-set-sub-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; contain: layout style; padding: 12px 14px 22px; gap: 16px; }
 #fx-main-panel #fx-view-about .fx-about-scroll { padding: 0 0 24px; gap: 0; }
-.fx-set-sub-scroll > * { flex-shrink: 0; }
+.fx-set-sub-scroll > :is(div, p, section, button) { flex-shrink: 0; }
 .fx-set-view .fx-set-sec, #fx-view-set-general .fx-set-sec, #fx-view-set-feixun .fx-set-sec, #fx-view-set-moments .fx-set-sec, #fx-view-set-forum .fx-set-sec, #fx-view-set-bounty .fx-set-sec, #fx-view-set-oracle .fx-set-sec { gap: 8px; }
 .fx-set-group-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; color: var(--fx-time); user-select: none; }
 .fx-set-view .fx-set-card, #fx-view-set-general .fx-set-card, #fx-view-set-feixun .fx-set-card, #fx-view-set-moments .fx-set-card, #fx-view-set-forum .fx-set-card, #fx-view-set-bounty .fx-set-card, #fx-view-set-oracle .fx-set-card, #fx-view-api .fx-set-card { margin-top: 0; background: var(--fx-list-item-bg); border-color: var(--fx-border); }
@@ -55,7 +55,7 @@
 .cg-tabs-expand-btn svg { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .cg-char-tabs-shell.is-expanded .cg-tabs-expand-btn svg { transform: rotate(180deg); }
 .cg-char-tabs-shell.is-expanded #cg-char-tabs {
-  flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 188px;
+  flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; max-height: 188px;
 }
 
 /* 表情面板：顶部搜索框 + 底部横向拖拽 + 右侧向上展开分组浮层动画 */
@@ -96,7 +96,7 @@
 /* 向上展开的表情分组选择浮层 */
 .fx-emoji-up-drawer {
   position: absolute; left: 0; right: 0; bottom: 39px; top: 33px; background: var(--fx-bg); z-index: 5;
-  padding: 8px; overflow-y: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-content: start;
+  padding: 8px; overflow-y: auto; overscroll-behavior: contain; contain: layout style; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-content: start;
   opacity: 0; transform: translateY(14px) scale(0.97); transform-origin: bottom right; pointer-events: none; visibility: hidden;
   transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
 }
@@ -114,3 +114,8 @@
 .fx-emoji-up-chip img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; pointer-events: none; }
 .fx-emoji-up-chip i { font-size: 16px; line-height: 28px; color: #4a9eff; }
 .fx-emoji-up-chip span { width: 100%; font-size: calc(10.5px * var(--fx-font-scale, 1)); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (hover: none) and (pointer: coarse) {
+  .fx-icon-opt img { filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.32)); }
+  #fx-main-panel[data-theme="dark"] .fx-icon-opt img { filter: drop-shadow(0 1px 2.5px rgba(0, 0, 0, 0.55)); }
+}

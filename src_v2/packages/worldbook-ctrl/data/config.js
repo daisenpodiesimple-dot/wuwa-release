@@ -3,12 +3,15 @@
  * @description 世界书控制静态配置、配色表、分类映射与文案常量
  */
 
-import { getHostWindow } from '../../../shared/bridge/host.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
+import {
+  publishGlobalContract,
+  unpublishGlobalContract,
+} from '../../../shared/bridge/host.js';
 
 export const SWITCHER_CONFIG = {
   buttonName: '📚 世界书控制',
   storageKey: 'wuwa_wb_v4_0_settings',
-  scanDepth: 5,
   colors: {
     pro: '#48bb78',
     lite: '#4299e1',
@@ -21,7 +24,6 @@ export const SWITCHER_CONFIG = {
     border: '#2d3748',
     tabActive: '#2b6cb0',
     tabInactive: 'transparent',
-    floatBg: 'rgba(0, 0, 0, 0.55)',
     virgin: '#f687b3',
     nonVirgin: '#9f7aea',
   },
@@ -31,25 +33,14 @@ export const SWITCHER_CONFIG = {
  * 向全局及父窗口暴露 SWITCHER_CONFIG（契约已登记于 registry.js：供开场白环境自检与 R2 verifyToken 使用）
  */
 export function publishSwitcherConfig() {
-  globalThis.SWITCHER_CONFIG = SWITCHER_CONFIG;
-  if (typeof window !== 'undefined') {
-    window.SWITCHER_CONFIG = SWITCHER_CONFIG;
-  }
-  const hostWin = getHostWindow();
-  if (hostWin) {
-    try {
-      hostWin.SWITCHER_CONFIG = SWITCHER_CONFIG;
-    } catch {
-      // ignore cross-origin
-    }
-  }
-  if (typeof window !== 'undefined' && window.top) {
-    try {
-      window.top.SWITCHER_CONFIG = SWITCHER_CONFIG;
-    } catch {
-      // ignore cross-origin
-    }
-  }
+  publishGlobalContract(ALLOWED_GLOBAL_KEYS.SWITCHER_CONFIG, SWITCHER_CONFIG);
+}
+
+/**
+ * 卸载全局 SWITCHER_CONFIG 契约
+ */
+export function unpublishSwitcherConfig() {
+  unpublishGlobalContract(ALLOWED_GLOBAL_KEYS.SWITCHER_CONFIG, SWITCHER_CONFIG);
 }
 
 export const OTHER_ENTRIES_CONFIG = {

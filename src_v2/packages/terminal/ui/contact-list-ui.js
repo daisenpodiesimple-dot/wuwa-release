@@ -4,32 +4,15 @@
  */
 
 import { DisposableStore, asElement, escHtml } from '../../../shared/utils/dom.js';
-import {
-  FEIXUN_DB,
-  getDefaultAvatarBase64,
-} from '../data/feixun-db.js';
-import {
-  getJQ,
-  apiGetVariables,
-  apiInsertOrAssignVariables,
-} from '../core/host-env.js';
+import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
+import { getHostDoc, getJQ, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
 import { sharedQueue, uiHooks, uiState } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
-import {
-  getFeixunLogs,
-  getFeixunGroups,
-  getUnreadCounts,
-} from '../core/storage-config.js';
+import { getFeixunLogs, getFeixunGroups, getUnreadCounts } from '../core/storage-config.js';
 import { fxPreloadImages } from '../core/image-cache.js';
 import {
-  getCurrentGameTime,
-  fxParseGameTime,
-  getCurrentPlotWeight,
-  fxResolveAvatar,
-  fxResolveSignature,
-  getRoverStatus,
-  getDisplayName,
-  fxWashEmojiTags,
+  getCurrentGameTime, fxParseGameTime, getCurrentPlotWeight, fxResolveAvatar,
+  fxResolveSignature, getRoverStatus, getDisplayName, fxWashEmojiTags,
 } from '../core/time-quote.js';
 import { isCharContactUnlocked } from '../core/contact-unlock.js';
 import { switchSubView, updateCurrentTimeBarUI } from './shell-layout.js';
@@ -57,7 +40,134 @@ const MORE_BTN_SVG =
   '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 
 const contactMetaMap = new Map();
+const renderedContactCache = new Map();
+let renderedContactOrder = [];
 let cachedIsRoverPlayer = true;
+
+function getTypingState() {
+  const activeTask = sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0 ? sharedQueue.generationQueue[0] : null;
+  const TYPES = new Set(['private', 'proactive', 'group', 'poke']);
+  const typingKey = activeTask && !activeTask._cancelled && TYPES.has(activeTask.type) ? activeTask.charKey || '' : '';
+  const typingSpeaker = activeTask?.type === 'group' ? activeTask.payload?.currentSpeaker || '' : activeTask?.type === 'poke' ? activeTask.payload?.targetName || '' : '';
+  return { typingKey, typingSpeaker };
+}
+
+function buildContactRowInfo(c, { unreadCounts, typingKey, typingSpeaker, nowParsed, allLogs }) {
+  const logs = allLogs[c.key] || [];
+  let latestTime = 0, latestTimeText = '', latestMsg = '';
+  if (logs.length > 0) {
+    const lastLog = logs[logs.length - 1];
+    latestTime = lastLog.timestamp || 0;
+    latestTimeText = formatContactTime(lastLog.gameTime, nowParsed);
+    if (lastLog.type === 'poke') latestMsg = String(lastLog.content || '').trim();
+    else if (lastLog.type === 'proactive_error') latestMsg = '[通讯传输失败，点击重试]';
+    else latestMsg = (c.isGroup ? (lastLog.isUser ? '我: ' : `${getDisplayName(lastLog.senderName)}: `) : '') + formatPreviewContent(lastLog.content);
+  }
+  const rawDisplayName = getDisplayName(c.key);
+  const avatarUrl = fxResolveAvatar(c.key) || getDefaultAvatarBase64();
+  const memberCount = c.isGroup ? (c.data?.members || []).length : 0;
+  const rawSig = c.isGroup ? `${memberCount} 位成员` : fxResolveSignature(c.key) || c.data?.signature || '';
+  const badgeCount = unreadCounts[c.key] || 0;
+  const isTyping = typingKey === c.key;
+  const typingLabel = isTyping ? (c.isGroup && typingSpeaker ? `${getDisplayName(typingSpeaker)} 正在输入...` : '正在输入...') : '';
+  let previewClass = 'fx-ci-preview', previewText = '';
+  if (isTyping) previewText = typingLabel;
+  else if (logs.length > 0 && latestMsg) { previewClass += ' is-msg'; previewText = latestMsg; }
+  else { previewClass += ' is-sign'; previewText = rawSig; }
+  const structSig = `${c.isUnlocked ? 1 : 0}|${c.isPinned ? 1 : 0}|${c.isBottom ? 1 : 0}|${c.isForced ? 1 : 0}|${c.isCustom ? 1 : 0}`;
+  const sig = `${structSig}|${badgeCount}|${isTyping ? 1 : 0}|${typingLabel}|${latestTimeText}|${previewClass}|${previewText}|${avatarUrl}|${rawDisplayName}`;
+  return { ...c, latestTime, latestTimeText, latestMsg, hasLogs: logs.length > 0, rawDisplayName, avatarUrl, badgeCount, isTyping, typingLabel, previewClass, previewText, structSig, sig };
+}
+
+function buildContactRowHtml(c) {
+  const rowCls = ['fx-contact-item', !c.isUnlocked ? 'fx-locked' : '', c.isPinned && c.isUnlocked ? 'is-pinned' : ''].filter(Boolean).join(' ');
+  const badgeHtml = c.badgeCount > 0 ? `<span class="fx-unread-badge">${c.badgeCount > 99 ? '99+' : c.badgeCount}</span>` : '';
+  const timeHtml = c.latestTimeText ? `<span class="fx-ci-time">${escHtml(c.latestTimeText)}</span>` : '';
+  const prevHtml = c.isTyping ? `<span class="fx-ci-typing">${escHtml(c.typingLabel)}</span>` : escHtml(c.previewText);
+  const stateIco = c.isUnlocked ? (c.isPinned ? PIN_ICO_SVG : c.isBottom ? BOTTOM_ICO_SVG : '') : '';
+  const moreBtn = c.isUnlocked || c.isCustom ? `<button type="button" class="fx-ci-more-btn" data-char="${escHtml(c.key)}" title="${c.isGroup ? '群聊管理' : '角色资料'}" aria-label="${c.isGroup ? '群聊管理' : '角色资料'}">${MORE_BTN_SVG}</button>` : '';
+  return `<div class="${rowCls}" data-char="${escHtml(c.key)}"><div class="fx-ci-avatar-wrap${c.isTyping ? ' is-typing' : ''}"><img src="${escHtml(c.avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" data-avatar-fallback="${escHtml(c.rawDisplayName.slice(0, 1))}" data-avatar-fallback-class="fx-avatar-list fx-avatar-fallback" loading="lazy" decoding="async" alt="">${badgeHtml}${!c.isUnlocked ? LOCK_BADGE_SVG : ''}</div><div class="fx-ci-body"><div class="fx-ci-top"><div class="fx-ci-title-group"><span class="fx-contact-name">${escHtml(c.rawDisplayName)}</span>${c.isGroup ? GROUP_BADGE_SVG : ''}${c.isForced ? FORCED_FLAG_SVG : ''}</div>${timeHtml}</div><div class="fx-ci-bottom"><div class="${c.previewClass}">${prevHtml}</div><div class="fx-ci-meta-right">${stateIco}${moreBtn}</div></div></div></div>`;
+}
+
+function patchContactRowDom(rowEl, doc, info) {
+  if (!rowEl || !doc) return;
+  rowEl.className = ['fx-contact-item', !info.isUnlocked ? 'fx-locked' : '', info.isPinned && info.isUnlocked ? 'is-pinned' : ''].filter(Boolean).join(' ');
+  const avWrap = rowEl.querySelector('.fx-ci-avatar-wrap');
+  if (avWrap) {
+    avWrap.classList.toggle('is-typing', info.isTyping);
+    const img = avWrap.querySelector('.fx-avatar-list'), fb = info.rawDisplayName.slice(0, 1);
+    if (img) {
+      if (img.getAttribute('src') !== info.avatarUrl) img.setAttribute('src', info.avatarUrl);
+      if (img.getAttribute('data-avatar-fallback') !== fb) img.setAttribute('data-avatar-fallback', fb);
+    }
+    let badge = avWrap.querySelector('.fx-unread-badge');
+    if (info.badgeCount > 0) {
+      const txt = info.badgeCount > 99 ? '99+' : String(info.badgeCount);
+      if (!badge) {
+        badge = doc.createElement('span');
+        badge.className = 'fx-unread-badge';
+        const lockEl = avWrap.querySelector('.fx-ci-lock-badge');
+        if (lockEl && typeof avWrap.insertBefore === 'function') avWrap.insertBefore(badge, lockEl);
+        else avWrap.appendChild(badge);
+      }
+      if (badge.textContent !== txt) badge.textContent = txt;
+    } else if (badge) badge.remove();
+  }
+  const topEl = rowEl.querySelector('.fx-ci-top');
+  if (topEl) {
+    const nameEl = topEl.querySelector('.fx-contact-name');
+    if (nameEl && nameEl.textContent !== info.rawDisplayName) nameEl.textContent = info.rawDisplayName;
+    let timeEl = topEl.querySelector('.fx-ci-time');
+    if (info.latestTimeText) {
+      if (!timeEl) { timeEl = doc.createElement('span'); timeEl.className = 'fx-ci-time'; topEl.appendChild(timeEl); }
+      if (timeEl.textContent !== info.latestTimeText) timeEl.textContent = info.latestTimeText;
+    } else if (timeEl) timeEl.remove();
+  }
+  const prevEl = rowEl.querySelector('.fx-ci-preview');
+  if (prevEl) {
+    prevEl.className = info.previewClass;
+    if (info.isTyping) prevEl.innerHTML = `<span class="fx-ci-typing">${escHtml(info.typingLabel)}</span>`;
+    else prevEl.textContent = info.previewText;
+  }
+}
+
+function syncCachedContactRow(cached, containerEl, doc, p$, info) {
+  if (cached.structSig === info.structSig) { patchContactRowDom(cached.rowEl, doc, info); cached.sig = info.sig; return; }
+  const html = buildContactRowHtml(info), t = doc.createElement('div');
+  t.innerHTML = html;
+  let nextRow = t.children?.[0] || null;
+  if (!nextRow && p$) { p$(t).html(html); nextRow = t.children?.[0] || null; }
+  if (nextRow) {
+    if (typeof cached.rowEl.replaceWith === 'function') cached.rowEl.replaceWith(nextRow);
+    else if (typeof containerEl?.insertBefore === 'function') { containerEl.insertBefore(nextRow, cached.rowEl); if (typeof cached.rowEl.remove === 'function') cached.rowEl.remove(); else containerEl.removeChild?.(cached.rowEl); }
+    else if (containerEl?.children && typeof containerEl.children.splice === 'function') { const i = Array.from(containerEl.children).indexOf(cached.rowEl); if (i >= 0) { nextRow.parentNode = containerEl; cached.rowEl.parentNode = null; containerEl.children.splice(i, 1, nextRow); } }
+    cached.rowEl = nextRow;
+  } else patchContactRowDom(cached.rowEl, doc, info);
+  cached.sig = info.sig;
+  cached.structSig = info.structSig;
+}
+
+export function patchContactRow(charKey) {
+  const [doc, cached] = [getHostDoc(), renderedContactCache.get(charKey)];
+  const containerEl = getJQ()?.('#fx-contact-container')[0];
+  if (!doc || !cached?.rowEl || (containerEl && cached.rowEl.parentNode !== containerEl)) return false;
+  const meta = contactMetaMap.get(charKey);
+  const allGroups = getFeixunGroups();
+  const isGroup = Boolean(meta?.isGroup || allGroups[charKey]);
+  const data = isGroup ? allGroups[charKey] : FEIXUN_DB.characters[charKey];
+  if (!data) return false;
+  const chatVars = apiGetVariables({ type: 'chat' }) || {};
+  const pinnedChars = Array.isArray(chatVars.fx_pinned_chars) ? chatVars.fx_pinned_chars : [];
+  const bottomChars = Array.isArray(chatVars.fx_bottom_chars) ? chatVars.fx_bottom_chars : [];
+  const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks : [];
+  const { typingKey, typingSpeaker } = getTypingState();
+  const info = buildContactRowInfo({
+    key: charKey, isGroup, data, isUnlocked: meta ? (meta.isUnlocked || forcedUnlocks.includes(charKey)) : true, isCustom: Boolean(meta?.isCustom),
+    isForced: forcedUnlocks.includes(charKey), isPinned: pinnedChars.includes(charKey), isBottom: bottomChars.includes(charKey),
+  }, { unreadCounts: getUnreadCounts(), typingKey, typingSpeaker, nowParsed: fxParseGameTime(getCurrentGameTime()), allLogs: getFeixunLogs() });
+  if (cached.sig !== info.sig) { if (meta) meta.displayName = info.rawDisplayName; syncCachedContactRow(cached, containerEl, doc, getJQ(), info); }
+  return true;
+}
 
 function formatContactTime(gameTimeStr, nowParsed) {
   const parsed = fxParseGameTime(gameTimeStr);
@@ -75,21 +185,15 @@ function formatContactTime(gameTimeStr, nowParsed) {
 function formatPreviewContent(rawText) {
   const mediaSummary = formatChatMediaSummary(rawText);
   if (mediaSummary) return mediaSummary;
-  return fxWashEmojiTags(rawText)
-    .replace(/\[表情[：:]\s*([^\]]+)\]/g, '[$1]')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return fxWashEmojiTags(rawText).replace(/\[表情[：:]\s*([^\]]+)\]/g, '[$1]').replace(/\s+/g, ' ').trim();
 }
 
 export function applyLiveAvatarSrc() {
   const p$ = getJQ();
   if (!p$) return;
   p$('#fx-contact-container .fx-avatar-list').each(function () {
-    const key = p$(this).attr('data-char');
-    const resolved = fxResolveAvatar(key);
-    if (resolved && p$(this).attr('src') !== resolved) {
-      p$(this).attr('src', resolved);
-    }
+    const resolved = fxResolveAvatar(p$(this).attr('data-char'));
+    if (resolved && p$(this).attr('src') !== resolved) p$(this).attr('src', resolved);
   });
 }
 
@@ -101,9 +205,10 @@ export async function renderContactList() {
 }
 
 export function buildContactList() {
-  const p$ = getJQ();
+  const [p$, doc] = [getJQ(), getHostDoc()];
   if (!p$) return;
-  const $list = p$('#fx-contact-container').empty();
+  const $list = p$('#fx-contact-container');
+  const containerEl = $list[0];
   contactMetaMap.clear();
 
   const currentPlotWeight = getCurrentPlotWeight();
@@ -113,13 +218,12 @@ export function buildContactList() {
   cachedIsRoverPlayer = isRoverPlayer;
 
   const chatVars = apiGetVariables({ type: 'chat' }) || {};
-  const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
-  const pinnedChars = Array.isArray(chatVars.fx_pinned_chars) ? chatVars.fx_pinned_chars.slice() : [];
-  const bottomChars = Array.isArray(chatVars.fx_bottom_chars) ? chatVars.fx_bottom_chars.slice() : [];
+  const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks : [];
+  const pinnedChars = Array.isArray(chatVars.fx_pinned_chars) ? chatVars.fx_pinned_chars : [];
+  const bottomChars = Array.isArray(chatVars.fx_bottom_chars) ? chatVars.fx_bottom_chars : [];
   const unreadCounts = getUnreadCounts();
-  const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-  const cCustom = chatVars.fx_custom_chars || {};
-  const customCharKeys = Object.keys(Object.assign({}, gCustom, cCustom));
+  const customObj = Object.assign({}, apiGetVariables({ type: 'global' })?.fx_custom_chars || {}, chatVars.fx_custom_chars || {});
+  const customCharKeys = Object.keys(customObj);
   const customCharSet = new Set(customCharKeys);
 
   const searchTerm = String(p$('#fx-search-input').val() || '').toLowerCase();
@@ -127,160 +231,76 @@ export function buildContactList() {
   const allGroups = getFeixunGroups();
   const roverStatus = getRoverStatus();
   const nowParsed = fxParseGameTime(getCurrentGameTime());
-  const activeTask =
-    sharedQueue.isQueueRunning && sharedQueue.generationQueue.length > 0
-      ? sharedQueue.generationQueue[0]
-      : null;
-  const TYPING_TASK_TYPES = new Set(['private', 'proactive', 'group', 'poke']);
-  const typingKey =
-    activeTask && !activeTask._cancelled && TYPING_TASK_TYPES.has(activeTask.type)
-      ? activeTask.charKey || ''
-      : '';
-  const typingSpeaker =
-    activeTask?.type === 'group'
-      ? activeTask.payload?.currentSpeaker || ''
-      : activeTask?.type === 'poke'
-        ? activeTask.payload?.targetName || ''
-        : '';
+  const { typingKey, typingSpeaker } = getTypingState();
+  const rowCtx = { unreadCounts, typingKey, typingSpeaker, nowParsed, allLogs };
 
   let displayList = [];
   Object.entries(FEIXUN_DB.characters).forEach(([key, data]) => {
     if (key === '漂泊者（男）' || key === '漂泊者（女）') {
-      let ok = false;
-      if (roverStatus?.是否存在) {
-        if (roverStatus.性别 === '男' && key === '漂泊者（男）') ok = true;
-        if (roverStatus.性别 === '女' && key === '漂泊者（女）') ok = true;
-      }
+      const ok = Boolean(roverStatus?.是否存在 && ((roverStatus.性别 === '男' && key === '漂泊者（男）') || (roverStatus.性别 === '女' && key === '漂泊者（女）')));
       if (!ok) return;
     }
     const isUnlocked = isCharContactUnlocked(key, {
       data, mvuRoles, isRoverPlayer, plotWeight: currentPlotWeight,
       forcedUnlocks, customKeys: customCharKeys, allLogs, statData: mvuStat,
     });
-    displayList.push({
-      key, isGroup: false, data, isUnlocked,
-      isCustom: customCharSet.has(key),
-      isForced: forcedUnlocks.includes(key),
-      isPinned: pinnedChars.includes(key),
-      isBottom: bottomChars.includes(key),
-    });
+    displayList.push(buildContactRowInfo({
+      key, isGroup: false, data, isUnlocked, isCustom: customCharSet.has(key),
+      isForced: forcedUnlocks.includes(key), isPinned: pinnedChars.includes(key), isBottom: bottomChars.includes(key),
+    }, rowCtx));
   });
 
   Object.entries(allGroups).forEach(([key, groupData]) => {
-    displayList.push({
+    displayList.push(buildContactRowInfo({
       key, isGroup: true, data: groupData, isUnlocked: true, isCustom: false, isForced: false,
       isPinned: pinnedChars.includes(key), isBottom: bottomChars.includes(key),
-    });
-  });
-
-  displayList = displayList.map((c) => {
-    const logs = allLogs[c.key] || [];
-    c.latestTime = 0; c.latestTimeText = ''; c.latestMsg = ''; c.hasLogs = logs.length > 0;
-    if (logs.length > 0) {
-      const lastLog = logs[logs.length - 1];
-      c.latestTime = lastLog.timestamp || 0;
-      c.latestTimeText = formatContactTime(lastLog.gameTime, nowParsed);
-      if (lastLog.type === 'poke') {
-        c.latestMsg = String(lastLog.content || '').trim();
-      } else if (lastLog.type === 'proactive_error') {
-        c.latestMsg = '[通讯传输失败，点击重试]';
-      } else {
-        const prefix = c.isGroup ? (lastLog.isUser ? '我: ' : `${getDisplayName(lastLog.senderName)}: `) : '';
-        c.latestMsg = prefix + formatPreviewContent(lastLog.content);
-      }
-    }
-    return c;
+    }, rowCtx));
   });
 
   if (searchTerm) {
-    displayList = displayList.filter(
-      (c) =>
-        getDisplayName(c.key).toLowerCase().includes(searchTerm) ||
-        String(c.key).toLowerCase().includes(searchTerm)
-    );
+    displayList = displayList.filter((c) => getDisplayName(c.key).toLowerCase().includes(searchTerm) || String(c.key).toLowerCase().includes(searchTerm));
   }
 
   displayList.sort((a, b) => {
-    const aUnread = unreadCounts[a.key] || 0;
-    const bUnread = unreadCounts[b.key] || 0;
-    if (aUnread > 0 || bUnread > 0) {
-      if (aUnread > 0 && bUnread === 0) return -1;
-      if (bUnread > 0 && aUnread === 0) return 1;
-    }
-    const aBot = a.isBottom && a.isUnlocked;
-    const bBot = b.isBottom && b.isUnlocked;
-    if (aBot !== bBot) return aBot ? 1 : -1;
-    const aPin = a.isPinned && a.isUnlocked;
-    const bPin = b.isPinned && b.isUnlocked;
-    if (aPin !== bPin) return aPin ? -1 : 1;
+    const aU = unreadCounts[a.key] || 0, bU = unreadCounts[b.key] || 0;
+    if ((aU > 0) !== (bU > 0)) return aU > 0 ? -1 : 1;
+    const aB = a.isBottom && a.isUnlocked, bB = b.isBottom && b.isUnlocked;
+    if (aB !== bB) return aB ? 1 : -1;
+    const aP = a.isPinned && a.isUnlocked, bP = b.isPinned && b.isUnlocked;
+    if (aP !== bP) return aP ? -1 : 1;
     if (a.isUnlocked !== b.isUnlocked) return a.isUnlocked ? -1 : 1;
     if (!a.isUnlocked) return (b.data.plotWeight || 0) - (a.data.plotWeight || 0);
     if (a.latestTime || b.latestTime) return (b.latestTime || 0) - (a.latestTime || 0);
     return (b.data.plotWeight || 0) - (a.data.plotWeight || 0);
   });
 
-  const rowsHtml = [];
   displayList.forEach((c) => {
-    const rawDisplayName = getDisplayName(c.key);
-    const displayName = escHtml(rawDisplayName);
-    const avatarUrl = fxResolveAvatar(c.key) || getDefaultAvatarBase64();
-    const memberCount = c.isGroup ? (c.data.members || []).length : 0;
-    const rawSig = c.isGroup ? `${memberCount} 位成员` : fxResolveSignature(c.key) || c.data.signature || '';
-    const badgeCount = unreadCounts[c.key] || 0;
-    const isTyping = typingKey === c.key;
-
-    contactMetaMap.set(c.key, {
-      key: c.key, displayName: rawDisplayName, isGroup: c.isGroup, isUnlocked: c.isUnlocked, isCustom: Boolean(c.isCustom),
-    });
-
-    const rowClasses = ['fx-contact-item'];
-    if (!c.isUnlocked) rowClasses.push('fx-locked');
-    if (c.isPinned && c.isUnlocked) rowClasses.push('is-pinned');
-    const badgeHtml = badgeCount > 0 ? `<span class="fx-unread-badge">${badgeCount > 99 ? '99+' : badgeCount}</span>` : '';
-    const lockHtml = !c.isUnlocked ? LOCK_BADGE_SVG : '';
-    const groupHtml = c.isGroup ? GROUP_BADGE_SVG : '';
-    const forcedHtml = c.isForced ? FORCED_FLAG_SVG : '';
-    const timeHtml = c.latestTimeText ? `<span class="fx-ci-time">${escHtml(c.latestTimeText)}</span>` : '';
-
-    let previewClass = 'fx-ci-preview';
-    let previewHtml = '';
-    if (isTyping) {
-      const typingLabel =
-        c.isGroup && typingSpeaker
-          ? `${escHtml(getDisplayName(typingSpeaker))} 正在输入...`
-          : '正在输入...';
-      previewHtml = `<span class="fx-ci-typing">${typingLabel}</span>`;
-    } else if (c.hasLogs && c.latestMsg) {
-      previewClass += ' is-msg';
-      previewHtml = escHtml(c.latestMsg);
-    } else {
-      previewClass += ' is-sign';
-      previewHtml = escHtml(rawSig);
-    }
-
-    const stateIcoHtml = c.isUnlocked ? (c.isPinned ? PIN_ICO_SVG : c.isBottom ? BOTTOM_ICO_SVG : '') : '';
-    const moreBtnHtml = c.isUnlocked || c.isCustom
-      ? `<button type="button" class="fx-ci-more-btn" data-char="${escHtml(c.key)}" title="${c.isGroup ? '群聊管理' : '角色资料'}" aria-label="${c.isGroup ? '群聊管理' : '角色资料'}">${MORE_BTN_SVG}</button>`
-      : '';
-
-    rowsHtml.push(`
-      <div class="${rowClasses.join(' ')}" data-char="${escHtml(c.key)}">
-        <div class="fx-ci-avatar-wrap${isTyping ? ' is-typing' : ''}">
-          <img src="${escHtml(avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" data-avatar-fallback="${escHtml(rawDisplayName.slice(0, 1))}" data-avatar-fallback-class="fx-avatar-list fx-avatar-fallback" alt="">
-          ${badgeHtml}${lockHtml}
-        </div>
-        <div class="fx-ci-body">
-          <div class="fx-ci-top">
-            <div class="fx-ci-title-group"><span class="fx-contact-name">${displayName}</span>${groupHtml}${forcedHtml}</div>
-            ${timeHtml}
-          </div>
-          <div class="fx-ci-bottom"><div class="${previewClass}">${previewHtml}</div><div class="fx-ci-meta-right">${stateIcoHtml}${moreBtnHtml}</div></div>
-        </div>
-      </div>
-    `);
+    contactMetaMap.set(c.key, { key: c.key, displayName: c.rawDisplayName, isGroup: c.isGroup, isUnlocked: c.isUnlocked, isCustom: Boolean(c.isCustom) });
   });
 
-  $list.html(rowsHtml.join(''));
+  const canIncremental = Boolean(
+    doc && containerEl && containerEl.children?.length === displayList.length &&
+    renderedContactOrder.length === displayList.length && displayList.every((c) => renderedContactCache.has(c.key))
+  );
+  const sameOrder = canIncremental && displayList.every((c, i) => renderedContactOrder[i] === c.key);
+  if (sameOrder || (canIncremental && typeof containerEl.insertBefore === 'function')) {
+    displayList.forEach((c, idx) => {
+      const cached = renderedContactCache.get(c.key);
+      if (cached.sig !== c.sig) syncCachedContactRow(cached, containerEl, doc, p$, c);
+      if (!sameOrder && containerEl.children[idx] !== cached.rowEl) containerEl.insertBefore(cached.rowEl, containerEl.children[idx] || null);
+    });
+    renderedContactOrder = displayList.map((c) => c.key);
+    return;
+  }
+
+  renderedContactCache.clear();
+  renderedContactOrder = displayList.map((c) => c.key);
+  $list.empty().html(displayList.map(buildContactRowHtml).join(''));
+  if (containerEl?.children) {
+    displayList.forEach((c, idx) => {
+      if (containerEl.children[idx]) renderedContactCache.set(c.key, { rowEl: containerEl.children[idx], sig: c.sig, structSig: c.structSig });
+    });
+  }
 }
 
 export function bindContactAndAddCharEvents(disposables = null) {
@@ -290,6 +310,7 @@ export function bindContactAndAddCharEvents(disposables = null) {
   contactListStore?.dispose();
   const store = new DisposableStore();
   contactListStore = store;
+  store.add(() => { renderedContactCache.clear(); renderedContactOrder = []; });
   registerRuntimeResettable('terminal:contact-list', () => contactListStore?.dispose(), { scope: 'teardown' });
   if (disposables?.add) disposables.add(() => store.dispose());
 
@@ -323,11 +344,7 @@ export function bindContactAndAddCharEvents(disposables = null) {
             ? `「${dName}」尚未达到剧情解锁进度。\n\n正常解锁方式：推进主线剧情，或在正文中向对方询问/交换联系方式即可解锁。\n\n⚠️ 强制提前解锁可能导致角色对话与当前剧情脱节或提前剧透。确定要强行解锁吗？`
             : `尚未获得「${dName}」的飞讯联系方式。\n\n正常解锁方式：在正文中向对方询问或交换联系方式即可自动解锁。\n\n⚠️ 强制提前解锁可能导致对方在飞讯中还不认识你或引发剧情逻辑错位。确定要强行解锁吗？`;
         const confirmed = await confirmDialog({
-          title: '提前解锁联系人',
-          message: warnMsg,
-          confirmText: '解锁',
-          cancelText: '取消',
-          disposables: store,
+          title: '提前解锁联系人', message: warnMsg, confirmText: '解锁', cancelText: '取消', disposables: store,
         });
         if (confirmed) {
           const chatVars = apiGetVariables({ type: 'chat' }) || {};
@@ -346,12 +363,8 @@ export function bindContactAndAddCharEvents(disposables = null) {
   }
 
   bindToggleSearchBar({
-    btnSel: '#fx-header-search-btn',
-    barSel: '#fx-list-search-bar',
-    inputSel: '#fx-search-input',
-    clearSel: '#fx-search-clear',
-    focusDelay: 40,
-    onSearch: () => buildContactList(),
+    btnSel: '#fx-header-search-btn', barSel: '#fx-list-search-bar', inputSel: '#fx-search-input', clearSel: '#fx-search-clear',
+    focusDelay: 40, debounceMs: 150, disposables: store, onSearch: () => buildContactList(),
   });
 
   bindAddCharEvents(renderContactList, store);

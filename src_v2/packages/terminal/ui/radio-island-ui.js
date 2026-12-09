@@ -1,9 +1,9 @@
 /**
  * @file radio-island-ui.js
- * @description 鸣潮先约电台灵动岛 UI（74x20 状态栏迷你胶囊 / 自适应宽度弹性展开，纯 CSS 波形 0 JS rAF，整数秒脏检查）
+ * @description 鸣潮先约电台灵动岛 UI（纯合成展开收起、面板可见性门控 0 空转、transitionend 读写分离跑马灯）
  */
 
-import { getHostDoc } from '../core/host-env.js';
+import { getHostDoc, getHostWin } from '../core/host-env.js';
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getDefaultOverlayStack } from './kit/overlay-stack.js';
 import { createToastController } from './kit/toast.js';
@@ -17,41 +17,60 @@ const UI_ICONS = {
   spinner: '<span class="btn-spinner" aria-hidden="true"></span>',
 };
 
+function scheduleNextFrame(cb) {
+  const hw = getHostWin();
+  const raf = typeof hw?.requestAnimationFrame === 'function' ? hw.requestAnimationFrame.bind(hw) : globalThis.requestAnimationFrame?.bind?.(globalThis);
+  const caf = typeof hw?.cancelAnimationFrame === 'function' ? hw.cancelAnimationFrame.bind(hw) : globalThis.cancelAnimationFrame?.bind?.(globalThis);
+  if (raf) { const id = raf(cb); return () => caf?.(id); }
+  const id = setTimeout(cb, 16);
+  return () => clearTimeout(id);
+}
+
+function probeMarqueeSeparated(el, str, cancelMap, shouldApply) {
+  if (!el) return;
+  cancelMap.get(el)?.();
+  cancelMap.set(el, scheduleNextFrame(() => {
+    if (shouldApply && !shouldApply()) { cancelMap.delete(el); return; }
+    const [cw, sw] = [el.clientWidth, el.scrollWidth];
+    if (!cw || sw <= cw + 4) { cancelMap.delete(el); return; }
+    const [dist, dur] = [sw + 44, Math.max(8, Math.round((sw + 44) / 24))];
+    cancelMap.set(el, scheduleNextFrame(() => {
+      cancelMap.delete(el);
+      if ((shouldApply && !shouldApply()) || (el.dataset && el.dataset.fxMarqueeStr !== str)) return;
+      const safe = escHtml(str);
+      el.classList.add('is-marquee');
+      el.style.setProperty('--marquee-dist', `-${dist}px`);
+      el.style.setProperty('--marquee-dur', `${dur}s`);
+      el.innerHTML = `<span class="marquee-track"><span class="marquee-item">${safe}</span><span class="marquee-gap"></span><span class="marquee-item" aria-hidden="true">${safe}</span></span>`;
+    }));
+  }));
+}
+
 export function createRadioUiKit() {
   const getStarSvg = (active) => (active ? UI_ICONS.starFilled : UI_ICONS.starOutline);
+  const [bloomCancels, marqueeCancels] = [new WeakMap(), new WeakMap()];
   return {
-    ICONS: UI_ICONS,
-    getStarSvg,
+    ICONS: UI_ICONS, getStarSvg,
     setPlayBtn(btn, isPlaying, isLoading) {
       if (!btn) return;
       btn.classList.toggle('is-loading-spinner', Boolean(isLoading));
       btn.innerHTML = isLoading ? UI_ICONS.spinner : (isPlaying ? UI_ICONS.pause : UI_ICONS.play);
     },
-    setStarBtn(btn, favorited) {
-      if (!btn) return;
-      btn.classList.toggle('favorited', Boolean(favorited));
-      btn.innerHTML = getStarSvg(favorited);
-    },
+    setStarBtn(btn, favorited) { if (btn) { btn.classList.toggle('favorited', Boolean(favorited)); btn.innerHTML = getStarSvg(favorited); } },
     triggerBloom(el) {
       if (!el) return;
+      bloomCancels.get(el)?.();
       el.classList.remove('glass-bloom');
-      void el.offsetWidth;
-      el.classList.add('glass-bloom');
+      bloomCancels.set(el, scheduleNextFrame(() => { bloomCancels.delete(el); el.classList.add('glass-bloom'); }));
     },
     setMarqueeText(el, text) {
       if (!el) return;
+      marqueeCancels.get(el)?.();
       const str = String(text || '');
-      el.classList.remove('is-marquee');
-      el.style.removeProperty('--marquee-dist');
-      el.style.removeProperty('--marquee-dur');
+      el.classList.remove('is-marquee'); el.style.removeProperty('--marquee-dist'); el.style.removeProperty('--marquee-dur');
       el.textContent = str;
-      if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 4) return;
-      const dist = el.scrollWidth + 44;
-      const safe = escHtml(str);
-      el.classList.add('is-marquee');
-      el.style.setProperty('--marquee-dist', `-${dist}px`);
-      el.style.setProperty('--marquee-dur', `${Math.max(8, Math.round(dist / 24))}s`);
-      el.innerHTML = `<span class="marquee-track"><span class="marquee-item">${safe}</span><span class="marquee-gap"></span><span class="marquee-item" aria-hidden="true">${safe}</span></span>`;
+      if (el.dataset) el.dataset.fxMarqueeStr = str;
+      probeMarqueeSeparated(el, str, marqueeCancels);
     },
   };
 }
@@ -70,144 +89,194 @@ export function createRadioIslandUI({ islandRootEl, hostPanelEl, audio, utils, u
   const backdropEl = g('islandBackdrop');
   const expandedViewEl = islandEl?.querySelector('.island-expanded-view') || null;
   const [miniCoverEl, compactWaveEl, expandedWaveEl, expCoverEl, expCoverBtnEl, expMetaEl, expTitleEl, expArtistEl, openAppBtnEl] = [
-    g('islandMiniCover'), g('islandCompactWave'), g('islandExpandedWave'),
-    g('islandExpCover'), g('islandExpCoverBtn'), g('islandExpMeta'), g('islandExpTitle'), g('islandExpArtist'), g('islandOpenAppBtn'),
-  ];
+    'islandMiniCover', 'islandCompactWave', 'islandExpandedWave', 'islandExpCover', 'islandExpCoverBtn',
+    'islandExpMeta', 'islandExpTitle', 'islandExpArtist', 'islandOpenAppBtn',
+  ].map(g);
   const [lyricRowEl, lyricTextEl, timeCurEl, timeTotEl, progressTrackEl, progressBufEl, progressFillEl, favBtnEl, prevBtnEl, playBtnEl, nextBtnEl] = [
-    g('islandLyricRow'), g('islandLyricText'), g('islandTimeCur'), g('islandTimeTot'),
-    g('islandProgressTrack'), g('islandProgressBuffered'), g('islandProgressFill'),
-    g('islandFavBtn'), g('islandPrevBtn'), g('islandPlayBtn'), g('islandNextBtn'),
-  ];
+    'islandLyricRow', 'islandLyricText', 'islandTimeCur', 'islandTimeTot', 'islandProgressTrack',
+    'islandProgressBuffered', 'islandProgressFill', 'islandFavBtn', 'islandPrevBtn', 'islandPlayBtn', 'islandNextBtn',
+  ].map(g);
 
-  let state = 'idle', enabled = initialEnabled !== false, appOpen = false, hasActivePlayback = false;
-  let showRemaining = false, isScrubbing = false, destroyed = false, currentTitle = '先约电台';
-  const timers = new Map();
-  const clearTimer = (key) => { const id = timers.get(key); if (id) { clearTimeout(id); timers.delete(key); } };
-  const scheduleTimer = (key, fn, delayMs) => { clearTimer(key); timers.set(key, setTimeout(() => { timers.delete(key); fn(); }, delayMs)); };
-  store.add(() => { for (const id of timers.values()) clearTimeout(id); timers.clear(); });
+  let [state, enabled, appOpen, hasActivePlayback, panelVisible] = ['idle', initialEnabled !== false, false, false, true];
+  let [showRemaining, isScrubbing, destroyed, currentTitle, expandedAt] = [false, false, false, '先约电台', 0];
+  let [absorbTimer, marqueeTimer, absorbCancel, swipeFbCancel, marqueeTransStop] = [0, 0, null, null, null];
+  const titleProbeMap = new WeakMap();
+  const cancelMarqueeProbe = () => {
+    if (marqueeTimer) { clearTimeout(marqueeTimer); marqueeTimer = 0; }
+    marqueeTransStop?.(); marqueeTransStop = null;
+    if (expTitleEl) { titleProbeMap.get(expTitleEl)?.(); titleProbeMap.delete(expTitleEl); }
+  };
+  store.add(() => {
+    if (absorbTimer) { clearTimeout(absorbTimer); absorbTimer = 0; }
+    cancelMarqueeProbe();
+    absorbCancel?.(); absorbCancel = null;
+    swipeFbCancel?.(); swipeFbCancel = null;
+  });
 
-  let lastCurWhole = -1, lastDurWhole = -1, lastShowRemaining = false, lastRatioKey = -1, lastBufKey = -1, lastLyricStr = '';
+  let [lastCurWhole, lastDurWhole, lastShowRemaining, lastRatioKey, lastBufKey, lastLyricStr] = [-1, -1, false, -1, -1, ''];
+  let [latestCurSec, latestDurSec, hasLatestProgress, latestBufferRatio, hasLatestBuffer, latestLyricText] = [0, 0, false, 0, false, ''];
+  let [pendingTrackSync, pendingFavorited, renderedTitle] = [null, null, '先约电台'];
+  const canWriteExpandedDom = () => !destroyed && panelVisible && state === 'expanded';
 
+  function applyWavePaused(waveEl, nextPaused, visibleNow) {
+    if (!waveEl) return;
+    const wasPaused = waveEl.classList.contains('paused');
+    if (wasPaused === nextPaused) return;
+    if (nextPaused && visibleNow) {
+      const hw = getHostWin() || globalThis;
+      const bars = waveEl.querySelectorAll?.('.waveform-bar');
+      const snaps = bars ? Array.from(bars, (b) => [b, hw.getComputedStyle?.(b)?.transform || '']) : [];
+      waveEl.classList.add('paused');
+      snaps.forEach(([b, tf]) => { if (tf && tf !== 'none' && typeof b.animate === 'function') { try { b.animate([{ transform: tf, opacity: 1 }, { transform: 'scaleY(0.18)', opacity: 0.52 }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }); } catch {} } });
+      return;
+    }
+    waveEl.classList.toggle('paused', nextPaused);
+  }
   function syncWaveState() {
-    const playing = !destroyed && audio.isPlaying && !doc?.hidden;
-    compactWaveEl?.classList.toggle('paused', !(playing && state === 'compact'));
-    expandedWaveEl?.classList.toggle('paused', !(playing && state === 'expanded'));
+    const playing = !destroyed && panelVisible && audio.isPlaying && !doc?.hidden;
+    applyWavePaused(compactWaveEl, !(playing && state === 'compact'), panelVisible && state === 'compact');
+    applyWavePaused(expandedWaveEl, !(playing && state === 'expanded'), panelVisible && state === 'expanded');
   }
 
   function triggerAbsorb() {
-    if (!enabled || !islandEl || state !== 'compact') return;
-    clearTimer('absorb');
+    if (!enabled || !panelVisible || !islandEl || state !== 'compact') return;
+    if (absorbTimer) { clearTimeout(absorbTimer); absorbTimer = 0; }
+    absorbCancel?.(); absorbCancel = null;
     islandEl.classList.remove('island-absorb');
-    void islandEl.offsetWidth;
-    islandEl.classList.add('island-absorb');
-    scheduleTimer('absorb', () => islandEl?.classList.remove('island-absorb'), 590);
+    absorbCancel = scheduleNextFrame(() => {
+      absorbCancel = null;
+      if (destroyed || !panelVisible || state !== 'compact') return;
+      islandEl?.classList?.add('island-absorb');
+      absorbTimer = setTimeout(() => { absorbTimer = 0; islandEl?.classList?.remove('island-absorb'); }, 560);
+    });
   }
 
-  function syncExpandedTitleMarquee() {
+  function resetTitleMarqueeDom() {
+    cancelMarqueeProbe();
     if (!expTitleEl) return;
-    if (state === 'expanded') { uiKit.setMarqueeText(expTitleEl, currentTitle); return; }
-    expTitleEl.classList.remove('is-marquee');
-    expTitleEl.style.removeProperty('--marquee-dist');
-    expTitleEl.style.removeProperty('--marquee-dur');
-    expTitleEl.textContent = currentTitle;
+    if (expTitleEl.classList.contains('is-marquee')) {
+      expTitleEl.classList.remove('is-marquee');
+      expTitleEl.style.removeProperty('--marquee-dist');
+      expTitleEl.style.removeProperty('--marquee-dur');
+      renderedTitle = '';
+    }
+    if (renderedTitle !== currentTitle) {
+      renderedTitle = currentTitle;
+      expTitleEl.textContent = currentTitle;
+      if (expTitleEl.dataset) expTitleEl.dataset.fxMarqueeStr = currentTitle;
+    }
+  }
+
+  function scheduleExpandedTitleMarquee({ immediate = false } = {}) {
+    resetTitleMarqueeDom();
+    if (!canWriteExpandedDom() || !expTitleEl) return;
+    const titleSnap = currentTitle;
+    const runProbe = () => {
+      cancelMarqueeProbe();
+      probeMarqueeSeparated(expTitleEl, titleSnap, titleProbeMap, () => canWriteExpandedDom() && currentTitle === titleSnap);
+    };
+    if (immediate) { runProbe(); return; }
+    if (expandedViewEl?.addEventListener) {
+      const onEnd = (e) => { if (e.target === expandedViewEl && (!e.propertyName || e.propertyName === 'transform')) runProbe(); };
+      expandedViewEl.addEventListener('transitionend', onEnd);
+      marqueeTransStop = () => expandedViewEl.removeEventListener('transitionend', onEnd);
+    }
+    marqueeTimer = setTimeout(() => { marqueeTimer = 0; runProbe(); }, 420);
   }
 
   function syncExpandedWidth() {
-    if (!islandEl) return;
+    if (!islandEl || !panelVisible) return;
     const panelW = hostPanelEl?.clientWidth || hostPanelEl?.getBoundingClientRect?.().width || islandRootEl?.clientWidth || 360;
-    const expW = Math.min(340, Math.max(240, Math.round(panelW - 20)));
-    islandEl.style.setProperty('--island-exp-w', `${expW}px`);
+    islandEl.style.setProperty('--island-exp-w', `${Math.min(340, Math.max(240, Math.round(panelW - 20)))}px`);
   }
 
-  function collapseFromOverlay() {
-    if (!destroyed && state === 'expanded') {
-      setState(enabled && hasActivePlayback && !appOpen ? 'compact' : 'idle');
-    }
+  function applyLyricDom(text) {
+    if (!islandEl || !lyricTextEl || text === lastLyricStr) return;
+    lastLyricStr = text;
+    islandEl.classList.toggle('has-lyric', Boolean(text));
+    lyricTextEl.textContent = text;
   }
+
+  function syncExpandedLatestState() {
+    if (!canWriteExpandedDom()) return;
+    [lastRatioKey, lastCurWhole, lastDurWhole, lastBufKey] = [-1, -1, -1, -1];
+    const [la, hasBuf] = [audio?.audio, typeof audio?.bufferedRatio === 'number'];
+    const curSec = la ? (la.currentTime || 0) : (typeof audio?.currentTime === 'number' ? audio.currentTime : (hasLatestProgress ? latestCurSec : 0));
+    const durSec = la ? (la.duration || 0) : (typeof audio?.duration === 'number' ? audio.duration : (hasLatestProgress ? latestDurSec : 0));
+    updateProgress(curSec, durSec);
+    if (hasBuf || hasLatestBuffer) updateBuffer(hasBuf ? audio.bufferedRatio : latestBufferRatio);
+    applyLyricDom(latestLyricText);
+  }
+  const collapseFromOverlay = () => { if (!destroyed && state === 'expanded') setState(enabled && hasActivePlayback && !appOpen ? 'compact' : 'idle'); };
 
   function setState(nextState) {
     const normalized = enabled && (nextState === 'compact' || nextState === 'expanded') ? nextState : 'idle';
     if (state === normalized) return;
     const prevState = state;
     state = normalized;
-    clearTimer('marquee');
-    if (normalized === 'expanded') syncExpandedWidth();
-    if (islandEl) {
-      islandEl.classList.remove('state-idle', 'state-compact', 'state-expanded');
-      islandEl.classList.add(`state-${normalized}`);
-    }
+    cancelMarqueeProbe();
+    if (normalized === 'expanded') { expandedAt = performance.now(); islandEl?.classList?.remove('is-instant'); syncExpandedWidth(); }
+    if (islandEl) { islandEl.classList.remove('state-idle', 'state-compact', 'state-expanded'); islandEl.classList.add(`state-${normalized}`); }
     backdropEl?.classList.toggle('visible', normalized === 'expanded');
     hostPanelEl?.classList.toggle('island-compact', normalized === 'compact');
     hostPanelEl?.classList.toggle('island-expanded', normalized === 'expanded');
-    if (normalized === 'expanded') scheduleTimer('marquee', syncExpandedTitleMarquee, 340);
-    else syncExpandedTitleMarquee();
+    if (normalized === 'expanded') { syncExpandedLatestState(); scheduleExpandedTitleMarquee(); }
+    else if (panelVisible) resetTitleMarqueeDom();
     syncWaveState();
-    if (prevState !== 'expanded' && normalized === 'expanded' && islandEl) {
-      stack.push({
-        id: 'dynamic-island',
-        el: islandEl,
-        kind: 'popover',
-        layer: 'island',
-        blocking: true,
-        dismissible: true,
-        closeOnBackdrop: true,
-        removeOnClose: false,
-        openClass: false,
-        onClose: collapseFromOverlay,
-      });
-    } else if (prevState === 'expanded' && normalized !== 'expanded') {
-      stack.close('dynamic-island', { reason: 'collapse', restoreFocus: false, immediate: true });
-    }
+    if (prevState !== 'expanded' && normalized === 'expanded' && islandEl) stack.push({ id: 'dynamic-island', el: islandEl, kind: 'popover', layer: 'island', blocking: true, dismissible: true, closeOnBackdrop: true, removeOnClose: false, openClass: false, onClose: collapseFromOverlay });
+    else if (prevState === 'expanded' && normalized !== 'expanded') stack.close('dynamic-island', { reason: 'collapse', restoreFocus: false, immediate: true });
     callbacks.onStateChange?.(normalized);
   }
 
-  function syncVisibility() {
+  const syncVisibility = () => {
     if (destroyed) return;
     if (!enabled || appOpen) { setState('idle'); return; }
-    if (hasActivePlayback && audio.getCurrentTrack()) {
-      if (state === 'idle') { setState('compact'); triggerAbsorb(); }
-      return;
-    }
+    if (hasActivePlayback && audio.getCurrentTrack()) { if (state === 'idle') { setState('compact'); triggerAbsorb(); } return; }
     setState('idle');
-  }
+  };
 
   function updateFavorite(favorited) {
+    if (!panelVisible) { pendingFavorited = Boolean(favorited); return; }
+    pendingFavorited = null;
     uiKit.setStarBtn(favBtnEl, favorited);
   }
 
   function updateTrack(track, { favorited = false, triggerEnter = false } = {}) {
     if (!track) return;
     if (audio.isPlaying) hasActivePlayback = true;
+    currentTitle = track.title || '先约电台';
+    [lastCurWhole, lastDurWhole, lastRatioKey, lastBufKey] = [-1, -1, -1, -1];
+    [latestCurSec, latestDurSec, hasLatestProgress, latestBufferRatio, hasLatestBuffer, latestLyricText] = [0, 0, false, 0, false, ''];
+    if (triggerEnter && !appOpen) { hasActivePlayback = true; syncVisibility(); }
+    if (!panelVisible) { pendingTrackSync = { track, favorited }; pendingFavorited = Boolean(favorited); return; }
+    pendingTrackSync = null;
+    applyLyricDom('');
     const coverUrl = track.cover ? utils.resolveAssetUrl(track.cover) : '';
     if (miniCoverEl && coverUrl) miniCoverEl.src = coverUrl;
     if (expCoverEl && coverUrl) expCoverEl.src = coverUrl;
-    currentTitle = track.title || '先约电台';
-    syncExpandedTitleMarquee();
     if (expArtistEl) expArtistEl.textContent = track.artist || '';
     updateFavorite(favorited);
-    lastCurWhole = -1;
-    lastDurWhole = -1;
-    lastRatioKey = -1;
-    if (triggerEnter && !appOpen) { hasActivePlayback = true; syncVisibility(); }
+    if (state === 'expanded') { syncExpandedLatestState(); scheduleExpandedTitleMarquee({ immediate: true }); }
+    else resetTitleMarqueeDom();
   }
 
   function updatePlayState(isPlaying, isLoading) {
     if (isPlaying) hasActivePlayback = true;
-    uiKit.setPlayBtn(playBtnEl, isPlaying, isLoading);
+    if (panelVisible) uiKit.setPlayBtn(playBtnEl, isPlaying, isLoading);
     syncWaveState();
     syncVisibility();
+    if (!isPlaying && canWriteExpandedDom()) syncExpandedLatestState();
   }
 
   function updateProgress(curSec, durSec) {
     if (isScrubbing) return;
-    const cur = Math.max(0, Number(curSec) || 0), dur = Math.max(0, Number(durSec) || 0);
+    const [cur, dur] = [Math.max(0, Number(curSec) || 0), Math.max(0, Number(durSec) || 0)];
+    [latestCurSec, latestDurSec, hasLatestProgress] = [cur, dur, true];
+    if (!canWriteExpandedDom()) return;
     const ratioKey = Math.round((dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0) * 2000);
-    if (progressFillEl && ratioKey !== lastRatioKey) {
-      lastRatioKey = ratioKey;
-      progressFillEl.style.transform = `scaleX(${(ratioKey / 2000).toFixed(4)})`;
-    }
-    const curWhole = Math.floor(cur), durWhole = Math.floor(dur);
-    const curChanged = curWhole !== lastCurWhole, durChanged = durWhole !== lastDurWhole;
+    if (progressFillEl && ratioKey !== lastRatioKey) { lastRatioKey = ratioKey; progressFillEl.style.transform = `scaleX(${(ratioKey / 2000).toFixed(4)})`; }
+    const [curWhole, durWhole] = [Math.floor(cur), Math.floor(dur)];
+    const [curChanged, durChanged] = [curWhole !== lastCurWhole, durWhole !== lastDurWhole];
     if (curChanged) lastCurWhole = curWhole;
     if (durChanged) lastDurWhole = durWhole;
     if (timeCurEl && curChanged) timeCurEl.textContent = utils.formatTime(curWhole);
@@ -218,95 +287,93 @@ export function createRadioIslandUI({ islandRootEl, hostPanelEl, audio, utils, u
   }
 
   function updateBuffer(ratio) {
-    const key = Math.round(Math.max(0, Math.min(1, Number(ratio) || 0)) * 1000);
+    const val = Math.max(0, Math.min(1, Number(ratio) || 0));
+    [latestBufferRatio, hasLatestBuffer] = [val, true];
+    if (!canWriteExpandedDom()) return;
+    const key = Math.round(val * 1000);
     if (progressBufEl && key !== lastBufKey) { lastBufKey = key; progressBufEl.style.transform = `scaleX(${(key / 1000).toFixed(3)})`; }
   }
 
   function updateLyric(line) {
-    if (!islandEl || !lyricTextEl) return;
-    const text = line?.text ? String(line.text).trim() : '';
-    if (text === lastLyricStr) return;
-    lastLyricStr = text;
-    islandEl.classList.toggle('has-lyric', Boolean(text));
-    lyricTextEl.textContent = text;
+    latestLyricText = line?.text ? String(line.text).trim() : '';
+    if (canWriteExpandedDom()) applyLyricDom(latestLyricText);
+  }
+
+  function setPanelVisible(visible) {
+    const next = Boolean(visible);
+    if (panelVisible === next) return;
+    panelVisible = next;
+    if (!next) {
+      cancelMarqueeProbe();
+      if (state === 'expanded') { islandEl?.classList?.add('is-instant'); setState(enabled && hasActivePlayback && !appOpen ? 'compact' : 'idle'); }
+      syncWaveState();
+      return;
+    }
+    islandEl?.classList?.remove('is-instant');
+    if (destroyed) return;
+    uiKit.setPlayBtn(playBtnEl, audio.isPlaying, audio.isLoading);
+    if (pendingTrackSync) { const { track, favorited } = pendingTrackSync; pendingTrackSync = null; updateTrack(track, { favorited: pendingFavorited ?? favorited }); }
+    else if (pendingFavorited !== null) updateFavorite(pendingFavorited);
+    syncWaveState();
+    if (state === 'expanded') { syncExpandedWidth(); syncExpandedLatestState(); scheduleExpandedTitleMarquee({ immediate: true }); }
   }
 
   function showToast(message, actionLabel = '', onAction = null, durationMs = 2600) {
     if (destroyed) return null;
-    const opts = { duration: durationMs };
-    if (actionLabel && typeof onAction === 'function') {
-      opts.actionText = String(actionLabel);
-      opts.onAction = onAction;
-    }
-    return toastCtrl.show(message, opts);
+    const hasAct = actionLabel && typeof onAction === 'function';
+    return toastCtrl.show(message, hasAct ? { duration: durationMs, actionText: String(actionLabel), onAction } : { duration: durationMs });
   }
 
-  function bindEvents() {
-    store.listen(islandEl, 'click', (e) => { if (state === 'compact') { e.stopPropagation(); setState('expanded'); } });
-    store.listen(backdropEl, 'click', () => { if (state === 'expanded') collapseFromOverlay(); });
-    store.listen(timeTotEl, 'click', (e) => {
-      e.stopPropagation();
-      showRemaining = !showRemaining;
-      lastDurWhole = -1;
-      updateProgress(audio.audio?.currentTime || 0, audio.audio?.duration || 0);
-    });
-    const openApp = (mode) => (e) => { e.stopPropagation(); setState('idle'); callbacks.onOpenApp?.({ openNP: true, mode, source: 'island' }); };
-    [expCoverBtnEl, expMetaEl, openAppBtnEl].forEach((el) => store.listen(el, 'click', openApp('cover')));
-    store.listen(lyricRowEl, 'click', openApp('lyrics'));
-    store.listen(favBtnEl, 'click', (e) => { e.stopPropagation(); const tr = audio.getCurrentTrack(); if (tr) callbacks.onToggleFavorite?.(tr); });
-    store.listen(playBtnEl, 'click', (e) => { e.stopPropagation(); uiKit.triggerBloom(playBtnEl); audio.togglePlay(); });
-    store.listen(prevBtnEl, 'click', (e) => { e.stopPropagation(); uiKit.triggerBloom(prevBtnEl); audio.prev(); });
-    store.listen(nextBtnEl, 'click', (e) => { e.stopPropagation(); uiKit.triggerBloom(nextBtnEl); audio.next(); });
-
-    if (progressTrackEl) {
-      store.add(utils.bindScrubber(progressTrackEl, {
-        signal: ac?.signal,
-        getDuration: () => audio.audio?.duration || 0,
-        onStart: () => { isScrubbing = true; },
-        onPreview: (ratio, sec) => {
-          const clamped = Math.max(0, Math.min(1, ratio));
-          if (progressFillEl) progressFillEl.style.transform = `scaleX(${clamped.toFixed(4)})`;
-          if (timeCurEl) timeCurEl.textContent = utils.formatTime(sec);
-          if (timeTotEl) {
-            const dur = audio.audio?.duration || 0;
-            timeTotEl.textContent = showRemaining ? utils.formatRemaining(sec, dur) : utils.formatTime(dur);
-          }
-        },
-        onSeek: (ratio, preview) => { if (!preview) audio.seekRatio(ratio); },
-        onEnd: () => { isScrubbing = false; lastRatioKey = -1; lastCurWhole = -1; lastDurWhole = -1; },
-      }));
-    }
-
-    if (islandEl) {
-      store.add(utils.bindHorizontalSwipe(islandEl, {
-        signal: ac?.signal,
-        getScale: callbacks.getScale,
-        canStart: (e) => state === 'expanded' && !e.target?.closest?.('.island-progress-track, button'),
-        onDrag: (dx) => islandEl.style.setProperty('--island-swipe-x', `${Math.max(-56, Math.min(56, dx)).toFixed(1)}px`),
-        onReset: () => islandEl.style.setProperty('--island-swipe-x', '0px'),
-        onCommit: (dir) => {
-          if (expandedViewEl) {
-            expandedViewEl.classList.remove('swipe-feedback-next', 'swipe-feedback-prev');
-            void expandedViewEl.offsetWidth;
-            expandedViewEl.classList.add(dir === 'next' ? 'swipe-feedback-next' : 'swipe-feedback-prev');
-          }
-          if (dir === 'next') audio.next(); else audio.prev();
-        },
-      }));
-    }
-    store.listen(doc, 'visibilitychange', syncWaveState);
+  const openApp = (mode) => (e) => {
+    if (state !== 'expanded' || performance.now() - expandedAt < 220) return;
+    e.stopPropagation(); setState('idle'); callbacks.onOpenApp?.({ openNP: true, mode, source: 'island' });
+  };
+  store.listen(islandEl, 'click', (e) => { if (state === 'compact') { e.stopPropagation(); setState('expanded'); } });
+  store.listen(backdropEl, 'click', () => { if (state === 'expanded') collapseFromOverlay(); });
+  store.listen(timeTotEl, 'click', (e) => { if (state !== 'expanded') return; e.stopPropagation(); showRemaining = !showRemaining; lastDurWhole = -1; updateProgress(audio.audio?.currentTime || 0, audio.audio?.duration || 0); });
+  [expCoverBtnEl, expMetaEl, openAppBtnEl].forEach((el) => store.listen(el, 'click', openApp('cover')));
+  store.listen(lyricRowEl, 'click', openApp('lyrics'));
+  store.listen(favBtnEl, 'click', (e) => { if (state !== 'expanded') return; e.stopPropagation(); const tr = audio.getCurrentTrack(); if (tr) callbacks.onToggleFavorite?.(tr); });
+  [[playBtnEl, () => audio.togglePlay()], [prevBtnEl, () => audio.prev()], [nextBtnEl, () => audio.next()]].forEach(([btn, fn]) => {
+    store.listen(btn, 'click', (e) => { if (state !== 'expanded') return; e.stopPropagation(); uiKit.triggerBloom(btn); fn(); });
+  });
+  if (progressTrackEl) {
+    store.add(utils.bindScrubber(progressTrackEl, {
+      signal: ac?.signal, getDuration: () => audio.audio?.duration || 0, onStart: () => { isScrubbing = true; },
+      onPreview: (ratio, sec) => {
+        if (progressFillEl) progressFillEl.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(4)})`;
+        if (timeCurEl) timeCurEl.textContent = utils.formatTime(sec);
+        if (timeTotEl) { const dur = audio.audio?.duration || 0; timeTotEl.textContent = showRemaining ? utils.formatRemaining(sec, dur) : utils.formatTime(dur); }
+      },
+      onSeek: (ratio, preview) => { if (!preview) audio.seekRatio(ratio); },
+      onEnd: () => { isScrubbing = false; [lastRatioKey, lastCurWhole, lastDurWhole] = [-1, -1, -1]; },
+    }));
   }
-
-  bindEvents();
+  if (islandEl) {
+    store.add(utils.bindHorizontalSwipe(islandEl, {
+      signal: ac?.signal, getScale: callbacks.getScale,
+      canStart: (e) => state === 'expanded' && !e.target?.closest?.('.island-progress-track, button'),
+      onDrag: (dx) => islandEl.style.setProperty('--island-swipe-x', `${Math.max(-56, Math.min(56, dx)).toFixed(1)}px`),
+      onReset: () => islandEl.style.setProperty('--island-swipe-x', '0px'),
+      onCommit: (dir) => {
+        if (expandedViewEl) {
+          swipeFbCancel?.();
+          expandedViewEl.classList.remove('swipe-feedback-next', 'swipe-feedback-prev');
+          const cls = dir === 'next' ? 'swipe-feedback-next' : 'swipe-feedback-prev';
+          swipeFbCancel = scheduleNextFrame(() => { swipeFbCancel = null; expandedViewEl?.classList?.add(cls); });
+        }
+        if (dir === 'next') audio.next(); else audio.prev();
+      },
+    }));
+  }
+  store.listen(doc, 'visibilitychange', syncWaveState);
 
   return {
-    getState: () => state,
-    setState,
+    getState: () => state, setState, setPanelVisible, triggerAbsorb,
     setEnabled: (next) => { enabled = Boolean(next); syncVisibility(); },
     setAppOpen: (next) => { appOpen = Boolean(next); syncVisibility(); },
     collapse: () => setState(enabled && hasActivePlayback && !appOpen ? 'compact' : 'idle'),
-    expand: () => { if (!enabled) return; syncExpandedWidth(); setState('expanded'); },
-    triggerAbsorb,
+    expand: () => { if (enabled) setState('expanded'); },
     pulseAutoBgmFeedback: () => {
       if (destroyed || !enabled || appOpen) return;
       if (state === 'compact') { triggerAbsorb(); return; }
@@ -319,10 +386,10 @@ export function createRadioIslandUI({ islandRootEl, hostPanelEl, audio, utils, u
       const wasExpanded = state === 'expanded';
       state = 'idle';
       if (wasExpanded) stack.close('dynamic-island', { reason: 'destroy', restoreFocus: false, immediate: true });
-      islandEl?.classList?.remove?.('state-compact', 'state-expanded');
+      islandEl?.classList?.remove?.('state-compact', 'state-expanded', 'is-instant');
       islandEl?.classList?.add?.('state-idle');
       backdropEl?.classList?.remove?.('visible');
-      hostPanelEl?.classList.remove('island-compact', 'island-expanded');
+      hostPanelEl?.classList?.remove('island-compact', 'island-expanded');
       store.dispose();
     },
   };

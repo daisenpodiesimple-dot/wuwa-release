@@ -6,6 +6,8 @@
 import { escHtml } from '../../../shared/utils/dom.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
 
+export const RADIO_TRACK_BATCH_SIZE = 45;
+
 const TAG_KIND_CLASS = {
   vocal: 'rt-tag-vocal', inst: 'rt-tag-inst', theme: 'rt-tag-theme', story: 'rt-tag-story',
   char: 'rt-tag-char', mood: 'rt-tag-mood', region: 'rt-tag-meta', version: 'rt-tag-meta',
@@ -147,6 +149,7 @@ export function renderTrackRows(tracks, opts = {}) {
     getStarSvg = () => '',
     catalogApi = defaultCatalogApi,
     maxTags = 7,
+    startIndex = 0,
   } = opts;
   const list = Array.isArray(tracks) ? tracks : [];
   const eqHtml = `<span class="mini-eq${isPlaying ? '' : ' paused'}"><span></span><span></span><span></span></span>`;
@@ -154,7 +157,7 @@ export function renderTrackRows(tracks, opts = {}) {
   return list.map((tr, i) => {
     const playing = tr.id === currentTrackId;
     const fav = favorites.has(tr.id);
-    const origNum = numbered ? i + 1 : (tr.trackNumber || tr.index || i + 1);
+    const origNum = numbered ? startIndex + i + 1 : (tr.trackNumber || tr.index || startIndex + i + 1);
     const albumName = tr.albumTitle || tr.originalAlbum || '';
     const artistText = String(tr.artist || '').trim();
     const subText = showAlbum && albumName
@@ -184,7 +187,7 @@ export function renderDetailVocalFilter(rawTracks, activeVocal = '', getVocalFn)
 }
 
 /** 构建详情页顶部 Hero 与列表 HTML */
-export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks, tracks, albums, playlistsByCat, vocalFilter, getVocalFn, uiKit, coverUrl, rowOpts }) {
+export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks, tracks, albums, playlistsByCat, vocalFilter, getVocalFn, uiKit, coverUrl, rowOpts, initialLimit = 0 }) {
   const pills = `<div class="action-pill-row" style="width:100%;margin-top:14px;"><button type="button" class="am-pill-btn primary" data-action="detail-play-all">${uiKit.ICONS.play}<span>播放全部</span></button><button type="button" class="am-pill-btn" data-action="detail-shuffle">${uiKit.ICONS.shuffle}<span>随机播放</span></button></div>`;
 
   if ((detailContext.type === 'album' && album) || (detailContext.type === 'playlist' && playlist)) {
@@ -192,6 +195,7 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
     const item = isAlbum ? album : playlist;
     const safeRaw = isAlbum ? (Array.isArray(rawTracks) ? rawTracks : (album.tracks || [])) : rawTracks;
     const safeTracks = isAlbum ? (Array.isArray(tracks) ? tracks : safeRaw) : tracks;
+    const shownTracks = initialLimit > 0 ? safeTracks.slice(0, initialLimit) : safeTracks;
     const subtitle = isAlbum ? formatAlbumSubtitle(album) : (playlist.subtitle || '');
     return {
       ambientId: item.id,
@@ -202,7 +206,7 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
         + `<div class="detail-meta">${safeTracks.length} 首歌曲</div>`
         + renderDetailVocalFilter(safeRaw, vocalFilter, getVocalFn) + (safeTracks.length ? pills : ''),
       listHtml: safeTracks.length
-        ? renderTrackRows(safeTracks, isAlbum ? rowOpts : { ...rowOpts, showAlbum: true, numbered: true })
+        ? renderTrackRows(shownTracks, isAlbum ? rowOpts : { ...rowOpts, showAlbum: true, numbered: true })
         : '<div class="empty-state"><div class="empty-state-title">暂无符合条件的歌曲</div></div>',
     };
   }
@@ -228,14 +232,47 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
     };
   }
   const filterHtml = detailContext.kind === 'all-songs' ? renderDetailVocalFilter(rawTracks, vocalFilter, getVocalFn) : '';
+  const shownTracks = initialLimit > 0 ? tracks.slice(0, initialLimit) : tracks;
   return {
     ambientId: '',
     ambientCover: '',
     heroHtml: `<div class="detail-title">${escHtml(detailContext.title || '曲目列表')}</div><div class="detail-meta">${tracks.length} 首歌曲</div>${filterHtml}${tracks.length ? pills : ''}`,
     listHtml: tracks.length
-      ? renderTrackRows(tracks, { ...rowOpts, showAlbum: true, numbered: true })
+      ? renderTrackRows(shownTracks, { ...rowOpts, showAlbum: true, numbered: true })
       : '<div class="empty-state"><div class="empty-state-title">暂无记录</div></div>',
   };
+}
+
+function findTrackRowsById(appEl, id) {
+  if (!appEl || !id) return [];
+  const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(id)
+    : String(id).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return appEl.querySelectorAll(`.track-row[data-track-id="${esc}"]`);
+}
+
+function applyRowPlayingState(row, active, paused) {
+  row.classList.toggle('playing', active);
+  const numEl = row.querySelector('.track-row-num');
+  if (!numEl) return;
+  if (!active) {
+    numEl.textContent = numEl.getAttribute('data-orig-num') || '';
+    return;
+  }
+  const eqEl = numEl.querySelector('.mini-eq');
+  if (eqEl) eqEl.classList.toggle('paused', paused);
+  else numEl.innerHTML = `<span class="mini-eq${paused ? ' paused' : ''}"><span></span><span></span><span></span></span>`;
+}
+
+/** O(1) 仅更新上一首与当前播放行的播放态与动效图标 */
+export function syncTrackRowsPlayingState(appEl, prevTrackId, curTrackId, isPlaying) {
+  const paused = !isPlaying;
+  if (prevTrackId && prevTrackId !== curTrackId) {
+    findTrackRowsById(appEl, prevTrackId).forEach((row) => applyRowPlayingState(row, false, paused));
+  }
+  if (curTrackId) {
+    findTrackRowsById(appEl, curTrackId).forEach((row) => applyRowPlayingState(row, true, paused));
+  }
 }
 
 /** 解析指定分类的歌单列表 */

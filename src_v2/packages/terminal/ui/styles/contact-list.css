@@ -1,6 +1,6 @@
 /* ===== 飞讯一级界面：WhatsApp iOS 风格无缝列表、缩进分割线与经典红点 ===== */
 
-#fx-view-list { overflow-y: auto; background: var(--fx-list-item-bg); }
+#fx-view-list { overflow-y: auto; overscroll-behavior: contain; contain: layout style; background: var(--fx-list-item-bg); }
 #fx-contact-container { padding: 0 0 12px 0; background: transparent; }
 
 .fx-contact-item {
@@ -20,6 +20,8 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.16s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 70px;
 }
 .fx-contact-item::after {
   content: "";
@@ -57,12 +59,20 @@
   background: rgba(128, 138, 152, 0.12);
 }
 .fx-ci-avatar-wrap.is-typing .fx-avatar-list {
-  box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 3.6px rgba(74, 158, 255, 0.72);
+  box-shadow: 0 0 0 2px var(--fx-row-ring);
+}
+.fx-ci-avatar-wrap.is-typing::after {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 50%;
+  border: 2px solid rgba(74, 158, 255, 0.86);
+  pointer-events: none;
   animation: fxCiTypingRing 1.8s ease-in-out infinite;
 }
 @keyframes fxCiTypingRing {
-  0%, 100% { box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 3.4px rgba(74, 158, 255, 0.45); }
-  50% { box-shadow: 0 0 0 2px var(--fx-row-ring), 0 0 0 4px rgba(74, 158, 255, 0.92); }
+  0%, 100% { opacity: 0.45; transform: scale(0.97); }
+  50% { opacity: 0.95; transform: scale(1.03); }
 }
 
 .fx-ci-avatar-wrap .fx-unread-badge {

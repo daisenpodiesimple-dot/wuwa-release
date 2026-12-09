@@ -4,7 +4,8 @@
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
-import { setShadowRoot } from './dom-scope.js';
+import { WUWA_EVENTS } from '../../../shared/contracts/events.js';
+import { getHostDocument, resolveApiFn, setShadowRoot } from './dom-scope.js';
 import { state } from './state-settings.js';
 
 export const LIVE_HOST_ID = 'wuwa-live-statusbar';
@@ -27,30 +28,17 @@ const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const SWIPE_GUARD_ATTRS = [['data-swipe-ignore', 'true'], ['data-swipe-threshold', '999999'], ['data-swipe-timeout', '1']];
 const isOpenDialogNode = (n) => n?.tagName === 'DIALOG' && (n.open || n.classList?.contains('open') || n.classList?.contains('show'));
 
-/**
- * 为元素写入防酒馆滑动手势穿透属性（可选附加 swipe-ignore 类）
- * @param {Element | null | undefined} el
- * @param {boolean} [withIgnoreClass=false]
- */
 export function applySwipeGuardAttrs(el, withIgnoreClass = false) {
   if (!el) return;
   for (const [key, val] of SWIPE_GUARD_ATTRS) el.setAttribute?.(key, val);
   if (withIgnoreClass) el.classList?.add?.('swipe-ignore');
 }
 
-/**
- * 在元素冒泡阶段建立防酒馆手势穿透防火墙（不阻断 Shadow DOM 内部事件、不调用 preventDefault）
- * @param {Element | null | undefined} el
- * @returns {() => void} 事件解绑清理函数
- */
 export function attachSwipeFirewall(el) {
   applySwipeGuardAttrs(el, true);
   if (!el || typeof el.addEventListener !== 'function') return () => {};
   const stopTouch = (e) => { e?.stopPropagation?.(); };
-  const stopSwiped = (e) => {
-    e?.stopPropagation?.();
-    e?.stopImmediatePropagation?.();
-  };
+  const stopSwiped = (e) => { e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); };
   const stopKey = (e) => {
     if (!e) return;
     const path = typeof e.composedPath === 'function' ? e.composedPath() : null;
@@ -74,21 +62,6 @@ export function attachSwipeFirewall(el) {
   };
 }
 
-function getHostDoc(hostWin) {
-  try { if (hostWin?.document) return hostWin.document; } catch { /* ignore */ }
-  return typeof document !== 'undefined' ? document : null;
-}
-
-function resolveTavernFn(hostWin, fnName) {
-  try {
-    if (typeof globalThis[fnName] === 'function') return globalThis[fnName];
-    if (hostWin && typeof hostWin[fnName] === 'function') return hostWin[fnName];
-    const th = globalThis.TavernHelper || hostWin?.TavernHelper;
-    if (th && typeof th[fnName] === 'function') return th[fnName].bind(th);
-  } catch { /* ignore */ }
-  return null;
-}
-
 function resolveStContext(hostWin) {
   try {
     const st = hostWin?.SillyTavern || globalThis.SillyTavern;
@@ -96,28 +69,25 @@ function resolveStContext(hostWin) {
   } catch { return null; }
 }
 
-function resolvePreviewFloorId(hostWin, previewEl) {
+function resolvePreviewFloorId(previewEl) {
   const raw = previewEl?.dataset?.floorId;
   if (raw != null && raw !== '') {
     const n = parseInt(raw, 10);
     if (Number.isInteger(n) && n >= 0) return n;
   }
   try {
-    const id = resolveTavernFn(hostWin, 'getLastMessageId')?.();
+    const id = resolveApiFn('getLastMessageId')?.();
     if (typeof id === 'number' && Number.isInteger(id) && id >= 0) return id;
   } catch { /* ignore */ }
   return -1;
 }
 
-/**
- * 查找宿主挂载目标：优先 `#wuwa-preview-mount`，其次 `#chat` 最新非用户楼层 `.mes` 及其 `.mes_text`
- */
-export function findLatestNonUserFloor(hostWin, hostDoc) {
+export function findLatestNonUserFloor(_hostWin, hostDoc) {
   const empty = { mode: 'empty', mesEl: null, mesText: null, targetContainer: null, floorId: -1 };
   if (!hostDoc) return empty;
   const previewEl = hostDoc.getElementById(PREVIEW_MOUNT_ID);
   if (previewEl) {
-    return { mode: 'preview', mesEl: previewEl, mesText: null, targetContainer: previewEl, floorId: resolvePreviewFloorId(hostWin, previewEl) };
+    return { mode: 'preview', mesEl: previewEl, mesText: null, targetContainer: previewEl, floorId: resolvePreviewFloorId(previewEl) };
   }
   const chatEl = hostDoc.getElementById('chat');
   if (!chatEl) return empty;
@@ -132,14 +102,11 @@ export function findLatestNonUserFloor(hostWin, hostDoc) {
   return { mode: 'chat', mesEl: latestMes, mesText, targetContainer: mesText?.parentNode || latestMes, floorId };
 }
 
-/**
- * 封面与开场大厅避让判定：空聊天或第 0 楼为封面/开场白占位时隐藏状态栏
- */
 export function isOpeningOrCoverFloor(hostWin, floorInfo) {
   if (!floorInfo || floorInfo.mode === 'empty') return true;
   if (floorInfo.mode === 'preview' || floorInfo.floorId !== 0) return false;
   try {
-    const getChatMsgs = resolveTavernFn(hostWin, 'getChatMessages');
+    const getChatMsgs = resolveApiFn('getChatMessages');
     const msgArr = getChatMsgs ? getChatMsgs(0, { role: 'all', hide_state: 'all', include_swipes: false }) || getChatMsgs(0) : null;
     const raw0 = String(msgArr?.[0]?.message ?? msgArr?.[0]?.mes ?? resolveStContext(hostWin)?.chat?.[0]?.mes ?? '');
     if (raw0.includes(COVER_MARKER) || raw0.includes(OPENING_MARKER) || raw0.includes('data-opening-index-panel') || raw0.includes('AI_HIDE_OPENING_INDEX_START')) return true;
@@ -176,7 +143,7 @@ function attachHostToFloor(hostEl, info) {
   (info.targetContainer || info.mesEl)?.appendChild?.(hostEl);
 }
 
-function createMountHost(hostDoc, cssText, templateHtml) {
+function createMountHost(hostDoc, cssText, applyStyles, templateHtml) {
   try { hostDoc.querySelectorAll(`#${LIVE_HOST_ID}`).forEach((el) => el.remove()); } catch { /* ignore */ }
   const hostEl = hostDoc.createElement('div');
   hostEl.id = LIVE_HOST_ID;
@@ -185,9 +152,13 @@ function createMountHost(hostDoc, cssText, templateHtml) {
   const disposeSwipeFirewall = attachSwipeFirewall(hostEl);
 
   const shadowRoot = typeof hostEl.attachShadow === 'function' ? hostEl.attachShadow({ mode: 'open' }) : hostEl;
-  const styleEl = hostDoc.createElement('style');
-  styleEl.textContent = cssText || '';
-  shadowRoot.appendChild(styleEl);
+  if (typeof applyStyles === 'function') {
+    applyStyles(shadowRoot);
+  } else {
+    const styleEl = hostDoc.createElement('style');
+    styleEl.textContent = cssText || '';
+    shadowRoot.appendChild(styleEl);
+  }
 
   const tplWrap = hostDoc.createElement('div');
   tplWrap.innerHTML = templateHtml || '';
@@ -208,31 +179,19 @@ function resolveTavernEventEntries(hostWin) {
   return [...map.entries()];
 }
 
-/**
- * 创建楼层实时注入与单实例迁移控制器
- */
-export function createFloorInjector({ cssText, templateHtml, disposables, onSync, onFloorChange }) {
+export function createFloorInjector({ cssText = '', applyStyles = null, templateHtml, disposables, onSync, onFloorChange }) {
   const hostWin = getHostWindow();
-  const hostDoc = getHostDoc(hostWin);
+  const hostDoc = getHostDocument();
   if (!hostDoc) {
     const noop = () => {};
     return { hostEl: null, shadowRoot: null, syncNow: noop, scheduleSync: noop, bindWatchers: noop, scrollIntoView: () => false, getMountHost: () => null, destroy: noop };
   }
 
-  const { hostEl, shadowRoot, disposeSwipeFirewall } = createMountHost(hostDoc, cssText, templateHtml);
-  let destroyed = false;
-  let lastFloorId = null;
-  let lastMesEl = null;
-  let lastHidden = null;
-  let pendingChatChanged = false;
-  let syncTimer = null;
-  let migrateTimer = null;
-  let mvuWaitTimer = null;
-  let pendingForceRender = false;
-  let pendingForcedData = null;
-  let chatObserver = null;
-  let observedChatEl = null;
-  let mvuBound = false;
+  const { hostEl, shadowRoot, disposeSwipeFirewall } = createMountHost(hostDoc, cssText, applyStyles, templateHtml);
+  let destroyed = false, lastFloorId = null, lastMesEl = null, lastHidden = null, pendingChatChanged = false;
+  let syncTimer = null, migrateTimer = null, mvuWaitTimer = null;
+  let pendingForceRender = false, pendingForcedData = null;
+  let chatObserver = null, observedChatEl = null, mvuBound = false;
 
   function ensureChatObserver() {
     if (destroyed) return;
@@ -243,7 +202,6 @@ export function createFloorInjector({ cssText, templateHtml, disposables, onSync
     const MO = hostWin.MutationObserver || globalThis.MutationObserver;
     if (!chatEl || !MO) return;
     chatObserver = new MO(() => { if (!destroyed) scheduleSync(100, null, true); });
-    // 仅观察 #chat 直接子节点变化，禁用 subtree 避免流式输出或全树观测开销
     chatObserver.observe(chatEl, { childList: true });
   }
 
@@ -265,7 +223,6 @@ export function createFloorInjector({ cssText, templateHtml, disposables, onSync
       lastMesEl = info.mesEl;
       lastHidden = true;
       if (chatChanged || wasVisible || changed) onFloorChange?.({ floorId: info.floorId, visible: false, chatChanged });
-      if (forceRender || changed || chatChanged) onSync?.(forcedData, { visible: false, floorChanged: changed || chatChanged });
       return;
     }
 
@@ -288,18 +245,15 @@ export function createFloorInjector({ cssText, templateHtml, disposables, onSync
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       syncTimer = null;
-      const fd = pendingForcedData;
-      const fr = pendingForceRender;
-      pendingForcedData = null;
-      pendingForceRender = false;
+      const fd = pendingForcedData, fr = pendingForceRender;
+      pendingForcedData = null; pendingForceRender = false;
       syncNow(fd, fr);
     }, delayMs);
   }
 
   function subscribeTavernEvent(eventName, handler) {
     if (!eventName || typeof handler !== 'function') return false;
-    const eventOnFn = resolveTavernFn(hostWin, 'eventOn');
-    const eventRemoveFn = resolveTavernFn(hostWin, 'eventRemoveListener');
+    const eventOnFn = resolveApiFn('eventOn'), eventRemoveFn = resolveApiFn('eventRemoveListener');
     if (eventOnFn) {
       try {
         const sub = eventOnFn(eventName, handler);
@@ -335,18 +289,18 @@ export function createFloorInjector({ cssText, templateHtml, disposables, onSync
       });
     }
     if (hostWin && typeof hostWin.addEventListener === 'function') {
-      disposables.listen(hostWin, 'wuwa:v1-migrated', (ev) => {
+      disposables.listen(hostWin, WUWA_EVENTS.V1_MIGRATED, (ev) => {
         if (destroyed) return;
         if (migrateTimer) clearTimeout(migrateTimer);
         migrateTimer = setTimeout(() => { migrateTimer = null; if (!destroyed) syncNow(ev?.detail?.stat_data || null, true); }, 60);
       });
-      disposables.listen(hostWin, 'wuwa:mvu-updated', (ev) => {
+      disposables.listen(hostWin, WUWA_EVENTS.MVU_UPDATED, (ev) => {
         if (destroyed || ev?.detail?.source === 'status-bar') return;
         scheduleSync(30, ev?.detail?.stat_data || null, true);
       });
     }
     if (tryBindMvu()) return;
-    const waitGlobal = resolveTavernFn(hostWin, 'waitGlobalInitialized');
+    const waitGlobal = resolveApiFn('waitGlobalInitialized');
     if (waitGlobal) {
       Promise.resolve(waitGlobal('Mvu')).then(() => { if (!destroyed && tryBindMvu()) scheduleSync(50, null, true); }).catch(() => {});
     } else if (hostDoc.getElementById('chat')) {
@@ -368,8 +322,7 @@ export function createFloorInjector({ cssText, templateHtml, disposables, onSync
     syncNow(null, false);
     if (hostEl.style.display === 'none' || !hostEl.isConnected) return false;
     try {
-      const vh = hostWin.innerHeight || 800;
-      const rect = hostEl.getBoundingClientRect();
+      const vh = hostWin.innerHeight || 800, rect = hostEl.getBoundingClientRect();
       hostEl.scrollIntoView({ behavior: 'smooth', block: rect?.height > vh * 0.8 ? 'start' : 'center' });
       return true;
     } catch {

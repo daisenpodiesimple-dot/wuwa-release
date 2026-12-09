@@ -1,9 +1,10 @@
 /**
  * @file other-entries-events.js
- * @description 📖「条目」标签页交互绑定：即时 DOM 搜索、两级折叠、分组全开/全关、乐观单条开关与检测按钮
+ * @description 📖「条目」标签页委托交互：防抖搜索、两级折叠、分组全开/全关、乐观单条开关与检测触发
  */
 
-import { SWITCHER_CONFIG } from '../data/config.js';
+import { debounce, isValidUid } from '../../../shared/utils/common.js';
+import { asElement } from '../../../shared/utils/dom.js';
 import { getJQ, toast, updateWorldbookQueued } from '../core/host-env.js';
 import { OTHER_ENTRIES_STATE } from '../core/state.js';
 import { isOtherEntryTriggered } from '../core/other-classifier.js';
@@ -13,12 +14,15 @@ import {
 } from '../core/other-dryrun-queue.js';
 
 export function updateRowVisual($row, entry) {
+  if (!$row || !$row.length || !entry) return;
   const trig = isOtherEntryTriggered(entry, null);
-  const enabled = entry.enabled;
-  const C = SWITCHER_CONFIG.colors;
-  $row.css('background', trig ? 'rgba(236,201,75,0.18)' : 'rgba(255,255,255,0.03)');
-  $row.find('span').first().css('color', enabled ? '#e2e8f0' : '#718096');
-  $row.find('span').last().css('background', enabled ? (trig ? C.storyActive : C.pro) : C.inactive);
+  const enabled = Boolean(entry.enabled);
+  $row.toggleClass('is-on', enabled).toggleClass('is-trig', trig);
+  const $lbl = $row.find('.wb-other-item-lbl');
+  if ($lbl.length) {
+    const text = $lbl.text().replace(/^⚡\s*/, '');
+    $lbl.text((trig ? '⚡ ' : '') + text);
+  }
 }
 
 export function rollbackVisualByUid(uid, entry) {
@@ -31,17 +35,16 @@ export function rollbackVisualByUid(uid, entry) {
 async function batchToggleL2Group(targetVal, uids) {
   const $ = getJQ();
   if (!$ || !uids || uids.length === 0) return;
+  const st = OTHER_ENTRIES_STATE;
   const uidSet = new Set(uids);
 
-  const charItems = OTHER_ENTRIES_STATE.classified.filter(
+  const charItems = st.classified.filter(
     (x) => x.isChar && x.allUids.some((u) => uidSet.has(u))
   );
   const charUidSet = new Set();
   charItems.forEach((ci) => ci.allUids.forEach((u) => charUidSet.add(u)));
 
-  const plainItems = OTHER_ENTRIES_STATE.allEntries.filter(
-    (x) => uidSet.has(x.uid) && !charUidSet.has(x.uid)
-  );
+  const plainItems = st.allEntries.filter((x) => uidSet.has(x.uid) && !charUidSet.has(x.uid));
 
   const ops = {};
   let book = '';
@@ -50,11 +53,17 @@ async function batchToggleL2Group(targetVal, uids) {
 
   if (targetVal) {
     charItems.forEach((ci) => {
-      const openUid = ci.liteUid || ci.plainUid || ci.proUid;
-      if (openUid) ops[openUid] = true;
+      const openUid = isValidUid(ci.liteUid)
+        ? ci.liteUid
+        : isValidUid(ci.plainUid)
+          ? ci.plainUid
+          : isValidUid(ci.proUid)
+            ? ci.proUid
+            : null;
+      if (isValidUid(openUid)) ops[openUid] = true;
       ci.allUids.forEach((u) => {
         if (u !== openUid) {
-          const ae = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === u);
+          const ae = st.entryByUid.get(u);
           if (ae && ae.enabled) ops[u] = false;
         }
       });
@@ -81,136 +90,144 @@ async function batchToggleL2Group(targetVal, uids) {
 
   opUids.forEach((uStr) => {
     const u = Number(uStr);
-    const ae = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === u);
+    const ae = st.entryByUid.get(u);
     if (ae) {
       queueOtherEntryWrite(book, u, ops[uStr], ae.enabled, rollbackVisualByUid);
       ae.enabled = ops[uStr];
-      const $row = $(`.wb-other-item[data-uid='${u}']`);
-      if ($row.length) updateRowVisual($row, ae);
+      rollbackVisualByUid(u, ae);
     }
   });
 
   charItems.forEach((ci) => {
     ci.entry.enabled = ci.allUids.some((u) => {
-      const ae = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === u);
+      const ae = st.entryByUid.get(u);
       return ae && ae.enabled;
     });
-    const $ciRow = $(`.wb-other-item[data-uid='${ci.entry.uid}']`);
-    if ($ciRow.length) updateRowVisual($ciRow, ci.entry);
+    rollbackVisualByUid(ci.entry.uid, ci.entry);
   });
 
   toast('success', `${targetVal ? '已开启 ' : '已关闭 '}${count} 个条目`);
 }
 
-export function bindOtherEntriesEvents({ renderList, reloadView }) {
+function applyOtherSearchFilter(rawVal) {
   const $ = getJQ();
   if (!$) return;
+  const v = String(rawVal || '').toLowerCase().trim();
+  OTHER_ENTRIES_STATE._searchKw = String(rawVal || '');
+  $('#wb-other-search-clear').toggle(Boolean(rawVal));
 
-  $('#wb-global-btns')
-    .off('input', '#wb-other-search')
-    .on('input', '#wb-other-search', function handleSearchInput() {
-      const v = String($(this).val() || '').toLowerCase().trim();
-      OTHER_ENTRIES_STATE._searchKw = String($(this).val() || '');
-      $('#wb-other-search-clear').toggle(Boolean(this.value));
+  $('.wb-other-item').each(function filterItem() {
+    const name = String($(this).data('name') || '');
+    this.style.display = !v || name.indexOf(v) >= 0 ? '' : 'none';
+  });
 
-      $('.wb-other-item').each(function filterItem() {
-        const name = String($(this).data('name') || '');
-        this.style.display = !v || name.indexOf(v) >= 0 ? '' : 'none';
-      });
-
-      if (v) {
-        $('.wb-other-l1-body').show();
-        $('.wb-other-l2-body').css('display', 'grid');
-        $('.wb-other-l2, .wb-other-l1').each(function checkGroup() {
-          const has =
-            $(this)
-              .find('.wb-other-item')
-              .filter(function isVis() {
-                return this.style.display !== 'none';
-              }).length > 0;
-          this.style.display = has ? '' : 'none';
-        });
-      } else {
-        $('.wb-other-item, .wb-other-l2, .wb-other-l1').css('display', '');
-        $('.wb-other-l1-body, .wb-other-l2-body').hide();
-      }
+  if (v) {
+    $('.wb-other-l1-body').show();
+    $('.wb-other-l2-body').css('display', 'grid');
+    $('.wb-other-l2, .wb-other-l1').each(function checkGroup() {
+      const has =
+        $(this)
+          .find('.wb-other-item')
+          .filter(function isVis() {
+            return this.style.display !== 'none';
+          }).length > 0;
+      this.style.display = has ? '' : 'none';
     });
+  } else {
+    $('.wb-other-item, .wb-other-l2, .wb-other-l1').css('display', '');
+    $('.wb-other-l1-body, .wb-other-l2-body').hide();
+  }
+}
 
-  $('#wb-global-btns')
-    .off('click', '#wb-other-search-clear')
-    .on('click', '#wb-other-search-clear', () => {
+export function bindOtherSearchListener(store, panelEl) {
+  if (!store || !panelEl) return;
+  const debouncedFilter = debounce((val) => applyOtherSearchFilter(val), 120);
+  store.add(() => debouncedFilter.cancel());
+  store.listen(panelEl, 'input', (ev) => {
+    const el = asElement(ev.target);
+    if (!el || el.id !== 'wb-other-search') return;
+    debouncedFilter(/** @type {HTMLInputElement} */ (el).value);
+  });
+}
+
+export function getOtherTabActions({ renderList, reloadView }) {
+  const $ = getJQ();
+  return {
+    'other-search-clear': () => {
+      if (!$) return;
       const $inp = $('#wb-other-search');
-      $inp.val('').trigger('input');
+      $inp.val('');
+      applyOtherSearchFilter('');
       try {
         $inp.focus();
       } catch {
         // ignore
       }
-    });
-
-  $('#wb-switcher-list')
-    .off('click', '.wb-other-l1-head')
-    .on('click', '.wb-other-l1-head', function toggleL1() {
-      $(this).siblings('.wb-other-l1-body').toggle();
-    });
-
-  $('#wb-switcher-list')
-    .off('click', '.wb-other-l2-head')
-    .on('click', '.wb-other-l2-head', function toggleL2(e) {
-      if ($(e.target).is('button')) return;
-      const $body = $(this).siblings('.wb-other-l2-body');
+    },
+    'other-l1-toggle': (_e, actionEl) => {
+      if (!$) return;
+      $(actionEl).siblings('.wb-other-l1-body').toggle();
+    },
+    'other-l2-toggle': (e, actionEl) => {
+      if (!$) return;
+      if (asElement(e.target)?.tagName === 'BUTTON') return;
+      const $body = $(actionEl).siblings('.wb-other-l2-body');
       if ($body.is(':visible')) $body.hide();
       else $body.css('display', 'grid');
-    });
-
-  $('#wb-switcher-list')
-    .off('click', '.wb-other-l2-allon')
-    .on('click', '.wb-other-l2-allon', async function allOnClick(e) {
+    },
+    'other-l2-allon': async (e, actionEl) => {
       e.stopPropagation();
+      if (!$) return;
       const uids = [];
-      $(this)
+      $(actionEl)
         .closest('.wb-other-l2')
         .find('.wb-other-item')
         .each(function collectUid() {
-          uids.push(Number($(this).attr('data-uid')));
+          const n = Number($(this).attr('data-uid'));
+          if (isValidUid(n)) uids.push(n);
         });
       if (uids.length > 0) await batchToggleL2Group(true, uids);
-    });
-
-  $('#wb-switcher-list')
-    .off('click', '.wb-other-l2-alloff')
-    .on('click', '.wb-other-l2-alloff', async function allOffClick(e) {
+    },
+    'other-l2-alloff': async (e, actionEl) => {
       e.stopPropagation();
+      if (!$) return;
       const uids = [];
-      $(this)
+      $(actionEl)
         .closest('.wb-other-l2')
         .find('.wb-other-item')
         .each(function collectUid() {
-          uids.push(Number($(this).attr('data-uid')));
+          const n = Number($(this).attr('data-uid'));
+          if (isValidUid(n)) uids.push(n);
         });
       if (uids.length > 0) await batchToggleL2Group(false, uids);
-    });
-
-  $('#wb-switcher-list')
-    .off('click', '.wb-other-item')
-    .on('click', '.wb-other-item', async function itemClick(e) {
+    },
+    'other-item-toggle': (e, actionEl) => {
       e.stopPropagation();
-      const uid = Number($(this).data('uid'));
-      const book = String($(this).data('book') || '');
-      if (!uid || !book) return;
-      const $row = $(this);
+      if (!$) return;
+      const rawUid = actionEl.getAttribute('data-uid');
+      const uid = rawUid !== null && rawUid !== '' ? Number(rawUid) : NaN;
+      const book = actionEl.getAttribute('data-book') || '';
+      if (!isValidUid(uid) || !book) return;
+      const $row = $(actionEl);
+      const st = OTHER_ENTRIES_STATE;
 
-      const cItem = OTHER_ENTRIES_STATE.classified.find((x) => x.entry && x.entry.uid === uid);
-      const entry = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === uid);
+      const cItem = st.classifiedByUid.get(uid);
+      const entry = st.entryByUid.get(uid);
       if (!entry && !cItem) return;
 
       const newVal = !(cItem && cItem.entry ? cItem.entry.enabled : entry.enabled);
       if (cItem && cItem.isChar) {
         if (newVal) {
-          const openUid = cItem.liteUid || cItem.plainUid || cItem.proUid;
-          if (openUid) {
+          const openUid = isValidUid(cItem.liteUid)
+            ? cItem.liteUid
+            : isValidUid(cItem.plainUid)
+              ? cItem.plainUid
+              : isValidUid(cItem.proUid)
+                ? cItem.proUid
+                : null;
+          if (isValidUid(openUid)) {
             cItem.entry.enabled = true;
-            const aOpen = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === openUid);
+            const aOpen = st.entryByUid.get(openUid);
             if (aOpen) aOpen.enabled = true;
             updateRowVisual($row, cItem.entry);
             queueOtherEntryWrite(book, openUid, true, false, rollbackVisualByUid);
@@ -219,12 +236,11 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
         } else {
           cItem.entry.enabled = false;
           updateRowVisual($row, cItem.entry);
-          cItem.allUids.slice().forEach((u) => {
-            const ae = OTHER_ENTRIES_STATE.allEntries.find((x) => x.uid === u);
+          cItem.allUids.forEach((u) => {
+            const ae = st.entryByUid.get(u);
             if (ae) {
               ae.enabled = false;
-              const $subRow = $(`.wb-other-item[data-uid='${u}']`);
-              if ($subRow.length) updateRowVisual($subRow, ae);
+              rollbackVisualByUid(u, ae);
             }
             queueOtherEntryWrite(book, u, false, true, rollbackVisualByUid);
           });
@@ -245,11 +261,8 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
         'success',
         `${newVal ? '已开启' : '已关闭'}：${(entry.name || '').replace(/^[^\u4e00-\u9fff]+/, '')}`
       );
-    });
-
-  $('#wb-other-detect')
-    .off('click')
-    .on('click', async () => {
+    },
+    'other-detect': async () => {
       if (OTHER_ENTRIES_STATE.isDetecting) return;
       const st = OTHER_ENTRIES_STATE;
       if (st.triggeredUids.size > 0 && st.showOnlyTriggered) {
@@ -259,26 +272,20 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
       }
       await runOtherEntriesDetection((isFinished) => {
         renderList();
-        if (isFinished && st.showOnlyTriggered) {
+        if (isFinished && st.showOnlyTriggered && $) {
           $('.wb-other-l1-body').show();
           $('.wb-other-l2-body').css('display', 'grid');
         }
       });
-    });
-
-  $('#wb-other-reload')
-    .off('click')
-    .on('click', async () => {
+    },
+    'other-reload': async () => {
       OTHER_ENTRIES_STATE._loaded = false;
       OTHER_ENTRIES_STATE.triggeredUids = new Set();
       OTHER_ENTRIES_STATE.triggeredTokenCount = null;
       OTHER_ENTRIES_STATE.showOnlyTriggered = false;
       await reloadView(true);
-    });
-
-  $('#wb-other-allon')
-    .off('click')
-    .on('click', async () => {
+    },
+    'other-allon': async () => {
       const st = OTHER_ENTRIES_STATE;
       const charItems = st.classified.filter((x) => x.isChar && !x.entry.enabled);
       const plainItems = st.classified.filter((x) => !x.isChar && !x.entry.enabled);
@@ -288,15 +295,21 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
 
       const ops = {};
       charItems.forEach((ci) => {
-        const openUid = ci.liteUid || ci.plainUid || ci.proUid;
-        if (openUid) ops[openUid] = true;
+        const openUid = isValidUid(ci.liteUid)
+          ? ci.liteUid
+          : isValidUid(ci.plainUid)
+            ? ci.plainUid
+            : isValidUid(ci.proUid)
+              ? ci.proUid
+              : null;
+        if (isValidUid(openUid)) ops[openUid] = true;
       });
       plainItems.forEach((x) => (ops[x.entry.uid] = true));
 
       const byBook = {};
       for (const uStr of Object.keys(ops)) {
         const u = Number(uStr);
-        const ae = st.allEntries.find((x) => x.uid === u);
+        const ae = st.entryByUid.get(u);
         if (ae) {
           if (!byBook[ae.bookName]) byBook[ae.bookName] = {};
           byBook[ae.bookName][u] = true;
@@ -316,7 +329,7 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
 
       for (const uStr of Object.keys(ops)) {
         const u2 = Number(uStr);
-        const ae2 = st.allEntries.find((x) => x.uid === u2);
+        const ae2 = st.entryByUid.get(u2);
         if (ae2) {
           ae2.enabled = true;
           rollbackVisualByUid(u2, ae2);
@@ -332,5 +345,6 @@ export function bindOtherEntriesEvents({ renderList, reloadView }) {
         'success',
         `已开启 ${charItems.length + plainItems.length} 个条目${charItems.length ? '（角色条目默认开启 Lite）' : ''}`
       );
-    });
+    },
+  };
 }

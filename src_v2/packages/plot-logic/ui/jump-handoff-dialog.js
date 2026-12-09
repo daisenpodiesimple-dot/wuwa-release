@@ -7,14 +7,7 @@ import { DisposableStore } from '../../../shared/utils/dom.js';
 import { getSendTextareaEl } from '../core/host-env.js';
 import { injectPromptToChatInput } from '../core/jump-handoff.js';
 import { applyDialogSwipeShield } from './interaction-utils.js';
-import { btn, el } from './ui-helpers.js';
-
-function formatVerSpan(versions) {
-  const list = Array.isArray(versions) ? versions.filter(Boolean) : [];
-  if (list.length === 0) return '';
-  if (list.length === 1) return `v${list[0]}`;
-  return `v${list[0]} ~ v${list[list.length - 1]}`;
-}
+import { btn, el, formatVerSpan } from './dom-kit.js';
 
 async function copyTextToClipboard(doc, text) {
   const nav = doc?.defaultView?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
@@ -45,7 +38,7 @@ function buildWbStatusBanner(doc, { syncSummariesRequested, wbResult, skippedVer
   const wrap = el(doc, 'div', 'handoff-wb-status');
   const rangeText = Array.isArray(skippedRangeLabels) && skippedRangeLabels.length > 0
     ? skippedRangeLabels.join('、')
-    : formatVerSpan(skippedVersions);
+    : formatVerSpan(skippedVersions, { sep: ' ~ ' });
 
   if (syncSummariesRequested) {
     if (wbResult?.ok && wbResult.activatedCount > 0) {

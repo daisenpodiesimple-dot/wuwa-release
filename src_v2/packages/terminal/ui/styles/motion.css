@@ -2,7 +2,7 @@
 
 /* 主面板与遮罩：舒展轻缩放浮现 / 丝滑收起 */
 #fx-backdrop {
-  transition: opacity 0.32s ease, visibility 0.32s ease, backdrop-filter 0.32s ease, -webkit-backdrop-filter 0.32s ease;
+  transition: opacity 0.32s ease, visibility 0.32s ease;
 }
 @keyframes fxPanelFadeUp { from { opacity: 0; transform: translateY(14px) scale(0.962); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxPanelFadeDown { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(12px) scale(0.968); } }
@@ -36,11 +36,13 @@
 .fx-bottom-tab.active .fx-bottom-tab-icon-wrap { animation: fxTabIconPop 0.34s var(--fx-ease-out); }
 .fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
 
-/* 全终端所有 .fx-modal 统一双向丝滑缩放淡入与淡出（与好友动态弹窗一致） */
+/* 全终端所有 .fx-modal 统一双向丝滑缩放淡入与淡出（动态节点首帧挂载也稳定播淡入，关闭走平滑 transition 淡出） */
+@keyframes fxModalMaskIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fxModalCardIn { from { opacity: 0; transform: translateY(14px) scale(0.952); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.24s; }
 .fx-modal > .fx-modal-content { opacity: 0; transform: translateY(14px) scale(0.952); transition: transform 0.32s var(--fx-ease-out), opacity 0.24s ease; }
-.fx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.28s ease, visibility 0s linear 0s; }
-.fx-modal.is-open > .fx-modal-content { opacity: 1; transform: translateY(0) scale(1); }
+.fx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.28s ease, visibility 0s linear 0s; animation: fxModalMaskIn 0.24s ease both; }
+.fx-modal.is-open > .fx-modal-content { opacity: 1; transform: translateY(0) scale(1); animation: fxModalCardIn 0.3s var(--fx-ease-out) both; }
 
 /* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
 @keyframes fxStatusBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
@@ -243,8 +245,8 @@
   transform: scale(1.16);
   box-shadow: 0 0 0 4px var(--s-acc-soft);
 }
-.fx-slider,
-.fx-slider:before { transition: 0.28s var(--fx-ease-out); }
+.fx-slider { transition: background-color 0.28s var(--fx-ease-out); }
+.fx-slider:before { transition: transform 0.28s var(--fx-ease-out); }
 .fx-emoji-tab,
 .fx-emoji-card,
 #fx-main-panel .fx-emoji-up-chip {
@@ -296,11 +298,36 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #fx-main-panel *,
   #fx-main-panel,
+  #fx-main-panel .fx-view,
+  #fx-main-panel .fx-modal,
+  #fx-main-panel .fx-modal-content,
+  #fx-main-panel .fx-sheet-mask,
+  #fx-main-panel .fx-sheet-card,
+  #fx-main-panel .fx-toast-pill,
+  #fx-main-panel .fx-lock-ring,
+  #fx-main-panel .fx-lock-ring::after,
+  #fx-main-panel .fx-ci-avatar-wrap.is-typing::after,
+  #fx-main-panel .fx-frm-guess-q::after,
+  #fx-main-panel .fx-frm-hero-avatar::after,
+  #fx-main-panel .fx-fab-stack,
+  #fx-main-panel .fx-fab-btn,
+  #fx-main-panel .fx-fab-mini,
+  #fx-main-panel .fx-msg-bubble,
+  #fx-main-panel .fx-mom-card,
+  #fx-main-panel .fx-frm-card,
+  #fx-main-panel .fx-bty-card,
+  #fx-main-panel .cg-item,
+  #fx-main-panel .fx-hdr-popover,
+  #fx-main-panel .fx-bottom-tab-icon-wrap,
+  #fx-main-panel .fx-slider,
+  #fx-main-panel .fx-slider::before,
   #fx-backdrop,
   #fx-floating-ball,
-  #fx-floating-ball *,
+  #fx-floating-ball .ball-ring,
+  #fx-floating-ball .fx-ball-inner,
+  #fx-floating-ball .fx-ball-icon-img,
+  #fx-floating-ball .fx-ball-notify,
   #dynamicIsland,
   #islandBackdrop,
   #cg-viewer,

@@ -1,6 +1,6 @@
 /**
  * @file core/radio-wiring.js
- * @description 先约电台运行时胶水层：挂载宿主、串联音频引擎/曲库/AI自动配乐、事件监听与幂等 teardown
+ * @description 先约电台运行时胶水层：后台音频/自动配乐与懒 UI 挂载分离、事件监听与幂等 teardown
  */
 
 import { getHostWin } from './host-env.js';
@@ -14,24 +14,27 @@ import { createRadioAudioEngine } from './radio-audio-engine.js';
 import { createRadioAutoBgm } from './radio-auto-bgm.js';
 
 /**
- * 在终端启动阶段装配先约电台，并将完整销毁流程注册至 disposables
+ * 在终端启动阶段装配先约电台，支持后台音频与 UI 按需懒挂载分离
  */
 export function mountRadioIntegration({
   panelEl,
   disposables,
   registerHostEvent,
+  lazyUi = false,
   ui = {},
 } = {}) {
   if (!panelEl || !disposables) {
-    return { attachMvuListener: () => {}, onChatChanged: () => {}, teardown: () => {} };
+    return { attachMvuListener: () => {}, onChatChanged: () => {}, ensureUiMounted: () => {}, isUiMounted: () => false, teardown: () => {} };
   }
 
-  let disposed = false;
-  let booted = false;
-  let wasPlaying = false;
-  let floorCheckTimer = null;
+  let [disposed, booted, uiMounted, catalogInited, wasPlaying] = [false, false, false, false, false];
+  let [floorCheckTimer, radioHost, radioApp] = [null, null, null];
 
-  radioCatalogApi.initRadioCatalog().catch(() => {});
+  const ensureCatalogInit = () => {
+    if (catalogInited || disposed) return;
+    catalogInited = true;
+    radioCatalogApi.initRadioCatalog().catch(() => {});
+  };
 
   const audioEngine = createRadioAudioEngine({
     initialVolume: radioConfigApi.getRadioConfig().volume,
@@ -41,6 +44,8 @@ export function mountRadioIntegration({
     audioEngine,
     fadeInMs: 1200,
     onTrackSelected: (_track, meta) => {
+      ensureUiMounted();
+      if (!radioHost || !radioApp) return;
       radioHost.syncDiscoverPill(radioApp.getState());
       if (!meta?.manual) {
         try { radioApp.pulseAutoBgmFeedback?.(); } catch { /* ignore */ }
@@ -49,62 +54,67 @@ export function mountRadioIntegration({
     },
   });
 
-  const radioHost = ui.createRadioHost({
-    disposables,
-    callbacks: {
-      getCatalogSummary: () => {
-        const st = radioCatalogApi.getCatalogState();
-        return {
-          albumCount: st.albums?.length || 0,
-          trackCount: st.tracks?.length || 0,
-        };
+  function ensureUiMounted() {
+    if (uiMounted || disposed) return;
+    uiMounted = true;
+    ui.prepareRadioMount?.();
+    ensureCatalogInit();
+    radioHost = ui.createRadioHost({
+      disposables,
+      callbacks: {
+        getCatalogSummary: () => {
+          const st = radioCatalogApi.getCatalogCounts();
+          return { albumCount: st.albumCount, trackCount: st.trackCount };
+        },
+        handleSettingsBack: () => Boolean(ui.closeRadioSettingsOverlay?.()),
+        closeSettingsOverlay: () => Boolean(ui.closeRadioSettingsOverlay?.({ immediate: true })),
+        onClockSync: () => ui.syncRadioSetHeaderStatus?.(),
       },
-      handleSettingsBack: () => Boolean(ui.closeRadioSettingsOverlay?.()),
-      closeSettingsOverlay: () => Boolean(ui.closeRadioSettingsOverlay?.({ immediate: true })),
-      onClockSync: () => ui.syncRadioSetHeaderStatus?.(),
-    },
-  });
+    });
+    const mounted = radioHost.mount(panelEl);
+    radioApp = ui.createRadioApp({
+      rootEl: mounted?.viewEl || null,
+      islandRootEl: panelEl,
+      core: {
+        config: radioConfigApi,
+        catalog: radioCatalogApi,
+        lyrics: radioLyricsApi,
+        audioEngine,
+        utils: radioUtils,
+      },
+      hostBridge: {
+        panelEl,
+        getTheme: () => cgState.theme || 'light',
+        getScale: () => (panelEl.offsetWidth ? panelEl.getBoundingClientRect().width / panelEl.offsetWidth : 1) || 1,
+        onClosePanel: () => radioHost.close('back', () => ui.executeCloseTerminal?.()),
+        onOpenSettings: () => ui.openRadioSettingsView?.({ from: 'radio' }),
+        handleOverlayBack: () => Boolean(ui.closeRadioSettingsOverlay?.()),
+        onClosed: (reason) => radioHost.onHostClosed(reason),
+        onPlaybackChange: (st) => radioHost.syncDiscoverPill(st),
+      },
+    });
+    radioApp.init();
+    radioHost.attachApp(radioApp);
+    ui.bindRadioSettingsEvents?.({
+      getAudioEngine: () => audioEngine,
+      getAutoBgm: () => autoBgm,
+      getRadioApp: () => radioApp,
+      disposables,
+    });
+    radioHost.syncTheme(cgState.theme || 'light');
+    radioHost.syncDiscoverPill(radioApp.getState());
+  }
 
-  const mounted = radioHost.mount(panelEl);
+  if (!lazyUi) ensureUiMounted();
+  else if (radioConfigApi.getRadioConfig().autoBgmEnabled) ensureCatalogInit();
 
-  const radioApp = ui.createRadioApp({
-    rootEl: mounted?.viewEl || null,
-    islandRootEl: panelEl,
-    core: {
-      config: radioConfigApi,
-      catalog: radioCatalogApi,
-      lyrics: radioLyricsApi,
-      audioEngine,
-      utils: radioUtils,
-    },
-    hostBridge: {
-      panelEl,
-      getTheme: () => cgState.theme || 'light',
-      getScale: () => (panelEl.offsetWidth ? panelEl.getBoundingClientRect().width / panelEl.offsetWidth : 1) || 1,
-      onClosePanel: () => {
-        radioHost.close('back', () => ui.executeCloseTerminal?.());
-      },
-      onOpenSettings: () => {
-        ui.openRadioSettingsView?.({ from: 'radio' });
-      },
-      handleOverlayBack: () => Boolean(ui.closeRadioSettingsOverlay?.()),
-      onClosed: (reason) => {
-        radioHost.onHostClosed(reason);
-      },
-      onPlaybackChange: (st) => {
-        radioHost.syncDiscoverPill(st);
-      },
-    },
-  });
-
-  radioApp.init();
-  radioHost.attachApp(radioApp);
   booted = true;
   wasPlaying = Boolean(audioEngine.isPlaying);
 
   disposables.add(
     audioEngine.on('playstate', (playing, meta) => {
       if (!booted || disposed) return;
+      if (playing && !uiMounted) ensureUiMounted();
       const origin = meta?.origin || 'user';
       if (!playing && wasPlaying && origin === 'user' && audioEngine.getCurrentTrack()) {
         autoBgm.markUserManualAction({ reason: 'pause' });
@@ -116,47 +126,37 @@ export function mountRadioIntegration({
   disposables.add(
     audioEngine.on('trackchange', (track, meta) => {
       if (!booted || disposed || !track) return;
-      const origin = meta?.origin || 'user';
-      if (origin === 'user') {
-        autoBgm.markUserManualAction({ reason: 'track' });
-      }
+      if ((meta?.origin || 'user') === 'user') autoBgm.markUserManualAction({ reason: 'track' });
     })
   );
 
   registerTerminalUiHooks({
-    openRadioSettingsView: (opts) => ui.openRadioSettingsView?.(opts),
+    openRadioSettingsView: (opts) => { ensureUiMounted(); return ui.openRadioSettingsView?.(opts); },
     closeRadioSettingsOverlay: (opts) => ui.closeRadioSettingsOverlay?.(opts),
-    openRadioView: (source) => radioHost.open(source),
-    handleRadioBack: () => radioHost.handleBack(),
-    closeRadioIfOpen: (mode, cb) => radioHost.close(mode, cb),
-    syncRadioTheme: (theme) => radioHost.syncTheme(theme),
-    syncRadioClock: () => radioHost.syncClock(),
-    syncDiscoverRadioPill: () => radioHost.syncDiscoverPill(radioApp.getState()),
-  });
-
-  ui.bindRadioSettingsEvents?.({
-    getAudioEngine: () => audioEngine,
-    getAutoBgm: () => autoBgm,
-    getRadioApp: () => radioApp,
-    disposables,
+    openRadioView: (source) => { ensureUiMounted(); return radioHost?.open(source); },
+    handleRadioBack: () => (radioHost ? radioHost.handleBack() : false),
+    closeRadioIfOpen: (mode, cb) => {
+      if (!radioHost) { if (typeof cb === 'function') cb(); return false; }
+      return radioHost.close(mode, cb);
+    },
+    syncRadioTheme: (theme) => radioHost?.syncTheme(theme),
+    syncRadioClock: () => radioHost?.syncClock(),
+    syncDiscoverRadioPill: () => { if (radioHost && radioApp) radioHost.syncDiscoverPill(radioApp.getState()); },
   });
 
   function clearFloorTimer() {
-    if (floorCheckTimer) {
-      clearTimeout(floorCheckTimer);
-      floorCheckTimer = null;
-    }
+    if (floorCheckTimer) { clearTimeout(floorCheckTimer); floorCheckTimer = null; }
   }
 
   function triggerAutoBgmCheck(delayMs = 0) {
     if (disposed || uiState.disposed) return;
+    if (!radioConfigApi.getRadioConfig().autoBgmEnabled) return;
+    ensureCatalogInit();
     if (delayMs > 0) {
       clearFloorTimer();
       floorCheckTimer = setTimeout(() => {
         floorCheckTimer = null;
-        if (!disposed && !uiState.disposed) {
-          autoBgm.onFloorFinished().catch(() => {});
-        }
+        if (!disposed && !uiState.disposed) autoBgm.onFloorFinished().catch(() => {});
       }, delayMs);
       return;
     }
@@ -177,9 +177,7 @@ export function mountRadioIntegration({
 
   let mvuBound = false;
   function attachMvuListener(mvu) {
-    if (mvuBound || disposed || !mvu?.events?.VARIABLE_UPDATE_ENDED || typeof registerHostEvent !== 'function') {
-      return;
-    }
+    if (mvuBound || disposed || !mvu?.events?.VARIABLE_UPDATE_ENDED || typeof registerHostEvent !== 'function') return;
     mvuBound = true;
     registerHostEvent(mvu.events.VARIABLE_UPDATE_ENDED, () => triggerAutoBgmCheck(0), disposables);
   }
@@ -188,9 +186,10 @@ export function mountRadioIntegration({
     if (disposed) return;
     clearFloorTimer();
     ui.closeRadioSettingsOverlay?.({ immediate: true });
-    autoBgm.resetChatSession({ reload: true });
-    radioHost.syncClock();
-    radioHost.syncDiscoverPill(radioApp.getState());
+    if (radioHost && radioApp) {
+      radioHost.syncClock();
+      radioHost.syncDiscoverPill(radioApp.getState());
+    }
   }
 
   function teardown() {
@@ -199,8 +198,11 @@ export function mountRadioIntegration({
     clearFloorTimer();
     try { ui.closeRadioSettingsOverlay?.({ immediate: true }); } catch { /* ignore */ }
     try { autoBgm.destroy(); } catch { /* ignore */ }
-    try { radioApp.destroy(); } catch { /* ignore */ }
-    try { radioHost.unmount(); } catch { /* ignore */ }
+    try { radioApp?.destroy(); } catch { /* ignore */ }
+    try { radioHost?.unmount(); } catch { /* ignore */ }
+    if (!uiMounted) {
+      try { audioEngine.destroy(); } catch { /* ignore */ }
+    }
   }
 
   disposables.add(teardown);
@@ -209,6 +211,8 @@ export function mountRadioIntegration({
     attachMvuListener,
     onChatChanged,
     teardown,
+    ensureUiMounted,
+    isUiMounted: () => uiMounted,
     getAudioEngine: () => audioEngine,
     getAutoBgm: () => autoBgm,
     getRadioApp: () => radioApp,

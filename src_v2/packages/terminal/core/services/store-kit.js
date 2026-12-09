@@ -173,10 +173,11 @@ function createScopedVarRepo(scope, key, defaultValueOrFactory, options = {}) {
       ? defaultValueOrFactory()
       : cloneSafe(defaultValueOrFactory);
 
-  const read = () => {
+  const read = (readOpts) => {
     try {
       const raw = apiGetVariables({ type: scope })?.[varKey];
-      const base = raw === undefined ? getDefault() : shouldClone ? cloneSafe(raw) : raw;
+      const doClone = readOpts && typeof readOpts.clone === 'boolean' ? readOpts.clone : shouldClone;
+      const base = raw === undefined ? getDefault() : doClone ? cloneSafe(raw) : raw;
       return normalize ? normalize(base) : base;
     } catch {
       const fb = getDefault();
@@ -194,7 +195,7 @@ function createScopedVarRepo(scope, key, defaultValueOrFactory, options = {}) {
     withDomainLock(
       domain,
       async () => {
-        const draft = read();
+        const draft = read({ clone: true });
         const res = typeof mutator === 'function' ? await mutator(draft) : draft;
         const next = res === undefined ? draft : res;
         return write(next);
@@ -268,16 +269,13 @@ export async function patchGlobalConfigSlice(sliceKey, updater, options = {}) {
     throw new Error('[store-kit] patchGlobalConfigSlice 需要有效的 sliceKey');
   }
   return patchGlobalConfig(async (draft) => {
-    const prevSlice =
-      draft[key] && typeof draft[key] === 'object' && !Array.isArray(draft[key])
-        ? cloneSafe(draft[key])
-        : draft[key];
+    const prevSlice = draft[key];
     let nextSlice;
     if (typeof updater === 'function') {
       nextSlice = await updater(prevSlice, draft);
     } else if (updater && typeof updater === 'object' && !Array.isArray(updater)) {
       const baseObj = prevSlice && typeof prevSlice === 'object' && !Array.isArray(prevSlice) ? prevSlice : {};
-      nextSlice = { ...baseObj, ...cloneSafe(updater) };
+      nextSlice = { ...baseObj, ...updater };
     } else {
       nextSlice = updater;
     }

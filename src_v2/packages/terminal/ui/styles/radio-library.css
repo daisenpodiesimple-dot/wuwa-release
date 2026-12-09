@@ -14,8 +14,9 @@
 /* Views */
 #fx-main-panel #fx-view-radio .am-views {
   position: relative; flex: 1; min-height: 0; overflow: hidden; overflow: clip;
-  transform: scale(1); transition: transform 0.34s var(--spring-smooth); will-change: transform;
+  transform: scale(1); transition: transform 0.34s var(--spring-smooth);
 }
+#fx-main-panel #fx-view-radio #appleMusicApp.np-dragging .am-views { will-change: transform; }
 #fx-main-panel #fx-view-radio #appleMusicApp.np-open .am-views { transform: scale(0.965); }
 #fx-main-panel #fx-view-radio .am-tab-view {
   position: absolute; inset: 0; padding: 14px 14px 128px; background: transparent;
@@ -152,12 +153,12 @@
 #fx-main-panel #fx-view-radio .track-fav-btn.active { color: var(--am-accent); }
 #fx-main-panel #fx-view-radio .track-fav-btn svg { width: 16px; height: 16px; }
 #fx-main-panel #fx-view-radio .mini-eq { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; height: 14px; width: 22px; }
-#fx-main-panel #fx-view-radio .mini-eq span { width: 2.5px; border-radius: 99px; background: var(--am-accent); animation: miniEqBounce 0.7s ease-in-out infinite alternate; }
-#fx-main-panel #fx-view-radio .mini-eq span:nth-child(1) { height: 6px; animation-delay: 0s; }
-#fx-main-panel #fx-view-radio .mini-eq span:nth-child(2) { height: 13px; animation-delay: 0.2s; }
-#fx-main-panel #fx-view-radio .mini-eq span:nth-child(3) { height: 9px; animation-delay: 0.4s; }
-#fx-main-panel #fx-view-radio .mini-eq.paused span { animation-play-state: paused; height: 4px; }
-@keyframes miniEqBounce { 0% { height: 4px; } 100% { height: 14px; } }
+#fx-main-panel #fx-view-radio .mini-eq span { width: 2.5px; height: 14px; border-radius: 99px; background: var(--am-accent); transform-origin: bottom center; transform: scaleY(0.42); animation: miniEqBounce 0.7s ease-in-out infinite alternate; }
+#fx-main-panel #fx-view-radio .mini-eq span:nth-child(1) { animation-delay: 0s; }
+#fx-main-panel #fx-view-radio .mini-eq span:nth-child(2) { animation-delay: 0.2s; }
+#fx-main-panel #fx-view-radio .mini-eq span:nth-child(3) { animation-delay: 0.4s; }
+#fx-main-panel #fx-view-radio .mini-eq.paused span { animation-play-state: paused; animation: none; transform: scaleY(0.28); }
+@keyframes miniEqBounce { 0% { transform: scaleY(0.28); } 100% { transform: scaleY(1); } }
 
 /* Search & Empty State */
 #fx-main-panel #fx-view-radio .search-bar-box {
@@ -217,6 +218,7 @@
 }
 #fx-main-panel[data-theme="dark"] #fx-view-radio .mini-player { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42); }
 #fx-main-panel #fx-view-radio .apple-music-app.np-open:not(.np-dragging) .mini-player { opacity: 0; transform: translate3d(0, -10px, 0); pointer-events: none; }
+#fx-main-panel #fx-view-radio .apple-music-app.np-open:not(.np-dragging) .mini-player .marquee-track { animation-play-state: paused !important; }
 #fx-main-panel #fx-view-radio .apple-music-app.np-open:not(.np-dragging) .am-bottom-nav { opacity: 0; pointer-events: none; }
 #fx-main-panel #fx-view-radio .apple-music-app.np-dragging .mini-player { opacity: 1; transform: translate3d(0, 0, 0); pointer-events: auto; transition: none; }
 #fx-main-panel #fx-view-radio .apple-music-app.np-dragging .am-bottom-nav { opacity: 1; pointer-events: auto; transition: none; }

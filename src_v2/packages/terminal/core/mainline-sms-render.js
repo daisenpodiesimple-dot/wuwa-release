@@ -73,6 +73,8 @@ export function upgradeRawEconomyNodes(rootEl, doc, theme) {
       el.parentNode.replaceChild(createBountyDonePill(doc, id, note, theme), el);
     }
   });
+  const lowerText = (rootEl.textContent || '').toLowerCase();
+  if (!lowerText.includes('<fx_transfer') && !lowerText.includes('<fx_bounty_done')) return;
   const econRe = /(<fx_(?:transfer|bounty_done)\b[^>]*?(?:\/>|>\s*<\/fx_(?:transfer|bounty_done)>))/gi;
   const textNodes = collectMatchingTextNodes(rootEl, doc, (n) => {
     if (!n.nodeValue || !/<fx_(?:transfer|bounty_done)\b/i.test(n.nodeValue)) return false;
@@ -130,6 +132,7 @@ export function upgradeRawFxMsgNodes(rootEl, doc) {
     }
   });
 
+  if (!(rootEl.textContent || '').toLowerCase().includes('<fx_msg')) return;
   const textNodes = collectMatchingTextNodes(rootEl, doc, (n) => {
     if (!n.nodeValue || !/<fx_msg\b/i.test(n.nodeValue)) return false;
     const p = asElement(n.parentNode);
@@ -166,7 +169,7 @@ export function renderInlineBubbleHtml(rawText) {
     if (!matchedKey) return full;
     const origUrl = fxOrigEmojiUrls[matchedKey] || FEIXUN_DB.emojis[matchedKey];
     const renderSrc = fxResolveEmojiRenderSrc(origUrl);
-    return `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji${standaloneEmoji ? ' is-large' : ''}" title="${escHtml(matchedKey)}" alt="">`;
+    return `<img src="${escHtml(renderSrc)}" data-orig-src="${escHtml(origUrl)}" class="feixun-emoji${standaloneEmoji ? ' is-large' : ''}" title="${escHtml(matchedKey)}" loading="lazy" decoding="async" alt="">`;
   });
   return { html, standaloneEmoji };
 }
@@ -199,7 +202,7 @@ export function renderCardGroup(group, theme, useRichCard, nowParsed, userAvatar
       const canJump = Boolean(head.openThreadKey);
       const cueLabel = group.some((x) => !x.outgoing) ? '回信 ▸' : '查看会话 ▸';
       const avatarInner = head.avatarUrl
-        ? `<img src="${escHtml(head.avatarUrl)}" class="fx-inline-sms-av-img" alt="">`
+        ? `<img src="${escHtml(head.avatarUrl)}" class="fx-inline-sms-av-img" loading="lazy" decoding="async" alt="">`
         : `<span class="fx-inline-sms-av-mono">${escHtml(head.monogram)}</span>`;
       const avatarTag = canJump
         ? `<button type="button" class="fx-inline-sms-av" data-fx-open-thread="${escHtml(head.openThreadKey)}" title="在飞讯中打开会话">${avatarInner}</button>`
@@ -219,7 +222,7 @@ export function renderCardGroup(group, theme, useRichCard, nowParsed, userAvatar
         const { html: bodyHtml, standaloneEmoji } = renderInlineBubbleHtml(item.text);
         const showSender = !item.outgoing && (item.kind === 'group' || item.kind === 'third_party');
         const senderHtml = showSender ? `<div class="fx-inline-sms-sender">${escHtml(item.senderLabel)}</div>` : '';
-        const rowAv = item.outgoing && userAvatar ? `<img src="${escHtml(userAvatar)}" class="fx-inline-sms-row-av" alt="">` : '';
+        const rowAv = item.outgoing && userAvatar ? `<img src="${escHtml(userAvatar)}" class="fx-inline-sms-row-av" loading="lazy" decoding="async" alt="">` : '';
         rowsHtml.push(`<div class="fx-inline-sms-row ${item.outgoing ? 'is-out' : 'is-in'}"><div class="fx-inline-sms-col">${senderHtml}<div class="fx-inline-sms-bubble${standaloneEmoji ? ' is-emoji-only' : ''}">${bodyHtml}</div></div>${rowAv}</div>`);
       });
       hostEl.innerHTML = `<div class="fx-inline-sms-head">${avatarTag}<div class="fx-inline-sms-meta"><span class="fx-inline-sms-title">${escHtml(head.title)}</span><span class="fx-inline-sms-sub">飞讯 · <span title="${escHtml(head.fullTime)}">${escHtml(headShortTime)}</span></span></div>${jumpBtn}</div><div class="fx-inline-sms-body">${rowsHtml.join('')}</div>`;

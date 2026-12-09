@@ -5,7 +5,7 @@
 
 import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
-import { uiState, withStoreLock } from '../core/state.js';
+import { uiState, uiHooks, withStoreLock } from '../core/state.js';
 import {
   getFeixunLogs,
   saveFeixunLogs,
@@ -54,6 +54,7 @@ export function renderSummaryList() {
 
 /** 打开记忆归档日志弹窗 */
 export function openSummaryModal() {
+  uiHooks.ensureModalsMounted?.();
   renderSummaryList();
   openModal('#fx-summary-modal');
 }

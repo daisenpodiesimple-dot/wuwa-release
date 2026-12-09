@@ -6,9 +6,11 @@
 import { RADIO_EMBEDDED_LYRICS } from '../data/radio-curated-catalog.js';
 import { getRadioConfig } from './radio-config.js';
 import { fetchText } from './services/http-cache.js';
+import { openIdbStore, TERMINAL_IDB_STORES } from './services/idb-kit.js';
 import { getAlternateAssetUrl, resolveAssetUrl } from './radio-utils.js';
 
 const MAX_CACHE = 40;
+const LYRIC_IDB_PREFIX = 'lrc_v1:';
 const TIME_TAG_RE = /\[(-?\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 
 const CREDIT_KEYWORD_START_RE = new RegExp(
@@ -198,22 +200,33 @@ export const findActiveIndex = defaultLocator.findActiveIndex;
 
 export function createLyricsManager(opts = {}) {
   const cache = new Map();
+  const inflightByTrackId = new Map();
   const locator = createFastLyricLocator();
+  let cacheGen = 0;
   const resolveUrl = typeof opts.resolveUrl === 'function' ? opts.resolveUrl : resolveAssetUrl;
-  const getAltUrl =
-    typeof opts.getAlternateUrl === 'function'
-      ? opts.getAlternateUrl
-      : typeof opts.getAltUrl === 'function'
-        ? opts.getAltUrl
-        : getAlternateAssetUrl;
-  const getEmbedded =
-    typeof opts.getEmbeddedLyrics === 'function'
-      ? opts.getEmbeddedLyrics
-      : (trackId) => RADIO_EMBEDDED_LYRICS?.[trackId] || '';
-  const isRemoteActive =
-    typeof opts.isRemoteActive === 'function'
-      ? opts.isRemoteActive
-      : () => getRadioConfig().mediaSource !== 'local';
+  const getAltUrl = typeof opts.getAlternateUrl === 'function' ? opts.getAlternateUrl : typeof opts.getAltUrl === 'function' ? opts.getAltUrl : getAlternateAssetUrl;
+  const getEmbedded = typeof opts.getEmbeddedLyrics === 'function' ? opts.getEmbeddedLyrics : (trackId) => RADIO_EMBEDDED_LYRICS?.[trackId] || '';
+  const isRemoteActive = typeof opts.isRemoteActive === 'function' ? opts.isRemoteActive : () => getRadioConfig().mediaSource !== 'local';
+  const lyricStore = opts.useIdb === false ? null : (opts.idbStore || openIdbStore(TERMINAL_IDB_STORES.RADIO_CATALOG));
+
+  async function readIdbLyric(track) {
+    if (!lyricStore || !track?.id) return '';
+    try {
+      const val = await lyricStore.get(`${LYRIC_IDB_PREFIX}${track.id}`);
+      if (typeof val === 'string') return val;
+      if (val && typeof val === 'object' && typeof val.text === 'string') {
+        return val.path && track.lyrics && val.path !== String(track.lyrics) ? '' : val.text;
+      }
+      return '';
+    } catch { return ''; }
+  }
+
+  async function writeIdbLyric(track, raw) {
+    if (!lyricStore || !track?.id || !raw) return;
+    try {
+      await lyricStore.put(`${LYRIC_IDB_PREFIX}${track.id}`, { text: raw, path: String(track.lyrics || ''), ts: Date.now() });
+    } catch { /* ignore */ }
+  }
 
   function getCached(trackId) {
     if (!cache.has(trackId)) return null;
@@ -240,10 +253,10 @@ export function createLyricsManager(opts = {}) {
     }
   }
 
-  function finalizeParsed(trackId, raw) {
+  function finalizeParsed(trackId, raw, gen = cacheGen) {
     const parsed = parseLrc(raw);
     const valid = hasRealLyrics(parsed) ? parsed : [];
-    setCached(trackId, valid);
+    if (gen === cacheGen) setCached(trackId, valid);
     return valid;
   }
 
@@ -251,35 +264,61 @@ export function createLyricsManager(opts = {}) {
     if (!track || !track.hasLyrics || !track.lyrics) return [];
     const hit = getCached(track.id);
     if (hit) return hit;
-
-    const resolver = typeof overrideResolveUrl === 'function' ? overrideResolveUrl : resolveUrl;
-    const embeddedRaw = getEmbedded(track.id);
-    const remoteOn = Boolean(isRemoteActive());
-
-    if (!remoteOn && embeddedRaw) {
-      return finalizeParsed(track.id, embeddedRaw);
+    if (inflightByTrackId.has(track.id)) {
+      return inflightByTrackId.get(track.id);
     }
 
-    const primaryUrl = resolver(track.lyrics);
-    const candidates = [primaryUrl].filter(Boolean);
-    const altUrl = getAltUrl(primaryUrl, track.lyrics);
-    if (altUrl) candidates.push(altUrl);
+    const gen = cacheGen;
+    const task = (async () => {
+      const resolver = typeof overrideResolveUrl === 'function' ? overrideResolveUrl : resolveUrl;
+      const embeddedRaw = getEmbedded(track.id);
+      const remoteOn = Boolean(isRemoteActive());
 
-    for (const url of candidates) {
-      const raw = await fetchLrcText(url);
-      if (raw) {
-        return finalizeParsed(track.id, raw);
+      if (!remoteOn && embeddedRaw) {
+        return finalizeParsed(track.id, embeddedRaw, gen);
+      }
+
+      const idbRaw = await readIdbLyric(track);
+      if (idbRaw) {
+        const idbLines = parseLrc(idbRaw);
+        if (hasRealLyrics(idbLines)) {
+          if (gen === cacheGen) setCached(track.id, idbLines);
+          return idbLines;
+        }
+      }
+
+      const primaryUrl = resolver(track.lyrics);
+      const candidates = [primaryUrl].filter(Boolean);
+      const altUrl = getAltUrl(primaryUrl, track.lyrics);
+      if (altUrl) candidates.push(altUrl);
+
+      for (const url of candidates) {
+        const raw = await fetchLrcText(url);
+        if (raw) {
+          const lines = finalizeParsed(track.id, raw, gen);
+          if (lines.length > 0 && gen === cacheGen) await writeIdbLyric(track, raw);
+          return lines;
+        }
+      }
+
+      if (embeddedRaw) {
+        return finalizeParsed(track.id, embeddedRaw, gen);
+      }
+      return [];
+    })();
+
+    inflightByTrackId.set(track.id, task);
+    try {
+      return await task;
+    } finally {
+      if (inflightByTrackId.get(track.id) === task) {
+        inflightByTrackId.delete(track.id);
       }
     }
-
-    if (embeddedRaw) {
-      return finalizeParsed(track.id, embeddedRaw);
-    }
-    return [];
   }
 
   function prefetchTrackLyrics(track, overrideResolveUrl) {
-    if (!track || !track.hasLyrics || !track.lyrics || cache.has(track.id)) return;
+    if (!track || !track.hasLyrics || !track.lyrics || cache.has(track.id) || inflightByTrackId.has(track.id)) return;
     loadTrackLyrics(track, overrideResolveUrl).catch(() => {});
   }
 
@@ -318,6 +357,6 @@ export function createLyricsManager(opts = {}) {
     prefetchTrackLyrics,
     findActiveIndex: locator.findActiveIndex,
     findVocalCountdown,
-    clearCache: () => { cache.clear(); locator.reset(); },
+    clearCache: () => { cacheGen++; cache.clear(); inflightByTrackId.clear(); locator.reset(); },
   };
 }

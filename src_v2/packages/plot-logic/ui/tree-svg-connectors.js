@@ -1,27 +1,12 @@
 /**
  * @file tree-svg-connectors.js
- * @description Atlas 平滑 Catmull-Rom 声波曲线 SVG、Route 银白圆角分支肘线与官方声波/星标矢量工厂
+ * @description Atlas 声波转发导出、Route 银白圆角分支肘线（读写分离）与官方星标/声波矢量工厂
  */
 
 import { bindAtlasWaveConnectors, catmullRomToBezierPath } from './atlas-wave-svg.js';
+import { fmtCoord as fmt, prependNode, svgEl } from './dom-kit.js';
+
 export { bindAtlasWaveConnectors, catmullRomToBezierPath };
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(doc, tag, attrs = {}) {
-  const node = doc.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v != null) node.setAttribute(k, String(v));
-  }
-  return node;
-}
-
-function prependNode(parent, child) {
-  if (!parent || !child) return;
-  if (typeof parent.prepend === 'function') parent.prepend(child);
-  else if (typeof parent.insertBefore === 'function') parent.insertBefore(child, parent.firstChild || null);
-  else parent.appendChild?.(child);
-}
 
 function isConnectorNode(node) {
   return Boolean(
@@ -32,13 +17,6 @@ function isConnectorNode(node) {
   );
 }
 
-const fmt = (num) => Number(num || 0).toFixed(2);
-
-/**
- * 生成 Atlas 圆环内的三星声痕（+++）矢量图标
- * @param {Document} doc
- * @returns {SVGSVGElement}
- */
 export function makeAtlasOrbStarsSvg(doc) {
   const svg = svgEl(doc, 'svg', { class: 'orb-stars-svg', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
   svg.append(
@@ -49,11 +27,6 @@ export function makeAtlasOrbStarsSvg(doc) {
   return svg;
 }
 
-/**
- * 生成主线铭牌金色星环图标
- * @param {Document} doc
- * @returns {SVGSVGElement}
- */
 export function makeMainlineNodeIcon(doc) {
   const svg = svgEl(doc, 'svg', { class: 'node-icon-svg is-mainline', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
   svg.append(
@@ -63,12 +36,6 @@ export function makeMainlineNodeIcon(doc) {
   return svg;
 }
 
-/**
- * 生成支线铭牌银白双菱共鸣图标
- * @param {Document} doc
- * @param {'character' | 'side' | string} [questType='side']
- * @returns {SVGSVGElement}
- */
 export function makeSideQuestNodeIcon(doc, questType = 'side') {
   const svg = svgEl(doc, 'svg', { class: 'node-icon-svg is-side', viewBox: '0 0 20 20', 'data-quest-type': questType || 'side', 'aria-hidden': 'true' });
   svg.append(
@@ -79,13 +46,6 @@ export function makeSideQuestNodeIcon(doc, questType = 'side') {
   return svg;
 }
 
-/**
- * 生成主线/支线卡片左右声波脉冲接头（—|||—）
- * @param {Document} doc
- * @param {'left' | 'right'} [side='left']
- * @param {'gold' | 'silver'} [tone='gold']
- * @returns {SVGSVGElement}
- */
 export function createMainlineWaveformSvg(doc, side = 'left', tone = 'gold') {
   const dir = side === 'right' ? 'right' : 'left';
   const palette = tone === 'silver' ? 'silver' : 'gold';
@@ -96,17 +56,6 @@ export function createMainlineWaveformSvg(doc, side = 'left', tone = 'gold') {
     svg.append(svgEl(doc, 'line', { class: 'pulse-bar', x1: x, y1: fmt(8 - h / 2), x2: x, y2: fmt(8 + h / 2), stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' }));
   }
   return svg;
-}
-
-/**
- * 声波脉冲工厂兼容别名（供跨车道统一调用）
- * @param {Document} doc
- * @param {'gold-left' | 'gold-right' | 'silver-left' | 'silver-right'} [variant='gold-left']
- * @returns {SVGSVGElement}
- */
-export function makeSpinePulseSvg(doc, variant = 'gold-left') {
-  const raw = String(variant || 'gold-left');
-  return createMainlineWaveformSvg(doc, raw.includes('right') ? 'right' : 'left', raw.includes('silver') ? 'silver' : 'gold');
 }
 
 function resolveBranchStateCls(node) {
@@ -123,11 +72,10 @@ function resolveGroupBranchTone(targets, col) {
   return 'active';
 }
 
-function buildRouteAnchorSvgPaths(doc, svg, col, spineClientY, idxFallback) {
+function measureDesktopAnchor(col, spineClientY, idxFallback) {
   const branchNodes = [...col.querySelectorAll('.branch-node, .tile.branch-node')].filter((n) => !n.hidden && !n.closest?.('[hidden]'));
   const moreBtn = col.querySelector('.branch-more-btn');
   const colRect = col.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
-
   const rawTargets = branchNodes.map((node) => {
     const targetEl = node.querySelector('.node-plate') || node.querySelector('.caption') || node;
     const r = targetEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
@@ -137,18 +85,39 @@ function buildRouteAnchorSvgPaths(doc, svg, col, spineClientY, idxFallback) {
     const mr = moreBtn.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
     rawTargets.push({ w: mr.width || 0, x: (mr.left || 0) - (colRect.left || 0), y: (mr.top || 0) - (colRect.top || 0) + (mr.height || 0) / 2, state: 'more' });
   }
-
   const isMock = !colRect.width || !colRect.height || rawTargets.every((t) => !t.w) || (rawTargets.length >= 2 && new Set(rawTargets.map((t) => Math.round(t.y))).size < 2);
   const localSpineY = isMock ? 128 : spineClientY != null ? Math.max(16, spineClientY - colRect.top) : Math.max(24, colRect.height * 0.25);
+  const nodesBox = !isMock ? col.querySelector('.branch-nodes') : null;
+  const nodesRect = nodesBox?.getBoundingClientRect?.();
+  const isScrollable = Boolean(nodesBox && nodesBox.scrollHeight > nodesBox.clientHeight + 1);
+  return { mode: 'desktop', col, idxFallback, colRect, rawTargets, isMock, localSpineY, nodesRect, isScrollable };
+}
+
+function measureMobileAnchor(col) {
+  const nodesBox = col.querySelector('.branch-nodes');
+  if (!nodesBox) return { mode: 'mobile', col, empty: true };
+  const items = [...nodesBox.querySelectorAll(':scope > .branch-node, :scope > .branch-more-btn')].filter((n) => !n.hidden);
+  const colRect = col.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+  if (!items.length || !colRect.width || !colRect.height) return { mode: 'mobile', col, empty: true };
+  const spineX = col.closest?.('.version-group-expanded') ? 5 : 13;
+  const targets = items.map((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      x: Math.max(spineX + 18, r.left - colRect.left),
+      y: r.top - colRect.top + r.height / 2,
+      state: el.classList.contains('branch-more-btn') ? 'more' : resolveBranchStateCls(el),
+    };
+  });
+  return { mode: 'mobile', col, colRect, spineX, targets, empty: false };
+}
+
+function writeDesktopAnchorSvg(doc, svg, plan) {
+  const { col, idxFallback, colRect, rawTargets, isMock, localSpineY, nodesRect, isScrollable } = plan;
   const minTargetX = rawTargets.length ? Math.min(...rawTargets.map((t) => Math.max(30, t.x))) : 48;
   const trunkX = isMock ? 22 : Math.max(14, Math.min(28, minTargetX - 24));
   const r = Math.min(14, Math.max(8, (trunkX - 4) * 0.75));
   const w = isMock ? 270 + (idxFallback % 2) * 10 : Math.max(1, colRect.width);
-
-  const nodesBox = !isMock ? col.querySelector('.branch-nodes') : null;
-  const nodesRect = nodesBox?.getBoundingClientRect?.();
   const hasNodesClip = Boolean(nodesRect && nodesRect.height > 0);
-  const isScrollable = Boolean(nodesBox && nodesBox.scrollHeight > nodesBox.clientHeight + 1);
   const clipTop = hasNodesClip ? Math.max(localSpineY + r, nodesRect.top - colRect.top) : localSpineY + r;
   const nodesBottom = hasNodesClip ? (nodesRect.bottom ?? (nodesRect.top + nodesRect.height)) : 0;
   const clipBottom = hasNodesClip ? Math.min(colRect.height, nodesBottom - colRect.top) : colRect.height;
@@ -177,7 +146,6 @@ function buildRouteAnchorSvgPaths(doc, svg, col, spineClientY, idxFallback) {
       svgEl(doc, 'circle', { class: `route-branch-dot${toneCls}`, cx: 3, cy: fmt(localSpineY), r: 2.8 }),
       svgEl(doc, 'path', { class: `route-branch-trunk${toneCls}`, d: trunkD })
     );
-
     const elbowNodes = [];
     for (const target of targets) {
       const ty = isScrollable && hasNodesClip ? Math.max(clipTop, Math.min(clipBottom, target.y)) : target.y;
@@ -210,22 +178,9 @@ function buildRouteAnchorSvgPaths(doc, svg, col, spineClientY, idxFallback) {
   svg.replaceChildren(...out);
 }
 
-function buildMobileBranchSvgPaths(doc, svg, col) {
-  const nodesBox = col.querySelector('.branch-nodes');
-  if (!nodesBox) { svg.replaceChildren(); return; }
-  const items = [...nodesBox.querySelectorAll(':scope > .branch-node, :scope > .branch-more-btn')].filter((n) => !n.hidden);
-  const colRect = col.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
-  if (!items.length || !colRect.width || !colRect.height) { svg.replaceChildren(); return; }
-
-  const spineX = col.closest?.('.version-group-expanded') ? 5 : 13;
-  const targets = items.map((el) => {
-    const r = el.getBoundingClientRect();
-    return {
-      x: Math.max(spineX + 18, r.left - colRect.left),
-      y: r.top - colRect.top + r.height / 2,
-      state: el.classList.contains('branch-more-btn') ? 'more' : resolveBranchStateCls(el),
-    };
-  });
+function writeMobileAnchorSvg(doc, svg, plan) {
+  if (plan.empty) { svg.replaceChildren(); return; }
+  const { col, colRect, spineX, targets } = plan;
   const minX = Math.min(...targets.map((t) => t.x));
   const trunkX = Math.max(spineX + 10, Math.min(minX - 10, spineX + 14));
   const r = Math.min(8, Math.max(5, Math.min(trunkX - spineX - 2, minX - trunkX - 2)));
@@ -257,7 +212,7 @@ function buildMobileBranchSvgPaths(doc, svg, col) {
 }
 
 /**
- * 桌面端与移动端测算 .branch-anchor-col 支线坐标并绘制连续圆角 SVG 贝塞尔肘线
+ * 桌面端与移动端测算 .branch-anchor-col 支线坐标并绘制连续圆角 SVG 贝塞尔肘线（批量读后批量写）
  */
 export function bindRouteTreeConnectors(rail, hostWin, disposables) {
   if (!rail) return () => {};
@@ -265,6 +220,7 @@ export function bindRouteTreeConnectors(rail, hostWin, disposables) {
   const compactQuery = hostWin?.matchMedia?.('(max-width: 760px), (max-height: 500px)') || null;
   let rafId = 0;
   let isMutating = false;
+  let disposed = false;
   let mutObs = null;
 
   const isCompact = () => Boolean(compactQuery?.matches || hostWin?.getComputedStyle?.(rail)?.flexDirection === 'column');
@@ -287,35 +243,32 @@ export function bindRouteTreeConnectors(rail, hostWin, disposables) {
 
   const redraw = () => {
     rafId = 0;
-    if (isMutating) return;
+    if (disposed || isMutating) return;
     isMutating = true;
     try {
       bindBranchScrollers();
       const anchors = [...rail.querySelectorAll('.branch-anchor-col, .branch-cluster')];
       if (anchors.length === 0) return;
-      if (isCompact()) {
-        anchors.forEach((col) => {
-          let svg = [...(col.children || [])].find((c) => c.classList?.contains?.('route-branch-svg')) || col.querySelector('.route-branch-svg');
-          if (!svg) {
-            svg = svgEl(doc, 'svg', { class: 'route-branch-svg', 'aria-hidden': 'true' });
-            prependNode(col, svg);
-          }
-          buildMobileBranchSvgPaths(doc, svg, col);
-        });
-        return;
-      }
-      const spineRef = rail.querySelector('.spine-bar, .mainline-spine, .column .node-plate, .act-subcol .node-plate, .expanded-anchor-plate .node-plate');
+
+      // 阶段 1：统一只读布局几何，避免写后读触发强制同步回流
+      const compact = isCompact();
+      const spineRef = compact
+        ? null
+        : rail.querySelector('.spine-bar, .mainline-spine, .column .node-plate, .expanded-anchor-plate .node-plate');
       const spineRect = spineRef?.getBoundingClientRect?.();
       const spineClientY = spineRect && spineRect.height > 0 ? spineRect.top + spineRect.height / 2 : null;
+      const plans = anchors.map((col, idx) => (compact ? measureMobileAnchor(col) : measureDesktopAnchor(col, spineClientY, idx)));
 
-      anchors.forEach((col, idx) => {
-        let svg = [...(col.children || [])].find((c) => c.classList?.contains?.('route-branch-svg')) || col.querySelector('.route-branch-svg');
+      // 阶段 2：统一写入 SVG DOM
+      for (const plan of plans) {
+        let svg = [...(plan.col.children || [])].find((c) => c.classList?.contains?.('route-branch-svg')) || plan.col.querySelector('.route-branch-svg');
         if (!svg) {
           svg = svgEl(doc, 'svg', { class: 'route-branch-svg', 'aria-hidden': 'true' });
-          prependNode(col, svg);
+          prependNode(plan.col, svg);
         }
-        buildRouteAnchorSvgPaths(doc, svg, col, spineClientY, idx);
-      });
+        if (plan.mode === 'mobile') writeMobileAnchorSvg(doc, svg, plan);
+        else writeDesktopAnchorSvg(doc, svg, plan);
+      }
     } finally {
       mutObs?.takeRecords?.();
       isMutating = false;
@@ -323,25 +276,23 @@ export function bindRouteTreeConnectors(rail, hostWin, disposables) {
   };
 
   const schedule = () => {
-    if (!isMutating && !rafId && hostWin?.requestAnimationFrame) rafId = hostWin.requestAnimationFrame(redraw);
+    if (!disposed && !isMutating && !rafId && hostWin?.requestAnimationFrame) rafId = hostWin.requestAnimationFrame(redraw);
   };
   redraw();
-  schedule();
 
   const RO = hostWin?.ResizeObserver;
   const resizeObs = RO ? new RO(schedule) : null;
   if (resizeObs) {
     resizeObs.observe(rail);
-    rail.querySelectorAll('.branch-anchor-col, .branch-cluster, .branch-nodes, .branch-node, .version-group-expanded').forEach((n) => resizeObs.observe(n));
+    rail.querySelectorAll('.branch-anchor-col').forEach((n) => resizeObs.observe(n));
   }
   const MO = hostWin?.MutationObserver;
   mutObs = MO ? new MO((records) => {
-    if (isMutating) return;
+    if (disposed || isMutating) return;
     const relevant = !Array.isArray(records) || records.some((rec) => {
       if (isConnectorNode(rec?.target)) return false;
       const touched = [...(rec?.addedNodes || []), ...(rec?.removedNodes || [])];
-      if (touched.length > 0 && touched.every(isConnectorNode)) return false;
-      return true;
+      return !(touched.length > 0 && touched.every(isConnectorNode));
     });
     if (relevant) schedule();
   }) : null;
@@ -349,10 +300,13 @@ export function bindRouteTreeConnectors(rail, hostWin, disposables) {
   if (typeof compactQuery?.addEventListener === 'function' && typeof compactQuery?.removeEventListener === 'function') {
     disposables?.listen?.(compactQuery, 'change', schedule);
   }
-  doc.fonts?.ready?.then?.(schedule)?.catch?.(() => {});
+  doc.fonts?.ready?.then?.(() => { if (!disposed) schedule(); })?.catch?.(() => {});
 
   const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
     if (rafId && hostWin?.cancelAnimationFrame) hostWin.cancelAnimationFrame(rafId);
+    rafId = 0;
     resizeObs?.disconnect?.();
     mutObs?.disconnect?.();
     scrollCleanups.splice(0).forEach((fn) => fn());
@@ -362,5 +316,3 @@ export function bindRouteTreeConnectors(rail, hostWin, disposables) {
   disposables?.add?.(cleanup);
   return cleanup;
 }
-
-export const bindBranchTreeConnectors = bindRouteTreeConnectors;

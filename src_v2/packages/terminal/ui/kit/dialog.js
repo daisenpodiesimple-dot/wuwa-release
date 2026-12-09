@@ -41,7 +41,7 @@ function mountDynamicNode(doc, container, { id, theme, className = 'fx-modal', r
   el.setAttribute('role', role); el.setAttribute('aria-modal', 'true');
   el.innerHTML = html;
   container.appendChild(el);
-  if (flexModal && el.style) { el.style.display = 'flex'; void el.offsetHeight; }
+  if (flexModal && el.style) el.style.display = 'flex';
   return el;
 }
 
@@ -50,7 +50,7 @@ function pushExistingTarget(target, opts, defaultKind) {
   if (!el) return null;
   const store = new DisposableStore();
   linkStore(opts.disposables, store);
-  if (defaultKind === 'modal' && el.classList?.contains('fx-modal') && el.style) { el.style.display = 'flex'; void el.offsetHeight; }
+  if (defaultKind === 'modal' && el.classList?.contains('fx-modal') && el.style) el.style.display = 'flex';
   const isNested = defaultKind === 'sheet' && Boolean(opts.nested || el.classList?.contains('is-nested') || el.classList?.contains('is-sheet-nested'));
   const stack = resolveStack(opts.stack);
   const id = String(opts.id || el.id || `fx-dialog-${++dialogUid}`);
@@ -239,7 +239,7 @@ export function openLightbox(opts = {}) {
   const maskEl = mountDynamicNode(doc, container, {
     id, theme: opts.theme, flexModal: false,
     className: `fx-lightbox-mask${opts.extraClass ? ` ${opts.extraClass}` : ''}`,
-    html: `<div class="fx-lightbox-stage"><img data-role="img" src="" alt=""><div class="fx-lightbox-cap" data-role="cap" style="display:none;"></div>${navHtml}</div><button type="button" class="fx-lightbox-close" data-action="close" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>`,
+    html: `<div class="fx-lightbox-stage"><img data-role="img" src="" alt="" decoding="async"><div class="fx-lightbox-cap" data-role="cap" style="display:none;"></div>${navHtml}</div><button type="button" class="fx-lightbox-close" data-action="close" title="关闭" aria-label="关闭">${CLOSE_X_SVG}</button>`,
   });
   const [imgEl, capEl, counterEl] = [maskEl.querySelector('[data-role="img"]'), maskEl.querySelector('[data-role="cap"]'), maskEl.querySelector('[data-role="counter"]')];
   const setIndex = (nextIdx) => {

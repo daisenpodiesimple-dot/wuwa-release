@@ -3,18 +3,19 @@
  * @description Atlas 地区总览声波轨道、Route 路线分支树调度与简洁模式零头图视图分发
  */
 
-import { OPTIONAL_BRANCH_ANCHORS, REGIONS, getRegionForVersion } from '../data/catalog.js';
+import { REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { buildRegionProgressStats, buildUnifiedSideQuestList } from './branch-tree-model.js';
+import { btn, cleanChapterTitle, el, svgEl } from './dom-kit.js';
 import { wireHorizontalDrag } from './interaction-utils.js';
-import { renderMinimalAtlasView, renderMinimalRouteView } from './minimal-views.js';
-import { bindAtlasWaveConnectors, bindRouteTreeConnectors, makeAtlasOrbStarsSvg } from './tree-svg-connectors.js';
 import {
-  applyReliableBgVar, btn, cleanChapterTitle, el, getRegionMeta, getStoryCatalogEntry,
+  applyReliableBgVar, getRegionMeta,
   resolveChapterArtRelPath, resolveRegionCoverPath, resolveRegionRomanPath, resolveRegionSealPath,
-} from './ui-helpers.js';
+} from './media-loader.js';
+import { renderMinimalAtlasView, renderMinimalRouteView } from './minimal-views.js';
+import { getStoryCatalogEntry } from './progress-model.js';
+import { bindAtlasWaveConnectors, bindRouteTreeConnectors, makeAtlasOrbStarsSvg } from './tree-svg-connectors.js';
 import { buildVersionGroups, formatStackCountLabel, renderGroupedRegionRail } from './version-stack-view.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const STATUS_ICONS = Object.freeze({
   done: 'M4.7 9.1 1.9 6.3l1-1 1.8 1.8 4.4-4.4 1 1z',
   available: 'M6.6 2v4.6l1.7-1.7.9.9L6 9.1 2.8 5.8l.9-.9 1.7 1.7V2z',
@@ -27,16 +28,9 @@ function sanitizeKindLabel(raw) {
 }
 
 function makeStatusBadgeSvg(doc, state) {
-  const svg = doc.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 12 12');
-  svg.setAttribute('width', '11');
-  svg.setAttribute('height', '11');
-  svg.setAttribute('aria-hidden', 'true');
-  const p = doc.createElementNS(SVG_NS, 'path');
-  p.setAttribute('fill', 'currentColor');
-  p.setAttribute('d', STATUS_ICONS[state] || STATUS_ICONS.future);
-  svg.append(p);
-  return svg;
+  return svgEl(doc, 'svg', { viewBox: '0 0 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, [
+    svgEl(doc, 'path', { fill: 'currentColor', d: STATUS_ICONS[state] || STATUS_ICONS.future }),
+  ]);
 }
 
 function updateRailScrollVars(rail, shadowRoot) {
@@ -61,8 +55,7 @@ export function buildMainlineRows(storyMap, roverVariant) {
       const p = pi + 1;
       const id = `${version}/${p}`;
       const catalog = getStoryCatalogEntry(version, p);
-      const anchorId = OPTIONAL_BRANCH_ANCHORS?.[id] || null;
-      const kindLabel = sanitizeKindLabel(catalog?.kindLabel || catalog?.kind || '') || (anchorId ? '支线' : '');
+      const kindLabel = sanitizeKindLabel(catalog?.kindLabel || catalog?.kind || '');
       rows.push({
         id,
         version,
@@ -71,8 +64,7 @@ export function buildMainlineRows(storyMap, roverVariant) {
         pi,
         title: cleanChapterTitle(rawTitle),
         regionId,
-        isOptional: Boolean(anchorId),
-        anchorId,
+        isOptional: false,
         kindLabel,
         place: catalog?.place || '',
         summary: catalog?.summary || '',
@@ -189,10 +181,10 @@ function pickInitialMapTile(rail, { view, regionId, scrollToRegion, lastExpanded
 export function renderMapStage(opts) {
   const {
     shadowRoot, hostWin, view = 'atlas', regionId = 'jin', rows = [], companionList = [], companionMap = null,
-    completedMap = null, activeCompanion, currentMainVer = '', isPostScript = false, gender = null,
+    completedMap = null, activeCompanion, currentMainVer = '', isPostScript = false,
     activeMainRow = null, bookmarkRowId = null, focusKey = '', roverVariant = 'm',
     isReducedMotion = () => false, isStale = () => false, stageDisposables,
-    onRegionScrollSync, onRegionBgSync, onBgError, displayMode = 'full',
+    onRegionScrollSync, onBgError, displayMode = 'full',
     expandedVersions = new Set(), expandedBranchAnchors = new Set(), lastExpandedByRegion = null,
     justExpandedVersion = '', minimalRegionFilter = 'all', scrollToRegion = '', statData = null,
     activeInfo = null, depth = 0, animateStage = false, skipAutoCenter = false,
@@ -220,7 +212,6 @@ export function renderMapStage(opts) {
     activeCompanion: activeCompanion !== undefined ? activeCompanion : effectiveActiveInfo?.activeCompanion,
     currentMainVer: currentMainVer || resolvedMainRow?.version || '',
     isPostScript: Boolean(isPostScript || effectiveActiveInfo?.isPostScript),
-    gender: gender ?? roverVariant,
     roverVariant,
   });
 
@@ -256,10 +247,6 @@ export function renderMapStage(opts) {
   }
 
   railSlot.replaceChildren(rail);
-  applyReliableBgVar(scene, '--region-seal', resolveRegionSealPath(regionId), isStale);
-  const portraitRel = roverVariant === 'f' ? 'JourneyArt/atlas/atlas_rover_f.webp' : roverVariant === 'm' ? 'JourneyArt/atlas/atlas_rover_m.webp' : '';
-  applyReliableBgVar(scene, '--rover-portrait', portraitRel, isStale);
-  applyReliableBgVar(scene, '--base-texture', 'JourneyArt/atlas/bottom_terrain.webp', isStale);
   stageDisposables.listen(rail, 'wheel', (e) => {
     const drawer = e.target?.closest?.('.expanded-acts-drawer');
     if (drawer && drawer.scrollHeight > drawer.clientHeight + 2 && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
@@ -294,7 +281,6 @@ export function renderMapStage(opts) {
       if (nextRegId && nextRegId !== syncedRegionId) {
         syncedRegionId = nextRegId;
         onRegionScrollSync?.(nextRegId);
-        onRegionBgSync?.(nextRegId);
       }
     };
     stageDisposables.listen(rail, 'scroll', () => {

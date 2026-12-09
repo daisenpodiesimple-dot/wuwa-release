@@ -9,7 +9,7 @@ const CORE_DIR = path.resolve(__dirname, '../packages/terminal/core');
 
 const mockEnv = {
   chatVars: {}, globalVars: {}, mvuData: null, confirmResult: true, failWalletWrite: false, failMvuIf: null,
-  failChatBountyWrite: false, deleteMode: 'ok', deleteCalls: [], setChatCalls: [], notifyCalls: [],
+  failChatBountyWrite: false, deleteMode: 'ok', deleteCalls: [], setChatCalls: [], createChatCalls: [], notifyCalls: [],
   worldbooks: { MainWB: [] }, onReplaceMvuHook: null,
 };
 
@@ -43,7 +43,7 @@ function resetMocks() {
   };
   mockEnv.chatMessages = [{ message_id: 0, role: 'system', message: 'opening', data: {} }];
   mockEnv.confirmResult = true; mockEnv.failWalletWrite = false; mockEnv.failMvuIf = null; mockEnv.failChatBountyWrite = false;
-  mockEnv.deleteMode = 'ok'; mockEnv.deleteCalls = []; mockEnv.setChatCalls = []; mockEnv.notifyCalls = [];
+  mockEnv.deleteMode = 'ok'; mockEnv.deleteCalls = []; mockEnv.setChatCalls = []; mockEnv.createChatCalls = []; mockEnv.notifyCalls = [];
   mockEnv.worldbooks = { MainWB: [] }; mockEnv.onReplaceMvuHook = null;
 }
 
@@ -92,8 +92,19 @@ globalThis.setChatMessages = async (items) => {
     if (hit) { if (upd.data !== undefined) hit.data = clone(upd.data); if (upd.message !== undefined) hit.message = upd.message; }
   }
 };
-globalThis.createChatMessages = async (items) => {
-  for (const it of items || []) mockEnv.chatMessages.push({ message_id: (globalThis.getLastMessageId() || 0) + 1, ...clone(it) });
+globalThis.createChatMessages = async (items, opts) => {
+  mockEnv.createChatCalls.push({ items: clone(items), opts: clone(opts) });
+  const created = (items || []).map((it) => ({ message_id: 0, ...clone(it) }));
+  const insertBefore = opts?.insert_before;
+  if (typeof insertBefore === 'number' && insertBefore >= 0 && insertBefore < mockEnv.chatMessages.length) {
+    mockEnv.chatMessages.splice(insertBefore, 0, ...created);
+    mockEnv.chatMessages.forEach((m, idx) => { m.message_id = idx; });
+  } else {
+    for (const it of created) {
+      it.message_id = (globalThis.getLastMessageId() >= 0 ? globalThis.getLastMessageId() + 1 : 0);
+      mockEnv.chatMessages.push(it);
+    }
+  }
 };
 globalThis.deleteChatMessages = async (ids) => {
   mockEnv.deleteCalls.push([...ids]);
@@ -111,8 +122,8 @@ globalThis.getWorldbookNames = () => ['MainWB'];
 globalThis.updateWorldbookWith = async (wbName, updater) => { mockEnv.worldbooks[wbName] = updater(mockEnv.worldbooks[wbName] || []) || (mockEnv.worldbooks[wbName] || []); };
 
 const { sharedQueue, uiState, uiHooks } = await import('../packages/terminal/core/state.js');
-const { fxIsOwnedFeixunFloor, extractFloorRecordsMap, mergeAdjacentFeixunFloors } = await import('../packages/terminal/core/physical-floor-merge.js');
-const { formatConsolidatedRecordsText } = await import('../packages/terminal/core/physical-sync.js');
+const { fxIsOwnedFeixunFloor, extractFloorRecordsMap, mergeAdjacentFeixunFloors, resolveFeixunInjectionTarget } = await import('../packages/terminal/core/physical-floor-merge.js');
+const { formatConsolidatedRecordsText, cleanDirtyFeixunData, syncAllPendingFeixunRecords } = await import('../packages/terminal/core/physical-sync.js');
 const { createIncomingTransfer, settleIncomingTransfer } = await import('../packages/terminal/core/transfer-engine.js');
 const { claimBountyReward } = await import('../packages/terminal/core/bounty-engine.js');
 const { claimIncomingRedPacket, refundRedPacketRemainder } = await import('../packages/terminal/core/redpacket-engine.js');
@@ -131,7 +142,8 @@ beforeEach(() => {
   globalThis.confirm = () => mockEnv.confirmResult;
   clearTaskQueue();
   Object.assign(sharedQueue, {
-    isSyncing: false, isMainGenerating: false, firedMainlineHashes: [], pendingLogs: {}, quietPending: {}, wbSyncSigs: {},
+    isSyncing: false, pendingPhysicalResync: false, pendingPhysicalSyncAfterMainGen: false,
+    isMainGenerating: false, firedMainlineHashes: [], pendingLogs: {}, quietPending: {}, wbSyncSigs: {},
   });
   uiState.currentChatChar = null;
   uiState.activeOverlayView = null;
@@ -498,4 +510,204 @@ test('send-delete: fxEditMessage awaits cleanup/rollback before resolving, notif
   try { await fxEditMessage('秧秧', 'No.001'); } finally { globalThis.insertOrAssignVariables = origInsert; }
   assert.equal(mockEnv.notifyCalls.some(([t]) => t === 'success'), false);
   assert.ok(mockEnv.notifyCalls.some(([t, m]) => t === 'error' && String(m).includes('撤回落盘失败')));
+});
+
+test('physical-sync: upward search preserves trailing user floor and appends or inserts beneath assistant', async () => {
+  const origLog = console.log;
+  const origWarn = console.warn;
+  console.log = () => {};
+  console.warn = () => {};
+  try {
+  uiHooks.isPanelVisible = () => true;
+
+  // 1) [0: open, 1: assistant, 2: user(story)] -> inserts beneath assistant (insert_before: 2), user shifts to 3
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: '剧情回复', data: {} },
+    { message_id: 2, role: 'user', message: '漂泊者走进今州城', data: {} },
+  ];
+  mockEnv.chatVars.feixun_logs = {
+    秧秧: [{ msgId: 'No.001', globalMsgId: 'g_ins_1', isInjected: false, injectedFloorId: null, isUser: false, senderName: '秧秧', content: '记得带伞', gameTime: '14:10' }],
+  };
+  await syncAllPendingFeixunRecords();
+
+  assert.equal(mockEnv.createChatCalls.length, 1);
+  assert.equal(mockEnv.createChatCalls[0].opts.insert_before, 2);
+  assert.equal(mockEnv.chatMessages.length, 4);
+  assert.equal(mockEnv.chatMessages[1].role, 'assistant');
+  assert.equal(mockEnv.chatMessages[2].data.is_feixun_record, true);
+  assert.equal(mockEnv.chatMessages[2].data.fx_owner_floor_id, 2);
+  assert.ok(mockEnv.chatMessages[2].message.includes('记得带伞'));
+  assert.equal(mockEnv.chatMessages[3].role, 'user');
+  assert.equal(mockEnv.chatMessages[3].message, '漂泊者走进今州城');
+  assert.equal(mockEnv.chatVars.feixun_logs['秧秧'][0].isInjected, true);
+  assert.equal(mockEnv.chatVars.feixun_logs['秧秧'][0].injectedFloorId, 2);
+
+  // 2) Second Feixun message while floor 3 is STILL user(story) -> walks up to floor 2 (Feixun) and appends in-place!
+  mockEnv.chatVars.feixun_logs['秧秧'].push({
+    msgId: 'No.002', globalMsgId: 'g_ins_2', isInjected: false, injectedFloorId: null, isUser: true, senderName: '漂泊者', content: '好，已经带了', gameTime: '14:11',
+  });
+  await syncAllPendingFeixunRecords();
+
+  assert.equal(mockEnv.createChatCalls.length, 1, '不应新建第二条飞讯楼层');
+  assert.equal(mockEnv.chatMessages.length, 4);
+  assert.equal(mockEnv.chatMessages[2].data.fx_records_map['秧秧'].length, 2);
+  assert.ok(mockEnv.chatMessages[2].message.includes('好，已经带了'));
+  assert.equal(mockEnv.chatMessages[3].message, '漂泊者走进今州城');
+  assert.equal(mockEnv.chatVars.feixun_logs['秧秧'][1].injectedFloorId, 2);
+
+  // 3) Multiple consecutive user floors + legacy non-consolidated Feixun floor with stat_data above
+  resetMocks();
+  uiHooks.isPanelVisible = () => true;
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: 's1', data: {} },
+    {
+      message_id: 2, role: 'user', message: '<feixun_log>legacy</feixun_log>',
+      data: {
+        is_feixun_record: true, fx_owner_floor_id: 2, fx_char: '秧秧',
+        stat_data: { 世界: { 当前时间: '14:00' } },
+        fx_records: [{ globalMsgId: 'g_leg_1', isUser: false, senderName: '秧秧', content: '旧消息', gameTime: '14:00' }],
+      },
+    },
+    { message_id: 3, role: 'user', message: '用户输入1', data: {} },
+    { message_id: 4, role: 'user', message: '用户输入2', data: {} },
+  ];
+  mockEnv.chatVars.feixun_logs = {
+    秧秧: [
+      { msgId: 'No.001', globalMsgId: 'g_leg_1', isInjected: true, injectedFloorId: 2, isUser: false, senderName: '秧秧', content: '旧消息', gameTime: '14:00' },
+      { msgId: 'No.002', globalMsgId: 'g_leg_2', isInjected: false, injectedFloorId: null, isUser: true, senderName: '漂泊者', content: '新回复', gameTime: '14:05' },
+    ],
+  };
+  await syncAllPendingFeixunRecords();
+
+  assert.equal(mockEnv.createChatCalls.length, 0);
+  assert.equal(mockEnv.chatMessages[2].data.is_consolidated, true);
+  assert.deepEqual(mockEnv.chatMessages[2].data.stat_data, { 世界: { 当前时间: '14:00' } });
+  assert.equal(mockEnv.chatMessages[2].data.fx_records_map['秧秧'].length, 2);
+  assert.equal(mockEnv.chatMessages[3].message, '用户输入1');
+  assert.equal(mockEnv.chatMessages[4].message, '用户输入2');
+
+  // 4) Multiple consecutive user floors with NO Feixun floor above, crossing >20-floor batch boundary
+  resetMocks();
+  uiHooks.isPanelVisible = () => true;
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: 's1', data: {} },
+    ...Array.from({ length: 24 }, (_, idx) => ({ message_id: idx + 2, role: 'user', message: `用户连续楼_${idx + 1}`, data: {} })),
+  ];
+  const deepPlan = resolveFeixunInjectionTarget();
+  assert.deepEqual(deepPlan, { mode: 'create', insertBefore: 2, expectedFloorId: 2 });
+
+  // 5) Only floor 0 (opening) + floor 1 (user) -> inserts at insert_before: 1, never before floor 0
+  resetMocks();
+  uiHooks.isPanelVisible = () => true;
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'user', message: '首轮输入', data: {} },
+  ];
+  mockEnv.chatVars.feixun_logs = {
+    秧秧: [{ msgId: 'No.001', globalMsgId: 'g_f0', isInjected: false, injectedFloorId: null, isUser: false, senderName: '秧秧', content: '初见你好', gameTime: '14:00' }],
+  };
+  await syncAllPendingFeixunRecords();
+  assert.equal(mockEnv.chatMessages[0].message, 'opening');
+  assert.equal(mockEnv.chatMessages[1].data.is_feixun_record, true);
+  assert.equal(mockEnv.chatMessages[2].message, '首轮输入');
+  assert.equal(mockEnv.chatVars.feixun_logs['秧秧'][0].injectedFloorId, 1);
+
+  // 6) Latest floor is assistant -> creates at 'end'
+  resetMocks();
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: 's1', data: {} },
+  ];
+  assert.deepEqual(resolveFeixunInjectionTarget(), { mode: 'create', insertBefore: 'end', expectedFloorId: 2 });
+  } finally {
+    console.log = origLog;
+    console.warn = origWarn;
+  }
+});
+
+test('physical-sync robustness: multi-floor dirty cleanup protects user text, guards creation failure, main-gen deferral, and resync coalescing', async () => {
+  const origLog = console.log;
+  const origWarn = console.warn;
+  console.log = () => {};
+  console.warn = () => {};
+  try {
+  uiHooks.isPanelVisible = () => true;
+
+  // 1) Multi-floor MVU dirty inheritance (including ownerId === message_id collision on real user text!)
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: 's1', data: { is_feixun_record: true, fx_owner_floor_id: 1 } },
+    { message_id: 2, role: 'user', message: '<feixun_log player="漂泊者">ok</feixun_log>', data: { is_feixun_record: true, is_consolidated: true, fx_owner_floor_id: 3, fx_records_map: { 秧秧: [{ globalMsgId: 'g_ok', content: 'ok', isUser: false, senderName: '秧秧', gameTime: '14:00' }] } } },
+    { message_id: 3, role: 'user', message: '我刚删过一楼然后发了正文', data: { is_feixun_record: true, is_consolidated: true, fx_owner_floor_id: 3, fx_records_map: { 秧秧: [{ globalMsgId: 'g_ok' }] } } },
+    { message_id: 4, role: 'user', message: '第二条用户正文', data: { is_feixun_record: true, is_consolidated: true, fx_owner_floor_id: 3 } },
+  ];
+  await cleanDirtyFeixunData();
+  assert.equal(mockEnv.chatMessages[1].data.is_feixun_record, false, 'assistant 脏标记应清除');
+  assert.equal(mockEnv.chatMessages[2].data.is_feixun_record, true, '真飞讯楼应保留');
+  assert.equal(mockEnv.chatMessages[2].data.fx_owner_floor_id, 2, '真飞讯楼偏移的 ownerId 应自愈');
+  assert.equal(mockEnv.chatMessages[3].data.is_feixun_record, false, '即使 ownerId 碰撞，含正文文本的 user 楼绝不能误判为飞讯楼');
+  assert.equal(mockEnv.chatMessages[4].data.is_feixun_record, false, '连续多条带脏标记的 user 楼应全部清洗');
+
+  // 2) createChatMessages silent failure must NOT mark messages isInjected=true
+  resetMocks();
+  uiHooks.isPanelVisible = () => true;
+  mockEnv.chatMessages = [
+    { message_id: 0, role: 'system', message: 'opening', data: {} },
+    { message_id: 1, role: 'assistant', message: 's1', data: {} },
+    { message_id: 2, role: 'user', message: '用户输入', data: {} },
+  ];
+  mockEnv.chatVars.feixun_logs = {
+    秧秧: [{ msgId: 'No.001', globalMsgId: 'g_fail_1', isInjected: false, injectedFloorId: null, isUser: false, senderName: '秧秧', content: '测试失败保护', gameTime: '14:20' }],
+  };
+  const origCreate = globalThis.createChatMessages;
+  globalThis.createChatMessages = async () => {};
+  try {
+    await syncAllPendingFeixunRecords();
+    assert.equal(mockEnv.chatVars.feixun_logs['秧秧'][0].isInjected, false, '创建失败不得误标已注入');
+  } finally {
+    globalThis.createChatMessages = origCreate;
+  }
+
+  // 3) isMainGenerating defers without mutating chat floors
+  sharedQueue.isMainGenerating = true;
+  await syncAllPendingFeixunRecords();
+  assert.equal(sharedQueue.pendingPhysicalSyncAfterMainGen, true);
+  assert.equal(mockEnv.createChatCalls.length, 0);
+  sharedQueue.isMainGenerating = false;
+
+  // 4) Concurrent sync coalesces newly arrived message into follow-up pass
+  let firstCallPaused = false;
+  let releaseFirst;
+  const origCreate2 = globalThis.createChatMessages;
+  globalThis.createChatMessages = async (items, opts) => {
+    if (!firstCallPaused) {
+      firstCallPaused = true;
+      await new Promise((r) => { releaseFirst = r; });
+    }
+    return origCreate2(items, opts);
+  };
+  try {
+    const p1 = syncAllPendingFeixunRecords();
+    for (let i = 0; i < 20 && !releaseFirst; i++) await new Promise((r) => setTimeout(r, 5));
+    mockEnv.chatVars.feixun_logs['秧秧'].push({
+      msgId: 'No.002', globalMsgId: 'g_coalesce_2', isInjected: false, injectedFloorId: null, isUser: true, senderName: '漂泊者', content: '并发补发', gameTime: '14:21',
+    });
+    const p2 = syncAllPendingFeixunRecords();
+    await p2;
+    assert.equal(sharedQueue.pendingPhysicalResync, true);
+    releaseFirst();
+    await p1;
+    assert.deepEqual(mockEnv.chatVars.feixun_logs['秧秧'].map((m) => [m.isInjected, m.injectedFloorId]), [[true, 2], [true, 2]]);
+    assert.equal(mockEnv.chatMessages[2].data.fx_records_map['秧秧'].length, 2);
+    assert.equal(mockEnv.chatMessages[3].message, '用户输入');
+  } finally {
+    globalThis.createChatMessages = origCreate2;
+  }
+  } finally {
+    console.log = origLog;
+    console.warn = origWarn;
+  }
 });

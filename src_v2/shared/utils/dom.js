@@ -63,10 +63,74 @@ export class DisposableStore {
   add(fn) {
     if (typeof fn !== 'function') return;
     if (this._disposed) {
-      fn();
+      try {
+        fn();
+      } catch (err) {
+        console.warn('[DisposableStore] 已销毁态清理回调异常:', err);
+      }
       return;
     }
     this._cleanups.push(fn);
+  }
+
+  /**
+   * 注册一次性定时器并自动纳入销毁管理（触发后自动移除清理项防累积）
+   * @param {() => void} fn
+   * @param {number} [ms=0]
+   * @returns {ReturnType<typeof setTimeout> | null}
+   */
+  setTimeout(fn, ms = 0) {
+    if (this._disposed || typeof fn !== 'function') return null;
+    let active = true;
+    const id = setTimeout(() => {
+      active = false;
+      const idx = this._cleanups.indexOf(cancel);
+      if (idx !== -1) this._cleanups.splice(idx, 1);
+      if (!this._disposed) fn();
+    }, ms);
+    const cancel = () => {
+      if (!active) return;
+      active = false;
+      clearTimeout(id);
+    };
+    this.add(cancel);
+    return id;
+  }
+
+  /**
+   * 注册循环定时器并自动纳入销毁管理
+   * @param {() => void} fn
+   * @param {number} [ms=0]
+   * @returns {ReturnType<typeof setInterval> | null}
+   */
+  setInterval(fn, ms = 0) {
+    if (this._disposed || typeof fn !== 'function') return null;
+    const id = setInterval(() => {
+      if (!this._disposed) fn();
+    }, ms);
+    this.add(() => clearInterval(id));
+    return id;
+  }
+
+  /**
+   * 创建挂靠当前容器的子 DisposableStore（父销毁时联动销毁，子提前销毁时自动解绑）
+   * @returns {DisposableStore}
+   */
+  createChild() {
+    const child = new DisposableStore();
+    if (this._disposed) {
+      child.dispose();
+      return child;
+    }
+    const disposeChild = () => child.dispose();
+    this.add(disposeChild);
+    const origDispose = child.dispose.bind(child);
+    child.dispose = () => {
+      const idx = this._cleanups.indexOf(disposeChild);
+      if (idx !== -1) this._cleanups.splice(idx, 1);
+      origDispose();
+    };
+    return child;
   }
 
   /**

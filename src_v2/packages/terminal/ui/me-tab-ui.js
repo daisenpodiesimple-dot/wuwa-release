@@ -183,91 +183,144 @@ export function bindMeTabEvents(disposables) {
     showToast(toastMsg, { type: avatarVal ? 'success' : 'info' });
   };
 
-  const clickRoutes = [
-    ['#fx-char-tags-btn', () => {
-      if (uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_')) openCharTagsModal(uiState.currentChatChar);
-    }],
-    ['#fx-me-open-wallet', () => openWalletView()],
-    ['#fx-me-avatar-preset', async (e) => {
+  const boundContainers = new WeakSet();
+  const sigFocusTimers = new Set();
+  store.add(() => { for (const tid of sigFocusTimers) clearTimeout(tid); sigFocusTimers.clear(); });
+
+  const openSigModal = () => {
+    p$('#fx-sig-input').val(getFxUserProfile().signature || '');
+    openModal('#fx-sig-modal');
+    const tid = setTimeout(() => { sigFocusTimers.delete(tid); try { p$('#fx-sig-input')[0]?.focus(); } catch { /* ignore */ } }, 30);
+    sigFocusTimers.add(tid);
+  };
+
+  const bindByIdMap = (containerEl, sel, map) => {
+    if (!containerEl || boundContainers.has(containerEl)) return false;
+    boundContainers.add(containerEl);
+    store.listen(containerEl, 'click', (ev) => {
+      const hit = asElement(ev.target)?.closest?.(sel);
+      if (!hit || !containerEl.contains(hit)) return;
+      const fn = map[hit.id];
+      if (fn) void fn(ev, hit);
+    });
+    return true;
+  };
+
+  const bindLazyContainers = () => {
+    const aboutEl = doc.getElementById('fx-view-about');
+    if (bindByIdMap(aboutEl, 'button', {
+      'fx-about-check-update': async () => {
+        const hub = getSyncHubHandle();
+        if (!hub || typeof hub.runSyncCheck !== 'function') { showToast('云端同步模块尚未就绪，请稍后再试', { type: 'warning' }); return; }
+        await hub.runSyncCheck({ manual: true });
+        renderAboutCardView();
+      },
+      'fx-about-changelog': async () => {
+        const hub = getSyncHubHandle();
+        if (!hub || typeof hub.openChangelogViewer !== 'function') { showToast('云端同步模块尚未就绪，请稍后再试', { type: 'warning' }); return; }
+        await hub.openChangelogViewer();
+      },
+    })) {
+      const autoUpEl = doc.getElementById('fx-about-auto-update');
+      if (autoUpEl) {
+        store.listen(autoUpEl, 'change', (e) => {
+          const nextEnabled = Boolean(e.target?.checked);
+          writeAutoUpdateEnabled(nextEnabled);
+          syncAboutUpdateToggles(p$);
+          showToast(nextEnabled ? '已开启自动更新' : '已关闭自动更新，将使用本地缓存运行', { type: 'info' });
+        });
+      }
+      const autoLogEl = doc.getElementById('fx-about-auto-changelog');
+      if (autoLogEl) store.listen(autoLogEl, 'change', (e) => writeAutoChangelogEnabled(Boolean(e.target?.checked)));
+    }
+
+    bindByIdMap(doc.getElementById('fx-view-set-general'), 'button', {
+      'fx-me-clear-fx-cache': () => { void runClearFxImageCache(); },
+      'fx-reset-general-defaults': () => { void runResetGeneralSettings(); },
+    });
+    bindByIdMap(doc.getElementById('fx-view-set-feixun'), 'button', {
+      'fx-reset-feixun-defaults': () => { void runResetFeixunSettings(); },
+    });
+    bindByIdMap(doc.getElementById('fx-sig-modal'), 'button', {
+      'fx-sig-cancel': () => closeModal('#fx-sig-modal'),
+      'fx-sig-clear': () => { p$('#fx-sig-input').val(''); try { p$('#fx-sig-input')[0]?.focus(); } catch { /* ignore */ } },
+      'fx-sig-save': async () => {
+        const nextSig = String(p$('#fx-sig-input').val() || '').trim();
+        await saveFxUserProfile({ signature: nextSig });
+        closeModal('#fx-sig-modal');
+        renderMeTab();
+        showToast(nextSig ? '个性签名已保存' : '个性签名已清空', { type: 'success' });
+      },
+    });
+  };
+
+  bindByIdMap(doc.getElementById('fx-view-me'), '#fx-me-avatar-preset, #fx-me-avatar-del, #fx-me-avatar-trigger, #fx-me-sig-btn, #fx-me-theme-row, .fx-me-cell', {
+    'fx-me-open-wallet': () => openWalletView(),
+    'fx-me-avatar-preset': async (e) => {
       e.stopPropagation();
       const preset = resolvePlayerRoverPresetAvatar();
       if (!preset) { showToast('当前存档未匹配到漂泊者性别预设', { type: 'warning' }); return; }
       await applyUserAvatar(preset.url, `已设为${preset.key}预设头像`);
-    }],
-    ['#fx-me-avatar-del', async (e) => { e.stopPropagation(); await applyUserAvatar('', '已移除头像'); }],
-    ['#fx-me-avatar-trigger', (e) => {
-      if (!p$(e.target).is('#fx-me-avatar-input')) p$('#fx-me-avatar-input')[0]?.click();
-    }],
-    ['#fx-me-sig-btn', () => {
-      p$('#fx-sig-input').val(getFxUserProfile().signature || '');
-      openModal('#fx-sig-modal');
-      setTimeout(() => { try { p$('#fx-sig-input')[0]?.focus(); } catch { /* ignore */ } }, 30);
-    }],
-    ['#fx-sig-cancel', () => closeModal('#fx-sig-modal')],
-    ['#fx-sig-clear', () => { p$('#fx-sig-input').val(''); try { p$('#fx-sig-input')[0]?.focus(); } catch { /* ignore */ } }],
-    ['#fx-sig-save', async () => {
-      const nextSig = String(p$('#fx-sig-input').val() || '').trim();
-      await saveFxUserProfile({ signature: nextSig });
-      closeModal('#fx-sig-modal');
-      renderMeTab();
-      showToast(nextSig ? '个性签名已保存' : '个性签名已清空', { type: 'success' });
-    }],
-    ['#fx-me-theme-row', (e) => { if (!asElement(e.target)?.closest?.('.fx-toggle')) p$('#fx-theme-switch').trigger('click'); }],
-    ['#fx-me-open-general', () => openGeneralSettingsView()],
-    ['#fx-me-open-features', () => openOverlayView('set-features')],
-    ['#fx-me-open-feixun, [data-open-fx-settings]', () => openFeixunSettingsView()],
-    ['#fx-me-open-moments, [data-open-moments-settings]', () => uiHooks.openMomentsSettingsView()],
-    ['#fx-me-open-forum, [data-open-forum-settings]', () => uiHooks.openForumSettingsView()],
-    ['#fx-me-open-bounty, [data-open-bounty-settings]', () => uiHooks.openBountySettingsView()],
-    ['#fx-me-open-about', () => openAboutCardView()],
-    ['#fx-me-open-radio, [data-open-radio-settings]', (_e, hit) => {
+    },
+    'fx-me-avatar-del': async (e) => { e.stopPropagation(); await applyUserAvatar('', '已移除头像'); },
+    'fx-me-avatar-trigger': (e) => { if (!p$(e.target).is('#fx-me-avatar-input')) p$('#fx-me-avatar-input')[0]?.click(); },
+    'fx-me-sig-btn': () => { bindLazyContainers(); openSigModal(); },
+    'fx-me-theme-row': (e) => { if (!asElement(e.target)?.closest?.('.fx-toggle')) p$('#fx-theme-switch').trigger('click'); },
+    'fx-me-open-general': () => { openGeneralSettingsView(); bindLazyContainers(); },
+    'fx-me-open-features': () => openOverlayView('set-features'),
+    'fx-me-open-about': () => { openAboutCardView(); bindLazyContainers(); },
+  });
+
+  bindByIdMap(doc.getElementById('fx-view-set-features'), 'button', {
+    'fx-me-open-feixun': () => { openFeixunSettingsView(); bindLazyContainers(); },
+    'fx-me-open-moments': () => uiHooks.openMomentsSettingsView(),
+    'fx-me-open-forum': () => uiHooks.openForumSettingsView(),
+    'fx-me-open-bounty': () => uiHooks.openBountySettingsView(),
+    'fx-me-open-radio': () => { uiHooks.closeRadioIfOpen?.('back'); uiHooks.openRadioSettingsView?.({ from: 'settings' }); },
+  });
+
+  const handleSettingsTrigger = (hit) => {
+    if (hit.id === 'fx-char-tags-btn') {
+      if (uiState.currentChatChar && !String(uiState.currentChatChar).startsWith('group_')) openCharTagsModal(uiState.currentChatChar);
+      return true;
+    }
+    if (hit.hasAttribute('data-open-fx-settings')) { openFeixunSettingsView(); bindLazyContainers(); return true; }
+    if (hit.hasAttribute('data-open-fx-api')) { openApiSettingsView(); return true; }
+    if (hit.hasAttribute('data-open-moments-settings')) { uiHooks.openMomentsSettingsView(); return true; }
+    if (hit.hasAttribute('data-open-forum-settings')) { uiHooks.openForumSettingsView(); return true; }
+    if (hit.hasAttribute('data-open-bounty-settings')) { uiHooks.openBountySettingsView(); return true; }
+    if (hit.hasAttribute('data-open-radio-settings')) {
       const fromRadio = Boolean(hit.closest('#fx-view-radio'));
       if (!fromRadio) uiHooks.closeRadioIfOpen?.('back');
       uiHooks.openRadioSettingsView?.({ from: fromRadio ? 'radio' : 'settings' });
-    }],
-    ['[data-open-fx-api]', () => openApiSettingsView()],
-    ['#fx-about-check-update', async () => {
-      const hub = getSyncHubHandle();
-      if (!hub || typeof hub.runSyncCheck !== 'function') { showToast('云端同步模块尚未就绪，请稍后再试', { type: 'warning' }); return; }
-      await hub.runSyncCheck({ manual: true });
-      renderAboutCardView();
-    }],
-    ['#fx-about-changelog', async () => {
-      const hub = getSyncHubHandle();
-      if (!hub || typeof hub.openChangelogViewer !== 'function') { showToast('云端同步模块尚未就绪，请稍后再试', { type: 'warning' }); return; }
-      await hub.openChangelogViewer();
-    }],
-    ['#fx-me-clear-fx-cache', () => { void runClearFxImageCache(); }],
-    ['#fx-reset-general-defaults', () => { void runResetGeneralSettings(); }],
-    ['#fx-reset-feixun-defaults', () => { void runResetFeixunSettings(); }],
-  ];
-
-  store.listen(panelEl, 'click', (ev) => {
-    const target = asElement(ev.target);
-    if (!target || !panelEl.contains(target)) return;
-    for (const [sel, handler] of clickRoutes) {
-      const hit = target.closest(sel);
-      if (hit && panelEl.contains(hit)) { void handler(ev, hit); return; }
+      return true;
     }
+    return false;
+  };
+
+  const headerEl = panelEl.querySelector('.fx-header-main');
+  if (headerEl) {
+    store.listen(headerEl, 'click', (ev) => {
+      const hit = asElement(ev.target)?.closest?.('.fx-popover-item');
+      if (hit && headerEl.contains(hit)) handleSettingsTrigger(hit);
+    });
+  }
+  store.listen(panelEl, 'click', (ev) => {
+    const popItem = asElement(ev.target)?.closest?.('.fx-hdr-popover .fx-popover-item');
+    if (popItem && panelEl.contains(popItem) && (!headerEl || !headerEl.contains(popItem))) handleSettingsTrigger(popItem);
   });
 
-  const listenById = (id, ev, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, ev, fn); };
-  listenById('fx-me-avatar-input', 'change', async (e) => {
-    const inp = e.target;
-    const file = inp?.files?.[0];
-    if (inp) inp.value = '';
-    if (!file) return;
-    try { await applyUserAvatar(await cropSquareImageDataUrl(file, 152), '头像已更新'); } catch { /* ignore */ }
-  });
-  listenById('fx-about-auto-update', 'change', (e) => {
-    const nextEnabled = Boolean(e.target?.checked);
-    writeAutoUpdateEnabled(nextEnabled);
-    syncAboutUpdateToggles(p$);
-    showToast(nextEnabled ? '已开启自动更新' : '已关闭自动更新，将使用本地缓存运行', { type: 'info' });
-  });
-  listenById('fx-about-auto-changelog', 'change', (e) => {
-    writeAutoChangelogEnabled(Boolean(e.target?.checked));
-  });
+  bindLazyContainers();
+  const avInput = doc.getElementById('fx-me-avatar-input');
+  if (avInput) {
+    store.listen(avInput, 'change', async (e) => {
+      const inp = e.target;
+      const file = inp?.files?.[0];
+      if (inp) inp.value = '';
+      if (!file) return;
+      try { await applyUserAvatar(await cropSquareImageDataUrl(file, 152), '头像已更新'); } catch { /* ignore */ }
+    });
+  }
 
   const hostWin = getHostWin();
   if (hostWin) {

@@ -202,23 +202,15 @@
     background: none;
     border-top: 1.5px dashed var(--future-line);
   }
-  .scene[data-view="region"] .act-subcol {
-    flex: 0 0 calc(var(--card) + 44px);
-    height: 100%;
-    position: relative;
-  }
-  .scene[data-view="region"] .column::before,
-  .scene[data-view="region"] .act-subcol::before {
+  .scene[data-view="region"] .column::before {
     content: "";
     position: absolute;
     inset: var(--spine-y) 0 auto;
     height: 1.5px;
     background: linear-gradient(90deg, rgba(231, 205, 135, 0.58), var(--gold-accent), rgba(198, 172, 115, 0.68));
   }
-  .scene[data-view="region"] .is-state-done.column::before,
-  .scene[data-view="region"] .is-state-done.act-subcol::before { background: var(--done-line); }
-  .scene[data-view="region"] .is-state-future.column::before,
-  .scene[data-view="region"] .is-state-future.act-subcol::before {
+  .scene[data-view="region"] .is-state-done.column::before { background: var(--done-line); }
+  .scene[data-view="region"] .is-state-future.column::before {
     height: 0;
     background: none;
     border-top: 1.5px dashed var(--future-line);

@@ -152,7 +152,7 @@ export function buildChatPhotoCardHtml(meta, msgId) {
       : '';
     return (
       `<div class="fx-photo-box fx-chat-photo-real">` +
-        `<img class="fx-photo-img" data-chat-media-id="${escHtml(imageId)}" src="" alt="照片">` +
+        `<img class="fx-photo-img" data-chat-media-id="${escHtml(imageId)}" src="" loading="lazy" decoding="async" alt="照片">` +
         placeBadge +
         capHtml +
       `</div>`

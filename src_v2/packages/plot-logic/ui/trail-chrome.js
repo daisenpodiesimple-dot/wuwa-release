@@ -1,14 +1,9 @@
 /**
  * @file trail-chrome.js
- * @description 漂泊行迹样式聚合、快照派生、顶栏分段导航、底栏指令舱调度与通知条渲染
+ * @description 漂泊行迹样式聚合（CSSStyleSheet 复用）、顶栏分段导航、底栏指令舱调度与通知条渲染
  */
 
-import { getCompanionStatusList } from '../../../shared/contracts/companion.js';
-import { computeNextStoryStep, getCompanionMap, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
-import { getCurrentDepth } from '../core/host-env.js';
 import { getSkippedSummariesState } from '../core/jump-handoff.js';
-import { computeStoryRevision, plotRuntimeState } from '../core/manual-actions.js';
-import { getPendingAiAdvanceOffer } from '../core/runtime-flow.js';
 import tokensThemeCss from './styles/00-tokens-theme.css';
 import chromeLayersCss from './styles/00-chrome-layers.css';
 import atlasRegionCss from './styles/01-atlas-region.css';
@@ -19,16 +14,13 @@ import companionsCss from './styles/03-companions.css';
 import dialogsMobileCss from './styles/04-dialogs-mobile.css';
 import stackMinimalCss from './styles/05-stack-minimal.css';
 import chromeCommandTourCss from './styles/06-chrome-command-tour.css';
-import { buildMainlineRows } from './atlas-region-view.js';
-import { syncBgStageForView } from './bg-stage-controller.js';
+import minimalModeCss from './styles/07-minimal-mode.css';
 import { renderCommandDock } from './command-dock.js';
-import {
-  btn,
-  el,
-  extractPresentCast,
-  getRegionMeta,
-  resolveRoverVariant,
-} from './ui-helpers.js';
+import { btn, el, formatVerSpan } from './dom-kit.js';
+import { getRegionMeta } from './media-loader.js';
+import { buildActiveInfo, computeUiFingerprint, rebuildSnapshot, shouldSyncFocusCommand } from './trail-snapshot.js';
+
+export { buildActiveInfo, computeUiFingerprint, rebuildSnapshot, shouldSyncFocusCommand };
 
 export const COMBINED_CSS = [
   tokensThemeCss,
@@ -41,118 +33,36 @@ export const COMBINED_CSS = [
   dialogsMobileCss,
   stackMinimalCss,
   chromeCommandTourCss,
+  minimalModeCss,
 ].join('\n');
 
-export function buildActiveInfo(statData, storyMap, companionMap, rows) {
-  const st = statData?._storyState || { majorVerIdx: 0, partIdx: 0, isPostScript: false };
-  const majorVerIdx = Math.max(0, Math.min(Number(st.majorVerIdx) || 0, Math.max(0, storyMap.length - 1)));
-  const verObj = storyMap[majorVerIdx];
-  const partIdx = verObj ? Math.max(0, Math.min(Number(st.partIdx) || 0, Math.max(0, verObj.parts.length - 1))) : 0;
-  const isPostScript = Boolean(st.isPostScript);
-  const activeCompanion = st.activeCompanion || null;
-  const activeMainRow = rows.find((r) => r.vi === majorVerIdx && r.pi === partIdx) || rows[0] || null;
-  const nextStep = computeNextStoryStep(st, storyMap, companionMap, { skipPostScript: false });
-  const nextTargetRow = nextStep && !nextStep.activeCompanion
-    ? rows.find((r) => r.vi === nextStep.majorVerIdx && r.pi === nextStep.partIdx) || null
-    : null;
-  const nextDisplay = nextStep ? getStoryDisplayString(nextStep, storyMap, companionMap) : '';
-  const hasNextVersion = majorVerIdx + 1 < storyMap.length;
-  const nextVerFirstRow = hasNextVersion ? rows.find((r) => r.vi === majorVerIdx + 1 && r.pi === 0) || null : null;
-  const pendingOffer = getPendingAiAdvanceOffer();
-  const displayStr = getStoryDisplayString(st, storyMap, companionMap);
-  return {
-    st,
-    majorVerIdx,
-    partIdx,
-    isPostScript,
-    activeCompanion,
-    activeMainRow,
-    nextStep,
-    nextTargetRow,
-    nextDisplay,
-    hasNextVersion,
-    nextVerFirstRow,
-    pendingOffer,
-    displayStr,
-  };
-}
-
-export function rebuildSnapshot(uiState, statInput) {
-  const stat = statInput || uiState.statData || plotRuntimeState.lastUiData || {};
-  uiState.statData = stat;
-  const storyMap = getStoryMap();
-  const companionMap = getCompanionMap();
-  const roverVariant = resolveRoverVariant(stat);
-  const rows = buildMainlineRows(storyMap, roverVariant);
-  const activeInfo = buildActiveInfo(stat, storyMap, companionMap, rows);
-  const curVer = activeInfo.activeMainRow?.version || '1.0';
-  const completedMap = stat?.剧情?.已完成伴星 || {};
-  const effectiveMainPS = Boolean(
-    activeInfo.activeCompanion ? activeInfo.activeCompanion.returnMain?.isPostScript : activeInfo.isPostScript
-  );
-  const companionList = getCompanionStatusList(curVer, companionMap, completedMap, { isPostScript: effectiveMainPS });
-
-  uiState.rows = rows;
-  uiState.activeInfo = activeInfo;
-  uiState.companionList = companionList;
-  return { storyMap, roverVariant, rows, activeInfo, companionList };
-}
-
-export function shouldSyncFocusCommand(commandObj) {
-  if (!commandObj || typeof commandObj !== 'object') return false;
-  return Boolean(
-    commandObj.推进剧情 || commandObj.开启伴星 || commandObj.退出伴星 ||
-    commandObj.跳转版本_选项 || commandObj.跳转版本 || commandObj.重置状态
-  );
-}
+let cachedStyleSheet = null;
 
 /**
- * 兼容旧签名：委托双缓冲背景控制器同步背景图床与地域印章
+ * 复用模块级 CSSStyleSheet（adoptedStyleSheets），不支持时回退 <style> 节点
  */
-export function applySceneRegionBg(root, regionId, isStale, onBgError, includeBase = false, uiState = null) {
-  if (!root?.querySelector('.scene')) return;
-  const targetState = uiState || { regionId, view: includeBase ? 'companions' : 'region', statData: {} };
-  void syncBgStageForView(root, targetState, { isStale, onBgError });
-}
-
-export function computeUiFingerprint(statData) {
-  const stat = statData || {};
-  const plot = stat.剧情 || {};
-  const storyMap = getStoryMap();
-  const companionMap = getCompanionMap();
-  const offer = getPendingAiAdvanceOffer();
-  const offerSig = offer
-    ? `${offer.revision || ''}|${offer.stamp || ''}|${offer.termCond || ''}|${offer.nextLabel || ''}`
-    : '';
-  const wbState = getSkippedSummariesState();
-  const tempWbSig = wbState?.active
-    ? `1:${(wbState.versions || []).join(',')}:${wbState.uids?.length || 0}`
-    : '0';
-  return JSON.stringify([
-    computeStoryRevision(stat),
-    getCurrentDepth(),
-    offerSig,
-    tempWbSig,
-    storyMap.length,
-    companionMap.length,
-    Boolean(stat._backupContext),
-    stat.世界?.当前时间 ?? '',
-    plot.战斗状态 ?? '',
-    resolveRoverVariant(stat),
-    extractPresentCast(stat),
-    plot.分歧 || null,
-    plot.约定 || null,
-    plot.事件 || null,
-    plot.伏笔 || null,
-    plot.剧情触发器 || null,
-  ]);
-}
-
-function formatWbVersionRange(versions) {
-  const list = Array.isArray(versions) ? versions.filter(Boolean) : [];
-  if (list.length === 0) return '过往版本';
-  if (list.length === 1) return `v${list[0]}`;
-  return `v${list[0]}~v${list[list.length - 1]}`;
+export function mountCombinedStyles(doc, root) {
+  if (!root) return;
+  if ('adoptedStyleSheets' in root && typeof CSSStyleSheet === 'function') {
+    try {
+      if (!cachedStyleSheet) {
+        const sheet = new CSSStyleSheet();
+        if (typeof sheet.replaceSync === 'function') {
+          sheet.replaceSync(COMBINED_CSS);
+          cachedStyleSheet = sheet;
+        }
+      }
+      if (cachedStyleSheet) {
+        root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), cachedStyleSheet];
+        return;
+      }
+    } catch {
+      // 沙盒不支持 Constructable Stylesheets 时回退 <style>
+    }
+  }
+  const styleEl = doc.createElement('style');
+  styleEl.textContent = COMBINED_CSS;
+  root.prepend(styleEl);
 }
 
 /**
@@ -167,7 +77,7 @@ export function renderNoticeStrip(uiState) {
   const wbState = getSkippedSummariesState();
   uiState.tempWbState = wbState;
   const wbActive = Boolean(wbState?.active);
-  const wbRange = wbActive ? formatWbVersionRange(wbState.versions) : '';
+  const wbRange = wbActive ? formatVerSpan(wbState.versions, { emptyText: '过往版本' }) : '';
   const wbSig = wbActive ? `${(wbState.versions || []).join(',')}:${wbState.uids?.length || 0}` : '0';
 
   let kind = '';

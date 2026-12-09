@@ -1,7 +1,7 @@
 <!-- 好友动态独立模板片段：由 moments-tab-ui.js 挂载，保持 panel.html 精简 -->
 <template id="fx-tpl-discover-menu">
   <div class="fx-discover-list">
-    <div class="fx-me-group">
+    <div class="fx-me-group fx-discover-moments-group">
       <button type="button" class="fx-me-cell fx-discover-moments-cell" id="fx-discover-open-moments">
         <span class="fx-discover-mom-ico" aria-hidden="true">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
@@ -15,7 +15,7 @@
         </span>
         <span class="fx-me-label">好友动态</span>
         <span class="fx-discover-mom-preview" id="fx-discover-mom-preview" style="display:none;">
-          <img id="fx-discover-mom-preview-img" src="" alt="">
+          <img id="fx-discover-mom-preview-img" src="" loading="lazy" decoding="async" alt="">
           <span class="fx-discover-mom-dot"></span>
         </span>
         <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -80,12 +80,12 @@
 
     <div class="fx-mom-scroll" id="fx-mom-scroll">
       <div class="fx-mom-hero" id="fx-mom-hero" title="点击管理封面背景">
-        <img class="fx-mom-cover-img" id="fx-mom-cover-img" src="" alt="" style="display:none;">
+        <img class="fx-mom-cover-img" id="fx-mom-cover-img" src="" loading="lazy" decoding="async" alt="" style="display:none;">
         <div class="fx-mom-cover-scrim"></div>
         <div class="fx-mom-hero-user">
           <span class="fx-mom-hero-name" id="fx-mom-hero-name">漂泊者</span>
           <div class="fx-mom-hero-avatar" id="fx-mom-hero-avatar">
-            <img id="fx-mom-hero-avatar-img" src="" alt="" style="display:none;">
+            <img id="fx-mom-hero-avatar-img" src="" loading="lazy" decoding="async" alt="" style="display:none;">
             <span id="fx-mom-hero-avatar-fallback">漂</span>
           </div>
         </div>
@@ -97,7 +97,7 @@
 
       <div class="fx-mom-notif-wrap" id="fx-mom-notif-wrap">
         <button type="button" class="fx-mom-notif-pill" id="fx-mom-notif-pill">
-          <img id="fx-mom-notif-avatar" src="" alt="">
+          <img id="fx-mom-notif-avatar" src="" loading="lazy" decoding="async" alt="">
           <span id="fx-mom-notif-text">收到新互动</span>
           <i class="fa-solid fa-chevron-right"></i>
         </button>
@@ -139,7 +139,7 @@
           </div>
           <div class="fx-compose-media-panel" id="fx-mom-compose-photo-panel" style="display:none;">
             <div class="fx-compose-thumb">
-              <img id="fx-mom-compose-photo-img" src="" alt="待发布配图">
+              <img id="fx-mom-compose-photo-img" src="" loading="lazy" decoding="async" alt="待发布配图">
               <button type="button" class="fx-compose-thumb-rm" id="fx-mom-photo-remove" title="移除配图">✕</button>
             </div>
             <div class="fx-compose-cap-col">
@@ -306,7 +306,7 @@
           <div class="fx-set-row">
             <div class="lbl"><b>动态顶部封面</b><small>自定义或移除好友动态页顶部的背景图</small></div>
             <div class="ctl" style="display:flex; align-items:center; gap:6px;">
-              <img id="fx-mom-set-cover-thumb" class="fx-mom-set-cover-thumb" src="" alt="" style="display:none;">
+              <img id="fx-mom-set-cover-thumb" class="fx-mom-set-cover-thumb" src="" loading="lazy" decoding="async" alt="" style="display:none;">
               <button type="button" class="fx-set-btn" id="fx-mom-set-cover">更换</button>
               <button type="button" class="fx-set-btn" id="fx-mom-reset-cover">移除</button>
             </div>

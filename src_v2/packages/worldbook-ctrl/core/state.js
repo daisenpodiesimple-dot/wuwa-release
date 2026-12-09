@@ -1,11 +1,13 @@
 /**
  * @file state.js
- * @description 世界书控制运行态单例、设置持久化（localStorage + TavernHelper 全局变量）与 UI 回调桥接
+ * @description 世界书控制运行态单例、设置持久化（localStorage + TavernHelper 全局变量）、UID 索引与 UI 回调桥接
  */
 
+import { readStorageJson, writeStorageJson } from '../../../shared/bridge/host.js';
+import { isValidUid } from '../../../shared/utils/common.js';
+import { DisposableStore } from '../../../shared/utils/dom.js';
 import { SWITCHER_CONFIG } from '../data/config.js';
 import {
-  getHostWin,
   getGlobalVars,
   updateGlobalVars,
   getChatVars,
@@ -31,7 +33,7 @@ export function normalizeTempJumpBlue(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.uids) || raw.uids.length === 0) {
     return createEmptyTempJumpBlue();
   }
-  const uids = [...new Set(raw.uids.filter((u) => u !== undefined && u !== null && u !== ''))];
+  const uids = [...new Set(raw.uids.filter((u) => isValidUid(u)))];
   if (uids.length === 0) return createEmptyTempJumpBlue();
   const names = Array.isArray(raw.names) ? raw.names.map((n) => String(n || '')).filter(Boolean) : [];
   const versions = Array.isArray(raw.versions)
@@ -72,24 +74,31 @@ export function setCurrentData(nextData) {
 }
 
 export const runtimeState = {
+  disposed: false,
   autoBlueUids: [],
   manualBlueUids: [],
   tempJumpBlue: createEmptyTempJumpBlue(),
   autoBlueInitDone: false,
   lastInputMemory: '',
   lastNextEventSnapshot: '',
+  lastFloorZeroSig: '',
   inputOverrideActive: false,
   heartbeatTick: 0,
+  lastModeSyncAt: 0,
   lastActiveStoryIds: '',
   floatProExpanded: false,
   currentView: 'chars',
   customRoverModeCache: { block: false, at: 0 },
   masterLoopTimer: null,
+  disposables: new DisposableStore(),
 };
 
 export const OTHER_ENTRIES_STATE = {
   allEntries: [],
   classified: [],
+  entryByUid: new Map(),
+  classifiedByUid: new Map(),
+  uidToClassifiedItem: new Map(),
   hiddenUids: new Set(),
   triggeredUids: new Set(),
   triggeredTokenCount: null,
@@ -102,6 +111,41 @@ export const OTHER_ENTRIES_STATE = {
   _writeTimer: null,
 };
 
+export function rebuildOtherEntriesIndexes() {
+  const st = OTHER_ENTRIES_STATE;
+  st.entryByUid = new Map();
+  st.classifiedByUid = new Map();
+  st.uidToClassifiedItem = new Map();
+  for (const e of st.allEntries) {
+    if (e && isValidUid(e.uid)) st.entryByUid.set(e.uid, e);
+  }
+  for (const ci of st.classified) {
+    if (ci?.entry && isValidUid(ci.entry.uid)) {
+      st.classifiedByUid.set(ci.entry.uid, ci);
+    }
+    if (Array.isArray(ci?.allUids)) {
+      for (const u of ci.allUids) {
+        if (isValidUid(u)) st.uidToClassifiedItem.set(u, ci);
+      }
+    }
+  }
+}
+
+export function clearOtherEntriesData() {
+  const st = OTHER_ENTRIES_STATE;
+  st.allEntries = [];
+  st.classified = [];
+  st.entryByUid.clear();
+  st.classifiedByUid.clear();
+  st.uidToClassifiedItem.clear();
+  st.hiddenUids.clear();
+  st.triggeredUids.clear();
+  st.triggeredTokenCount = null;
+  st.showOnlyTriggered = false;
+  st._loaded = false;
+  st._loadedChatId = '';
+}
+
 export const uiHooks = {
   refreshFloatingWindowContent: async () => {},
   refreshUIIfOpen: () => {},
@@ -113,6 +157,52 @@ export function registerUiHooks(hooks) {
   Object.assign(uiHooks, hooks);
 }
 
+let pendingUiRefreshTimer = null;
+let pendingUiRefreshLoad = false;
+
+export function scheduleManagedTimeout(fn, ms = 0) {
+  return runtimeState.disposables.setTimeout(fn, ms);
+}
+
+export function scheduleUiRefresh(delayMs = 300, { loadPanel = false } = {}) {
+  if (runtimeState.disposed) return;
+  if (loadPanel) pendingUiRefreshLoad = true;
+  if (pendingUiRefreshTimer !== null) {
+    clearTimeout(pendingUiRefreshTimer);
+    pendingUiRefreshTimer = null;
+  }
+  pendingUiRefreshTimer = scheduleManagedTimeout(() => {
+    pendingUiRefreshTimer = null;
+    if (runtimeState.disposed) {
+      pendingUiRefreshLoad = false;
+      return;
+    }
+    const doLoad = pendingUiRefreshLoad;
+    pendingUiRefreshLoad = false;
+    if (doLoad) {
+      uiHooks.loadDataAndRender();
+      uiHooks.refreshFloatingWindowContent();
+    } else {
+      uiHooks.refreshFloatingWindowContent();
+      uiHooks.refreshUIIfOpen();
+    }
+  }, delayMs);
+}
+
+export function clearChatTransientCaches() {
+  runtimeState.autoBlueInitDone = false;
+  runtimeState.lastInputMemory = '';
+  runtimeState.lastNextEventSnapshot = '';
+  runtimeState.lastFloorZeroSig = '';
+  runtimeState.inputOverrideActive = false;
+  runtimeState.heartbeatTick = 0;
+  runtimeState.lastModeSyncAt = 0;
+  runtimeState.lastActiveStoryIds = '';
+  runtimeState.customRoverModeCache = { block: false, at: 0 };
+  setCurrentData({ pairs: [], stories: [], summaries: [] });
+  clearOtherEntriesData();
+}
+
 export function resetRuntimeTransientState() {
   if (runtimeState.masterLoopTimer) {
     clearInterval(runtimeState.masterLoopTimer);
@@ -122,148 +212,85 @@ export function resetRuntimeTransientState() {
     clearTimeout(OTHER_ENTRIES_STATE._writeTimer);
     OTHER_ENTRIES_STATE._writeTimer = null;
   }
-  runtimeState.autoBlueInitDone = false;
-  runtimeState.lastInputMemory = '';
-  runtimeState.lastNextEventSnapshot = '';
-  runtimeState.inputOverrideActive = false;
-  runtimeState.heartbeatTick = 0;
-  runtimeState.lastActiveStoryIds = '';
-  runtimeState.customRoverModeCache = { block: false, at: 0 };
+  if (pendingUiRefreshTimer !== null) {
+    clearTimeout(pendingUiRefreshTimer);
+    pendingUiRefreshTimer = null;
+  }
+  pendingUiRefreshLoad = false;
+  if (runtimeState.disposables) {
+    runtimeState.disposables.dispose();
+  }
+  runtimeState.disposables = new DisposableStore();
+  clearChatTransientCaches();
   runtimeState.tempJumpBlue = createEmptyTempJumpBlue();
 }
 
-function getStorage() {
-  try {
-    if (typeof localStorage !== 'undefined') return localStorage;
-    return getHostWin()?.localStorage || null;
-  } catch {
-    return null;
-  }
-}
-
 export function saveSettings() {
-  try {
-    const store = getStorage();
-    if (!store) return;
-    store.setItem(
-      SWITCHER_CONFIG.storageKey,
-      JSON.stringify({
-        autoMode: SWITCHER_STATE.autoMode,
-        floatVisible: SWITCHER_STATE.floatVisible,
-        floatPos: SWITCHER_STATE.floatPos,
-        simpTradMode: SWITCHER_STATE.simpTradMode,
-        floatSizeMode: SWITCHER_STATE.floatSizeMode,
-      })
-    );
-  } catch {
-    // ignore
-  }
+  writeStorageJson(SWITCHER_CONFIG.storageKey, {
+    autoMode: SWITCHER_STATE.autoMode,
+    floatVisible: SWITCHER_STATE.floatVisible,
+    floatPos: SWITCHER_STATE.floatPos,
+    simpTradMode: SWITCHER_STATE.simpTradMode,
+    floatSizeMode: SWITCHER_STATE.floatSizeMode,
+  });
 }
 
 export function loadSettings() {
-  try {
-    const store = getStorage();
-    if (!store) return;
-    const raw = store.getItem(SWITCHER_CONFIG.storageKey);
-    const parsed = raw ? JSON.parse(raw) : null;
-    if (parsed && typeof parsed === 'object') {
-      Object.assign(SWITCHER_STATE, parsed);
-    }
-  } catch {
-    // ignore
+  const parsed = readStorageJson(SWITCHER_CONFIG.storageKey, null);
+  if (parsed && typeof parsed === 'object') {
+    Object.assign(SWITCHER_STATE, parsed);
   }
 }
 
-export async function loadWbUiDarkMode() {
+export async function loadAllGlobalSettings(cachedGlobals = null) {
   try {
-    const g = await getGlobalVars();
-    if (g && g.wuwa_wb_ui_dark !== undefined) {
+    const g = cachedGlobals || (await getGlobalVars());
+    if (!g || typeof g !== 'object') return {};
+    if (g.wuwa_wb_ui_dark !== undefined) {
       SWITCHER_STATE.uiDarkMode = g.wuwa_wb_ui_dark === true;
     }
+    if (g.wuwa_wb_ui_size !== undefined) {
+      SWITCHER_STATE.floatSizeMode = g.wuwa_wb_ui_size === 'large' ? 'large' : 'small';
+    }
+    if (g.wuwa_wb_simp_trad !== undefined) {
+      SWITCHER_STATE.simpTradMode = g.wuwa_wb_simp_trad === 'trad' ? 'trad' : 'simp';
+    }
+    if (g.statusBarSettings && typeof g.statusBarSettings.minimalMode === 'boolean') {
+      SWITCHER_STATE.minimalMode = g.statusBarSettings.minimalMode;
+    }
+    if (Array.isArray(g.wuwa_auto_blue_uids)) {
+      runtimeState.autoBlueUids = [...g.wuwa_auto_blue_uids];
+    }
+    if (Array.isArray(g.wuwa_manual_blue_uids)) {
+      runtimeState.manualBlueUids = [...g.wuwa_manual_blue_uids];
+    }
+    return g;
+  } catch {
+    return {};
+  }
+}
+
+async function saveGlobalField(key, val) {
+  try {
+    await updateGlobalVars((v) => {
+      setByPath(v, key, val);
+      return v;
+    });
   } catch {
     // ignore
   }
 }
 
 export async function saveWbUiDarkMode() {
-  try {
-    await updateGlobalVars((v) => {
-      setByPath(v, 'wuwa_wb_ui_dark', SWITCHER_STATE.uiDarkMode);
-      return v;
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function loadWbUiSizeMode() {
-  try {
-    const g = await getGlobalVars();
-    if (g && g.wuwa_wb_ui_size !== undefined) {
-      SWITCHER_STATE.floatSizeMode = g.wuwa_wb_ui_size === 'large' ? 'large' : 'small';
-    }
-  } catch {
-    // ignore
-  }
+  await saveGlobalField('wuwa_wb_ui_dark', SWITCHER_STATE.uiDarkMode);
 }
 
 export async function saveWbUiSizeMode() {
-  try {
-    await updateGlobalVars((v) => {
-      setByPath(v, 'wuwa_wb_ui_size', SWITCHER_STATE.floatSizeMode);
-      return v;
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function loadWbSimpTradMode() {
-  try {
-    const g = await getGlobalVars();
-    if (g && g.wuwa_wb_simp_trad !== undefined) {
-      SWITCHER_STATE.simpTradMode = g.wuwa_wb_simp_trad === 'trad' ? 'trad' : 'simp';
-    }
-  } catch {
-    // ignore
-  }
+  await saveGlobalField('wuwa_wb_ui_size', SWITCHER_STATE.floatSizeMode);
 }
 
 export async function saveWbSimpTradMode() {
-  try {
-    await updateGlobalVars((v) => {
-      setByPath(v, 'wuwa_wb_simp_trad', SWITCHER_STATE.simpTradMode);
-      return v;
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function loadWbMinimalMode() {
-  try {
-    const g = await getGlobalVars();
-    const s = g && g.statusBarSettings;
-    if (s && typeof s.minimalMode === 'boolean') {
-      SWITCHER_STATE.minimalMode = s.minimalMode;
-    }
-  } catch {
-    // ignore
-  }
-}
-
-export async function loadAutoBlueUids() {
-  try {
-    const g = await getGlobalVars();
-    if (g && Array.isArray(g.wuwa_auto_blue_uids)) {
-      runtimeState.autoBlueUids = [...g.wuwa_auto_blue_uids];
-    }
-    if (g && Array.isArray(g.wuwa_manual_blue_uids)) {
-      runtimeState.manualBlueUids = [...g.wuwa_manual_blue_uids];
-    }
-  } catch {
-    // ignore
-  }
+  await saveGlobalField('wuwa_wb_simp_trad', SWITCHER_STATE.simpTradMode);
 }
 
 export async function saveAutoBlueUids() {

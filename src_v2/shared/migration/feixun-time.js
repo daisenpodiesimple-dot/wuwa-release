@@ -4,16 +4,7 @@
  */
 
 import { convertV1TimeToV2 } from './v1-to-v2.js';
-
-function cloneJsonSafe(val) {
-  if (val === null || val === undefined || typeof val !== 'object') return val;
-  if (Array.isArray(val)) return val.map((item) => cloneJsonSafe(item));
-  const out = {};
-  for (const key of Object.keys(val)) {
-    out[key] = cloneJsonSafe(val[key]);
-  }
-  return out;
-}
+import { cloneJsonSafe } from '../utils/common.js';
 
 /**
  * 判断时间字符串是否为 V1 `第N年` 前缀格式

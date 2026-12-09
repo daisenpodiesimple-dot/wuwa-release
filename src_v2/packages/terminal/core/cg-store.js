@@ -66,11 +66,19 @@ export function uKey(charName, form, cat) {
   return `${charName}/${form}/${cat}`;
 }
 
-export function isSceneUnlocked(charName, form, cat, scene) {
-  if (cgState.cheatUnlock) return true;
+export function readUnlockSnapshot() {
+  return {
+    real: readUnlock(false),
+    virt: readUnlock(true),
+    cheat: Boolean(cgState.cheatUnlock),
+  };
+}
+
+export function isSceneUnlocked(charName, form, cat, scene, snapshot = null) {
+  if (snapshot ? snapshot.cheat : cgState.cheatUnlock) return true;
   const k = uKey(charName, form, cat);
-  const real = readUnlock(false);
-  const virt = readUnlock(true);
+  const real = snapshot?.real || readUnlock(false);
+  const virt = snapshot?.virt || readUnlock(true);
   return Boolean((real[k] && real[k][scene]) || (virt[k] && virt[k][scene]));
 }
 
@@ -108,13 +116,13 @@ function countUnlockScenes(charName, unlockDict) {
   return { count, total };
 }
 
-export function getCharStats(charName) {
-  const { count, total } = countUnlockScenes(charName, readUnlock(false));
+export function getCharStats(charName, unlockDict = null) {
+  const { count, total } = countUnlockScenes(charName, unlockDict || readUnlock(false));
   return { 已解锁: count, 总数: total };
 }
 
-export function isPreviewOpen(charName) {
-  const { count, total } = countUnlockScenes(charName, readUnlock(true));
+export function isPreviewOpen(charName, virtDict = null) {
+  const { count, total } = countUnlockScenes(charName, virtDict || readUnlock(true));
   return total > 0 && count >= total;
 }
 
@@ -195,8 +203,13 @@ export function getAffection(charName) {
 
 export async function syncCgToVariables() {
   try {
+    const snap = readMvuSnapshot(-1);
+    if (snap?.statData && cgMapEqual(snap.statData.插图系统, cgState.cgMap)) {
+      return false;
+    }
     const res = await mutateMvu(
       (statData) => {
+        if (cgMapEqual(statData.插图系统, cgState.cgMap)) return false;
         statData.插图系统 = cgState.cgMap;
         return true;
       },
@@ -273,7 +286,11 @@ async function applyRemoteCgMap(data) {
   uiHooks.renderCgTab();
 }
 
+const CG_MAP_TTL_MS = 30 * 60 * 1000;
+let lastCgMapFetchAt = 0;
+
 export async function initCgConfig() {
+  lastCgMapFetchAt = 0;
   try {
     const saved = readGlobalCgConfig();
     if (saved && saved.角色 && saved.场景) {
@@ -305,10 +322,12 @@ async function syncRemoteCgMapIfChanged(data) {
   return { oldV, newV: data.version || '-' };
 }
 
-export async function fetchCgMap() {
+export async function fetchCgMap({ force = false } = {}) {
+  if (!force && lastCgMapFetchAt > 0 && Date.now() - lastCgMapFetchAt < CG_MAP_TTL_MS) return;
   try {
     const data = await fetchRemoteCgMapData();
     if (!(data && data.角色 && data.场景)) return;
+    lastCgMapFetchAt = Date.now();
     const diff = await syncRemoteCgMapIfChanged(data);
     if (diff) notify('success', `CG 图鉴配置已自动更新：v${diff.oldV} → v${diff.newV}`);
   } catch (e) {
@@ -322,6 +341,7 @@ export async function checkCgUpdates() {
   try {
     const data = await fetchRemoteCgMapData();
     if (!(data && data.角色 && data.场景)) throw new Error('bad data');
+    lastCgMapFetchAt = Date.now();
     const diff = await syncRemoteCgMapIfChanged(data);
     if (!diff) notify('info', `CG 图鉴无更新（当前 v${cgState.cgMap.version || '-'}）`);
     else notify('success', `检测到 CG 更新，已同步 v${diff.oldV} → v${diff.newV}`);

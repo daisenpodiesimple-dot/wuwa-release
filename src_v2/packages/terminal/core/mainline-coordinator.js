@@ -5,21 +5,13 @@
 
 import { publishFeixunMainlineBridge } from '../../../shared/contracts/feixun-mainline.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
-import {
-  getHostWin, notify, getPlayerName, apiGetVariables, apiGetChatMessages, apiGetLastMessageId,
-} from './host-env.js';
+import { getHostWin, notify, getPlayerName, apiGetVariables, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { sharedQueue, uiState, uiHooks } from './state.js';
-import {
-  getFxGlobalConfig, getFxFiredKeys, saveFxFiredKeys, calcMsgCount,
-} from './storage-config.js';
+import { getFxGlobalConfig, getFxFiredKeys, saveFxFiredKeys, calcMsgCount } from './storage-config.js';
 import { fxNormalizeEmojiName } from './image-cache.js';
-import {
-  getCurrentGameTime, fxParseGameTime, getDisplayName, fxResolveSignature,
-} from './time-quote.js';
+import { getCurrentGameTime, fxParseGameTime, getDisplayName, fxResolveSignature } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
-import {
-  checkProactiveTrigger, getProactiveConfig, saveProactiveConfig,
-} from './proactive-engine.js';
+import { checkProactiveTrigger, getProactiveConfig, saveProactiveConfig } from './proactive-engine.js';
 import { checkAutoMomentsTrigger } from './moments-engine.js';
 import { checkAutoForumTrigger } from './forum-engine.js';
 import { checkAutoBountyTrigger } from './bounty-engine.js';
@@ -40,12 +32,15 @@ import { maybeEnqueueAutoOracleCheck } from './oracle-engine.js';
 export { syncMainlineWorldbookToggle };
 
 const activeAppointmentKeys = new Set();
-let settleTimer = null;
-let mainSafetyTimer = null;
-let generationWasStopped = false;
-let pendingPostGenSettle = false;
-let lastSettledSignature = '';
-let isSettling = false;
+let [settleTimer, mainSafetyTimer, mvuSettleTimer] = [null, null, null];
+let [generationWasStopped, pendingPostGenSettle, isSettling, pendingFullReconcile] = [false, false, false, false];
+let [lastSettledSignature, lastSettledFloorId] = ['', -1];
+
+function refreshContactListIfVisible() {
+  if (uiState.disposed || uiState.currentChatChar) return;
+  if (uiHooks.isPanelVisible?.()) uiHooks.buildContactList();
+  else uiHooks.markTabsDirty?.('feixun');
+}
 
 function hasFiredPersistedKey(key) {
   if (!key) return false;
@@ -198,23 +193,23 @@ export async function deleteCheckpointById(apptKey) {
 }
 
 async function executePostTurnSettle() {
-  if (uiState.disposed || sharedQueue.isMainGenerating || generationWasStopped || isSettling) return;
-  if (sharedQueue.isMainGenerating) return;
+  if (uiState.disposed || sharedQueue.isMainGenerating || generationWasStopped || isSettling) return false;
   const latestId = apiGetLastMessageId();
-  if (latestId < 0) return;
+  if (latestId < 0) return false;
 
   const latestMsg = apiGetChatMessages(latestId, { role: 'all', hide_state: 'all', include_swipes: false })?.[0];
-  if (!latestMsg || latestMsg.role !== 'assistant') return;
+  if (!latestMsg || latestMsg.role !== 'assistant') return false;
 
   const rawText = String(latestMsg.message || '');
   const curTime = getCurrentGameTime();
   const sig = `${latestId}::${computeMainlineHash(rawText)}::${curTime}`;
-  if (sig === lastSettledSignature) return;
+  if (sig === lastSettledSignature) return false;
   lastSettledSignature = sig;
 
   isSettling = true;
   const isPostGenTurn = pendingPostGenSettle;
   pendingPostGenSettle = false;
+  let syncedContacts = false;
   try {
     const cfg = getFxGlobalConfig();
     if (cfg.mainline_linkage?.enabled === false) {
@@ -223,39 +218,38 @@ async function executePostTurnSettle() {
       await checkAutoMomentsTrigger(latestId);
       await checkAutoForumTrigger(latestId);
       await checkAutoBountyTrigger(latestId);
-      return;
+      return false;
     }
 
-    await reconcileMainlineWindow(14, { excludeEnsureFloorId: latestId });
+    const needsFullReconcile = pendingFullReconcile || (lastSettledFloorId >= 0 && latestId <= lastSettledFloorId);
+    pendingFullReconcile = false;
+    lastSettledFloorId = Math.max(lastSettledFloorId, latestId);
+    if (needsFullReconcile) await reconcileMainlineWindow(14, { excludeEnsureFloorId: latestId });
+
     const statData = extractFloorStatData(latestMsg);
     await syncMvuOnSceneNpcContacts(statData);
+    syncedContacts = true;
+    refreshContactListIfVisible();
     const floorTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || curTime;
 
     // 先建群，再解析 <fx_msg> 以确保同楼新建群能立刻被 <fx_msg to="群名"> 识别
     const rawGroups = parseMainlineGroups(rawText, { floorId: latestId, statData });
     if (rawGroups.length > 0) await applyMainlineGroups(rawGroups, floorTime);
 
-    const parsed = parseMainlineProtocols(rawText, {
-      floorId: latestId, statData, anchorTimeStr: floorTime,
-    });
+    const parsed = parseMainlineProtocols(rawText, { floorId: latestId, statData, anchorTimeStr: floorTime });
     const { incomingCount } = await importMainlineMessages(parsed.messages);
-    if (parsed.transfers && parsed.transfers.length > 0) {
+    if (parsed.transfers?.length > 0) {
       await ensureMainlineCharsUnlocked(parsed.transfers.map((t) => t.charKey));
       for (const tx of parsed.transfers) {
         await createIncomingTransfer(tx.charKey, tx.amount, tx.note, {
-          source: 'main',
-          floorId: tx.floorId,
-          gameTime: tx.gameTime,
-          mainlineHash: tx.hash,
+          source: 'main', floorId: tx.floorId, gameTime: tx.gameTime, mainlineHash: tx.hash,
         });
       }
     }
-    if (parsed.bountyDones && parsed.bountyDones.length > 0 && typeof uiHooks.handleMainlineBountyDones === 'function') {
+    if (parsed.bountyDones?.length > 0 && typeof uiHooks.handleMainlineBountyDones === 'function') {
       await uiHooks.handleMainlineBountyDones(parsed.bountyDones, latestId);
     }
-    if (parsed.forumSeeds && parsed.forumSeeds.length > 0) {
-      await enqueueForumSeeds(parsed.forumSeeds);
-    }
+    if (parsed.forumSeeds?.length > 0) await enqueueForumSeeds(parsed.forumSeeds);
 
     let triggeredAiTask = false;
     if (cfg.mainline_linkage?.allow_ai_trigger !== false) {
@@ -271,7 +265,10 @@ async function executePostTurnSettle() {
     }
 
     if (isPostGenTurn) await maybeEnqueueAutoOracleCheck(enqueueTask);
-    uiHooks.renderCheckpointsMonitor();
+    if (!needsFullReconcile) {
+      if (uiHooks.isPanelVisible?.()) uiHooks.renderCheckpointsMonitor();
+      else uiHooks.markTabsDirty?.('checkpoints');
+    }
     if (incomingCount > 0 || triggeredAiTask) await markProactiveFloorCooldown(latestId);
     else {
       await checkProactiveTrigger();
@@ -279,8 +276,10 @@ async function executePostTurnSettle() {
       await checkAutoForumTrigger(latestId);
       await checkAutoBountyTrigger(latestId);
     }
+    return syncedContacts;
   } catch (err) {
     console.warn('[终端] 正文联动回合结算异常', err);
+    return syncedContacts;
   } finally {
     isSettling = false;
   }
@@ -297,26 +296,26 @@ export function publishMainlineBridge() {
 export function initMainlineCoordinator(disposables, registerHostEvent, myProactiveVer) {
   const hw = getHostWin();
   const clearTimers = () => {
-    if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-    if (mainSafetyTimer) { clearTimeout(mainSafetyTimer); mainSafetyTimer = null; }
+    for (const [k, t] of [['settleTimer', settleTimer], ['mainSafetyTimer', mainSafetyTimer], ['mvuSettleTimer', mvuSettleTimer]]) {
+      if (t) clearTimeout(t);
+      if (k === 'settleTimer') settleTimer = null;
+      else if (k === 'mainSafetyTimer') mainSafetyTimer = null;
+      else mvuSettleTimer = null;
+    }
   };
   disposables.add(clearTimers);
 
   const te = typeof tavern_events !== 'undefined' ? tavern_events : {};
   registerHostEvent(te.GENERATION_STARTED || 'generation_started', () => {
     if (uiState.disposed) return;
-    generationWasStopped = false;
-    sharedQueue.isMainGenerating = true;
+    generationWasStopped = false; sharedQueue.isMainGenerating = true;
     if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
     if (mainSafetyTimer) clearTimeout(mainSafetyTimer);
     mainSafetyTimer = setTimeout(() => { sharedQueue.isMainGenerating = false; }, 90000);
   }, disposables);
 
   registerHostEvent(te.GENERATION_STOPPED || 'generation_stopped', () => {
-    generationWasStopped = true;
-    pendingPostGenSettle = false;
-    sharedQueue.isMainGenerating = false;
-    clearTimers();
+    generationWasStopped = true; pendingPostGenSettle = false; sharedQueue.isMainGenerating = false; clearTimers();
   }, disposables);
 
   registerHostEvent(te.GENERATION_ENDED || 'generation_ended', () => {
@@ -334,12 +333,15 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     registerHostEvent(mvu.events.VARIABLE_UPDATE_ENDED, () => {
       if (uiState.disposed || sharedQueue.proactiveVer !== myProactiveVer) return;
       if (!sharedQueue.isMainGenerating && settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-      setTimeout(() => {
+      if (mvuSettleTimer) clearTimeout(mvuSettleTimer);
+      mvuSettleTimer = setTimeout(async () => {
+        mvuSettleTimer = null;
         if (uiState.disposed) return;
-        syncMvuOnSceneNpcContacts().then(() => {
-          if (!uiState.disposed && !uiState.currentChatChar) uiHooks.buildContactList();
-        }).catch(() => {});
-        if (!sharedQueue.isMainGenerating) executePostTurnSettle();
+        const settled = !sharedQueue.isMainGenerating ? await executePostTurnSettle() : false;
+        if (!settled && !uiState.disposed) {
+          await syncMvuOnSceneNpcContacts().catch(() => {});
+          refreshContactListIfVisible();
+        }
       }, 80);
     }, disposables);
     return true;
@@ -352,29 +354,24 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
   let reconcileDebounce = null;
   const scheduleReconcile = () => {
     if (uiState.disposed) return;
+    pendingFullReconcile = true;
     if (reconcileDebounce) clearTimeout(reconcileDebounce);
-    reconcileDebounce = setTimeout(() => { reconcileDebounce = null; if (!uiState.disposed) reconcileMainlineWindow(); }, 260);
+    reconcileDebounce = setTimeout(() => {
+      reconcileDebounce = null; pendingFullReconcile = false;
+      if (!uiState.disposed) reconcileMainlineWindow();
+    }, 260);
   };
   disposables.add(() => { if (reconcileDebounce) clearTimeout(reconcileDebounce); });
 
-  [
-    te.MESSAGE_SWIPED || 'message_swiped', te.MESSAGE_EDITED || 'message_edited',
-    te.MESSAGE_DELETED || 'message_deleted', te.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted',
-  ].forEach((evName) => registerHostEvent(evName, scheduleReconcile, disposables));
-
-  syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {});
+  [te.MESSAGE_SWIPED || 'message_swiped', te.MESSAGE_EDITED || 'message_edited', te.MESSAGE_DELETED || 'message_deleted', te.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted']
+    .forEach((evName) => registerHostEvent(evName, scheduleReconcile, disposables));
 
   registerHostEvent(te.CHAT_CHANGED || 'chat_id_changed', () => {
     clearTimers();
-    lastSettledSignature = '';
-    generationWasStopped = false;
-    pendingPostGenSettle = false;
-    isSettling = false;
-    setTimeout(() => {
-      if (!uiState.disposed) syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {});
-    }, 120);
-    activeAppointmentKeys.clear();
-    sharedQueue.firedMainlineHashes = [];
+    lastSettledSignature = ''; lastSettledFloorId = -1; pendingFullReconcile = false;
+    generationWasStopped = false; pendingPostGenSettle = false; isSettling = false;
+    setTimeout(() => { if (!uiState.disposed) syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {}); }, 120);
+    activeAppointmentKeys.clear(); sharedQueue.firedMainlineHashes = [];
     scheduleReconcile();
   }, disposables);
 }

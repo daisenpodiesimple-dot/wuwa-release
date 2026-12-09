@@ -8,7 +8,7 @@ import { generateUUID, notify } from './host-env.js';
 import { buildCustomApiOption } from './ai-generate.js';
 import { requestAiJson } from './services/ai-client.js';
 import { isCancelledError, isTaskCancelled } from './generation-stop.js';
-import { getTaskHandler, isTaskInFlight, registerTaskHandler } from './services/task-runner.js';
+import { isTaskInFlight, registerTaskHandler } from './services/task-runner.js';
 import { registerRuntimeResettable } from './services/store-kit.js';
 import { sharedQueue, uiHooks } from './state.js';
 import { enqueueTask } from './task-queue.js';
@@ -85,7 +85,7 @@ registerRadioBgmTaskHandler();
 
 export function createRadioAutoBgm(opts = {}) {
   ensureAutoBgmResetRegistered();
-  if (!getTaskHandler('radio_bgm')) registerRadioBgmTaskHandler();
+  registerRadioBgmTaskHandler();
 
   const audioEngine = opts.audioEngine || null;
   const getConfig = typeof opts.getConfig === 'function' ? opts.getConfig : getRadioConfig;

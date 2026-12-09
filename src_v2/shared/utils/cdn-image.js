@@ -4,6 +4,7 @@
  */
 
 import { getHostWindow } from '../bridge/host.js';
+import { ALLOWED_GLOBAL_KEYS } from '../contracts/registry.js';
 import { asElement, isImgElement } from './dom.js';
 
 export const CDN_MIRRORS = [
@@ -28,7 +29,7 @@ function readFlag(name) {
   try { return getHostWindow()?.[name]; } catch { return undefined; }
 }
 function isMirrorBroken(idx, name) {
-  const sim = readFlag('__WUWA_SIMULATE_BROKEN_CDN__');
+  const sim = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_SIMULATE_BROKEN_CDN);
   if (!sim) return false;
   if (sim === true || sim === 'all' || sim === Infinity) return true;
   if (typeof sim === 'number') return idx < sim;
@@ -57,7 +58,7 @@ export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
   if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return appendCacheBust(norm, cacheBust);
   const idx = Math.max(0, Math.min(CDN_MIRRORS.length - 1, Number(mirrorIdx) || 0));
   if (isMirrorBroken(idx, CDN_MIRRORS[idx].name)) return `${BROKEN_SIM_PREFIX}#${idx}_${cacheBust || 0}`;
-  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
+  const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
   if (typeof overrideBase === 'string' && overrideBase.trim()) {
     const base = overrideBase.trim().replace(/\/+$/, '');
     return appendCacheBust(base === '.' ? `./${norm}` : `${base}/${norm}`, cacheBust);
@@ -69,8 +70,8 @@ export function buildAssetFallbackChain(relPath) {
   const norm = normalizeRelPath(relPath);
   if (!norm) return [];
   if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return [norm];
-  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
-  if (typeof overrideBase === 'string' && overrideBase.trim() && !readFlag('__WUWA_SIMULATE_BROKEN_CDN__')) return [resolveAssetUrl(norm, 0)];
+  const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
+  if (typeof overrideBase === 'string' && overrideBase.trim() && !readFlag(ALLOWED_GLOBAL_KEYS.WUWA_SIMULATE_BROKEN_CDN)) return [resolveAssetUrl(norm, 0)];
   return CDN_MIRRORS.map((_, idx) => resolveAssetUrl(norm, idx));
 }
 function getImageRelPath(imgEl) {
@@ -79,7 +80,7 @@ function getImageRelPath(imgEl) {
   const orig = imgEl.dataset?.origSrc || imgEl.getAttribute('src') || '';
   if (!orig || isBrokenSimUrl(orig)) return '';
   const rel = normalizeRelPath(orig);
-  const overrideBase = readFlag('__WUWA_ASSET_BASE_OVERRIDE__');
+  const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
   if (typeof overrideBase === 'string' && overrideBase.trim()) {
     const base = overrideBase.trim().replace(/\/+$/, '') + '/';
     if (rel.startsWith(base)) return rel.slice(base.length);
@@ -191,8 +192,23 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
     }
   }, { root: null, rootMargin: '160px 160px' }) : null;
   if (lazyIo) disposables.add(() => lazyIo.disconnect());
+  const cleanupImg = (img) => {
+    if (!isImgElement(img)) return;
+    clearImgTimers(img);
+    activeImgs.delete(img);
+    lazyIo?.unobserve(img);
+  };
+  const pruneDisconnectedImgs = () => {
+    for (const img of activeImgs) {
+      if (img.isConnected === false) cleanupImg(img);
+    }
+  };
   const inspectImg = (img) => {
     if (!isImgElement(img)) return;
+    if (img.isConnected === false) {
+      cleanupImg(img);
+      return;
+    }
     activeImgs.add(img);
     const rec = ensureTracker(img, guard);
     const srcAttr = img.getAttribute('src') || '';
@@ -226,6 +242,7 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
   const ObserverCtor = getHostWindow()?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
   if (ObserverCtor) {
     const observer = new ObserverCtor((records) => {
+      let sawChildList = false;
       for (const r of records) {
         if (r.type === 'attributes' && isImgElement(r.target)) {
           if ((r.target.getAttribute('src') || '') === imgTrackers.get(r.target)?.internalSrc) continue;
@@ -233,13 +250,27 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
           if (r.target.dataset) { r.target.dataset.imgMirror = '0'; delete r.target.dataset.imgState; }
           inspectImg(r.target);
         } else if (r.type === 'childList') {
-          r.addedNodes.forEach((n) => { const el = asElement(n); if (el) (isImgElement(el) ? inspectImg(el) : el.querySelectorAll?.('img').forEach(inspectImg)); });
+          sawChildList = true;
+          r.removedNodes?.forEach((n) => {
+            const el = asElement(n);
+            if (!el) return;
+            if (isImgElement(el)) cleanupImg(el);
+            else el.querySelectorAll?.('img').forEach(cleanupImg);
+          });
+          r.addedNodes?.forEach((n) => {
+            const el = asElement(n);
+            if (!el) return;
+            if (isImgElement(el)) inspectImg(el);
+            else el.querySelectorAll?.('img').forEach(inspectImg);
+          });
         }
       }
+      if (sawChildList && activeImgs.size > 0) pruneDisconnectedImgs();
     });
     observer.observe(rootEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-asset-path'] });
     disposables.add(() => observer.disconnect());
   }
+  pruneDisconnectedImgs();
   rootEl.querySelectorAll?.('img').forEach(inspectImg);
   disposables.add(() => { guard.disposed = true; activeImgs.forEach(clearImgTimers); activeImgs.clear(); });
   return guard;
@@ -280,7 +311,7 @@ function probeBgCandidate(url, timeoutMs, options) {
 export async function loadReliableBgUrl(relPath, options = {}) {
   const norm = normalizeRelPath(relPath);
   if (!norm || /^(?:data:|blob:)/i.test(norm)) return norm;
-  const hasSim = Boolean(readFlag('__WUWA_SIMULATE_BROKEN_CDN__'));
+  const hasSim = Boolean(readFlag(ALLOWED_GLOBAL_KEYS.WUWA_SIMULATE_BROKEN_CDN));
   if (!options.forceRefresh && !hasSim && bgUrlCache.has(norm)) return bgUrlCache.get(norm);
   const dedupeKey = hasSim || options.forceRefresh || options.signal ? '' : norm;
   if (dedupeKey && bgInflight.has(dedupeKey)) return bgInflight.get(dedupeKey);

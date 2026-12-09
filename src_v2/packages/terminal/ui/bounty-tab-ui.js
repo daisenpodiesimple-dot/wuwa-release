@@ -22,7 +22,7 @@ import { bindHorizontalDragScroll } from './kit/gestures.js';
 import { bindAvatarFallback, renderAvatarHtml } from './kit/avatar-media.js';
 import { renderChipBar, renderEmptyState, syncChipBarOverflow } from './kit/list-widgets.js';
 import { closeAllHdrPopovers } from './kit/overlay.js';
-import { createImmersiveScrollController, syncPanelHeaderHeight } from './kit/media.js';
+import { createImmersiveScrollController } from './kit/media.js';
 import { handleHeaderBack, syncHeaderAndViews } from './shell-layout.js';
 import { openBountyDigestModal } from './bounty-settings-ui.js';
 
@@ -30,6 +30,7 @@ let activeBountyTab = 'available';
 let selectedRegionOpt = 'current';
 let dockExpanded = false;
 let dockScrollLeft = 0;
+let lastBountySig = '';
 let [fallbackStore, activeStore] = [null, null];
 let dockRaf = 0;
 
@@ -69,6 +70,7 @@ function buildBountyCardHtml(b) {
     shape: 'rounded',
     imgClass: 'fx-bty-av',
     fallbackClass: 'fx-bty-av-fallback',
+    lazy: true,
   });
   const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
   const bonusTags = Array.isArray(b.bonusItems) && b.bonusItems.length
@@ -228,15 +230,24 @@ export function renderBountyView() {
   const $v = p$('#fx-view-bounty');
   if (!$v.length) return;
 
-  syncPanelHeaderHeight();
   const store = getBountyStore();
   const ctx = resolveBountyRegionContext(selectedRegionOpt);
+  const bal = getPlayerBalance();
+  const postlude = isPostludeModeActive();
+  const pending = hasPendingBountyTask();
+  const maxActive = getBountyConfig().max_active_bounties || 3;
+  const itemsSig = (store.items || []).map((b) => `${b?.id}:${b?.status}:${b?.reward}:${b?.location}:${b?.completedNote?.length || 0}`).join('|');
+  const bountySig = `${activeBountyTab}|${selectedRegionOpt}|${ctx.regionId}:${ctx.exactLocation}:${ctx.optionId}|${bal}|${postlude ? 1 : 0}|${pending ? 1 : 0}|${maxActive}|${uiState.bountyStatusText || ''}|${store.lastLocation || ''}|${store.lastOptionId || ''}|${(store.notices || []).join('\x01')}|${itemsSig}`;
+  if (bountySig === lastBountySig && p$('#fx-bty-list')[0]?.children?.length > 0) {
+    syncBountyScrollHeader(true);
+    return;
+  }
+
   const atmoKey = ['huanglong', 'rinascita', 'lahai', 'blackshores'].includes(ctx.regionId) ? ctx.regionId : 'all';
   $v.attr('data-region', atmoKey);
   $v.find('[data-bty-atmo]').removeClass('is-active');
   $v.find(`[data-bty-atmo="${atmoKey}"]`).addClass('is-active');
 
-  const bal = getPlayerBalance();
   const activeList = getActiveBounties(store);
   const availableList = store.items.filter((b) => b && b.status === 'available');
   const completedList = store.items.filter((b) => b && b.status === 'completed');
@@ -258,15 +269,14 @@ export function renderBountyView() {
     p$('#fx-bty-switch-hint').hide().empty();
   }
 
-  const maxActive = getBountyConfig().max_active_bounties || 3;
-  p$('#fx-bty-postlude-mask').css('display', isPostludeModeActive() ? 'none' : 'flex');
+  p$('#fx-bty-postlude-mask').css('display', postlude ? 'none' : 'flex');
   p$('#fx-bty-seg').html(
     `<button type="button" class="fx-bty-seg-btn${activeBountyTab === 'available' ? ' is-on' : ''}" data-bty-tab="available">可接取 (${availableList.length})</button>` +
     `<button type="button" class="fx-bty-seg-btn${activeBountyTab === 'active' ? ' is-on' : ''}" data-bty-tab="active">进行中 (${activeList.length}/${maxActive})</button>` +
     `<button type="button" class="fx-bty-seg-btn${activeBountyTab === 'completed' ? ' is-on' : ''}" data-bty-tab="completed">已完成 (${completedList.length})</button>`
   );
 
-  p$('#fx-bty-fab-refresh').toggleClass('is-spinning', hasPendingBountyTask());
+  p$('#fx-bty-fab-refresh').toggleClass('is-spinning', pending);
   if (uiState.bountyStatusText) {
     p$('#fx-bty-status').html(`<i class="fa-solid fa-spinner fa-spin"></i><span>${escHtml(uiState.bountyStatusText)}</span>`).show();
   } else {
@@ -284,6 +294,7 @@ export function renderBountyView() {
       ? '暂无进行中的委托'
       : '暂无已完成委托';
   p$('#fx-bty-list').html(curList.length ? curList.map(buildBountyCardHtml).join('') : renderEmptyState({ desc: emptyDesc }));
+  lastBountySig = bountySig;
   syncBountyScrollHeader(true);
 }
 
@@ -300,6 +311,7 @@ export function mountAndBindBountyUI(disposables = null) {
   activeStore = store;
   const hw = getHostWin();
   store.add(() => {
+    lastBountySig = '';
     if (activeStore === store) activeStore = null;
     if (dockRaf) { try { (hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame)?.(dockRaf); } catch { /* ignore */ } dockRaf = 0; }
   });

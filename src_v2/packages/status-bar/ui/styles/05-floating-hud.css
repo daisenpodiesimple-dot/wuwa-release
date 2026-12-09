@@ -1,0 +1,130 @@
+/* ==========================================================================
+   05-floating-hud.css — 独立 iOS 毛玻璃悬浮窗（轻量专属样式，供 FLOAT_CSS_TEXT 加载）
+   ========================================================================== */
+
+.ww-float-root {
+  position: relative; width: min(336px, calc(100vw - 16px)); max-height: calc(100dvh - 12px);
+  border-radius: 18px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin;
+  border: 1px solid var(--tab-border, rgba(104, 198, 242, 0.32));
+  background-color: var(--tab-card-bg, rgba(19, 31, 45, 0.78)); background-image: var(--glass-sheen);
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(165%); -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(165%);
+  box-shadow: inset 0 1px 0 var(--tab-rim, rgba(255, 255, 255, 0.22)), inset 0 -1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px var(--shadow), 0 4px 16px var(--shadow-soft), 0 0 20px var(--tab-glow, transparent);
+  color: var(--text-main); font-family: var(--ww-sans); font-size: 13px; line-height: 1.5; text-shadow: none !important;
+  transition: background-color 360ms cubic-bezier(0.22, 1, 0.36, 1), border-color 320ms ease, box-shadow 360ms ease, color 240ms ease;
+}
+.ww-float-root * { text-shadow: none !important; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ww-float-root { background-color: var(--glass-bg); }
+}
+
+.ww-float-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border-hairline); background-color: var(--tab-header-bg, rgba(10, 20, 32, 0.36)); background-image: var(--header-sheen); touch-action: none; cursor: grab; user-select: none; transition: background-color 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ww-float-head:active, .ww-float-head .ww-grip:active { cursor: grabbing; }
+.ww-float-head .ww-grip { flex: 1; text-align: left; display: flex; align-items: center; gap: 6px; min-height: 30px; border: 0; background: transparent; color: var(--ww-gold-bright); font-weight: 600; font-size: 12.5px; touch-action: none; cursor: grab; user-select: none; }
+.ww-float-head .ww-grip span { letter-spacing: 0.1em; color: var(--ww-gold-muted); }
+.ww-float-head .ww-float-fold, .ww-float-head .ww-return {
+  min-height: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-soft); background: rgba(12, 20, 29, 0.44);
+  color: var(--ww-gold); font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 90ms ease;
+}
+.ww-float-head .ww-float-fold { min-width: 26px; padding: 0 7px; font-size: 11px; }
+.ww-float-head .ww-return { padding: 0 9px; }
+.ww-float-head .ww-float-fold:hover, .ww-float-head .ww-return:hover { color: var(--accent-bright); border-color: var(--accent-color); background: var(--accent-dim); }
+.ww-float-head .ww-float-fold:active, .ww-float-head .ww-return:active { transform: scale(0.96); }
+.ww-float-root.light-mode .ww-float-head .ww-float-fold, .ww-float-root.light-mode .ww-float-head .ww-return { background: rgba(255, 255, 255, 0.72); border-color: var(--border-mid); color: var(--ww-gold); }
+.ww-float-root.light-mode .ww-float-head .ww-float-fold:hover, .ww-float-root.light-mode .ww-float-head .ww-return:hover { color: var(--accent-color); border-color: var(--accent-color); background: var(--accent-dim); }
+
+.ww-float-root .ww-status { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 58px; }
+.ww-float-root .ww-compass {
+  position: relative; flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--tab-border); background-color: var(--tab-card-bg);
+  background-image: linear-gradient(90deg, transparent 48.5%, var(--ww-gold-line) 50%, transparent 51.5%), linear-gradient(transparent 48.5%, var(--ww-gold-line) 50%, transparent 51.5%);
+  box-shadow: 0 0 10px var(--tab-glow), inset 0 1px 0 var(--tab-rim, var(--glass-rim)); color: var(--accent-color);
+}
+.ww-float-root .ww-compass::before {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1px solid transparent;
+  border-top-color: var(--accent-color); border-right-color: var(--ww-region-ring, var(--ww-gold-line)); border-bottom-color: var(--ww-gold-muted);
+  transform: rotate(-28deg);
+}
+.ww-float-root:hover .ww-compass::before, .ww-float-root.is-combat .ww-compass::before { animation: ww-compass-spin 36s linear infinite; }
+.ww-float-root .ww-compass::after {
+  content: ""; position: absolute; inset: 3px; background: var(--ww-compass-star);
+  clip-path: polygon(50% 0, 62% 43%, 86% 50%, 62% 57%, 50% 100%, 38% 57%, 14% 50%, 38% 43%);
+  transform: rotate(38deg); transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ww-float-root:hover .ww-compass::after { transform: rotate(128deg); }
+
+.ww-float-root .ww-readings { flex: 1 1 auto; min-width: 0; display: grid; gap: 3px; border-left: 1px solid var(--border-hairline); padding-left: 10px; }
+.ww-float-root .ww-float-meta-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.ww-float-root .ww-readings strong, .ww-float-root #ww-float-loc { font-family: var(--ww-sans); font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--ww-gold-bright); overflow-wrap: anywhere; }
+.ww-float-root .ww-readings time, .ww-float-root #ww-float-time { font-family: var(--ww-mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--text-sub); }
+.ww-float-root .ww-float-combat { display: inline-flex; width: fit-content; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--ww-combat-fg); background: var(--ww-combat-bg); border: 1px solid var(--ww-combat-bd); }
+.ww-float-root #ww-float-credits { display: inline-flex; align-items: center; gap: 4px; width: fit-content; font-family: var(--ww-mono); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; color: var(--ww-credits-fg); }
+
+.ww-float-root .ww-trace {
+  display: block; flex: 0 0 34px; min-width: 24px; height: 14px; position: relative; overflow: hidden; color: var(--accent-color);
+  background-image: linear-gradient(90deg, transparent, var(--ww-gold-line), transparent); background-position: center; background-size: 100% 1px; background-repeat: no-repeat;
+}
+.ww-float-root .ww-trace::before {
+  content: ""; position: absolute; inset: 2px 0; width: 100%; background-color: currentColor; opacity: 0.85;
+  clip-path: polygon(0 48%, 20% 48%, 27% 20%, 35% 70%, 45% 0, 53% 84%, 61% 26%, 70% 54%, 100% 48%, 70% 65%, 61% 40%, 53% 100%, 45% 19%, 35% 89%, 27% 35%, 21% 60%, 0 60%);
+}
+.ww-float-root .ww-trace::after {
+  content: ""; position: absolute; top: calc(50% - 1px); left: 0; width: 32%; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--accent-bright), transparent);
+}
+.ww-float-root:hover .ww-trace::after, .ww-float-root.is-combat .ww-trace::after { animation: ww-sweep 5.2s ease-in-out infinite; }
+.ww-float-root.is-combat .ww-trace { color: var(--ww-combat-fg); background-image: linear-gradient(90deg, transparent, var(--ww-combat-bd), transparent); }
+.ww-float-root.is-combat .ww-trace::before { animation: ww-trace-combat 1.05s ease-in-out infinite; }
+.ww-float-root.is-combat .ww-trace::after { background: linear-gradient(90deg, transparent, var(--ww-combat-fg), transparent); animation-duration: 1.8s; }
+
+.ww-float-root .ww-float-nav, .ww-float-root nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 2px 11px 11px; }
+.ww-float-root .ww-float-nav button, .ww-float-root nav button {
+  grid-column: span 2; min-height: 34px; padding: 4px 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 10px; border: 1px solid var(--border-soft); background: rgba(12, 20, 29, 0.54); color: var(--text-body-3);
+  font-family: var(--ww-sans); font-size: 12px; font-weight: 500; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 90ms ease;
+}
+.ww-float-root.light-mode .ww-float-nav button, .ww-float-root.light-mode nav button {
+  background: rgba(255, 255, 255, 0.72); border-color: var(--border-mid); color: var(--text-main);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.ww-float-root .ww-float-nav button:nth-child(4):nth-last-child(2),
+.ww-float-root .ww-float-nav button:nth-child(5):last-child,
+.ww-float-root nav button:nth-child(4):nth-last-child(2),
+.ww-float-root nav button:nth-child(5):last-child,
+.ww-float-root .ww-float-nav button:first-child:nth-last-child(4),
+.ww-float-root .ww-float-nav button:first-child:nth-last-child(4) ~ button { grid-column: span 3; }
+.ww-float-root .ww-float-nav button:hover, .ww-float-root nav button:hover {
+  border-color: var(--accent-color); color: var(--accent-bright); background: color-mix(in srgb, var(--accent-color) 20%, rgba(12, 20, 29, 0.62));
+}
+.ww-float-root.light-mode .ww-float-nav button:hover, .ww-float-root.light-mode nav button:hover {
+  color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 12%, rgba(255, 255, 255, 0.86));
+}
+.ww-float-root .ww-float-nav button[data-float-action="plot-trail"] { color: var(--ww-gold-bright); border-color: var(--ww-gold-line); }
+.ww-float-root.light-mode .ww-float-nav button[data-float-action="plot-trail"] { color: var(--ww-gold); border-color: var(--ww-gold-line); }
+.ww-float-root .ww-float-nav button:active, .ww-float-root nav button:active { transform: scale(0.97); }
+.ww-float-root output:not(:empty) { display: block; padding: 0 12px 9px; font-size: 11.5px; color: var(--ww-gold-bright); }
+
+/* 迷你胶囊态（40px 单行毛玻璃，全区拖拽 + 双击展开）*/
+.ww-float-root.is-mini { width: auto; min-width: 156px; max-width: min(268px, calc(100vw - 16px)); border-radius: 999px; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 3px 10px; min-height: 40px; touch-action: none; }
+.ww-float-root.is-mini .ww-status { order: 1; flex: 1 1 auto; min-width: 0; padding: 2px 0; min-height: 32px; gap: 7px; touch-action: none; cursor: grab; user-select: none; }
+.ww-float-root.is-mini .ww-status:active { cursor: grabbing; }
+.ww-float-root.is-mini .ww-compass { width: 24px; height: 24px; }
+.ww-float-root.is-mini .ww-readings { display: flex; flex-direction: row; align-items: center; gap: 5px; border-left: 1px solid var(--border-hairline); padding-left: 7px; min-width: 0; }
+.ww-float-root.is-mini #ww-float-loc { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 128px; }
+.ww-float-root.is-mini .ww-float-combat { padding: 1px 5px; font-size: 9.5px; flex-shrink: 0; }
+.ww-float-root.is-mini .ww-readings > div, .ww-float-root.is-mini .ww-trace, .ww-float-root.is-mini .ww-float-nav, .ww-float-root.is-mini nav, .ww-float-root.is-mini output, .ww-float-root.is-mini .ww-return { display: none !important; }
+.ww-float-root.is-mini .ww-float-head { order: 2; flex: 0 0 auto; padding: 0; gap: 3px; border-bottom: 0; background: transparent; }
+.ww-float-root.is-mini .ww-grip { flex: 0 0 auto; min-height: 28px; min-width: 14px; padding: 0 2px; font-size: 0; gap: 0; justify-content: center; }
+.ww-float-root.is-mini .ww-grip span { font-size: 12px; letter-spacing: 0; }
+
+@media (max-width: 640px) {
+  .ww-float-root { --glass-blur: 10px; backdrop-filter: blur(10px) saturate(140%); -webkit-backdrop-filter: blur(10px) saturate(140%); }
+}
+@media (max-width: 480px) {
+  .ww-float-root:not(.is-mini) { width: min(278px, calc(100vw - 16px)); }
+  .ww-float-root:not(.is-mini) .ww-status { padding: 8px 10px; min-height: 52px; gap: 8px; }
+  .ww-float-root:not(.is-mini) .ww-trace { flex: 0 0 28px; min-width: 22px; }
+  .ww-float-root:not(.is-mini) .ww-float-nav, .ww-float-root:not(.is-mini) nav { padding: 2px 9px 9px; gap: 5px; }
+  .ww-float-root:not(.is-mini) .ww-float-nav button, .ww-float-root:not(.is-mini) nav button { min-height: 32px; font-size: 12px; }
+}

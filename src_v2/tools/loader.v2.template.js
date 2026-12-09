@@ -15,7 +15,10 @@
   const AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
   const MANIFEST_TIMEOUT_MS = 6000;
   const BUNDLE_TIMEOUT_MS = 15000;
+  const FAST_MANIFEST_TIMEOUT_MS = SCRIPT_KEY === 'var_schema' ? 3000 : 1500;
+  const FAST_BUNDLE_TIMEOUT_MS = 4000;
   const MAX_RETRIES = 1;
+  const RACE_TIMEOUT = {};
 
   function isAutoUpdateDisabled() {
     try {
@@ -48,6 +51,12 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  function closeDB(db) {
+    try {
+      if (db) db.close();
+    } catch (_) {}
+  }
+
   function openCacheDB() {
     return new Promise((resolve, reject) => {
       const idb = (typeof indexedDB !== 'undefined' && indexedDB) || (window.parent && window.parent.indexedDB);
@@ -57,37 +66,50 @@
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => closeDB(db);
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
     });
   }
 
   async function readCache() {
+    let db = null;
     try {
-      const db = await openCacheDB();
+      db = await openCacheDB();
       if (!db) return null;
       return await new Promise((resolve) => {
+        let result = null;
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(SCRIPT_KEY);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => { result = req.result || null; };
+        tx.oncomplete = () => { closeDB(db); resolve(result); };
+        tx.onerror = () => { closeDB(db); resolve(null); };
+        tx.onabort = () => { closeDB(db); resolve(null); };
       });
     } catch (_) {
+      closeDB(db);
       return null;
     }
   }
 
   async function writeCache(record) {
+    let db = null;
     try {
-      const db = await openCacheDB();
+      db = await openCacheDB();
       if (!db) return;
       await new Promise((resolve) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put(record, SCRIPT_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        tx.oncomplete = () => { closeDB(db); resolve(); };
+        tx.onerror = () => { closeDB(db); resolve(); };
+        tx.onabort = () => { closeDB(db); resolve(); };
       });
-    } catch (_) {}
+    } catch (_) {
+      closeDB(db);
+    }
   }
 
   async function fetchWithTimeout(url, asJson, timeoutMs) {
@@ -117,12 +139,12 @@
     throw lastErr;
   }
 
-  async function fetchManifestShared(forceFresh = false) {
+  function fetchManifestShared(forceFresh = false) {
     const pWin = window.parent || window;
     const now = Date.now();
     const shared = pWin.__wuwaV2ManifestFetch;
     if (!forceFresh && shared && shared.promise && now - shared.ts < 5000) {
-      return await shared.promise;
+      return shared.promise;
     }
     const promise = fetchWithRetry(`${MANIFEST_URL}?t=${now}`, true, MANIFEST_TIMEOUT_MS, MAX_RETRIES).catch((err) => {
       if (pWin.__wuwaV2ManifestFetch && pWin.__wuwaV2ManifestFetch.promise === promise) {
@@ -131,10 +153,31 @@
       throw err;
     });
     pWin.__wuwaV2ManifestFetch = { ts: now, promise };
-    return await promise;
+    return promise;
   }
 
-  async function verifyHash(code, expectedHash) {
+  function raceWithTimeout(promise, ms) {
+    let timer = null;
+    return Promise.race([
+      promise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(RACE_TIMEOUT), ms);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function utf8ByteLength(str) {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length;
+    try {
+      return unescape(encodeURIComponent(str)).length;
+    } catch (_) {
+      return str.length;
+    }
+  }
+
+  async function verifyHash(code, expectedHash, expectedSize) {
     if (!expectedHash) return true;
     try {
       if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
@@ -145,61 +188,124 @@
         return hex === expectedHash;
       }
     } catch (_) {}
+    if (typeof expectedSize === 'number' && expectedSize > 0 && utf8ByteLength(code) !== expectedSize) {
+      return false;
+    }
     return code.length > 500 && (!VERIFY_TOKEN || code.includes(VERIFY_TOKEN));
   }
 
-  const cached = await readCache();
-  let codeToRun = null;
-  let activeMeta = null;
-  let loadMode = 'cache';
+  function pickMeta(src, mode, sizeOverride) {
+    return {
+      version: src.version,
+      hash: src.hash,
+      shortHash: src.shortHash,
+      updatedAt: src.updatedAt || new Date().toISOString(),
+      loadMode: mode,
+      size: typeof sizeOverride === 'number' ? sizeOverride : src.size,
+    };
+  }
 
-  if (isAutoUpdateDisabled() && cached && cached.code) {
-    codeToRun = cached.code;
-    activeMeta = cached;
-    loadMode = 'locked-cache';
-    logInfo(`已关闭自动更新，使用本地缓存 (${cached.shortHash || 'local'})`);
-  } else {
+  function buildCacheRecord(entry, code) {
+    return {
+      version: entry.version,
+      hash: entry.hash,
+      shortHash: entry.shortHash,
+      updatedAt: entry.updatedAt || new Date().toISOString(),
+      size: entry.size,
+      code,
+      savedAt: Date.now(),
+    };
+  }
+
+  function persistBundleInBackground(bundlePromise, entry) {
+    bundlePromise
+      .then(async (remoteCode) => {
+        if (await verifyHash(remoteCode, entry.hash, entry.size)) {
+          await writeCache(buildCacheRecord(entry, remoteCode));
+          logInfo(`后台静默更新缓存完成 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function refreshInBackground(manifestPromise, cachedHash) {
+    manifestPromise
+      .then((manifest) => {
+        const entry = manifest && manifest.scripts && manifest.scripts[SCRIPT_KEY];
+        if (!entry || !entry.file || entry.hash === cachedHash) return;
+        const bp = fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
+        persistBundleInBackground(bp, entry);
+      })
+      .catch(() => {});
+  }
+
+  async function resolveInitialBundle() {
+    const cached = await readCache();
+    const hasCache = Boolean(cached && cached.code);
+
+    if (isAutoUpdateDisabled() && hasCache) {
+      logInfo(`已关闭自动更新，使用本地缓存 (${cached.shortHash || 'local'})`);
+      return { codeToRun: cached.code, activeMeta: pickMeta(cached, 'locked-cache'), loadMode: 'locked-cache' };
+    }
+
     try {
-      const manifest = await fetchManifestShared();
+      const manifestPromise = fetchManifestShared();
+      const racedManifest = hasCache ? await raceWithTimeout(manifestPromise, FAST_MANIFEST_TIMEOUT_MS) : await manifestPromise;
+
+      if (racedManifest === RACE_TIMEOUT) {
+        refreshInBackground(manifestPromise, cached.hash);
+        logInfo(`网络较慢，先运行本地缓存 (${cached.shortHash || 'local'}) 并后台检查更新`);
+        return { codeToRun: cached.code, activeMeta: pickMeta(cached, 'cache'), loadMode: 'cache' };
+      }
+
+      const manifest = racedManifest;
       const entry = manifest && manifest.scripts && manifest.scripts[SCRIPT_KEY];
       if (!entry || !entry.file) throw new Error(`manifest 缺少 ${SCRIPT_KEY} 配置`);
 
-      if (cached && cached.hash === entry.hash && cached.code) {
-        codeToRun = cached.code;
-        activeMeta = { ...cached, updatedAt: entry.updatedAt || cached.updatedAt };
-        loadMode = 'cache';
+      if (hasCache && cached.hash === entry.hash) {
         logInfo(`命中本地缓存 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
-      } else {
-        const remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
-        const ok = await verifyHash(remoteCode, entry.hash);
-        if (!ok) throw new Error('远端脚本完整性校验失败');
-        codeToRun = remoteCode;
-        activeMeta = {
-          version: entry.version,
-          hash: entry.hash,
-          shortHash: entry.shortHash,
-          updatedAt: entry.updatedAt || new Date().toISOString(),
-          code: remoteCode,
-          savedAt: Date.now(),
+        return {
+          codeToRun: cached.code,
+          activeMeta: pickMeta({ ...cached, updatedAt: entry.updatedAt || cached.updatedAt }, 'cache', entry.size || cached.size),
+          loadMode: 'cache',
         };
-        await writeCache(activeMeta);
-        loadMode = cached ? 'updated' : 'initial';
-        logInfo(`已${cached ? '热更新' : '首次拉取'} v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
       }
+
+      const bundlePromise = fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
+      const racedBundle = hasCache ? await raceWithTimeout(bundlePromise, FAST_BUNDLE_TIMEOUT_MS) : await bundlePromise;
+
+      if (racedBundle === RACE_TIMEOUT) {
+        persistBundleInBackground(bundlePromise, entry);
+        logInfo(`新版下载超时，先运行本地缓存 (${cached.shortHash || 'local'}) 并后台拉取更新`);
+        return { codeToRun: cached.code, activeMeta: pickMeta(cached, 'cache'), loadMode: 'cache' };
+      }
+
+      const remoteCode = racedBundle;
+      const ok = await verifyHash(remoteCode, entry.hash, entry.size);
+      if (!ok) throw new Error('远端脚本完整性校验失败');
+      await writeCache(buildCacheRecord(entry, remoteCode));
+      const mode = hasCache ? 'updated' : 'initial';
+      logInfo(`已${hasCache ? '热更新' : '首次拉取'} v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
+      return { codeToRun: remoteCode, activeMeta: pickMeta(entry, mode), loadMode: mode };
     } catch (err) {
       logWarn('远端检查/拉取失败，尝试回退本地缓存:', err && err.message ? err.message : err);
-      if (cached && cached.code) {
-        codeToRun = cached.code;
-        activeMeta = cached;
-        loadMode = 'fallback';
+      if (hasCache) {
         logInfo(`已回退至本地缓存版本 (${cached.shortHash || 'local'})`);
-      } else {
-        logWarn('无可用本地缓存，启动失败');
-        notifyUser('error', `${DISPLAY_NAME}加载失败且无本地缓存，请检查网络后刷新页面。`);
-        return;
+        return { codeToRun: cached.code, activeMeta: pickMeta(cached, 'fallback'), loadMode: 'fallback' };
       }
+      logWarn('无可用本地缓存，启动失败');
+      notifyUser('error', `${DISPLAY_NAME}加载失败且无本地缓存，请检查网络后刷新页面。`);
+      return null;
     }
   }
+
+  let resolved = await resolveInitialBundle();
+  if (!resolved) return;
+
+  let codeToRun = resolved.codeToRun;
+  let activeMeta = resolved.activeMeta;
+  const loadMode = resolved.loadMode;
+  resolved = null;
 
   try {
     const pWindow = window.parent || window;
@@ -229,19 +335,12 @@
         return { key: SCRIPT_KEY, displayName: DISPLAY_NAME, updated: false, version: entry.version };
       }
 
-      const remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
-      const ok = await verifyHash(remoteCode, entry.hash);
+      let remoteCode = await fetchWithRetry(`${BASE_URL}/${entry.file}`, false, BUNDLE_TIMEOUT_MS, MAX_RETRIES);
+      const ok = await verifyHash(remoteCode, entry.hash, entry.size);
       if (!ok) throw new Error(`${DISPLAY_NAME}远端脚本完整性校验失败`);
 
-      activeMeta = {
-        version: entry.version,
-        hash: entry.hash,
-        shortHash: entry.shortHash,
-        updatedAt: entry.updatedAt || new Date().toISOString(),
-        code: remoteCode,
-        savedAt: Date.now(),
-      };
-      await writeCache(activeMeta);
+      activeMeta = pickMeta(entry, 'updated');
+      await writeCache(buildCacheRecord(entry, remoteCode));
       pWindow.__wuwaHotUpdateMeta[SCRIPT_KEY] = {
         displayName: DISPLAY_NAME,
         version: activeMeta.version,
@@ -251,12 +350,20 @@
         loadMode: 'updated',
         autoNotified: true,
       };
-      eval(remoteCode + `\n//# sourceURL=wuwa-v2-${SCRIPT_KEY}-remote.js`);
+      try {
+        (0, eval)(remoteCode + `\n//# sourceURL=wuwa-v2-${SCRIPT_KEY}-remote.js`);
+      } finally {
+        remoteCode = null;
+      }
       logInfo(`手动检查已热更新至 v${entry.version} (${entry.shortHash || entry.hash.slice(0, 8)})`);
       return { key: SCRIPT_KEY, displayName: DISPLAY_NAME, updated: true, version: entry.version };
     };
 
-    eval(codeToRun + `\n//# sourceURL=wuwa-v2-${SCRIPT_KEY}-remote.js`);
+    try {
+      (0, eval)(codeToRun + `\n//# sourceURL=wuwa-v2-${SCRIPT_KEY}-remote.js`);
+    } finally {
+      codeToRun = null;
+    }
 
     // 正常加载与静默热更新不弹 toastr，仅在网络异常回退 IndexedDB 缓存或报错时提示
     if (loadMode === 'fallback') {

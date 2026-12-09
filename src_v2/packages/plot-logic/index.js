@@ -8,13 +8,29 @@
  */
 
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
+import { bindRuntimeUnload, listenTavernEvent } from '../../shared/bridge/lifecycle.js';
+import { resolveTavernFn } from '../../shared/bridge/tavern-api.js';
+import { WUWA_EVENTS, listenHostEvent } from '../../shared/contracts/events.js';
+import { isOracleMvuPatchActive, waitForMvuApi } from '../../shared/contracts/mvu-keys.js';
+import { DisposableStore, asElement } from '../../shared/utils/dom.js';
 import { exposeStoryDatabase, getStoryMap, syncStoryMapFromWorldbook } from './data/story-db.js';
 import { exposeCalculateStoryLogic } from './core/story-calculator.js';
-import { clearStartupLegacyInjections } from './core/prompt-injections.js';
-import { getHostWin, getJQ, getMvuInstance, readPrimaryWorldbookEntries, toast } from './core/host-env.js';
-import { emitRuntimeEvent } from './core/runtime-events.js';
+import { clearStartupLegacyInjections, resetInjectionCache, syncInjections } from './core/prompt-injections.js';
+import {
+  getHostWin,
+  getJQ,
+  getMvuInstance,
+  readMvuMessage,
+  readPrimaryWorldbookEntries,
+  toast,
+} from './core/host-env.js';
+import { resetAiOfferFlowState } from './core/ai-offer-flow.js';
+import { resetPlotRuntimeFlags, syncPlotRuntimeFlags } from './core/manual-actions.js';
+import { emitRuntimeEvent, resetRuntimeEvents, setPendingAiAdvanceOffer } from './core/runtime-events.js';
 import { protectMvuVariablesOnUpdate } from './core/mvu-guards.js';
 import {
+  bumpStoryStateEpoch,
+  resetRuntimeFlowState,
   runHeartbeatTick,
   runLogicFlow,
 } from './core/runtime-flow.js';
@@ -28,81 +44,40 @@ import {
 } from './ui/plot-trail-shell.js';
 
 const CONSOLE_BTN_NAME = '🎬 剧情控制台';
+const HEARTBEAT_INTERVAL_MS = 2500;
 
 // 顶层立即发布跨模块共享契约（0ms 零延迟供开场白正则与状态栏正则读取）
 exposeStoryDatabase();
 exposeCalculateStoryLogic();
 
-async function waitMvuReady() {
-  if (typeof waitGlobalInitialized === 'function') {
-    await waitGlobalInitialized('Mvu');
-    return;
-  }
-  const start = Date.now();
-  while (!getMvuInstance() && Date.now() - start < 15000) {
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  if (!getMvuInstance()) throw new Error('MVU framework timeout');
-}
-
-function registerSafeEvent(eventName, handler, cleanups) {
-  if (typeof eventOn !== 'function' || !eventName) return;
-  const sub = eventOn(eventName, handler);
-  cleanups.push(() => {
-    try {
-      if (sub && typeof sub.stop === 'function') sub.stop();
-      else if (typeof eventRemoveListener === 'function') eventRemoveListener(eventName, handler);
-    } catch {
-      // ignore
-    }
-  });
-}
-
 async function bootPlotLogicRuntime() {
   let disposed = false;
-  let heartbeatTimer = null;
   let migrationTimer = null;
-  const eventCleanups = [];
-  const $ = getJQ();
+  const store = new DisposableStore();
 
   const runtimeInstance = {
     teardown() {
       if (disposed) return;
       disposed = true;
-      if (heartbeatTimer) {
-        clearInterval(heartbeatTimer);
-        heartbeatTimer = null;
-      }
-      if (migrationTimer) {
+      if (migrationTimer !== null) {
         clearTimeout(migrationTimer);
         migrationTimer = null;
       }
-      while (eventCleanups.length > 0) {
-        const fn = eventCleanups.pop();
-        try {
-          fn();
-        } catch {
-          // ignore
-        }
-      }
-      if ($ && typeof window !== 'undefined') {
-        $(window).off('.wuwaStoryV2');
-      }
-      const hDoc = getHostWin()?.document;
-      if ($ && hDoc) {
-        $(hDoc).off('.wuwaOpeningJump');
-      }
+      store.dispose();
+      resetRuntimeFlowState();
+      resetAiOfferFlowState();
+      resetInjectionCache();
+      resetRuntimeEvents();
       destroyPlotTrail();
     },
   };
 
   await mountSingletonRuntime('plot-logic', runtimeInstance);
 
-  try {
-    await waitMvuReady();
-  } catch (err) {
+  const mvuReady = await waitForMvuApi(15000);
+  if (!mvuReady) {
     toast('error', 'MVU框架未加载，请检查！');
-    console.error('[StoryCtrl] MVU Framework not found:', err);
+    console.error('[StoryCtrl] MVU Framework not found');
     return;
   }
   if (disposed) return;
@@ -124,11 +99,11 @@ async function bootPlotLogicRuntime() {
 
   const scheduleV1MigrationCheck = (trigger, delayMs = 350) => {
     if (disposed) return;
-    if (migrationTimer) {
+    if (migrationTimer !== null) {
       clearTimeout(migrationTimer);
       migrationTimer = null;
     }
-    migrationTimer = setTimeout(() => {
+    migrationTimer = store.setTimeout(() => {
       migrationTimer = null;
       if (disposed) return;
       runV1AutoMigration(flowHooks, { trigger });
@@ -141,148 +116,128 @@ async function bootPlotLogicRuntime() {
   };
 
   if (typeof tavern_events !== 'undefined' && tavern_events) {
-    registerSafeEvent(
-      tavern_events.CHAT_CHANGED,
-      async () => {
-        await refreshWorldbookStoryMap();
-        scheduleV1MigrationCheck('chat-changed', 400);
-      },
-      eventCleanups
-    );
-    registerSafeEvent(tavern_events.CHARACTER_PAGE_LOADED, refreshWorldbookStoryMap, eventCleanups);
+    listenTavernEvent(store, tavern_events.CHAT_CHANGED, async () => {
+      if (disposed) return;
+      resetAiOfferFlowState();
+      setPendingAiAdvanceOffer(null);
+      resetPlotRuntimeFlags();
+      resetInjectionCache();
+      bumpStoryStateEpoch();
+      emitRuntimeEvent('chat-changed', { statData: null });
+      await refreshWorldbookStoryMap();
+      if (disposed) return;
+      const mvuData = await readMvuMessage(-1).catch(() => null);
+      if (disposed) return;
+      const nextStat = mvuData?.stat_data || null;
+      if (nextStat) {
+        syncPlotRuntimeFlags(nextStat);
+        syncInjections(nextStat);
+      }
+      bumpStoryStateEpoch();
+      if (isPlotTrailVisible()) {
+        refreshPlotTrailUI(nextStat);
+      }
+      scheduleV1MigrationCheck('chat-changed', 400);
+    });
+    listenTavernEvent(store, tavern_events.CHARACTER_PAGE_LOADED, refreshWorldbookStoryMap);
     if (tavern_events.WORLDINFO_UPDATED) {
-      registerSafeEvent(tavern_events.WORLDINFO_UPDATED, refreshWorldbookStoryMap, eventCleanups);
+      listenTavernEvent(store, tavern_events.WORLDINFO_UPDATED, refreshWorldbookStoryMap);
     }
   }
 
   const hostWin = getHostWin();
-  if ($ && hostWin?.document) {
-    $(hostWin.document)
-      .off('click.wuwaOpeningJump', '[data-opening-jump]')
-      .on('click.wuwaOpeningJump', '[data-opening-jump]', async function handleOpeningJump(event) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (disposed) return;
-        const jumpNum = Number($(event.currentTarget).attr('data-opening-jump'));
-        if (!Number.isInteger(jumpNum) || jumpNum < 1) return;
-        const setMsgsFn =
-          typeof setChatMessages === 'function'
-            ? setChatMessages
-            : hostWin?.setChatMessages || hostWin?.TavernHelper?.setChatMessages;
-        if (typeof setMsgsFn !== 'function') return;
-        const btn = event.currentTarget;
-        btn.disabled = true;
-        try {
-          await setMsgsFn([{ message_id: 0, swipe_id: jumpNum - 1 }], { refresh: 'affected' });
-        } catch (err) {
-          console.error('[WuWa Opening Jump] 返回开局选择失败:', err);
-        } finally {
-          btn.disabled = false;
-        }
-      });
-  }
-  if (hostWin && typeof hostWin.addEventListener === 'function') {
-    const onWbSynced = () => {
-      refreshWorldbookStoryMap();
-    };
-    hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
-    eventCleanups.push(() => {
+  const hostDoc = hostWin?.document || (typeof document !== 'undefined' ? document : null);
+  if (hostDoc) {
+    store.listen(hostDoc, 'click', async (event) => {
+      const el = asElement(event.target);
+      const btn = el ? el.closest('[data-opening-jump]') : null;
+      if (!btn || disposed) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const jumpNum = Number(btn.getAttribute('data-opening-jump'));
+      if (!Number.isInteger(jumpNum) || jumpNum < 1) return;
+      const setMsgsFn =
+        resolveTavernFn('setChatMessages') ||
+        hostWin?.setChatMessages ||
+        hostWin?.TavernHelper?.setChatMessages;
+      if (typeof setMsgsFn !== 'function') return;
+      btn.disabled = true;
       try {
-        hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
-      } catch {
-        // ignore
-      }
-    });
-
-    const onTempSummariesChanged = (ev) => {
-      if (disposed) return;
-      emitRuntimeEvent('temp-summaries-changed', { tempSummaries: ev?.detail || null });
-    };
-    hostWin.addEventListener('wuwa:wb-temp-summaries-changed', onTempSummariesChanged);
-    eventCleanups.push(() => {
-      try {
-        hostWin.removeEventListener('wuwa:wb-temp-summaries-changed', onTempSummariesChanged);
-      } catch {
-        // ignore
+        await setMsgsFn([{ message_id: 0, swipe_id: jumpNum - 1 }], { refresh: 'affected' });
+      } catch (err) {
+        console.error('[WuWa Opening Jump] 返回开局选择失败:', err);
+      } finally {
+        btn.disabled = false;
       }
     });
   }
 
-  const eventTargets = Array.from(
-    new Set(
-      [hostWin, typeof window !== 'undefined' ? window : null].filter(
-        (t) => t && typeof t.addEventListener === 'function'
-      )
-    )
-  );
-  const onPlotOpen = (ev) => {
-    try {
-      ev?.preventDefault?.();
-    } catch {
-      // ignore
-    }
+  listenHostEvent(store, WUWA_EVENTS.WORLDBOOK_SYNCED, () => {
+    if (!disposed) refreshWorldbookStoryMap();
+  });
+
+  listenHostEvent(store, WUWA_EVENTS.WB_TEMP_SUMMARIES_CHANGED, (ev) => {
     if (disposed) return;
-    const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
-    openPlotTrail(detail);
-  };
-  for (const target of eventTargets) {
-    target.addEventListener('wuwa:plot-open', onPlotOpen);
-    eventCleanups.push(() => {
+    bumpStoryStateEpoch();
+    emitRuntimeEvent('temp-summaries-changed', { tempSummaries: ev?.detail || null });
+  });
+
+  listenHostEvent(
+    store,
+    WUWA_EVENTS.PLOT_OPEN,
+    (ev) => {
       try {
-        target.removeEventListener('wuwa:plot-open', onPlotOpen);
+        ev?.preventDefault?.();
       } catch {
         // ignore
       }
-    });
-  }
+      if (disposed) return;
+      const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      openPlotTrail(detail);
+    },
+    { allTargets: true }
+  );
 
   clearStartupLegacyInjections();
 
-  if (typeof replaceScriptButtons === 'function' || typeof appendInexistentScriptButtons === 'function') {
-    if (typeof replaceScriptButtons === 'function') {
-      replaceScriptButtons([{ name: CONSOLE_BTN_NAME, visible: true }]);
+  const replaceBtns = resolveTavernFn('replaceScriptButtons');
+  const appendBtns = resolveTavernFn('appendInexistentScriptButtons');
+  if (replaceBtns || appendBtns) {
+    if (replaceBtns) {
+      replaceBtns([{ name: CONSOLE_BTN_NAME, visible: true }]);
     } else {
-      appendInexistentScriptButtons([{ name: CONSOLE_BTN_NAME, visible: true }]);
+      appendBtns([{ name: CONSOLE_BTN_NAME, visible: true }]);
     }
-    const btnEvent = typeof getButtonEvent === 'function' ? getButtonEvent(CONSOLE_BTN_NAME) : null;
-    registerSafeEvent(
-      btnEvent,
-      async () => {
+    const getBtnEvent = resolveTavernFn('getButtonEvent');
+    const btnEvent = getBtnEvent ? getBtnEvent(CONSOLE_BTN_NAME) : null;
+    if (btnEvent) {
+      listenTavernEvent(store, btnEvent, async () => {
         if (disposed) return;
         await togglePlotTrail();
-      },
-      eventCleanups
-    );
+      });
+    }
   }
 
   const mvu = getMvuInstance();
   if (mvu?.events?.VARIABLE_UPDATE_ENDED) {
-    registerSafeEvent(
-      mvu.events.VARIABLE_UPDATE_ENDED,
-      async (vars, oldVars) => {
-        if (disposed) return;
-        protectMvuVariablesOnUpdate(vars, oldVars);
-        try {
-          await runLogicFlow(vars, false, flowHooks);
-        } catch (err) {
-          console.warn('[StoryCtrl] 自动逻辑流异常', err);
-        }
-      },
-      eventCleanups
-    );
-  }
-
-  heartbeatTimer = setInterval(() => {
-    runHeartbeatTick(flowHooks);
-  }, 1000);
-
-  scheduleV1MigrationCheck('startup', 300);
-
-  if ($ && typeof window !== 'undefined') {
-    $(window).on('unload.wuwaStoryV2 pagehide.wuwaStoryV2', () => {
-      runtimeInstance.teardown();
+    listenTavernEvent(store, mvu.events.VARIABLE_UPDATE_ENDED, async (vars, oldVars) => {
+      if (disposed || isOracleMvuPatchActive()) return;
+      protectMvuVariablesOnUpdate(vars, oldVars);
+      bumpStoryStateEpoch();
+      try {
+        await runLogicFlow(vars, false, flowHooks);
+      } catch (err) {
+        console.warn('[StoryCtrl] 自动逻辑流异常', err);
+      }
     });
   }
+
+  store.setInterval(() => {
+    runHeartbeatTick(flowHooks);
+  }, HEARTBEAT_INTERVAL_MS);
+
+  scheduleV1MigrationCheck('startup', 300);
+  bindRuntimeUnload(store, () => runtimeInstance.teardown());
 
   console.log('【WuWa 剧情控制台 v4.0.0-v2.3】已挂载 (V2 标准 ESM + 幂等防残留)');
 }

@@ -44,7 +44,6 @@ export function renderChangelogMarkdown(rawMarkdown) {
       continue;
     }
     if (line.startsWith('# ')) {
-      // 跳过顶层「# 更新日志」标题，避免与弹窗标题重复
       continue;
     }
     if (line.startsWith('## ')) {
@@ -133,15 +132,14 @@ export function buildChangelogPopupContent(opts = {}) {
 }
 
 /**
- * 构建世界书更新/重装确认弹窗 HTML 与纯文本兜底文案
+ * 构建世界书更新确认弹窗 HTML 与纯文本兜底文案
  * @param {{
  *   bookName: string,
  *   localVersionLabel: string,
  *   cloudVersionLabel: string,
  *   entryCount: number,
  *   changelog: string,
- *   updatedItems?: string[],
- *   isReinstall?: boolean
+ *   updatedItems?: string[]
  * }} opts
  * @returns {{ html: string, plainText: string }}
  */
@@ -150,14 +148,10 @@ export function buildWorldbookSyncPopupContent(opts) {
   const localVer = escapeHtml(opts.localVersionLabel || '旧版');
   const cloudVer = escapeHtml(opts.cloudVersionLabel || '最新版');
   const count = Number(opts.entryCount) || 0;
-  const isReinstall = Boolean(opts.isReinstall);
   const updatedItems = Array.isArray(opts.updatedItems) ? opts.updatedItems.filter(Boolean) : [];
 
   const changelogHtml = renderChangelogMarkdown(opts.changelog || '');
-
-  const headerTitle = isReinstall
-    ? `覆盖修复世界书（${cloudVer}）`
-    : `世界书需要更新：${localVer} → ${cloudVer}`;
+  const headerTitle = `世界书需要更新：${localVer} → ${cloudVer}`;
 
   const extraUpdatedHtml =
     updatedItems.length > 0
@@ -181,7 +175,7 @@ export function buildWorldbookSyncPopupContent(opts) {
 </div>`.trim();
 
   const plainText = [
-    isReinstall ? `重新覆盖修复世界书（${opts.cloudVersionLabel || '最新版'}）` : `世界书需要更新：${opts.localVersionLabel || '旧版'} -> ${opts.cloudVersionLabel || '最新版'}`,
+    `世界书需要更新：${opts.localVersionLabel || '旧版'} -> ${opts.cloudVersionLabel || '最新版'}`,
     `目标世界书：${opts.bookName || 'WuWa World Info MVU'}（共 ${count} 条）`,
     updatedItems.length > 0 ? `已同步更新：${updatedItems.join('、')}` : '',
     '',

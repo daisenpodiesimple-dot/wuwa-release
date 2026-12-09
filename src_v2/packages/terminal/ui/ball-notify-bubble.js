@@ -9,9 +9,13 @@ import { uiState, uiHooks } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 
 const BUBBLE_ID = 'fx-ball-notify';
+const MOVE_THRESHOLD_PX = 4;
 let activeState = null;
 let autoHideTimer = null;
 let bubbleStore = null;
+let cachedBubEl = null;
+let cachedBubW = 0;
+let lastPlaced = null;
 
 function clearAutoTimer() {
   if (autoHideTimer) {
@@ -29,29 +33,77 @@ function getViewportSize() {
   return { w: hw.innerWidth || 800, h: hw.innerHeight || 600 };
 }
 
-export function placeBallNotifyBubble() {
+export function placeBallNotifyBubble(opts = null) {
   const $ball = uiState.floatingBall;
-  if (!$ball || !$ball.length) return;
-  const $bub = $ball.find(`#${BUBBLE_ID}`);
-  if (!$bub.length || !$bub.hasClass('is-show')) return;
+  const ballEl = $ball?.[0];
+  if (!ballEl) return;
+  const bubEl = cachedBubEl?.isConnected ? cachedBubEl : $ball.find(`#${BUBBLE_ID}`)[0];
+  if (!bubEl) return;
+  cachedBubEl = bubEl;
+  if (!bubEl.classList.contains('is-show')) return;
 
-  const ballEl = $ball[0];
-  const rect = ballEl.getBoundingClientRect();
-  const vp = getViewportSize();
-  const bubW = Math.max(196, Math.min(248, $bub[0]?.offsetWidth || 224));
-  const fitsLeft = rect.left >= bubW + 14;
+  let ballLeft;
+  let ballTop;
+  let ballBottom;
+  let vpW;
+  let vpH;
+  if (opts && Number.isFinite(opts.left) && Number.isFinite(opts.top)) {
+    const sz = Number(opts.size) || 52;
+    const vp = opts.vp || getViewportSize();
+    ballLeft = opts.left;
+    ballTop = opts.top;
+    ballBottom = ballTop + sz;
+    vpW = vp.w;
+    vpH = vp.h;
+  } else {
+    const rect = ballEl.getBoundingClientRect();
+    const vp = getViewportSize();
+    ballLeft = rect.left;
+    ballTop = rect.top;
+    ballBottom = rect.bottom;
+    vpW = vp.w;
+    vpH = vp.h;
+  }
 
-  $bub
-    .toggleClass('side-l', fitsLeft)
-    .toggleClass('side-r', !fitsLeft)
-    .toggleClass('edge-t', rect.top < 46)
-    .toggleClass('edge-b', rect.top >= 46 && vp.h - rect.bottom < 46);
+  if (
+    !opts?.force &&
+    lastPlaced &&
+    Math.abs(ballLeft - lastPlaced.left) < MOVE_THRESHOLD_PX &&
+    Math.abs(ballTop - lastPlaced.top) < MOVE_THRESHOLD_PX &&
+    vpW === lastPlaced.vpW &&
+    vpH === lastPlaced.vpH
+  ) {
+    return;
+  }
+
+  if (!cachedBubW || opts?.force) {
+    cachedBubW = Math.max(196, Math.min(248, bubEl.offsetWidth || 224));
+  }
+  const fitsLeft = ballLeft >= cachedBubW + 14;
+  const edgeT = ballTop < 46;
+  const edgeB = ballTop >= 46 && vpH - ballBottom < 46;
+
+  if (
+    !lastPlaced ||
+    opts?.force ||
+    fitsLeft !== lastPlaced.fitsLeft ||
+    edgeT !== lastPlaced.edgeT ||
+    edgeB !== lastPlaced.edgeB
+  ) {
+    bubEl.classList.toggle('side-l', fitsLeft);
+    bubEl.classList.toggle('side-r', !fitsLeft);
+    bubEl.classList.toggle('edge-t', edgeT);
+    bubEl.classList.toggle('edge-b', edgeB);
+  }
+  lastPlaced = { left: ballLeft, top: ballTop, vpW, vpH, fitsLeft, edgeT, edgeB };
 }
 
 export function dismissBallNotify(rpId = null) {
   if (rpId && activeState?.rpId && activeState.rpId !== rpId) return;
   clearAutoTimer();
   activeState = null;
+  lastPlaced = null;
+  cachedBubW = 0;
   const $ball = uiState.floatingBall;
   if ($ball && $ball.length) {
     $ball.find(`#${BUBBLE_ID}`).removeClass('is-show');
@@ -61,6 +113,9 @@ export function dismissBallNotify(rpId = null) {
 export function disposeBallNotify() {
   clearAutoTimer();
   activeState = null;
+  lastPlaced = null;
+  cachedBubW = 0;
+  cachedBubEl = null;
   if (bubbleStore) {
     bubbleStore.dispose();
     bubbleStore = null;
@@ -112,10 +167,12 @@ function ensureBubbleEl($ball) {
   );
 
   const bubEl = $bub[0];
+  cachedBubEl = bubEl;
   const closeEl = $bub.find('.fx-bn-close')[0];
   const stopBubble = (e) => e.stopPropagation();
+  bubbleStore.listen(bubEl, 'pointerdown', stopBubble);
   bubbleStore.listen(bubEl, 'mousedown', stopBubble);
-  bubbleStore.listen(bubEl, 'touchstart', stopBubble);
+  bubbleStore.listen(bubEl, 'touchstart', stopBubble, { passive: true });
   bubbleStore.listen(bubEl, 'mouseenter', () => clearAutoTimer());
   bubbleStore.listen(bubEl, 'mouseleave', () => {
     if (activeState) scheduleAutoDismiss(activeState.durationMs || 8500);
@@ -185,7 +242,8 @@ export function showBallNotify(opts = {}) {
   $bub.find('.fx-bn-pill').toggleClass('is-hidden', kind !== 'redpacket');
 
   $bub.addClass('is-show');
-  placeBallNotifyBubble();
+  cachedBubW = 0;
+  placeBallNotifyBubble({ force: true });
   scheduleAutoDismiss(durationMs);
 }
 

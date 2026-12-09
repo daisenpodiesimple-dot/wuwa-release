@@ -161,21 +161,12 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
   flex-direction: column;
 }
 
-.layers, .land, .rover-veil, .fog, .terrain, .dust {
+.layers, .rover-veil, .fog, .terrain, .dust {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 .layers { overflow: hidden; z-index: -1; }
-.land {
-  background: var(--land) center/cover no-repeat;
-  filter: brightness(0.48) saturate(0.66) blur(5px);
-  transform: scale(1.05);
-  transition: opacity 0.28s ease;
-}
-.scene[data-view="atlas"] .land { background-position: 60% center; filter: brightness(0.60) saturate(0.76) blur(2px); transform: scale(1.02); }
-.scene[data-theme="light"] .land { opacity: 0.24; filter: saturate(0.45) brightness(1.06) blur(6px); }
-.scene[data-view="region"] .land { transform: translateX(var(--parallax)) scale(1.06); }
 .rover-veil,
 .scene[data-view="region"] .rover-veil,
 .scene[data-view="companions"] .rover-veil,
@@ -199,36 +190,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
 }
 .scene[data-theme="light"] .dust { opacity: 0.10; }
 
-.liquid-band {
-  position: absolute;
-  inset: 24% -6% auto;
-  width: 112%;
-  height: 24%;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  opacity: 0.22;
-  filter: brightness(0.78) blur(1px);
-}
-.scene[data-theme="light"] .liquid-band { mix-blend-mode: multiply; opacity: 0.08; filter: none; }
-.liquid-band img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  transform-origin: 50% 50%;
-  animation: atlas-light 12s ease-in-out infinite alternate;
-}
-.liquid-band img:first-child { opacity: 0.58; animation: atlas-glow 15s ease-in-out -4s infinite alternate; }
-
-@keyframes atlas-light {
-  from { transform: translate(-1.6%, -2%) skewY(-0.3deg) scaleY(0.97); }
-  to { transform: translate(1.4%, 2%) skewY(0.26deg) scaleY(1.04); }
-}
-@keyframes atlas-glow {
-  from { transform: translate(1%, 2%) scaleY(1.02); }
-  to { transform: translate(-1.3%, -2%) scaleY(0.98); }
-}
 @keyframes atlas-beacon { 50% { opacity: 0.55; } }
 @keyframes breathe { 50% { opacity: 0.16; transform: translateY(-2px); } }
 @keyframes reveal {
@@ -242,5 +203,4 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
 
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { animation: none !important; transition: none !important; }
-  .land { transform: none !important; }
 }

@@ -37,9 +37,7 @@ import { renderOracleMarkdown } from './oracle-markdown.js';
 import {
   fillHostChatInput,
   copyTextSafe,
-  buildWelcomeHtml,
-  buildTypingBubbleHtml,
-  buildMessageHtml,
+  renderOracleStream,
   buildChaptersSheetBodyHtml,
 } from './oracle-render.js';
 import oracleHtml from './templates/oracle.html';
@@ -50,6 +48,14 @@ const ORACLE_CHAPTERS_SHEET_ID = 'fx-ora-chapters-sheet';
 let fallbackStore = null;
 let activeSheetStore = null;
 let oracleSubmitting = false;
+const applyingPatchIds = new Set();
+const patchErrorById = new Map();
+let renderedStream = { sig: '', ids: [], applied: [], applying: [], errors: [], hiddenFromIdx: 0, undoCount: 0, personaId: '', busy: false };
+const resetOracleRenderCache = () => {
+  applyingPatchIds.clear();
+  patchErrorById.clear();
+  renderedStream = { sig: '', ids: [], applied: [], applying: [], errors: [], hiddenFromIdx: 0, undoCount: 0, personaId: '', busy: false };
+};
 
 function isInOracleMainView() {
   return !uiState.activeOverlayView && uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'oracle';
@@ -66,12 +72,26 @@ function renderTopBar() {
   const stat = readLatestMvuData(-1)?.stat_data || null;
   const cur = resolveCurrentChapterInfo(stat, resolveActiveStoryMap([]), []);
   const chEl = doc.getElementById('fx-ora-chapter');
-  if (chEl) chEl.textContent = cur.display || '当前章节';
+  if (chEl) {
+    if (cur.mode === 'side' && cur.sideQuest) {
+      chEl.textContent = `支线 (${cur.sideQuest.stepIdx + 1}/${cur.sideQuest.totalSteps}) · ${cur.sideQuest.displayName}`;
+      chEl.title = cur.returnMainDisplay ? `${cur.display}｜主线停留在 ${cur.returnMainDisplay}` : cur.display;
+    } else {
+      chEl.textContent = cur.display || '当前章节';
+      chEl.title = cur.display || '';
+    }
+  }
 
   const cfg = getOracleConfig();
   const manual = getOracleManualChapters();
   const pillEl = doc.getElementById('fx-ora-fed-pill');
-  if (pillEl) pillEl.textContent = manual.length > 0 ? `自选 ${manual.length} 章` : `自动 ±${cfg.versionWindow || 1}`;
+  if (pillEl) {
+    pillEl.textContent = manual.length > 0
+      ? `自选 ${manual.length} 章`
+      : cur.mode === 'side'
+        ? '支线自动'
+        : `自动 ±${cfg.versionWindow || 1}`;
+  }
 
   syncOracleGuardInjection();
   const guardEl = doc.getElementById('fx-ora-guard-bar');
@@ -96,23 +116,22 @@ export function renderOracleView() {
   renderTopBar();
 
   const streamEl = doc.getElementById('fx-ora-stream');
+  const busy = isOracleQueuedOrRunning();
   if (streamEl) {
-    const logs = getOracleLogs();
     const cfg = getOracleConfig();
-    const histLimit = Math.max(0, Math.min(30, Number(cfg.oracleHistoryCount ?? 6) || 0));
-    const hiddenFromIdx = Math.max(0, logs.length - histLimit);
-    const busy = isOracleQueuedOrRunning();
-    const parts = logs.length
-      ? logs.map((it, idx) => buildMessageHtml(it, idx, hiddenFromIdx, renderOracleMarkdown))
-      : [buildWelcomeHtml(renderOracleMarkdown)];
-    if (busy) parts.push(buildTypingBubbleHtml());
-    streamEl.innerHTML = parts.join('');
-    streamEl.scrollTop = streamEl.scrollHeight;
+    renderedStream = renderOracleStream(streamEl, renderedStream, {
+      logs: getOracleLogs(),
+      histLimit: Math.max(0, Math.min(30, Number(cfg.oracleHistoryCount ?? 6) || 0)),
+      personaId: cfg.personaId || 'leviathan',
+      undoCount: getOracleUndoStack().length,
+      busy,
+      applyingPatchIds,
+      patchErrorById,
+    });
   }
 
   const sendBtn = doc.getElementById('fx-ora-send-btn');
   if (sendBtn) {
-    const busy = isOracleQueuedOrRunning();
     sendBtn.disabled = busy;
     sendBtn.textContent = busy ? '处理中...' : '发送';
   }
@@ -129,10 +148,11 @@ async function openChaptersSheet(parentStore) {
   activeSheetStore = sheetStore;
   parentStore.add(() => sheetStore.dispose());
 
+  const stat = readLatestMvuData(-1)?.stat_data || null;
   const sheet = openSheet({
     id: ORACLE_CHAPTERS_SHEET_ID,
     title: '选择发给神鱼的剧情条目',
-    bodyHtml: buildChaptersSheetBodyHtml(list, getOracleManualChapters()),
+    bodyHtml: buildChaptersSheetBodyHtml(list, getOracleManualChapters(), stat),
     disposables: sheetStore,
     onClose: () => {
       if (activeSheetStore === sheetStore) activeSheetStore = null;
@@ -168,7 +188,6 @@ async function submitOracleTask(mode, promptText) {
   oracleSubmitting = true;
   try {
     await appendUserOracleMessage(mode, promptText);
-    renderOracleView();
     await enqueueTask({
       type: 'oracle', charKey: 'oracle', _priorityHead: true,
       payload: { mode, prompt: promptText, auto: false, userPreAppended: true },
@@ -199,26 +218,44 @@ async function handleOracleAction(btnEl, act, store) {
       danger: true,
     });
     if (!ok) return;
+    patchErrorById.delete(id);
     await deleteOracleLogById(id);
     renderOracleView();
   } else if (act === 'apply-patch') {
     const id = btnEl.getAttribute('data-ora-id');
+    if (!id || applyingPatchIds.has(id)) return;
     const entry = getOracleLogs().find((x) => x && x.id === id);
-    if (!entry?.patch?.ops?.length) return;
+    if (!entry?.patch?.ops?.length || entry.patch.applied) return;
+    applyingPatchIds.add(id);
+    btnEl.disabled = true;
+    btnEl.textContent = '应用中...';
     try {
       const res = await applyOracleJsonPatch(entry.patch.ops, '', id);
+      patchErrorById.delete(id);
       if (res.unchanged) showToast('当前变量值已经一致，没有产生新改动', { type: 'info' });
       else {
         await setOracleLogApplied(id, true);
         showToast(`已应用 ${res.applied} 项变量修改`, { type: 'success' });
       }
-      renderOracleView();
     } catch (err) {
-      showToast(err?.message || '应用变量修改失败', { type: 'danger' });
+      const reason = String(err?.message || '应用变量修改失败').trim();
+      patchErrorById.set(id, reason);
+      showToast(reason, { type: 'danger', duration: 4000 });
+    } finally {
+      applyingPatchIds.delete(id);
+      renderOracleView();
+      if (btnEl.isConnected) {
+        const applied = Boolean(getOracleLogs().find((x) => x && x.id === id)?.patch?.applied);
+        btnEl.disabled = applied;
+        btnEl.textContent = applied ? '已应用' : '应用修改';
+      }
     }
   } else if (act === 'undo-patch') {
     const res = await undoLastOraclePatch();
-    if (res.ok) await setOracleLogApplied(res.entryId, false);
+    if (res.ok) {
+      if (res.entryId) patchErrorById.delete(res.entryId);
+      await setOracleLogApplied(res.entryId, false);
+    }
     showToast(res.ok ? '已撤销上次变量修改' : res.reason, { type: res.ok ? 'success' : 'warning' });
     renderOracleView();
   } else if (act === 'fill-input' || act === 'copy-sug' || act === 'enable-guard') {
@@ -254,6 +291,8 @@ export function mountAndBindOracleUI(disposables = null) {
     fallbackStore = new DisposableStore();
   }
   const store = disposables?.add ? disposables : fallbackStore;
+  resetOracleRenderCache();
+  store.add(resetOracleRenderCache);
 
   const holder = doc.createElement('div');
   holder.innerHTML = oracleHtml;

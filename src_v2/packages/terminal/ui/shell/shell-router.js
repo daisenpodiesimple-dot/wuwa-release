@@ -8,7 +8,7 @@ import { uiState, uiHooks } from '../../core/state.js';
 import { registerRuntimeResettable } from '../../core/services/store-kit.js';
 
 const TRANSIENT_CLASSES =
-  'fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-slide-out fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev is-exiting';
+  'fx-anim-fade-up fx-anim-slide-in fx-anim-slide-back fx-anim-tab-in fx-anim-tab-next fx-anim-tab-prev is-exiting';
 
 const routerState = {
   defs: new Map(), aliases: new Map(), navStack: [], lastRenderedId: '', lastRenderedDepth: 0, renderFn: null,
@@ -151,7 +151,8 @@ export function navigateTo(id, params = {}) {
   if (!prevTop || prevTop.routeId !== nextFrame.routeId || params.forceEnter) {
     def.onEnter?.({ frame: nextFrame, prev: prevTop, reason: params.reason || 'navigate', params, uiState });
   }
-  emitRender(prevTop, nextFrame, params);
+  const skipFromRadio = prevTop?.routeId === 'radio:main' && def.kind !== 'overlay' && def.id !== 'radio:main';
+  emitRender(prevTop, nextFrame, skipFromRadio ? { skipEnterAnim: true, ...params } : params);
   return getCurrentRoute();
 }
 
@@ -208,7 +209,8 @@ export function reconcileUiState(params = {}) {
   routerState.navStack = nextChain;
   exitFramesReverse(removed, nextTop, params.reason || 'sync', Boolean(params.immediate));
   def.onEnter?.({ frame: nextTop, prev: prevTop, reason: params.reason || 'sync', params, uiState });
-  emitRender(prevTop, nextTop, params);
+  const skipFromRadio = prevTop?.routeId === 'radio:main' && def.kind !== 'overlay' && def.id !== 'radio:main';
+  emitRender(prevTop, nextTop, skipFromRadio ? { skipEnterAnim: true, ...params } : params);
   return getCurrentRoute();
 }
 
@@ -231,10 +233,11 @@ export function goBack(params = {}) {
     uiState.chatReturnTarget = null;
     uiState.currentChatChar = null;
   }
-  exitFramesReverse([popped], target, 'back', false);
+  exitFramesReverse([popped], target, params.exitMode || 'back', false);
   projectFrameToUiState(target, targetDef);
   targetDef?.onEnter?.({ frame: target, prev: popped, reason: 'back', params, uiState });
-  emitRender(popped, target, { isBack: true, poppedId: popped.routeId, ...params });
+  const skipEnterAnim = popped.routeId === 'radio:main';
+  emitRender(popped, target, { isBack: true, poppedId: popped.routeId, ...(skipEnterAnim ? { skipEnterAnim: true } : {}), ...params });
   return true;
 }
 
@@ -256,7 +259,7 @@ export function closeAllViews({ immediate = true, includeSubViews = false, clear
 
   const p$ = getJQ();
   if (immediate && p$) {
-    p$('.fx-view, #fx-view-set-radio').removeClass(`${TRANSIENT_CLASSES} is-radio-overlay`);
+    p$('.fx-view, #fx-view-set-radio').removeClass(TRANSIENT_CLASSES);
     p$('#fx-view-set-radio').removeClass('active');
     if (clearRadioDom) {
       p$('#fx-view-radio').removeClass(`${TRANSIENT_CLASSES} active fx-radio-exit-back`);
@@ -270,11 +273,12 @@ export function closeAllViews({ immediate = true, includeSubViews = false, clear
 /** 面板关闭专用清理钩子（避免电台或覆盖层在重开终端时残留滑出动画） */
 export function onTerminalClose(opts = {}) {
   clearThinkPolling();
+  const immediate = opts.immediate !== false;
   uiHooks.closeRadioSettingsOverlay?.({ immediate: true });
   const p$ = getJQ();
   const radioOpen = Boolean(p$ && (p$('#fx-view-radio').hasClass('active') || p$('#fx-main-panel').attr('data-radio-open') === '1'));
-  if (radioOpen) { try { uiHooks.closeRadioIfOpen?.('back'); } catch { /* ignore */ } }
-  closeAllViews({ immediate: opts.immediate !== false, includeSubViews: Boolean(opts.includeSubViews), clearRadioDom: !radioOpen, reason: 'panel_close' });
+  if (radioOpen) { try { uiHooks.closeRadioIfOpen?.(immediate ? 'immediate' : 'back'); } catch { /* ignore */ } }
+  closeAllViews({ immediate, includeSubViews: Boolean(opts.includeSubViews), clearRadioDom: !radioOpen || immediate, reason: 'panel_close' });
   uiState.activeOverlayView = null;
   uiState.overlayReturnView = null;
   uiState.chatReturnTarget = null;

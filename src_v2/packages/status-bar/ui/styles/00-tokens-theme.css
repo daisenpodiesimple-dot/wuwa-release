@@ -284,12 +284,12 @@
 @keyframes ww-compass-spin { to { transform: rotate(332deg); } }
 @keyframes ww-sync-pulse { 0% { opacity: 0; } 35% { opacity: 0.42; } 100% { opacity: 0; } }
 @keyframes slideIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes pulse { 50% { border-color: var(--accent-bright); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.68; } }
 @keyframes charFadeSlideIn { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
 @keyframes ww-trace-combat { 0%, 100% { transform: scaleY(0.86); opacity: 0.72; } 35% { transform: scaleY(1.24); opacity: 1; } 65% { transform: scaleY(0.94); opacity: 0.85; } }
 @keyframes ww-trace-ripple { 0% { transform: translateX(-110%) scaleX(0.85); opacity: 0; } 30% { opacity: 0.95; } 100% { transform: translateX(260%) scaleX(1.3); opacity: 0; } }
 @keyframes ww-trace-wave-ripple { 0%, 100% { transform: scaleY(1); opacity: 0.85; } 35% { transform: scaleY(1.22); opacity: 1; } }
-@keyframes ww-bar-shimmer { 0% { background-position: 200% 0; opacity: 0; } 30% { opacity: 0.9; } 85%, 100% { background-position: -100% 0; opacity: 0; } }
+@keyframes ww-bar-shimmer { 0% { transform: translateX(-120%); opacity: 0; } 30% { opacity: 0.9; } 85%, 100% { transform: translateX(120%); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .sb-root *, .sb-root *::before, .sb-root *::after,

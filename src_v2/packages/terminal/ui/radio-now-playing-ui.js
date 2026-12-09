@@ -21,7 +21,7 @@ export function createRadioNowPlayingUI(opts) {
   const els = queryNpElements(appEl);
 
   let [sheetOpen, mode, isScrubbing, isVolScrubbing, destroyed] = [false, 'cover', false, false, false];
-  let [lyricsAvailable, preferLyrics] = [false, false];
+  let [lyricsAvailable, preferLyrics, panelVisible, dirtyProgress] = [false, false, true, false];
   let [lastNonZeroVol, activeAmbientLayer] = [Math.max(0.2, audio.getVolume() || 0.85), 1];
   let [autoHideTimer, coverClickTimer, lastCoverTapAt, gestures] = [null, null, 0, null];
   const dirty = { cur: -1, dur: -1, ratio: -1, buf: -1 };
@@ -84,6 +84,7 @@ export function createRadioNowPlayingUI(opts) {
       clearAutoHide();
       sheetEl?.classList.remove('controls-hidden');
       lyricsUI.resetBrowse(false);
+      if (mode === 'fullcover') lyricsUI.updateByTime(audio.audio?.currentTime || 0, true);
       if (mode === 'queue') {
         renderQueue({ scrollCurrentIntoView: true });
         hw?.requestAnimationFrame?.(() => uiKit.setMarqueeText(els.npCompactTitle, audio.getCurrentTrack()?.title || '先约电台'));
@@ -135,20 +136,23 @@ export function createRadioNowPlayingUI(opts) {
     els, audio, resolveAssetUrl: (p) => utils.resolveAssetUrl(p), scrollCurrentIntoView,
   });
 
-  function open(nextMode = mode, { animate = true, preserveControls = false } = {}) {
+  function open(nextMode = mode, { animate = true, fromIsland = false, preserveControls = false } = {}) {
     let target = normalizeMode(nextMode);
     if (target === 'lyrics' && !lyricsAvailable) target = 'cover';
     if (target === 'lyrics' && lyricsAvailable) preferLyrics = true;
     sheetOpen = true;
     applyModeClasses(target, { preserveControls });
     viewEl?.classList.add('fx-radio-np-open');
+    syncProgressNow();
+    if (mode === 'lyrics' || mode === 'fullcover') lyricsUI.syncNow?.();
     hw?.requestAnimationFrame?.(() => uiKit.setMarqueeText(els.npTitle, audio.getCurrentTrack()?.title || '先约电台'));
-    morph.animateOpen({ animate, onComplete: () => { if (mode === 'lyrics') lyricsUI.scrollToCurrent(true); } });
+    morph.animateOpen({ animate, fromIsland, onComplete: () => { if (mode === 'lyrics') lyricsUI.scrollToCurrent(true); } });
     callbacks.onStateChange?.();
   }
 
   function close({ animate = true, fromDrag = false } = {}) {
     if (!sheetOpen && !appEl?.classList.contains('np-open') && !sheetEl?.classList.contains('open')) return;
+    if (callbacks.onBeforeClose?.({ animate, fromDrag })) return;
     sheetOpen = false;
     toggleMorePopover(false);
     clearAutoHide();
@@ -204,8 +208,10 @@ export function createRadioNowPlayingUI(opts) {
     if (next) { if (sheetOpen) setMode(next, { fromSystem: true }); else applyModeClasses(next); }
   }
 
-  function updateProgress(curSec, durSec) {
+  function updateProgress(curSec, durSec, force = false) {
     if (isScrubbing) return;
+    if (!force && (!panelVisible || (!sheetOpen && !sheetEl?.classList?.contains('open')))) { dirtyProgress = true; return; }
+    dirtyProgress = false;
     const [cur, dur] = [Math.max(0, Number(curSec) || 0), Math.max(0, Number(durSec) || 0)];
     const ratioKey = Math.round((dur > 0 ? clamp01(cur / dur) : 0) * 2000);
     if (els.npProgressFill && ratioKey !== dirty.ratio) { dirty.ratio = ratioKey; els.npProgressFill.style.transform = `scaleX(${(ratioKey / 2000).toFixed(4)})`; }
@@ -217,9 +223,16 @@ export function createRadioNowPlayingUI(opts) {
     if (els.npTimeRemaining && (curChanged || durChanged || els.npTimeRemaining.textContent === '')) els.npTimeRemaining.textContent = utils.formatRemaining(curW, durW);
   }
 
-  function updateBuffer(ratio) {
+  function updateBuffer(ratio, force = false) {
+    if (!force && (!panelVisible || (!sheetOpen && !sheetEl?.classList?.contains('open')))) { dirtyProgress = true; return; }
     const key = Math.round(clamp01(ratio) * 1000);
     if (els.npProgressBuffered && key !== dirty.buf) { dirty.buf = key; els.npProgressBuffered.style.transform = `scaleX(${(key / 1000).toFixed(3)})`; }
+  }
+
+  function syncProgressNow() {
+    dirty.cur = dirty.dur = dirty.ratio = dirty.buf = -1;
+    updateProgress(audio.audio?.currentTime || 0, audio.audio?.duration || 0, true);
+    updateBuffer(audio.bufferedRatio, true);
   }
 
   function updateVolumeUI(vol) {
@@ -323,7 +336,11 @@ export function createRadioNowPlayingUI(opts) {
   return {
     open, close, isOpen: () => sheetOpen, getMode: () => mode, setMode, isMoreOpen, isQueueOpen, isBusy,
     closeOverlays: () => toggleMorePopover(false),
-    wakeControls, hideControls, scheduleAutoHide, updateTrack, refreshTrackTags: renderTrackTags, onLyricsLoaded, updateProgress, updateVolumeUI, renderQueue, updateBuffer,
+    wakeControls, hideControls, scheduleAutoHide, updateTrack, refreshTrackTags: renderTrackTags, onLyricsLoaded, updateProgress, updateVolumeUI, renderQueue, updateBuffer, syncProgressNow,
+    setPanelVisible: (visible) => {
+      panelVisible = Boolean(visible);
+      if (panelVisible && (sheetOpen || sheetEl?.classList?.contains('open')) && dirtyProgress) syncProgressNow();
+    },
     updatePlayState: (isPlaying, isLoading) => {
       sheetEl?.classList.toggle('is-playing', Boolean(isPlaying));
       uiKit.setPlayBtn(els.miniPlayBtn, isPlaying, isLoading);

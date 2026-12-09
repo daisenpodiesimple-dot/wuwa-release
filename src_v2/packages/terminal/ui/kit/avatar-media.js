@@ -47,7 +47,7 @@ export function renderAvatarHtml({
   fallbackBg = '',
   title = '',
   attrs = null,
-  lazy = false,
+  lazy = true,
 } = {}) {
   const initial = resolveInitialChar(name, fallbackChar);
   const rad = shape === 'rounded' ? 'border-radius:8px;' : shape === 'square' ? 'border-radius:0;' : '';
@@ -159,7 +159,7 @@ export function renderRichTextWithEmojis(rawText, opts = {}) {
       } else {
         const key = resolved.key || rawName;
         const origAttr = resolved.origSrc ? ` data-orig-src="${escHtml(resolved.origSrc)}"` : '';
-        parts.push(`<img class="${escHtml(imgClass)}" src="${escHtml(resolved.src)}"${origAttr} alt="${escHtml(key)}" data-mom-emoji-name="${escHtml(key)}">`);
+        parts.push(`<img class="${escHtml(imgClass)}" src="${escHtml(resolved.src)}"${origAttr} alt="${escHtml(key)}" data-mom-emoji-name="${escHtml(key)}" loading="lazy" decoding="async">`);
       }
       matchIdx++;
     } else {

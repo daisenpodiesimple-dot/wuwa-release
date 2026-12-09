@@ -4,7 +4,7 @@
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
-import { btn, el } from './ui-helpers.js';
+import { btn, el } from './dom-kit.js';
 
 export function appendChoiceHints(doc, container) {
   const details = el(doc, 'details', 'hint-details');
@@ -155,4 +155,33 @@ export function buildJournalSection({ doc, hostWin, plot, model, ledgerTab, dept
   }
 
   return journalSec;
+}
+
+/**
+ * 局部切换账本页签并仅重绘 `.folio-journal`，避免整页与左栏图床重建
+ */
+export function patchFolioJournal({ shadowRoot, hostWin, plot, isLive, ledgerTab, depth, disposables, onSaveOffset }) {
+  const panel = shadowRoot?.querySelector?.('.detail.folio');
+  const oldJournal = panel?.querySelector?.('.folio-journal');
+  if (!oldJournal || !oldJournal.parentNode) return false;
+  const doc = shadowRoot.ownerDocument;
+  const wasEffectOpen = Boolean(oldJournal.querySelector('.effect-editor')?.open);
+  const nextJournal = buildJournalSection({
+    doc,
+    hostWin,
+    plot: plot || {},
+    model: { isLive: Boolean(isLive) },
+    ledgerTab,
+    depth,
+    disposables,
+    onSaveOffset,
+  });
+  nextJournal.classList.add('folio-surface');
+  if (wasEffectOpen) {
+    const ed = nextJournal.querySelector('.effect-editor');
+    if (ed) ed.open = true;
+  }
+  oldJournal.parentNode.insertBefore(nextJournal, oldJournal);
+  oldJournal.remove();
+  return true;
 }

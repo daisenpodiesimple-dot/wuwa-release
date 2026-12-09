@@ -5,8 +5,9 @@
 
 import { getHostWin, resolveApiFn } from '../host-env.js';
 import { readMvuSnapshot } from './mvu-bridge.js';
+import { registerRuntimeResettable } from './store-kit.js';
 
-const DEFAULT_WB_TTL_MS = 2000;
+const DEFAULT_WB_TTL_MS = 5000;
 
 let wbCache = {
   th: null,
@@ -15,6 +16,10 @@ let wbCache = {
   entries: [],
   expiresAt: 0,
 };
+let wbCacheGen = 0;
+let unregWbReset = null;
+const inflightLoads = new Map();
+let inflightBoundNames = null;
 
 function resolveTavernHelper() {
   const hw = getHostWin();
@@ -35,18 +40,32 @@ function collectEntryKeywords(entry) {
     .filter(Boolean);
 }
 
+function ensureWbResetRegistered() {
+  if (!unregWbReset) {
+    unregWbReset = registerRuntimeResettable(
+      'terminal:worldbook-ejs',
+      () => invalidateWorldbookCache(),
+      { scope: 'both' }
+    );
+  }
+}
+
 /**
  * 主动使世界书短时缓存失效
  */
 export function invalidateWorldbookCache() {
+  wbCacheGen++;
   wbCache = { th: null, bookKey: '', bookNames: [], entries: [], expiresAt: 0 };
+  inflightLoads.clear();
+  inflightBoundNames = null;
+  if (unregWbReset) {
+    const unreg = unregWbReset;
+    unregWbReset = null;
+    unreg();
+  }
 }
 
-/**
- * 获取当前角色绑定的全部世界书名称（primary + additional）
- * @returns {Promise<string[]>}
- */
-export async function getBoundWorldbookNames() {
+async function fetchBoundWorldbookNames() {
   const th = resolveTavernHelper();
   const getCharLorebooks = th && typeof th.getCharLorebooks === 'function'
     ? th.getCharLorebooks.bind(th)
@@ -79,7 +98,23 @@ export async function getBoundWorldbookNames() {
 }
 
 /**
- * 读取指定（或当前绑定）世界书的全部条目，带可失效的短时 TTL 缓存
+ * 获取当前角色绑定的全部世界书名称（primary + additional）
+ * @returns {Promise<string[]>}
+ */
+export async function getBoundWorldbookNames() {
+  if (inflightBoundNames) return inflightBoundNames.then((names) => names.slice());
+  const task = fetchBoundWorldbookNames();
+  inflightBoundNames = task;
+  try {
+    const names = await task;
+    return names.slice();
+  } finally {
+    if (inflightBoundNames === task) inflightBoundNames = null;
+  }
+}
+
+/**
+ * 读取指定（或当前绑定）世界书的全部条目，带可失效的短时 TTL 缓存与并发去重
  * @param {{ bookNames?: string[], ttlMs?: number, force?: boolean }} [opts]
  * @returns {Promise<{ bookNames: string[], entries: any[] }>}
  */
@@ -108,24 +143,46 @@ export async function loadBoundWorldbookEntries(opts = {}) {
     || resolveApiFn('getWorldbook');
   if (!getEntries) return { bookNames, entries: [] };
 
-  const entries = [];
-  for (const name of bookNames) {
-    try {
-      const list = await getEntries(name);
-      if (Array.isArray(list)) entries.push(...list);
-    } catch {
-      // ignore single book read failure
-    }
+  if (!opts.force && inflightLoads.has(bookKey)) {
+    const shared = await inflightLoads.get(bookKey);
+    return { bookNames: shared.bookNames.slice(), entries: shared.entries.slice() };
   }
 
-  wbCache = {
-    th,
-    bookKey,
-    bookNames: bookNames.slice(),
-    entries: entries.slice(),
-    expiresAt: ttlMs > 0 ? now + ttlMs : 0,
-  };
-  return { bookNames, entries };
+  const gen = wbCacheGen;
+  ensureWbResetRegistered();
+  const task = (async () => {
+    const lists = await Promise.all(
+      bookNames.map((name) =>
+        Promise.resolve()
+          .then(() => getEntries(name))
+          .catch(() => [])
+      )
+    );
+    const entries = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) entries.push(...list);
+    }
+    if (gen === wbCacheGen) {
+      wbCache = {
+        th,
+        bookKey,
+        bookNames: bookNames.slice(),
+        entries: entries.slice(),
+        expiresAt: ttlMs > 0 ? Date.now() + ttlMs : 0,
+      };
+    }
+    return { bookNames, entries };
+  })();
+
+  if (!opts.force) inflightLoads.set(bookKey, task);
+  try {
+    const res = await task;
+    return { bookNames: res.bookNames.slice(), entries: res.entries.slice() };
+  } finally {
+    if (!opts.force && inflightLoads.get(bookKey) === task) {
+      inflightLoads.delete(bookKey);
+    }
+  }
 }
 
 /**

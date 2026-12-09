@@ -4,6 +4,7 @@
  */
 
 import { COMPANION_TITLE_RE, compareVersionStr } from '../../../shared/contracts/companion.js';
+import { normalizeVersion } from '../../../shared/utils/common.js';
 import { getStoryMap } from '../data/story-db.js';
 import { resolveWeightPartNum } from './story-step-engine.js';
 
@@ -13,9 +14,7 @@ const SIDE_QUEST_TITLE_RE =
   /边缘幻梦|邊緣幻夢|边缘行者|叶落无声|老人[“"']?鱼[”"']?海|唯你的长夏|璇心如月寄尘情/;
 
 export function normalizeVersionStr(raw) {
-  return String(raw ?? '')
-    .replace(/^v/i, '')
-    .trim();
+  return normalizeVersion(raw);
 }
 
 export function isSideQuestRow(row) {

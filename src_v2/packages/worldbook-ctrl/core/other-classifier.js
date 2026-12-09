@@ -9,8 +9,13 @@ import {
   getWorldbookSafe,
   getContextSafe,
 } from './host-env.js';
-import { SWITCHER_STATE, OTHER_ENTRIES_STATE } from './state.js';
-import { getCoreName, getEntryType, getSimpTradType } from './entry-scanner.js';
+import {
+  SWITCHER_STATE,
+  OTHER_ENTRIES_STATE,
+  rebuildOtherEntriesIndexes,
+} from './state.js';
+import { getCoreName, getEntryType } from './entry-scanner.js';
+import { getSimpTradType, SIMP_TAG_RE, TRAD_TAG_RE } from './entry-meta.js';
 
 export function firstCodePoint(s) {
   return s ? s.codePointAt(0) : -1;
@@ -88,7 +93,8 @@ export function cleanOtherEntryName(name) {
   const toks = splitLeadingEmojis(name);
   const s = toks.length ? name.slice(toks.join('').length) : name;
   return s
-    .replace(/\(简\)|\(繁\)|\(簡\)/g, '')
+    .replace(new RegExp(SIMP_TAG_RE.source, 'g'), '')
+    .replace(new RegExp(TRAD_TAG_RE.source, 'g'), '')
     .replace(/\[Pro\]|\[Lite\]/gi, '')
     .replace(/@[^\s()（）]+/g, '')
     .replace(/[（(]\s*[)）]/g, '')
@@ -106,8 +112,10 @@ export function classifyNonCharEntry(entry) {
   if (/\[Pro\]|\[Lite\]/i.test(name)) return { excluded: 'Pro/Lite', cleanName };
 
   const curMode = SWITCHER_STATE.simpTradMode || 'simp';
-  if (curMode === 'simp' && /\(繁\)|\(簡\)/.test(name)) return { excluded: '繁体条目', cleanName };
-  if (curMode === 'trad' && /\(简\)/.test(name)) return { excluded: '简体条目', cleanName };
+  const st = getSimpTradType(name);
+  if (st !== 'none' && st !== curMode) {
+    return { excluded: st === 'trad' ? '繁体条目' : '简体条目', cleanName };
+  }
 
   const e1 = toks[0];
   const ex = OTHER_ENTRIES_CONFIG.EXCLUDE_CP[firstCodePoint(e1)];
@@ -216,11 +224,12 @@ export function buildClassifiedOtherEntries(allEntries) {
 
 export function isOtherEntryTriggered(entry, item) {
   const st = OTHER_ENTRIES_STATE;
+  if (!entry) return false;
   if (st.triggeredUids.has(entry.uid)) return true;
   let uids = (item && item.allUids) || null;
   if (!uids) {
-    const found = st.classified.find((c) => c.allUids && c.allUids.includes(entry.uid));
-    if (found) uids = found.allUids;
+    const found = st.uidToClassifiedItem.get(entry.uid);
+    if (found && found.allUids) uids = found.allUids;
   }
   return Boolean(uids && uids.some((u) => st.triggeredUids.has(u)));
 }
@@ -230,14 +239,14 @@ export async function loadOtherEntriesData() {
   if (!bookName) {
     return {
       ok: false,
-      errorHtml: "<div style='text-align:center;color:#fc8181;padding:20px;'>⚠️ 未检测到绑定的世界书</div>",
+      errorHtml: "<div class='wb-msg-error'>⚠️ 未检测到绑定的世界书</div>",
     };
   }
   const rawEntries = await getWorldbookSafe(bookName);
   if (!rawEntries || rawEntries.length === 0) {
     return {
       ok: false,
-      errorHtml: "<div style='text-align:center;color:#fc8181;padding:20px;'>世界书为空</div>",
+      errorHtml: "<div class='wb-msg-error'>世界书为空</div>",
     };
   }
 
@@ -247,14 +256,15 @@ export async function loadOtherEntriesData() {
   OTHER_ENTRIES_STATE.hiddenUids = hiddenUids;
   const visibleRaw = rawEntries.filter((e) => !hiddenUids.has(e.uid));
 
+  // 仅保留轻量元数据，避免在内存长期驻留数 MB 世界书正文 content
   OTHER_ENTRIES_STATE.allEntries = visibleRaw.map((e) => ({
     uid: e.uid,
     name: e.name,
     enabled: e.enabled,
     bookName,
-    content: e.content || '',
   }));
   OTHER_ENTRIES_STATE.classified = buildClassifiedOtherEntries(OTHER_ENTRIES_STATE.allEntries);
+  rebuildOtherEntriesIndexes();
 
   const ctx = getContextSafe();
   OTHER_ENTRIES_STATE._loaded = true;

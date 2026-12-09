@@ -154,14 +154,14 @@
 #fx-main-panel .mini-btn .btn-spinner { width: 16px; height: 16px; border-color: rgba(128, 128, 140, 0.3); border-top-color: var(--am-accent); }
 @keyframes iosBtnSpin { to { transform: rotate(360deg); } }
 
-/* #fx-view-radio：常态接入 .fx-header 与 #fx-global-status 下方文档流；仅退场滑出与全屏播放页浮起 */
+/* #fx-view-radio：常态接入 .fx-header 与 #fx-global-status 下方文档流；仅退场滑出与滑返拖拽时浮起 */
 #fx-main-panel #fx-view-radio {
   position: static;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--am-bg);
+  background: transparent;
   visibility: hidden;
   pointer-events: none;
 }
@@ -169,11 +169,22 @@
 #fx-main-panel #fx-view-radio:not(.active):not(.is-exiting),
 #fx-main-panel .fx-view.active ~ #fx-view-radio.active:not(.is-exiting) { display: none !important; }
 #fx-main-panel #fx-view-radio:not(.active),
-#fx-main-panel #fx-view-radio:not(.active) * { visibility: hidden !important; pointer-events: none !important; }
+#fx-main-panel #fx-view-radio:not(.active) .apple-music-app,
+#fx-main-panel #fx-view-radio:not(.active) .am-tab-view,
+#fx-main-panel #fx-view-radio:not(.active) .album-detail-view,
+#fx-main-panel #fx-view-radio:not(.active) .mini-player,
+#fx-main-panel #fx-view-radio:not(.active) .am-bottom-nav,
+#fx-main-panel #fx-view-radio:not(.active) .now-playing-sheet,
+#fx-main-panel #fx-view-radio:not(.active) .np-fullcover-lyric-pill,
+#fx-main-panel #fx-view-radio:not(.active) .np-more-backdrop,
+#fx-main-panel #fx-view-radio:not(.active) .np-more-popover { visibility: hidden !important; pointer-events: none !important; }
+#fx-main-panel .fx-view.is-swipe-underlay,
+#fx-main-panel #fx-bottom-tabs.is-swipe-underlay { display: flex !important; pointer-events: none !important; }
 #fx-main-panel #fx-view-radio.fx-anim-slide-in,
 #fx-main-panel #fx-view-radio.fx-anim-slide-back,
 #fx-main-panel #fx-view-radio.fx-anim-fade-up { animation: none; }
-#fx-main-panel #fx-view-radio.is-exiting {
+#fx-main-panel #fx-view-radio.is-exiting,
+#fx-main-panel #fx-view-radio.is-swiping-back {
   position: absolute;
   top: var(--fx-radio-top, var(--fx-hdr-h, 68px));
   left: 0;
@@ -186,7 +197,12 @@
 }
 #fx-main-panel #fx-view-radio.is-exiting,
 #fx-main-panel #fx-view-radio.is-exiting * { pointer-events: none !important; }
-#fx-main-panel #fx-view-radio:not(.active) * { animation-play-state: paused !important; }
+#fx-main-panel #fx-view-radio:not(.active) .marquee-track,
+#fx-main-panel #fx-view-radio:not(.active) .btn-spinner,
+#fx-main-panel #fx-view-radio:not(.active) .mini-eq span,
+#fx-main-panel #fx-view-radio:not(.active) .np-fullbleed-img,
+#fx-main-panel #fx-view-radio:not(.active) .lyric-countdown span.pulse,
+#fx-main-panel #fx-view-radio .now-playing-sheet:not(.open) .marquee-track { animation-play-state: paused !important; }
 
 /* 复用终端原生页面转场曲线（不给 #appleMusicApp 留存 transform，保障 #nowPlayingSheet 可全屏覆盖 .fx-header） */
 @keyframes fxRadioLaunchSlide {
@@ -205,10 +221,19 @@
   0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.94); }
 }
+@keyframes fxRadioReturnBack {
+  0% { opacity: 0.2; transform: translate3d(-20px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
 #fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .am-views,
 #fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .am-bottom-nav,
 #fx-main-panel #fx-view-radio .apple-music-app.launch-from-icon > .mini-player {
   animation: fxRadioLaunchSlide 0.32s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+#fx-main-panel #fx-view-radio .apple-music-app.return-from-overlay > .am-views,
+#fx-main-panel #fx-view-radio .apple-music-app.return-from-overlay > .am-bottom-nav,
+#fx-main-panel #fx-view-radio .apple-music-app.return-from-overlay > .mini-player {
+  animation: fxRadioReturnBack 0.32s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 #fx-main-panel #fx-view-radio .apple-music-app.launch-from-island > .am-views,
 #fx-main-panel #fx-view-radio .apple-music-app.launch-from-island > .am-bottom-nav,
@@ -218,28 +243,4 @@
 #fx-main-panel #fx-view-radio .apple-music-app.exiting-to-island { animation: fxRadioExitIsland 0.24s var(--spring-smooth) forwards; }
 #fx-main-panel #fx-view-radio.fx-radio-exit-back .apple-music-app.exiting-to-island { animation: fxRadioExitSlide 0.24s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards; }
 
-/* 发现页电台入口胶囊 */
-.fx-me-ico.is-rose { color: #fa2d48; }
-.fx-discover-radio-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 158px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(250, 45, 72, 0.1);
-  color: #fa2d48;
-  font-size: 11px;
-  font-weight: 600;
-}
-.fx-discover-radio-pill.is-idle { background: rgba(128, 138, 152, 0.12); color: var(--fx-time); font-weight: 500; }
-.fx-discover-radio-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-mini-bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
-.fx-mini-bars span { width: 2px; border-radius: 1px; background: currentColor; animation: fxMiniEq 0.9s ease-in-out infinite alternate; }
-.fx-mini-bars span:nth-child(1) { height: 4px; animation-delay: 0s; }
-.fx-mini-bars span:nth-child(2) { height: 9px; animation-delay: 0.22s; }
-.fx-mini-bars span:nth-child(3) { height: 6px; animation-delay: 0.44s; }
-.fx-discover-radio-pill.is-paused .fx-mini-bars span,
-#fx-view-discover:not(.active) .fx-mini-bars span { animation-play-state: paused; }
-.fx-discover-radio-pill.is-paused .fx-mini-bars span { height: 4px; }
-@keyframes fxMiniEq { 0% { height: 3px; } 100% { height: 10px; } }
+/* 发现页电台入口图标与胶囊波形样式已上提至核心表 me-tab.css */

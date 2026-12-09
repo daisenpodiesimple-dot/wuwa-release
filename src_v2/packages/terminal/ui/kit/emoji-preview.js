@@ -13,7 +13,7 @@ const LOCK_SVG =
   '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
 const TARGET_SEL =
-  '.fx-mom-inline-emoji, .fx-mom-comment-emoji, .fx-emoji-inline-unit .feixun-emoji, #fx-emoji-panel .fx-emoji-card';
+  '.fx-inline-emoji, .fx-mom-inline-emoji, .fx-mom-comment-emoji, .fx-emoji-inline-unit .feixun-emoji, #fx-emoji-panel .fx-emoji-card';
 
 function ensureGlobalPreviewEl(p$) {
   const $panel = p$('#fx-main-panel');
@@ -22,7 +22,7 @@ function ensureGlobalPreviewEl(p$) {
   if (!$tip.length) {
     $tip = p$(
       '<div class="fx-mom-emoji-hover fx-global-emoji-hover" id="fx-global-emoji-hover" aria-hidden="true">' +
-        '<img id="fx-global-emoji-hover-img" src="" alt="">' +
+        '<img id="fx-global-emoji-hover-img" src="" alt="" decoding="async">' +
         '<div class="fx-mom-emoji-hover-name" id="fx-global-emoji-hover-name"></div>' +
       '</div>'
     );
@@ -107,9 +107,10 @@ export function bindGlobalEmojiPreview(disposables) {
 
   const hidePreview = () => {
     cancelHideTimer();
+    if (!activeEl) return;
+    activeEl = null;
     p$('#fx-global-emoji-hover').removeClass('is-show');
     p$('#fx-global-emoji-fav').removeClass('is-show');
-    activeEl = null;
   };
 
   const scheduleHide = () => {
@@ -280,5 +281,15 @@ export function bindGlobalEmojiPreview(disposables) {
     },
     true
   );
-  disposables.listen(panelEl, 'scroll', hidePreview, true);
+  const onPanelScroll = () => {
+    if (!activeEl) return;
+    hidePreview();
+  };
+  disposables.listen(panelEl, 'scroll', onPanelScroll, { passive: true, capture: true });
+  disposables.add(() => {
+    clearTimer();
+    cancelHideTimer();
+    hidePreview();
+    $panel.off?.('.fxEmojiPreview');
+  });
 }

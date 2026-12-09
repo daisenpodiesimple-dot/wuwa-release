@@ -29,7 +29,8 @@ const catalogStore = openIdbStore(TERMINAL_IDB_STORES.RADIO_CATALOG);
 const BUILTIN_SCHEMA_VERSION = Number(RADIO_CURATED_CATALOG?.schemaVersion) || 1;
 
 const listeners = new Set();
-let [inflightRefresh, inflightForce, initialized, builtinLookups] = [null, false, false, null];
+let [inflightRefresh, inflightForce, initialized, builtinReady, builtinLookups] = [null, false, false, false, null];
+let builtinFingerprint = '';
 
 let catalogState = {
   schemaVersion: BUILTIN_SCHEMA_VERSION,
@@ -42,6 +43,7 @@ let catalogState = {
   isRefreshing: false,
   lastError: '',
   tagTaxonomy: { vocalTypes: [], roles: [], moods: [], regions: [], versions: [] },
+  facets: null,
   albums: [],
   tracks: [],
   playlists: [],
@@ -77,6 +79,7 @@ function applyCatalogData(rawCatalog, meta = {}) {
     updatedAt: meta.updatedAt || '',
     lastError: meta.lastError ?? '',
     tagTaxonomy: norm.tagTaxonomy,
+    facets: norm.facets || null,
     albums: norm.albums,
     tracks: norm.tracks,
     playlists: norm.playlists,
@@ -88,12 +91,33 @@ function applyCatalogData(rawCatalog, meta = {}) {
   return fingerprint;
 }
 
-const BUILTIN_FINGERPRINT = applyCatalogData(RADIO_CURATED_CATALOG, {
-  source: 'builtin',
-  version: RADIO_CURATED_CATALOG?.version || RADIO_CATALOG_VERSION,
-});
-builtinLookups = { trackById: catalogState.trackById, albumById: catalogState.albumById, playlists: catalogState.playlists };
-catalogState.localFallbackCount = catalogState.tracks.length;
+function ensureBuiltinReady() {
+  if (builtinReady) return;
+  builtinReady = true;
+  builtinFingerprint = applyCatalogData(RADIO_CURATED_CATALOG, {
+    source: 'builtin',
+    version: RADIO_CURATED_CATALOG?.version || RADIO_CATALOG_VERSION,
+  });
+  builtinLookups = { trackById: catalogState.trackById, albumById: catalogState.albumById, playlists: catalogState.playlists };
+  catalogState.localFallbackCount = catalogState.tracks.length;
+}
+
+/** 零拷贝返回当前曲库专辑/曲目/歌单计数（未归一化前直接统计内置元数据） */
+export function getCatalogCounts() {
+  if (builtinReady) {
+    return {
+      albumCount: catalogState.albums.length,
+      trackCount: catalogState.tracks.length,
+      playlistCount: catalogState.playlists.length,
+      source: catalogState.source,
+    };
+  }
+  const albums = Array.isArray(RADIO_CURATED_CATALOG?.albums) ? RADIO_CURATED_CATALOG.albums : [];
+  let trackCount = 0;
+  for (const alb of albums) trackCount += Array.isArray(alb?.tracks) ? alb.tracks.length : 0;
+  const playlistCount = Array.isArray(RADIO_CURATED_CATALOG?.playlists) ? RADIO_CURATED_CATALOG.playlists.length : 0;
+  return { albumCount: albums.length, trackCount, playlistCount, source: 'builtin' };
+}
 
 const snapshotState = () => ({
   ...catalogState,
@@ -120,9 +144,10 @@ function writeMetaStorage(meta) {
   try { safeLocalStorage()?.setItem(META_STORAGE_KEY, JSON.stringify(meta || {})); } catch { /* ignore */ }
 }
 
-async function readCachedCatalogJson() {
+async function readCachedCatalogJson(meta = {}) {
   const idbVal = await catalogStore.get(IDB_KEY);
   if (isValidCatalogData(idbVal)) return idbVal;
+  if (meta?.storage === 'idb') return null;
   try {
     const raw = safeLocalStorage()?.getItem(DATA_FALLBACK_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -132,9 +157,12 @@ async function readCachedCatalogJson() {
 
 async function writeCachedCatalogJson(catalogData) {
   const ok = await catalogStore.put(IDB_KEY, catalogData);
-  if (!ok) {
-    try { safeLocalStorage()?.setItem(DATA_FALLBACK_KEY, JSON.stringify(catalogData)); } catch { /* ignore */ }
+  if (ok) {
+    try { safeLocalStorage()?.removeItem(DATA_FALLBACK_KEY); } catch { /* ignore */ }
+    return 'idb';
   }
+  try { safeLocalStorage()?.setItem(DATA_FALLBACK_KEY, JSON.stringify(catalogData)); } catch { /* ignore */ }
+  return 'ls';
 }
 
 async function clearCachedCatalogStorage() {
@@ -160,6 +188,7 @@ function hasTrustedSyncedState(meta = {}) {
 }
 
 export async function refreshRemoteCatalog({ force = false, bypassCache = false } = {}) {
+  ensureBuiltinReady();
   while (inflightRefresh) {
     if (!force || inflightForce) return inflightRefresh;
     await inflightRefresh.catch(() => {});
@@ -248,9 +277,9 @@ export async function refreshRemoteCatalog({ force = false, bypassCache = false 
       const tracksChanged = nextFp !== catalogState.fingerprint;
       const nextHash = remoteHash || nextFp;
 
-      await writeCachedCatalogJson(remoteCatalog);
+      const cacheStorage = await writeCachedCatalogJson(remoteCatalog);
       writeMetaStorage({
-        manifestEtag: nextManifestEtag, catalogEtag: nextCatalogEtag, catalogHash: nextHash,
+        manifestEtag: nextManifestEtag, catalogEtag: nextCatalogEtag, catalogHash: nextHash, storage: cacheStorage,
         fingerprint: nextFp, schemaVersion: remoteSchema, version: remoteVersion || remoteCatalog.version || '', updatedAt: remoteUpdatedAt,
       });
 
@@ -275,19 +304,20 @@ export async function refreshRemoteCatalog({ force = false, bypassCache = false 
 }
 
 export async function initRadioCatalog({ awaitRemote = false } = {}) {
+  ensureBuiltinReady();
   let staleCacheDiscarded = false;
   if (!initialized) {
     initialized = true;
-    const cached = await readCachedCatalogJson();
+    const meta = readMetaStorage();
+    const cached = await readCachedCatalogJson(meta);
     if (isValidCatalogData(cached)) {
-      const meta = readMetaStorage();
       const cachedSchemaVer = Number(cached.schemaVersion || meta.schemaVersion) || 1;
       if (cachedSchemaVer < BUILTIN_SCHEMA_VERSION) {
         await clearCachedCatalogStorage();
         staleCacheDiscarded = true;
       } else {
         const cachedFp = computeCatalogFingerprint(cached);
-        if (cachedFp !== BUILTIN_FINGERPRINT || cached.albums.length !== catalogState.albums.length) {
+        if (cachedFp !== builtinFingerprint || cached.albums.length !== catalogState.albums.length) {
           applyCatalogData(cached, {
             source: 'cache', catalogHash: meta.catalogHash || cachedFp, etag: meta.catalogEtag || meta.manifestEtag || '',
             updatedAt: meta.updatedAt || '', version: meta.version || cached.version, fingerprint: cachedFp,
@@ -303,26 +333,33 @@ export async function initRadioCatalog({ awaitRemote = false } = {}) {
   return snapshotState();
 }
 
-export const getCatalogState = () => snapshotState();
+export const getCatalogState = () => { ensureBuiltinReady(); return snapshotState(); };
 export function subscribeRadioCatalog(fn) {
   if (typeof fn !== 'function') return () => {};
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
 export function getPlaylists(category) {
+  ensureBuiltinReady();
   if (!category) return catalogState.playlists.slice();
   const cat = String(category).trim().toLowerCase();
   return catalogState.playlists.filter((p) => p.category === cat);
 }
-export const getPlaylistById = (id) => (id ? catalogState.playlistById.get(String(id).trim()) || null : null);
+export const getPlaylistById = (id) => { ensureBuiltinReady(); return id ? catalogState.playlistById.get(String(id).trim()) || null : null; };
 export function getPlaylistTracks(id) {
+  ensureBuiltinReady();
   const pl = getPlaylistById(id);
   return pl ? (pl.trackIds || []).map((tid) => catalogState.trackById.get(tid)).filter(Boolean) : [];
 }
-export const getTagFacets = () => buildTagFacets(catalogState.tracks, catalogState.tagTaxonomy);
-export const filterTracks = (criteria = {}) => filterTracksInCatalog(catalogState.tracks, criteria);
+export const getTagFacets = () => {
+  ensureBuiltinReady();
+  if (!catalogState.facets) catalogState.facets = buildTagFacets(catalogState.tracks, catalogState.tagTaxonomy);
+  return catalogState.facets;
+};
+export const filterTracks = (criteria = {}) => { ensureBuiltinReady(); return filterTracksInCatalog(catalogState.tracks, criteria); };
 export const getTrackDisplayTags = (track) => buildTrackDisplayTags(track);
 export function getCompactCatalogIndex() {
+  ensureBuiltinReady();
   return catalogState.tracks.map((t) => ({
     id: t.id, title: t.title, vocalType: t.vocalType, region: t.region || '',
     isCharacterTheme: Boolean(t.isCharacterTheme),
@@ -333,6 +370,8 @@ export function getCompactCatalogIndex() {
   }));
 }
 export function resetRadioCatalogForTest() {
-  [initialized, inflightRefresh, inflightForce] = [false, null, false];
-  applyCatalogData(RADIO_CURATED_CATALOG, { source: 'builtin', version: RADIO_CURATED_CATALOG?.version || RADIO_CATALOG_VERSION });
+  [initialized, inflightRefresh, inflightForce, builtinReady] = [false, null, false, true];
+  builtinFingerprint = applyCatalogData(RADIO_CURATED_CATALOG, { source: 'builtin', version: RADIO_CURATED_CATALOG?.version || RADIO_CATALOG_VERSION });
+  builtinLookups = { trackById: catalogState.trackById, albumById: catalogState.albumById, playlists: catalogState.playlists };
+  catalogState.localFallbackCount = catalogState.tracks.length;
 }

@@ -20,6 +20,8 @@ const hdr = {
   actionHandlers: new Map(),
   marqueeTimer: null,
   marqueeRaf: 0,
+  titleRaf: 0,
+  subtitleRaf: 0,
   transRaf1: 0,
   transRaf2: 0,
   boundPanel: null,
@@ -43,6 +45,8 @@ function clearMarqueeTimer() {
 
 function clearTransRafs() {
   const { caf } = rafFns();
+  if (hdr.titleRaf) { try { caf(hdr.titleRaf); } catch { /* ignore */ } hdr.titleRaf = 0; }
+  if (hdr.subtitleRaf) { try { caf(hdr.subtitleRaf); } catch { /* ignore */ } hdr.subtitleRaf = 0; }
   if (hdr.transRaf1) { try { caf(hdr.transRaf1); } catch { /* ignore */ } hdr.transRaf1 = 0; }
   if (hdr.transRaf2) { try { caf(hdr.transRaf2); } catch { /* ignore */ } hdr.transRaf2 = 0; }
 }
@@ -87,9 +91,14 @@ export function setHeaderTitle(title, { hideTitle = false, animate = false } = {
   $t.text(nextTitle).removeClass('fx-title-swap');
   $sign.removeClass('fx-title-swap');
   if (animate && !hideTitle && prevTitle !== nextTitle) {
-    void $t[0]?.offsetWidth;
-    $t.addClass('fx-title-swap');
-    if ($sign.is(':visible')) $sign.addClass('fx-title-swap');
+    const { raf, caf } = rafFns();
+    if (hdr.titleRaf) { try { caf(hdr.titleRaf); } catch { /* ignore */ } hdr.titleRaf = 0; }
+    hdr.titleRaf = raf(() => {
+      hdr.titleRaf = 0;
+      if (!$t[0]?.isConnected) return;
+      $t.addClass('fx-title-swap');
+      if ($sign.is(':visible')) $sign.addClass('fx-title-swap');
+    });
   }
 }
 
@@ -110,8 +119,12 @@ export function setHeaderSubtitle(subtitle, { show = true, animate = false, imme
   syncHeaderMarquee({ immediate });
   if (animate) {
     $sign.removeClass('fx-title-swap');
-    void el.offsetWidth;
-    $sign.addClass('fx-title-swap');
+    const { raf, caf } = rafFns();
+    if (hdr.subtitleRaf) { try { caf(hdr.subtitleRaf); } catch { /* ignore */ } hdr.subtitleRaf = 0; }
+    hdr.subtitleRaf = raf(() => {
+      hdr.subtitleRaf = 0;
+      if (el.isConnected && el.dataset?.fxSignRaw) $sign.addClass('fx-title-swap');
+    });
   }
 }
 
@@ -180,7 +193,6 @@ export function setHeaderState(state = {}) {
 
   syncPanelHeaderHeight();
   if (suppressTrans) {
-    void $panel[0]?.offsetHeight;
     const { raf } = rafFns();
     hdr.transRaf1 = raf(() => {
       hdr.transRaf1 = 0;

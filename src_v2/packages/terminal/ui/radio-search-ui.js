@@ -3,10 +3,15 @@
  * @description 先约电台多维标签找歌与实时搜索页（声类/类型/氛围/地区/版本/角色组合筛选 + 筛选结果顺播队列）
  */
 
-import { escHtml } from '../../../shared/utils/dom.js';
+import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
 import { compareVersionDesc } from '../core/radio-catalog-normalize.js';
-import { formatVersionLabel, normalizeFacetItem, renderAlbumCard, renderTrackRows } from './radio-track-renderer.js';
+import { bindScrollLoadMore } from './kit/list-widgets.js';
+import {
+  RADIO_TRACK_BATCH_SIZE, formatVersionLabel, normalizeFacetItem, renderAlbumCard, renderTrackRows,
+} from './radio-track-renderer.js';
+
+const SEARCH_DEBOUNCE_MS = 120;
 
 function fallbackFacets(tracks = []) {
   const countMap = () => new Map();
@@ -66,10 +71,12 @@ function fallbackFilterTracks(tracks, criteria) {
 export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi = defaultCatalogApi, favorites, uiKit, coverUrl, callbacks = {} }) {
   const api = catalogApi || defaultCatalogApi;
   const g = (id) => appEl?.querySelector(`#${id}`) || null;
+  const tabSearchEl = g('tabSearch');
   const searchInputEl = g('searchInput');
   const searchClearBtn = g('searchClearBtn');
   const filterPanelEl = g('searchFilterPanel');
   const resultsEl = g('searchResults');
+  const store = new DisposableStore();
 
   const filterState = {
     query: '',
@@ -81,7 +88,14 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
     character: '',
     moreOpen: false,
   };
-  let currentResultTracks = [];
+  let [currentResultTracks, renderedResultCount] = [[], 0];
+  let [cachedRawFacets, cachedNormFacets, facetsEpoch] = [null, null, 0];
+  let [lastFilterPanelKey, debounceTimer] = ['', null];
+
+  const cancelPendingRender = () => {
+    if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
+  };
+  store.add(cancelPendingRender);
 
   const hasActiveCriteria = () => Boolean(
     filterState.query || filterState.vocalType || filterState.role || filterState.tags.length
@@ -93,7 +107,10 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
       try {
         const f = api.getTagFacets();
         if (f && typeof f === 'object') {
-          return {
+          if (f === cachedRawFacets && cachedNormFacets) return cachedNormFacets;
+          cachedRawFacets = f;
+          facetsEpoch++;
+          cachedNormFacets = {
             vocalTypes: (f.vocalTypes || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
             roles: (f.roles || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
             moods: (f.moods || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
@@ -101,9 +118,11 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
             versions: (f.versions || []).map((x) => normalizeFacetItem(x, 'version')).filter(Boolean),
             characters: (f.characters || []).map((x) => normalizeFacetItem(x)).filter(Boolean),
           };
+          return cachedNormFacets;
         }
       } catch { /* fallback below */ }
     }
+    facetsEpoch++;
     return fallbackFacets(getCatalogState().tracks);
   }
 
@@ -173,17 +192,54 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
     return fallbackFilterTracks(getCatalogState().tracks, payload);
   }
 
+  const buildRowOpts = (startIndex = 0) => ({
+    showAlbum: true,
+    numbered: true,
+    startIndex,
+    favorites,
+    currentTrackId: audio.getCurrentTrack()?.id || '',
+    isPlaying: audio.isPlaying,
+    coverUrl,
+    getStarSvg: uiKit.getStarSvg,
+    catalogApi: api,
+  });
+
+  function appendNextSearchBatch() {
+    if (!resultsEl || renderedResultCount >= currentResultTracks.length) return;
+    const start = renderedResultCount;
+    const slice = currentResultTracks.slice(start, start + RADIO_TRACK_BATCH_SIZE);
+    if (!slice.length) return;
+    renderedResultCount = start + slice.length;
+    resultsEl.insertAdjacentHTML('beforeend', renderTrackRows(slice, buildRowOpts(start)));
+  }
+
+  bindScrollLoadMore(tabSearchEl, {
+    threshold: 180,
+    canLoadMore: () => renderedResultCount < currentResultTracks.length,
+    onLoadMore: appendNextSearchBatch,
+    disposables: store,
+  });
+
   function render() {
+    cancelPendingRender();
     if (!resultsEl) return;
     filterState.query = (searchInputEl?.value || '').trim();
     searchClearBtn?.classList.toggle('visible', filterState.query.length > 0);
 
     const facets = readFacets();
-    renderFilterPanel(facets);
+    const filterKey = JSON.stringify([
+      facetsEpoch, filterState.vocalType, filterState.role, filterState.tags,
+      filterState.region, filterState.version, filterState.character, filterState.moreOpen,
+    ]);
+    if (filterKey !== lastFilterPanelKey || !filterPanelEl?.innerHTML) {
+      lastFilterPanelKey = filterKey;
+      renderFilterPanel(facets);
+    }
     const { albums } = getCatalogState();
 
     if (!hasActiveCriteria()) {
       currentResultTracks = [];
+      renderedResultCount = 0;
       const topMoods = facets.moods.slice(0, 8);
       const moodGridHtml = topMoods.length
         ? `<div class="am-section-header"><h2 class="am-section-title">按氛围找歌</h2></div>`
@@ -207,6 +263,7 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
     currentResultTracks = hitTracks;
 
     if (!hitAlbums.length && !hitTracks.length) {
+      renderedResultCount = 0;
       resultsEl.innerHTML = '<div class="empty-state"><div class="empty-state-title">未找到匹配歌曲</div><div class="empty-state-desc">试试更换关键词或减少筛选条件。</div></div>';
       return;
     }
@@ -215,24 +272,26 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
       ? `<div class="am-section-header"><h2 class="am-section-title">原声专辑</h2></div><div class="album-grid" style="margin-bottom:18px;">${hitAlbums.map((a) => renderAlbumCard(a, { coverUrl })).join('')}</div>`
       : '';
 
+    const firstSlice = hitTracks.slice(0, RADIO_TRACK_BATCH_SIZE);
+    renderedResultCount = firstSlice.length;
     if (hitTracks.length) {
       html += `<div class="search-result-bar"><span class="search-result-count">共 ${hitTracks.length} 首歌曲</span>`
         + `<div class="search-result-actions">`
         + `<button type="button" class="search-mini-pill primary" data-action="search-play-all">${uiKit.ICONS.play}<span>播放全部</span></button>`
         + `<button type="button" class="search-mini-pill" data-action="search-shuffle">${uiKit.ICONS.shuffle}<span>随机</span></button>`
         + `</div></div>`
-        + renderTrackRows(hitTracks, {
-          showAlbum: true,
-          numbered: true,
-          favorites,
-          currentTrackId: audio.getCurrentTrack()?.id || '',
-          isPlaying: audio.isPlaying,
-          coverUrl,
-          getStarSvg: uiKit.getStarSvg,
-          catalogApi: api,
-        });
+        + renderTrackRows(firstSlice, buildRowOpts(0));
     }
     resultsEl.innerHTML = html;
+  }
+
+  function scheduleRender() {
+    searchClearBtn?.classList.toggle('visible', (searchInputEl?.value || '').trim().length > 0);
+    cancelPendingRender();
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      render();
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   function resetAllFilters({ clearInput = false } = {}) {
@@ -295,8 +354,10 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
 
   return {
     render,
+    scheduleRender,
     applyTagFilter,
     handleAction,
     getResultTracks: () => currentResultTracks.slice(),
+    destroy: () => store.dispose(),
   };
 }

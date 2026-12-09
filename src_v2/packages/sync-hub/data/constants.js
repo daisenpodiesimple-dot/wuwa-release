@@ -12,25 +12,26 @@ export const SCRIPTS_MANIFEST_URL = `${R2_PUBLIC_ORIGIN}/${R2_CHANNEL_PREFIX}/sc
 
 export const DEFAULT_WORLDBOOK_NAME = 'WuWa World Info MVU';
 export const WORLDBOOK_META_ENTRY_NAME = '🔧[系统]世界书版本印章';
-export const VAR_SCHEMA_SCRIPT_ID = 'fc8884c7-450a-4122-8151-8aca4cb72ed2';
-export const VAR_SCHEMA_SCRIPT_NAME = '变量结构';
 
 export const SYNC_BUTTON_NAME = '🔄 检查云端更新';
 
-export const CODEC_SCHEME = 'wuwa-b64-xor-v1';
+export const CODEC_SCHEME_V1 = 'wuwa-b64-xor-v1';
+export const CODEC_SCHEME_V2 = 'wuwa-gzip-xor-v2';
 export const CODEC_XOR_KEY = 'WuWaSolaris3V2SyncKey2026';
 
 export const STORAGE_KEYS = Object.freeze({
   REGEX_HASH: 'wuwa_v2_sync_regex_hash',
   SCRIPT_TREES_HASH: 'wuwa_v2_sync_script_trees_hash',
-  VAR_SCHEMA_HASH: 'wuwa_v2_sync_var_schema_hash',
   DECLINED_WB_BUILD: 'wuwa_v2_declined_wb_build',
   AUTO_UPDATE_DISABLED: 'wuwa_v2_auto_update_disabled',
   SILENT_AUTO_CHANGELOG: 'wuwa_v2_silent_auto_changelog',
   CACHED_CHANGELOG: 'wuwa_v2_cached_changelog',
+  CACHED_CHANGELOG_HASH: 'wuwa_v2_cached_changelog_hash',
   CACHED_VERSION_LABEL: 'wuwa_v2_cached_version_label',
 });
 
 export const MANIFEST_TIMEOUT_MS = 8000;
 export const ASSET_TIMEOUT_MS = 30000;
+export const FETCH_RETRY_DELAY_MS = 500;
 export const STARTUP_DELAY_MS = 500;
+export const HANDOFF_TTL_MS = 30000;

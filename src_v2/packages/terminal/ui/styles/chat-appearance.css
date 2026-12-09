@@ -298,3 +298,39 @@
   background-size: 100% 100%;
   z-index: 2;
 }
+
+/* 2A 触屏移动端优雅降级：聊天流内禁用高开销毛玻璃，采用高可读性半透明实底 */
+@media (hover: none) and (pointer: coarse) {
+  #fx-main-panel .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
+  #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
+  #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
+  #fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
+  #fx-main-panel .fx-has-wallpaper .fx-load-more,
+  #fx-main-panel .fx-has-wallpaper .fx-msg-quote {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+  }
+  #fx-main-panel .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.09);
+  }
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more,
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-quote {
+    background: rgba(20, 26, 38, 0.88);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  }
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-wrapper.other .fx-msg-bubble:not(.fx-msg-bubble-transparent):not(.fx-msg-bubble-media):not(.fx-msg-bubble-error) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(28, 34, 48, 0.94);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  }
+}

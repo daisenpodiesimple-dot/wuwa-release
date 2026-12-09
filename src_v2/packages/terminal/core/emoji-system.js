@@ -12,7 +12,7 @@ import {
 } from './host-env.js';
 import { uiState, uiHooks } from './state.js';
 import { getFeixunGroups } from './storage-config.js';
-import { fxOrigEmojiUrls, fxNormalizeEmojiName } from './image-cache.js';
+import { fxOrigEmojiUrls, fxNormalizeEmojiName, fxInvalidateEmojiKeyIndex } from './image-cache.js';
 import { getCurrentPlotWeight, getDisplayName } from './time-quote.js';
 import { fetchJson } from './services/http-cache.js';
 import {
@@ -40,9 +40,12 @@ export const FX_EMOJI_GV_KEY = 'fx_emoji_map_cache';
 export const FX_EMOJI_MANUAL_KEY = 'fx_manual_emoji_groups';
 export const FX_EMOJI_RECENT_KEY = 'fx_recent_emojis';
 export const FX_EMOJI_FAV_KEY = 'fx_favorite_emojis';
+const EMOJI_SYNC_TTL_MS = 12 * 60 * 60 * 1000;
 
 let fxRecentEmojisCache = null;
 let fxFavoriteEmojisCache = null;
+let lastEmojiSyncAt = 0;
+const emojiMetaByKey = new Map();
 let fxEmojiMap = (() => {
   try {
     const cached = apiGetVariables({ type: 'global' })?.[FX_EMOJI_GV_KEY];
@@ -65,6 +68,7 @@ export function fxEmojiFullUrl(relPath) {
 }
 
 export function fxRebuildEmojiIndex() {
+  emojiMetaByKey.clear();
   const groups =
     fxEmojiMap && Array.isArray(fxEmojiMap.groups)
       ? fxEmojiMap.groups
@@ -77,8 +81,16 @@ export function fxRebuildEmojiIndex() {
       const url = fxEmojiFullUrl(it.file);
       FEIXUN_DB.emojis[fullKey] = url;
       fxOrigEmojiUrls[fullKey] = url;
+      emojiMetaByKey.set(fullKey, {
+        fullKey,
+        shortName: it.name,
+        groupId: g.id,
+        groupName: g.name,
+        origUrl: url,
+      });
     });
   });
+  fxInvalidateEmojiKeyIndex();
 }
 fxRebuildEmojiIndex();
 
@@ -137,26 +149,8 @@ export async function fxToggleFavoriteEmoji(fullKey) {
 
 export function fxFindEmojiMeta(fullKey) {
   if (!fullKey) return null;
-  const groups =
-    fxEmojiMap && Array.isArray(fxEmojiMap.groups)
-      ? fxEmojiMap.groups
-      : FX_EMBEDDED_EMOJI_MAP.groups;
-  for (const g of groups) {
-    if (!g || !Array.isArray(g.items)) continue;
-    for (const it of g.items) {
-      if (!it || !it.name || !it.file) continue;
-      const fk = `${g.name}-${it.name}`;
-      if (fk === fullKey) {
-        return {
-          fullKey: fk,
-          shortName: it.name,
-          groupId: g.id,
-          groupName: g.name,
-          origUrl: fxOrigEmojiUrls[fk] || fxEmojiFullUrl(it.file),
-        };
-      }
-    }
-  }
+  const hit = emojiMetaByKey.get(fullKey);
+  if (hit) return { ...hit };
   const fallbackUrl = fxOrigEmojiUrls[fullKey] || FEIXUN_DB.emojis[fullKey];
   if (fallbackUrl) {
     const dashIdx = fullKey.indexOf('-');
@@ -189,27 +183,61 @@ export async function fxSaveManualEmojiGroups(ids) {
   }
 }
 
+function readStoredEmojiMeta() {
+  try {
+    const gv = apiGetVariables({ type: 'global' })?.[FX_EMOJI_GV_KEY];
+    return gv && typeof gv === 'object' ? gv : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fxSyncEmojiMap(manual = false) {
+  const now = Date.now();
+  const stored = readStoredEmojiMeta();
+  const syncedAt = Number(stored?._syncedAt || lastEmojiSyncAt || 0);
+  if (!manual && stored && Array.isArray(stored.groups) && stored.groups.length > 0 && syncedAt > 0 && now - syncedAt < EMOJI_SYNC_TTL_MS) {
+    return;
+  }
   if (manual) uiHooks.setEmojiRefreshSpinning?.(true);
   try {
-    const data = await fetchJson(`${FX_EMOJI_META_URL}?t=${Date.now()}`, {
+    const etag = !manual ? String(stored?._etag || fxEmojiMap?._etag || '') : '';
+    const res = await fetchJson(manual ? `${FX_EMOJI_META_URL}?t=${now}` : FX_EMOJI_META_URL, {
       timeoutMs: 8000,
-      cache: 'no-store',
+      cache: manual ? 'no-store' : 'default',
+      ...(etag ? { etag } : {}),
+      withMeta: true,
     });
+    if (res?.notModified) {
+      lastEmojiSyncAt = now;
+      if (stored && Array.isArray(stored.groups) && stored.groups.length > 0) {
+        const touched = { ...stored, _etag: res.etag || etag, _syncedAt: now };
+        fxEmojiMap = touched;
+        try { await apiInsertOrAssignVariables({ [FX_EMOJI_GV_KEY]: touched }, { type: 'global' }); } catch { /* ignore */ }
+      }
+      return;
+    }
+    const data = res?.data;
     if (!data || !Array.isArray(data.groups) || data.groups.length === 0) throw new Error('bad data');
     const changed =
       !fxEmojiMap ||
       fxEmojiMap.version !== data.version ||
       JSON.stringify(fxEmojiMap.groups) !== JSON.stringify(data.groups);
+    const stamped = { ...data, _etag: res?.etag || '', _syncedAt: now };
+    lastEmojiSyncAt = now;
     if (!changed) {
+      if (!stored || !stored._syncedAt) {
+        fxEmojiMap = stamped;
+        try { await apiInsertOrAssignVariables({ [FX_EMOJI_GV_KEY]: stamped }, { type: 'global' }); } catch { /* ignore */ }
+      }
       if (manual) notify('info', `表情包已是最新（${fxEmojiMap.version || '-'}）`);
       return;
     }
     const oldV = (fxEmojiMap && fxEmojiMap.version) || '-';
-    fxEmojiMap = data;
+    fxEmojiMap = stamped;
     fxRebuildEmojiIndex();
     try {
-      await apiInsertOrAssignVariables({ [FX_EMOJI_GV_KEY]: data }, { type: 'global' });
+      await apiInsertOrAssignVariables({ [FX_EMOJI_GV_KEY]: stamped }, { type: 'global' });
     } catch {
       // ignore
     }

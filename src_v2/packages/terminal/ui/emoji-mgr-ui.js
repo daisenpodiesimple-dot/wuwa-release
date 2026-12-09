@@ -172,12 +172,17 @@ export function renderEmojiManagerBody(
   $body.append($mgr);
 
   const mgrEl = $mgr[0];
+  let mgrSearchTimer = null;
+  const clearMgrSearchTimer = () => { if (mgrSearchTimer) { clearTimeout(mgrSearchTimer); mgrSearchTimer = null; } };
+  store.add(clearMgrSearchTimer);
+
   if (mgrEl) {
     store.listen(mgrEl, 'click', async (ev) => {
       const target = asElement(ev.target);
       if (!target) return;
       if (target.closest('.fx-emoji-mgr-clear')) {
         ev.stopPropagation();
+        clearMgrSearchTimer();
         await fxSaveManualEmojiGroups([]);
         syncTabsAfterChange(0);
         renderMgrRows($search.val());
@@ -205,7 +210,24 @@ export function renderEmojiManagerBody(
       if (metaEl) metaEl.textContent = input.checked ? '已手动解锁' : minW > curW ? '剧情未解锁' : `${cnt}张`;
       syncTabsAfterChange(next.size);
     });
-    store.listen($search[0], 'input', () => renderMgrRows($search[0]?.value || ''));
+    const searchInp = $search[0];
+    if (searchInp) {
+      store.listen(searchInp, 'input', () => {
+        clearMgrSearchTimer();
+        const val = String(searchInp.value || '');
+        if (!val.trim()) { renderMgrRows(''); return; }
+        mgrSearchTimer = setTimeout(() => {
+          mgrSearchTimer = null;
+          renderMgrRows(searchInp.value || '');
+        }, 150);
+      });
+      store.listen(searchInp, 'keydown', (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        clearMgrSearchTimer();
+        renderMgrRows(searchInp.value || '');
+      });
+    }
   }
 
   if (preserveMgrState && typeof preserveMgrState.scrollTop === 'number' && $list[0]) {

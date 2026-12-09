@@ -30,6 +30,71 @@ export const BUILTIN_COMPANIONS = [
   { character: '璇心如月寄尘情', title: '璇心如月寄尘情', displayName: '璇心如月寄尘情', displayKind: '支线', sourceVer: '3.7', unlockAtVer: '3.7', questType: 'side' },
 ];
 
+export const SIDE_QUEST_PART_KEYS = Object.freeze({
+  吟霖: ['1.0/4', '1.0/5'],
+  长离: ['1.1/4', '1.1/5'],
+  折枝: ['1.2/3'],
+  安可: ['1.3/4', '1.3/5'],
+  椿: ['1.4/1'],
+  珂莱塔: ['2.0/4', '2.0/5'],
+  洛可可: ['2.0/6', '2.0/7'],
+  叶落无声: ['2.1/1'],
+  老人鱼海: ['2.1/2'],
+  坎特蕾拉: ['2.2/4', '2.2/5'],
+  唯你的长夏永不凋落: ['2.3/1', '2.3/2'],
+  赞妮: ['2.3/3', '2.3/4'],
+  边缘行者联动: ['3.4/1', '3.4/2', '3.4/3'],
+  璇心如月寄尘情: ['3.7/4'],
+});
+
+const BUILTIN_BY_VER_PART = new Map();
+for (const entry of BUILTIN_COMPANIONS) {
+  for (const pk of SIDE_QUEST_PART_KEYS[entry.character] || []) {
+    BUILTIN_BY_VER_PART.set(pk, entry);
+  }
+}
+
+/**
+ * 按版本号与原始幕号匹配内置 14 项支线元数据（无 WuWaShared 时的权威离线兜底）
+ * @param {string} version
+ * @param {number|string} part
+ * @returns {Record<string, any> | null}
+ */
+export function matchBuiltinSideQuestByVerPart(version, part) {
+  const ver = String(version ?? '').trim().replace(/^v/i, '');
+  const p = parseInt(String(part ?? ''), 10);
+  if (!ver || !Number.isFinite(p) || p < 1) return null;
+  return BUILTIN_BY_VER_PART.get(`${ver}/${p}`) || null;
+}
+
+/**
+ * 按键名、篇名或展示名解析规范支线条目
+ * @param {string} keyOrTitle
+ * @param {Array<Record<string, any>>} [companionList=BUILTIN_COMPANIONS]
+ * @returns {Record<string, any> | null}
+ */
+export function resolveSideQuestEntry(keyOrTitle, companionList = BUILTIN_COMPANIONS) {
+  const q = String(keyOrTitle || '').trim();
+  if (!q) return null;
+  const list = Array.isArray(companionList) && companionList.length > 0 ? companionList : BUILTIN_COMPANIONS;
+  const norm = (s) => String(s || '').replace(/\s*[（(](上|中|下)[）)]/g, '').trim();
+  const qNorm = norm(q);
+  const exact = list.find((c) => c?.character === q);
+  if (exact) return exact;
+  return (
+    list.find((c) => {
+      const disp = getSideQuestDisplayName(c);
+      return (
+        c?.title === q ||
+        c?.displayTitle === q ||
+        disp === q ||
+        norm(c?.title) === qNorm ||
+        norm(disp) === qNorm
+      );
+    }) || null
+  );
+}
+
 function parseVersionTuple(ver) {
   const cleaned = String(ver ?? '').trim().replace(/^v/i, '');
   const m = cleaned.match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);

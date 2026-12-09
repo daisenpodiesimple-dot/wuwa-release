@@ -1,9 +1,12 @@
 /**
  * @file master-loop.js
- * @description 3 秒主心跳调度器、悬浮窗脏检查刷新与关闭自动模式时的自动蓝灯回退
+ * @description 事件+低频兜底主调度器（防重入互斥锁、页面可见性守卫、单轮共享 roundCtx 读盘与合并提交）
  */
 
 import {
+  getHostDoc,
+  getGlobalVars,
+  getMessageVars,
   getPrimaryWorldbookName,
   getWorldbookSafe,
   getSendTextareaValue,
@@ -37,17 +40,28 @@ import { checkTempJumpBlueExpiry } from './jump-summary-bridge.js';
 import { logicScanInput, logicScanFloorZero } from './pro-scan-overrides.js';
 import { logicScanContext } from './pro-queue-engine.js';
 
+const MODE_SYNC_INTERVAL_MS = 6000;
+
+let isLoopRunning = false;
+let pendingRerun = false;
+
 /**
  * 悬浮窗激活条目脏检查刷新（自动/手动模式共用）
  */
-export async function floatScanAndRefresh(data, scanText, displayText) {
+export async function floatScanAndRefresh(data, scanText, displayText, roundCtx = null) {
+  if (runtimeState.disposed) return;
   try {
-    const actualScan = scanText !== undefined ? scanText : await getFullContextVar();
-    const actualDisplay = displayText !== undefined ? displayText : await getStoryDisplayText();
+    const actualScan =
+      scanText !== undefined ? scanText : await getFullContextVar(roundCtx?.msgVars);
+    if (runtimeState.disposed) return;
+    const actualDisplay =
+      displayText !== undefined ? displayText : await getStoryDisplayText(roundCtx?.msgVars);
+    if (runtimeState.disposed) return;
     let targetData = data;
 
-    if (!targetData || !targetData.stories || !targetData.summaries) {
-      const scanRes = await scanAndPairEntries();
+    if (!targetData || !targetData.stories || !targetData.summaries || targetData.stories.length === 0) {
+      const scanRes = await scanAndPairEntries(roundCtx?.entries, roundCtx?.globals);
+      if (runtimeState.disposed) return;
       if (scanRes.success) {
         setCurrentData(scanRes);
         targetData = currentData;
@@ -77,9 +91,9 @@ export async function floatScanAndRefresh(data, scanText, displayText) {
       .sort()
       .join(',');
 
-    if (currentActiveIds !== runtimeState.lastActiveStoryIds) {
+    if (currentActiveIds !== runtimeState.lastActiveStoryIds && !runtimeState.disposed) {
       runtimeState.lastActiveStoryIds = currentActiveIds;
-      uiHooks.refreshFloatingWindowContent();
+      uiHooks.refreshFloatingWindowContent(targetData, actualScan, actualDisplay);
       uiHooks.refreshUIIfOpen();
     }
   } catch (e) {
@@ -87,45 +101,76 @@ export async function floatScanAndRefresh(data, scanText, displayText) {
   }
 }
 
-async function runPeriodicModeSync() {
-  runtimeState.heartbeatTick = (runtimeState.heartbeatTick + 1) % 2;
-  if (runtimeState.heartbeatTick !== 0) return null;
+async function runPeriodicModeSync(roundCtx) {
+  if (runtimeState.disposed) return null;
+  const now = Date.now();
+  if (now - runtimeState.lastModeSyncAt < MODE_SYNC_INTERVAL_MS) return null;
+  runtimeState.lastModeSyncAt = now;
 
-  let sharedEntries = null;
-  try {
-    const primaryBook = getPrimaryWorldbookName();
-    if (primaryBook) sharedEntries = await getWorldbookSafe(primaryBook);
-  } catch {
-    // ignore
+  if (!roundCtx.entries && roundCtx.bookName) {
+    try {
+      roundCtx.entries = await getWorldbookSafe(roundCtx.bookName);
+    } catch {
+      // ignore
+    }
+    if (runtimeState.disposed) return null;
   }
 
-  const cleanRes = await cleanupSimpTradEntries(sharedEntries);
+  const cleanRes = await cleanupSimpTradEntries(roundCtx.entries, roundCtx.globals);
+  if (runtimeState.disposed) return null;
   if (cleanRes) {
     setCurrentData(cleanRes);
   }
-  await cleanupMvuModeEntries(sharedEntries);
+  await cleanupMvuModeEntries(roundCtx.entries, roundCtx.globals);
   return cleanRes;
 }
 
-/**
- * 3 秒全局心跳循环
- */
-export async function masterLoop() {
+async function runMasterLoopPass() {
+  if (runtimeState.disposed) return;
+  const doc = getHostDoc();
+  if (doc && doc.hidden === true) return;
+
   try {
     await checkTempJumpBlueExpiry();
   } catch (e) {
     console.warn('[WuWa TempJump] 到期回收检查异常:', e);
   }
+  if (runtimeState.disposed) return;
+
+  const [msgVars, globals] = await Promise.all([getMessageVars(-1), getGlobalVars()]);
+  if (runtimeState.disposed) return;
+  const primaryBook = getPrimaryWorldbookName();
+  const roundCtx = {
+    msgVars,
+    globals,
+    chatVars: null,
+    bookName: primaryBook,
+    entries: null,
+  };
 
   if (!SWITCHER_STATE.autoMode) {
-    await floatScanAndRefresh(currentData);
-    await runPeriodicModeSync();
+    const scanText = await getFullContextVar(roundCtx.msgVars);
+    if (runtimeState.disposed) return;
+    const displayText = await getStoryDisplayText(roundCtx.msgVars);
+    if (runtimeState.disposed) return;
+    await floatScanAndRefresh(currentData, scanText, displayText, roundCtx);
+    if (runtimeState.disposed) return;
+    await runPeriodicModeSync(roundCtx);
     return;
   }
 
   const roundWb = { enables: new Map(), strategies: new Map() };
   if (!currentData.pairs || currentData.pairs.length === 0) {
-    const scanRes = await scanAndPairEntries();
+    if (primaryBook) {
+      try {
+        roundCtx.entries = await getWorldbookSafe(primaryBook);
+      } catch {
+        // ignore
+      }
+      if (runtimeState.disposed) return;
+    }
+    const scanRes = await scanAndPairEntries(roundCtx.entries, roundCtx.globals);
+    if (runtimeState.disposed) return;
     if (scanRes.success) {
       setCurrentData(scanRes);
     } else {
@@ -133,7 +178,8 @@ export async function masterLoop() {
     }
   }
 
-  await runPeriodicModeSync();
+  await runPeriodicModeSync(roundCtx);
+  if (runtimeState.disposed) return;
 
   const currentInput = getSendTextareaValue();
   if (
@@ -144,42 +190,61 @@ export async function masterLoop() {
     console.log('[WuWa Logic] 🔓 输入覆盖已释放，恢复变量上下文扫描');
   }
 
-  const inputOverride = await logicScanInput(currentData);
+  const inputOverride = await logicScanInput(currentData, roundWb, roundCtx);
+  if (runtimeState.disposed) return;
   if (!inputOverride) {
-    const floorZeroOverride = await logicScanFloorZero(currentData);
+    const floorZeroOverride = await logicScanFloorZero(currentData, roundWb, roundCtx);
+    if (runtimeState.disposed) return;
     if (!floorZeroOverride) {
-      await logicScanContext(currentData, roundWb);
+      await logicScanContext(currentData, roundWb, roundCtx);
+      if (runtimeState.disposed) return;
     }
   }
 
   try {
-    const scanText = await getFullContextVar();
-    const displayText = await getStoryDisplayText();
+    const scanText = await getFullContextVar(roundCtx.msgVars);
+    if (runtimeState.disposed) return;
+    const displayText = await getStoryDisplayText(roundCtx.msgVars);
+    if (runtimeState.disposed) return;
 
     if (!runtimeState.autoBlueInitDone) {
       runtimeState.autoBlueInitDone = true;
-      const cleaned = await cleanupResidualAutoBlue(currentData);
-      if (cleaned) {
-        const scanRes0 = await scanAndPairEntries();
-        if (scanRes0.success) {
-          setCurrentData(scanRes0);
-        }
-      }
+      await cleanupResidualAutoBlue(currentData, roundWb);
+      if (runtimeState.disposed) return;
     }
 
-    const autoBlueChanged = await syncAutoBlueStrategies(currentData, displayText);
-    if (autoBlueChanged) {
-      const scanRes = await scanAndPairEntries();
-      if (scanRes.success) {
-        setCurrentData(scanRes);
-      }
-    }
-    await floatScanAndRefresh(currentData, scanText, displayText);
+    await syncAutoBlueStrategies(currentData, displayText, roundWb);
+    if (runtimeState.disposed) return;
+    await flushRoundWorldbookPatch(roundWb);
+    if (runtimeState.disposed) return;
+    await floatScanAndRefresh(currentData, scanText, displayText, roundCtx);
   } catch (e) {
     console.error('Loop check failed', e);
   }
+}
 
-  await flushRoundWorldbookPatch(roundWb);
+/**
+ * 主调度入口（带防重入互斥锁与 pendingRerun 合并重跑）
+ */
+export async function masterLoop() {
+  if (runtimeState.disposed) {
+    pendingRerun = false;
+    return;
+  }
+  if (isLoopRunning) {
+    pendingRerun = true;
+    return;
+  }
+  isLoopRunning = true;
+  try {
+    do {
+      pendingRerun = false;
+      if (runtimeState.disposed) break;
+      await runMasterLoopPass();
+    } while (pendingRerun && !runtimeState.disposed);
+  } finally {
+    isLoopRunning = false;
+  }
 }
 
 /**
@@ -193,11 +258,10 @@ export async function turnOffAutoModeCleanup() {
       const strategy = item.strategy || {};
       const isTempBlue = (runtimeState.tempJumpBlue?.uids || []).includes(item.uid);
       if (strategy.type === 'constant' && runtimeState.autoBlueUids.includes(item.uid) && !isTempBlue) {
+        const nextStrategy = { ...strategy, type: 'selective' };
+        item.strategy = nextStrategy;
         if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
-        opsByBook[item.bookName].push({
-          uid: item.uid,
-          strategy: { ...strategy, type: 'selective' },
-        });
+        opsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
       }
     });
 
@@ -210,11 +274,7 @@ export async function turnOffAutoModeCleanup() {
       await saveAutoBlueUids();
     }
     if (bookNames.length > 0) {
-      const scanRes = await scanAndPairEntries();
-      if (scanRes.success) {
-        setCurrentData(scanRes);
-      }
-      uiHooks.refreshFloatingWindowContent();
+      uiHooks.refreshFloatingWindowContent(currentData);
       uiHooks.refreshUIIfOpen();
     }
   } catch (e) {

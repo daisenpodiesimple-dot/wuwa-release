@@ -1,12 +1,18 @@
 /**
  * @file portrait-db.js
- * @description 立绘 IndexedDB (portraitCacheDB v1) 读写、多 CDN 容错下载与自定义立绘压缩存储
+ * @description 立绘 IndexedDB (portraitCacheDB v1) Blob 持久化、多 CDN 回退下载与生命周期中止控制
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
+import { buildAssetFallbackChain } from '../../../shared/utils/cdn-image.js';
 import { PORTRAIT_MAP, OFFICIAL_ALT_PORTRAITS } from '../data/portraits.js';
-import { byId, getHostDocument } from './dom-scope.js';
-import { state } from './state-settings.js';
+import {
+  deleteCustomPortraitWithDb,
+  getCustomPortraitArrayWithDb,
+  loadAllCustomPortraitsWithDb,
+  renderCacheStatusUi,
+  saveCustomPortraitWithDb,
+} from './portrait-custom-db.js';
 
 const PORTRAIT_DB = 'portraitCacheDB';
 const PORTRAIT_STORE = 'images';
@@ -14,162 +20,203 @@ const PORTRAIT_STORE = 'images';
 /** @type {IDBDatabase | null} */
 let portraitDB = null;
 const inFlightFetches = new Map();
+/** @type {Set<AbortController>} */
+const activeControllers = new Set();
+let cachingEpoch = 0;
+
+const getOfficialPortraitUrls = () => [
+  ...new Set([...Object.values(PORTRAIT_MAP), ...Object.values(OFFICIAL_ALT_PORTRAITS)]),
+];
+
+const isBlobLike = (val) =>
+  Boolean(val && typeof val === 'object' && typeof val.size === 'number' && typeof val.slice === 'function');
+
+const isValidImageBlob = (blob) =>
+  isBlobLike(blob) && blob.size >= 200 && (!blob.type || blob.type.startsWith('image/'));
 
 function getIndexedDbApi() {
   try {
     const hw = getHostWindow();
     if (hw && hw.indexedDB) return hw.indexedDB;
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
   return typeof indexedDB !== 'undefined' ? indexedDB : null;
 }
 
 export function openPortraitDB() {
+  if (portraitDB) return Promise.resolve(portraitDB);
   return new Promise((resolve, reject) => {
     const idb = getIndexedDbApi();
-    if (!idb) {
-      resolve(null);
-      return;
-    }
+    if (!idb) { resolve(null); return; }
     const req = idb.open(PORTRAIT_DB, 1);
     req.addEventListener('upgradeneeded', (e) => {
       const db = /** @type {IDBOpenDBRequest} */ (e.target).result;
-      if (!db.objectStoreNames.contains(PORTRAIT_STORE)) {
-        db.createObjectStore(PORTRAIT_STORE);
-      }
+      if (!db.objectStoreNames.contains(PORTRAIT_STORE)) db.createObjectStore(PORTRAIT_STORE);
     });
     req.addEventListener('success', (e) => {
       portraitDB = /** @type {IDBOpenDBRequest} */ (e.target).result;
+      portraitDB.addEventListener?.('versionchange', () => closePortraitDB());
       resolve(portraitDB);
     });
-    req.addEventListener('error', (e) => {
-      reject(/** @type {IDBOpenDBRequest} */ (e.target).error);
-    });
+    req.addEventListener('error', (e) => reject(/** @type {IDBOpenDBRequest} */ (e.target).error));
   });
 }
 
-function buildPortraitFallbackUrls(url) {
-  if (!url || !/^https?:\/\//i.test(url)) return [url];
-  const m = url.match(/^https?:\/\/[^/]+\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/);
-  if (!m) return [url];
-  const [, repo, branch, filePath] = m;
-  const list = [
-    url,
-    `https://fastly.jsdelivr.net/gh/${repo}@${branch}/${filePath}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${filePath}`,
-    `https://gcore.jsdelivr.net/gh/${repo}@${branch}/${filePath}`,
-    `https://raw.githubusercontent.com/${repo}/${branch}/${filePath}`,
-  ];
-  return [...new Set(list)];
+async function ensurePortraitDb() {
+  if (!portraitDB) await openPortraitDB();
+  return portraitDB;
+}
+
+/** 关闭 IndexedDB 连接并清空并发请求表（供 `teardown()` 调用） */
+export function closePortraitDB() {
+  if (portraitDB) {
+    try { portraitDB.close(); } catch { /* ignore */ }
+    portraitDB = null;
+  }
+  inFlightFetches.clear();
+}
+
+/** 立即中止全部进行中的立绘缓存抓取与 47 张批量下载循环（供 `teardown()` 调用） */
+export function abortAllPortraitCaching() {
+  cachingEpoch += 1;
+  for (const ctrl of [...activeControllers]) {
+    try { ctrl.abort(); } catch { /* ignore */ }
+  }
+  activeControllers.clear();
+  inFlightFetches.clear();
 }
 
 async function deleteCachedPortrait(url) {
   try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return;
+    const db = await ensurePortraitDb();
+    if (!db) return;
     await new Promise((resolve) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readwrite');
+      const tx = db.transaction([PORTRAIT_STORE], 'readwrite');
       tx.objectStore(PORTRAIT_STORE).delete(url);
       tx.addEventListener('complete', () => resolve());
       tx.addEventListener('error', () => resolve());
     });
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
 }
 
+/** 读取缓存立绘（兼容新版 Blob 与旧版 DataURL 字符串） */
 export async function getCachedPortrait(url) {
   try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return null;
+    const db = await ensurePortraitDb();
+    if (!db) return null;
     const res = await new Promise((resolve) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readonly');
+      const tx = db.transaction([PORTRAIT_STORE], 'readonly');
       const req = tx.objectStore(PORTRAIT_STORE).get(url);
-      req.addEventListener('success', () =>
-        resolve(typeof req.result === 'string' ? req.result : null)
-      );
+      req.addEventListener('success', () => resolve(req.result ?? null));
       req.addEventListener('error', () => resolve(null));
     });
     if (!res) return null;
-    if (!res.startsWith('data:image/') || res.length < 128) {
-      deleteCachedPortrait(url);
-      return null;
+    if (isBlobLike(res)) {
+      if (!isValidImageBlob(res)) { void deleteCachedPortrait(url); return null; }
+      return res;
     }
-    return res;
+    if (typeof res === 'string') {
+      if (!res.startsWith('data:image/') || res.length < 128) { void deleteCachedPortrait(url); return null; }
+      return res;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-export function fetchAndCachePortrait(url) {
-  if (!url) return Promise.resolve('');
-  if (inFlightFetches.has(url)) return inFlightFetches.get(url);
+export function fetchAndCachePortrait(url, signal = null) {
+  if (!url || signal?.aborted) return Promise.resolve('');
+  if (!signal && inFlightFetches.has(url)) return inFlightFetches.get(url);
+  const myEpoch = cachingEpoch;
   const task = (async () => {
     const cached = await getCachedPortrait(url);
     if (cached) return cached;
-    const candidates = buildPortraitFallbackUrls(url);
+    if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+
+    const chain = buildAssetFallbackChain(url);
+    const candidates = chain.length ? chain : [url];
     for (const cand of candidates) {
+      if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      let timer = null;
+      const onExtAbort = () => ctrl?.abort();
+      if (ctrl) {
+        activeControllers.add(ctrl);
+        signal?.addEventListener?.('abort', onExtAbort, { once: true });
+        timer = setTimeout(() => ctrl.abort(), 9000);
+      }
       try {
-        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
         const resp = await fetch(cand, ctrl ? { signal: ctrl.signal } : undefined);
-        if (timer) clearTimeout(timer);
         if (!resp.ok) continue;
         const blob = await resp.blob();
-        if (!blob || blob.size < 200 || (blob.type && !blob.type.startsWith('image/'))) continue;
-        const dataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.addEventListener('load', () => resolve(reader.result));
-          reader.addEventListener('error', () => reject(reader.error));
-          reader.readAsDataURL(blob);
-        });
-        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) continue;
-        if (!portraitDB) await openPortraitDB();
-        if (portraitDB) {
+        if (!isValidImageBlob(blob)) continue;
+        if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+        const db = await ensurePortraitDb();
+        if (db && myEpoch === cachingEpoch) {
           await new Promise((resolve, reject) => {
-            const tx = portraitDB.transaction([PORTRAIT_STORE], 'readwrite');
-            tx.objectStore(PORTRAIT_STORE).put(dataUrl, url);
+            const tx = db.transaction([PORTRAIT_STORE], 'readwrite');
+            tx.objectStore(PORTRAIT_STORE).put(blob, url);
             tx.addEventListener('complete', () => resolve());
             tx.addEventListener('error', () => reject(tx.error));
           });
         }
-        return dataUrl;
+        return blob;
       } catch {
-        // 当前节点失败，自动尝试下一个 CDN 节点
+        if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (ctrl) {
+          activeControllers.delete(ctrl);
+          signal?.removeEventListener?.('abort', onExtAbort);
+        }
       }
     }
     return candidates[1] || url;
   })().finally(() => {
-    inFlightFetches.delete(url);
+    if (inFlightFetches.get(url) === task) inFlightFetches.delete(url);
   });
-  inFlightFetches.set(url, task);
+  if (!signal) inFlightFetches.set(url, task);
   return task;
 }
 
 export async function clearPortraitCache() {
   try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return;
+    const db = await ensurePortraitDb();
+    if (!db) return;
     await new Promise((resolve, reject) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readwrite');
+      const tx = db.transaction([PORTRAIT_STORE], 'readwrite');
       tx.objectStore(PORTRAIT_STORE).clear();
       tx.addEventListener('complete', () => resolve());
       tx.addEventListener('error', () => reject(tx.error));
     });
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
 }
 
+/** 统计已缓存的官方立绘数量（排除 `custom_*` 自定义立绘键） */
 export async function countCachedPortraits() {
   try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return 0;
+    const db = await ensurePortraitDb();
+    if (!db) return 0;
     return await new Promise((resolve) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readonly');
-      const req = tx.objectStore(PORTRAIT_STORE).count();
-      req.addEventListener('success', () => resolve(req.result || 0));
+      const store = db.transaction([PORTRAIT_STORE], 'readonly').objectStore(PORTRAIT_STORE);
+      if (typeof store.getAllKeys === 'function') {
+        const req = store.getAllKeys();
+        req.addEventListener('success', () => {
+          const keys = Array.isArray(req.result) ? req.result : [];
+          resolve(keys.filter((k) => typeof k === 'string' && !k.startsWith('custom_')).length);
+        });
+        req.addEventListener('error', () => resolve(0));
+        return;
+      }
+      let count = 0;
+      const req = store.openKeyCursor();
+      req.addEventListener('success', (e) => {
+        const cursor = /** @type {IDBRequest<IDBCursor | null>} */ (e.target).result;
+        if (cursor) {
+          if (typeof cursor.key === 'string' && !cursor.key.startsWith('custom_')) count++;
+          cursor.continue();
+        } else resolve(count);
+      });
       req.addEventListener('error', () => resolve(0));
     });
   } catch {
@@ -178,146 +225,38 @@ export async function countCachedPortraits() {
 }
 
 export async function updateCacheStatus() {
-  const total = [...new Set(Object.values(PORTRAIT_MAP))].length;
+  const total = getOfficialPortraitUrls().length;
   const cached = await countCachedPortraits();
-  const prog = byId('portrait-cache-progress');
-  const bar = byId('cache-progress-bar');
-  const txt = byId('cache-progress-text');
-  if (prog) prog.style.display = 'block';
-  if (bar) bar.style.width = `${total > 0 ? Math.min(100, (cached / total) * 100) : 0}%`;
-  if (txt) txt.textContent = `已缓存 ${cached} / ${total} 张立绘`;
+  renderCacheStatusUi(cached, total);
 }
 
-export async function cacheAllPortraits(onProgress) {
-  const urls = [
-    ...new Set([...Object.values(PORTRAIT_MAP), ...Object.values(OFFICIAL_ALT_PORTRAITS)]),
-  ];
+export async function cacheAllPortraits(onProgress, signal = null) {
+  const urls = getOfficialPortraitUrls();
+  const myEpoch = cachingEpoch;
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const onExtAbort = () => ctrl?.abort();
+  if (ctrl) {
+    activeControllers.add(ctrl);
+    signal?.addEventListener?.('abort', onExtAbort, { once: true });
+  }
   let done = 0;
-  for (const url of urls) {
-    await fetchAndCachePortrait(url);
-    done++;
-    if (onProgress) onProgress(done, urls.length);
-  }
-}
-
-export async function getCustomPortraitArray(name) {
-  if (state.customPortraitCache[name]) {
-    return Array.isArray(state.customPortraitCache[name])
-      ? state.customPortraitCache[name]
-      : [state.customPortraitCache[name]];
-  }
   try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return null;
-    return await new Promise((resolve) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readonly');
-      const req = tx.objectStore(PORTRAIT_STORE).get('custom_' + name);
-      req.addEventListener('success', () => {
-        if (req.result) {
-          const arr = Array.isArray(req.result) ? req.result : [req.result];
-          state.customPortraitCache[name] = arr;
-          resolve(arr);
-        } else {
-          resolve(null);
-        }
-      });
-      req.addEventListener('error', () => resolve(null));
-    });
-  } catch {
-    return null;
-  }
-}
-
-export async function saveCustomPortrait(name, file) {
-  if (!portraitDB) await openPortraitDB();
-  if (!portraitDB) throw new Error('浏览器未开启本地存储');
-  const existingArr = (await getCustomPortraitArray(name)) || [];
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener('load', (e) => {
-      const img = new Image();
-      img.addEventListener('load', () => {
-        const doc = getHostDocument() || document;
-        const canvas = doc.createElement('canvas');
-        let w = img.width;
-        let h = img.height;
-        if (w > 800) {
-          h = Math.round((h * 800) / w);
-          w = 800;
-        }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('画布上下文创建失败'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        let dataUrl;
-        try {
-          dataUrl = canvas.toDataURL('image/webp', 0.85);
-        } catch {
-          dataUrl = canvas.toDataURL('image/png');
-        }
-        existingArr.push(dataUrl);
-        const tx = portraitDB.transaction([PORTRAIT_STORE], 'readwrite');
-        tx.objectStore(PORTRAIT_STORE).put(existingArr, 'custom_' + name);
-        tx.addEventListener('complete', () => {
-          state.customPortraitCache[name] = existingArr;
-          state.tabRendered['page-chars'] = false;
-          resolve(dataUrl);
-        });
-        tx.addEventListener('error', () => reject(tx.error));
-      });
-      img.addEventListener('error', () => reject(new Error('图片加载失败')));
-      img.src = /** @type {string} */ (e.target.result);
-    });
-    reader.addEventListener('error', () => reject(new Error('文件读取失败')));
-    reader.readAsDataURL(file);
-  });
-}
-
-export async function deleteCustomPortrait(name) {
-  try {
-    if (!portraitDB) await openPortraitDB();
-    if (portraitDB) {
-      await new Promise((resolve) => {
-        const tx = portraitDB.transaction([PORTRAIT_STORE], 'readwrite');
-        tx.objectStore(PORTRAIT_STORE).delete('custom_' + name);
-        tx.addEventListener('complete', () => resolve());
-        tx.addEventListener('error', () => resolve());
-      });
+    for (const url of urls) {
+      if (myEpoch !== cachingEpoch || signal?.aborted || ctrl?.signal.aborted) break;
+      await fetchAndCachePortrait(url, ctrl?.signal || signal);
+      if (myEpoch !== cachingEpoch || signal?.aborted || ctrl?.signal.aborted) break;
+      done++;
+      if (onProgress) onProgress(done, urls.length);
     }
-  } catch {
-    // ignore
+  } finally {
+    if (ctrl) {
+      activeControllers.delete(ctrl);
+      signal?.removeEventListener?.('abort', onExtAbort);
+    }
   }
-  delete state.customPortraitCache[name];
-  state.tabRendered['page-chars'] = false;
 }
 
-export async function loadAllCustomPortraits() {
-  try {
-    if (!portraitDB) await openPortraitDB();
-    if (!portraitDB) return;
-    await new Promise((resolve) => {
-      const tx = portraitDB.transaction([PORTRAIT_STORE], 'readonly');
-      const req = tx.objectStore(PORTRAIT_STORE).openCursor();
-      req.addEventListener('success', (e) => {
-        const cursor = /** @type {IDBRequest<IDBCursorWithValue | null>} */ (e.target).result;
-        if (cursor) {
-          if (typeof cursor.key === 'string' && cursor.key.startsWith('custom_')) {
-            state.customPortraitCache[cursor.key.slice(7)] = Array.isArray(cursor.value)
-              ? cursor.value
-              : [cursor.value];
-          }
-          cursor.continue();
-        } else {
-          resolve();
-        }
-      });
-      req.addEventListener('error', () => resolve());
-    });
-  } catch {
-    // ignore
-  }
-}
+export const getCustomPortraitArray = (name) => getCustomPortraitArrayWithDb(ensurePortraitDb, name);
+export const saveCustomPortrait = (name, file) => saveCustomPortraitWithDb(ensurePortraitDb, name, file);
+export const deleteCustomPortrait = (name) => deleteCustomPortraitWithDb(ensurePortraitDb, name);
+export const loadAllCustomPortraits = () => loadAllCustomPortraitsWithDb(ensurePortraitDb);

@@ -1,17 +1,24 @@
 /**
  * @file mvu-editors-char.js
- * @description 统一角色表（牵绊 / 同伴）MVU 变量单窗整合编辑、三轴关系、私密档案与开关动作
+ * @description 统一角色表（牵绊 / 同伴）MVU 变量单窗整合编辑、三轴关系与基础操作动作
  */
 
 import { markUserBondEdit } from '../../../shared/contracts/mvu-keys.js';
-import { getAttitudeTag } from '../data/portraits.js';
+import { getAttitudeTag, isBondChar } from '../data/portraits.js';
 import { openConfirmModal, openFormModal } from '../ui/edit-modal.js';
 import { state } from './state-settings.js';
-import { applyMvuEdit, getEditData } from './mvu-editors.js';
+import { applyMvuEdit, getEditData, injTip } from './mvu-service.js';
+
+export {
+  editFirstNightStatus,
+  toggleCharPrivateModule,
+  toggleCharSexStatus,
+  editCharSecret,
+  editLog,
+  deleteLog,
+} from './mvu-editors-char-private.js';
 
 const DEFAULT_REL = () => ({ 好感度: 20, 信任度: 20, 亲密度: 0, _对主角的态度: '', 关系定位: '陌生人', 对主角的称呼: '' });
-const DEFAULT_SEX = () => ({ 是否正在性爱: false, 高潮进度: 0, 高潮计数: 0, _高潮次数上限: 5 });
-const DEFAULT_PRIV = () => ({ 已经历初夜: false, 性爱经验: '无', 持久痕迹: '无', 性爱日志: [] });
 const DEFAULT_WEAR = () => ({ 上装: '', 下装: '', 饰品: '', 其它: '' });
 
 const REL_POS_CHIPS = ['陌生人', '相识', '朋友', '战友', '挚友', '暧昧', '恋人'];
@@ -22,10 +29,8 @@ const WEAR_SLOTS = ['上装', '下装', '饰品', '其它'];
 const STATE_FIELDS = ['心情', '身体状态', '当前活动'];
 const REL_TICKS = [30, 60, 80];
 
-const injTip = () => (state.isInjectionEnabled ? '提示词注入已开启：保存后将通知 AI' : '当前为静默调整，不会通知 AI');
-const charSub = (charName) => `${charName} · ${injTip()}`;
+const charSub = (charName) => injTip(charName);
 const clampAxis = (v, fb = 0) => (v != null && String(v).trim() !== '' && Number.isFinite(Number(v)) ? Math.max(0, Math.min(100, Math.round(Number(v)))) : fb);
-const isBondChar = (c) => (c.归属 === '牵绊' ? true : c.归属 === '同伴' ? false : Boolean(c.私密资料 || c.性爱状态));
 const relDelta = (v, init) => { const d = Math.round(v) - init; return d > 0 ? `+${d}` : d < 0 ? String(d) : ''; };
 const favPreview = (v, init, isBond) => { const t = getAttitudeTag(v, isBond).text, d = relDelta(v, init); return d ? `${t} · ${d}` : t; };
 const getCharOrNull = async (charName) => (charName ? (await getEditData()).角色?.[charName] || null : null);
@@ -104,15 +109,6 @@ export async function editRelationAxis(charName, _axis = '好感度') {
 }
 
 export const editAffection = (charName) => editRelationAxis(charName, '好感度');
-
-export const editFirstNightStatus = (charName) => toggleCharBool(
-  charName,
-  (c) => String(c.私密资料?.已经历初夜 ?? c.私密资料?.是否经历初夜) === 'true',
-  (nv) => ({ title: '修改初夜状态', message: `确定将【${charName}】的「已经历初夜」修改为「${nv ? '已经历' : '未经历'}」吗？`, confirmText: nv ? '设为已经历' : '设为未经历', danger: !nv }),
-  (t, nv) => { if (!t.私密资料) t.私密资料 = DEFAULT_PRIV(); t.私密资料.已经历初夜 = nv; delete t.私密资料.是否经历初夜; },
-  (nv) => `玩家将角色【${charName}】的「已经历初夜」修改为了“${nv ? '已经历' : '未经历'}”。`,
-  () => ({ toastMsg: `已更新 ${charName} 初夜状态` })
-);
 
 export const editCharPresence = (charName) => toggleCharBool(
   charName,
@@ -259,36 +255,6 @@ async function openGiftModal(charName, giftKey = '') {
 export const addCharGift = (charName) => openGiftModal(charName);
 export const manageCharGift = (charName, giftKey) => (charName && giftKey ? openGiftModal(charName, giftKey) : undefined);
 
-export const toggleCharPrivateModule = (charName) => toggleCharBool(
-  charName,
-  isBondChar,
-  (toBond) => ({
-    title: toBond ? '移入牵绊分组' : '移回同伴分组',
-    message: toBond ? `确定为【${charName}】开启私密档案并移入「牵绊」子页吗？` : `确定将【${charName}】移回「同伴」子页并移除私密与性爱档案吗？`,
-    confirmText: toBond ? '移入牵绊' : '移回同伴',
-    danger: !toBond,
-    beforeApply: () => markUserBondEdit(),
-  }),
-  (t, toBond) => {
-    if (!toBond) { t.归属 = '同伴'; delete t.私密资料; delete t.性爱状态; }
-    else { t.归属 = '牵绊'; if (!t.性爱状态) t.性爱状态 = DEFAULT_SEX(); if (!t.私密资料) t.私密资料 = DEFAULT_PRIV(); }
-  },
-  (toBond) => (toBond ? `玩家已将角色【${charName}】划入「牵绊」分组。` : `玩家已将角色【${charName}】划回「同伴」分组。`),
-  (toBond) => ({
-    toastMsg: toBond ? `已将 ${charName} 移入牵绊` : `已将 ${charName} 移回同伴`,
-    beforeRerender: () => { state.charSubTabUserPicked = true; state.charSubTab = toBond ? 'bond' : 'companion'; state.currentActiveChar = charName; },
-  })
-);
-
-export const toggleCharSexStatus = (charName) => toggleCharBool(
-  charName,
-  (c) => String(c.性爱状态?.是否正在性爱) === 'true',
-  (nv) => ({ title: '切换性爱状态', message: `确定将【${charName}】的性爱状态切换为「${nv ? '性爱中' : '正常'}」吗？`, confirmText: nv ? '设为性爱中' : '设为正常' }),
-  (t, nv) => { if (!t.性爱状态) t.性爱状态 = DEFAULT_SEX(); t.性爱状态.是否正在性爱 = nv; },
-  (nv) => (nv ? `【系统指令】玩家已将【${charName}】判定为进入性爱状态。` : `【系统指令】玩家已将【${charName}】判定为脱离性爱状态。`),
-  () => ({ toastMsg: `${charName} 性爱状态已更新` })
-);
-
 export async function editCharItem(charName) {
   const out = await openCharForm(charName, (c) => ({
     title: '编辑携带物品',
@@ -298,33 +264,6 @@ export async function editCharItem(charName) {
   if (!out) return;
   const next = out.values.val.trim();
   await mutateChar(charName, (target) => { target.携带物品 = next; }, `玩家手动修改了【${charName}】的携带物品为：“${next}”。`, { toastMsg: `${charName} 携带物品已更新` });
-}
-
-export async function editCharSecret(charName, _field) {
-  const out = await openCharForm(charName, (c) => {
-    const priv = c.私密资料 || DEFAULT_PRIV();
-    return {
-      title: '编辑私密档案',
-      subtitle: charSub(charName),
-      fields: [
-        { name: '已经历初夜', label: '已经历初夜', type: 'toggle', value: String(priv.已经历初夜 ?? priv.是否经历初夜) === 'true', onLabel: '已经历', offLabel: '未经历' },
-        { name: '性爱经验', label: '性爱经验', type: 'textarea', rows: 2, value: String(priv.性爱经验 || ''), placeholder: '没有可填“无”' },
-        { name: '持久痕迹', label: '持久痕迹', type: 'textarea', rows: 2, value: String(priv.持久痕迹 || ''), placeholder: '没有可填“无”' },
-      ],
-    };
-  });
-  if (!out) return;
-  const nextFirst = Boolean(out.values.已经历初夜), nextExp = out.values.性爱经验.trim() || '无', nextMark = out.values.持久痕迹.trim() || '无';
-  await mutateChar(
-    charName,
-    (target) => {
-      if (!target.私密资料) target.私密资料 = DEFAULT_PRIV();
-      Object.assign(target.私密资料, { 已经历初夜: nextFirst, 性爱经验: nextExp, 持久痕迹: nextMark });
-      delete target.私密资料.是否经历初夜;
-    },
-    `玩家手动更新了【${charName}】的私密档案（初夜：${nextFirst ? '已经历' : '未经历'}，经验：${nextExp}，痕迹：${nextMark}）。`,
-    { toastMsg: `${charName} 私密档案已更新` }
-  );
 }
 
 export const resetCharacter = (charName) => runCharConfirm(
@@ -354,43 +293,3 @@ export const deleteCharacter = (charName) => runCharConfirm(
   `【系统指令】玩家已从变量表中删除了角色【${charName}】的数据。`,
   { toastType: 'warning', toastMsg: `已删除角色 ${charName}`, beforeRerender: () => { if (state.currentActiveChar === charName) state.currentActiveChar = null; } }
 );
-
-export async function editLog(charName, index) {
-  const c = await getCharOrNull(charName);
-  const oldLog = c?.私密资料?.性爱日志?.[index];
-  if (!oldLog) return;
-  const res = await openFormModal({
-    title: '编辑性爱日志',
-    subtitle: `${charName} · 第 ${index + 1} 条 · ${injTip()}`,
-    dangerAction: '删除日志',
-    fields: [
-      { name: '时间', label: '时间', type: 'text', required: true, value: String(oldLog.时间 || '') },
-      { name: '内容', label: '内容', type: 'textarea', rows: 3, required: true, value: String(oldLog.内容 || '') },
-      { name: '结果', label: '结果', type: 'textarea', rows: 2, value: String(oldLog.结果 || '') },
-    ],
-  });
-  if (!res) return;
-  if (res.action === 'danger') { await deleteLog(charName, index); return; }
-  if (res.action !== 'submit') return;
-
-  const nextLog = { 时间: res.values.时间.trim(), 内容: res.values.内容.trim(), 结果: res.values.结果.trim() };
-  await mutateChar(
-    charName,
-    (target) => { const logs = target.私密资料?.性爱日志; if (!logs || !logs[index]) return false; logs[index] = nextLog; },
-    `玩家修改了角色【${charName}】的第 ${index + 1} 条性爱日志（时间：${nextLog.时间}，内容：${nextLog.内容}，结果：${nextLog.结果}）。`,
-    { toastMsg: '日志已修改' }
-  );
-}
-
-export async function deleteLog(charName, index) {
-  const c = await getCharOrNull(charName);
-  if (!c?.私密资料?.性爱日志?.[index]) return;
-  let removed = null;
-  await runCharConfirm(
-    charName,
-    { title: '删除性爱日志', message: `确定要删除【${charName}】的这条性爱日志吗？`, confirmText: '删除', danger: true },
-    (target) => { const logs = target.私密资料?.性爱日志; if (!logs || !logs[index]) return false; removed = logs.splice(index, 1)[0]; },
-    () => (removed ? `玩家删除了角色【${charName}】的一条性爱日志（原时间：${removed.时间 || '未知'}，内容：${removed.内容 || ''}）。` : ''),
-    { toastMsg: '日志已删除' }
-  );
-}

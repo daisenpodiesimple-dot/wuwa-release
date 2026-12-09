@@ -63,6 +63,7 @@ function resolveAuthorAvatarHtml(authorKey, clickable = false) {
     imgClass: 'fx-avatar-img', fallbackClass: 'fx-mom-avatar-fallback',
     title: canOpen ? `查看 ${name} 的资料` : '',
     attrs: canOpen ? { 'data-mom-open-chat': authorKey } : null,
+    lazy: true,
   });
 }
 
@@ -91,7 +92,7 @@ export function buildPlayerPhotoHtml(post) {
   const capHtml = post.imageCaption ? `<div class="fx-photo-cap-overlay">${escHtml(post.imageCaption)}</div>` : '';
   return (
     `<div class="fx-photo-box" data-mom-open-lightbox="${escHtml(post.id)}" data-mom-caption="${escHtml(post.imageCaption || '')}">` +
-      `<img class="fx-photo-img" data-mom-media-id="${escHtml(post.imageId)}" src="" alt="动态配图">${placeBadgeHtml}${capHtml}` +
+      `<img class="fx-photo-img" data-mom-media-id="${escHtml(post.imageId)}" src="" alt="动态配图" loading="lazy" decoding="async">${placeBadgeHtml}${capHtml}` +
     `</div>`
   );
 }
@@ -198,6 +199,65 @@ export function buildMainlineSyncChipHtml({ syncOn, isSynced, excluded, idAttrNa
   return `<button type="button" class="fx-mom-sync-chip is-unlinked" disabled title="当前未同步正文">未同步正文</button>`;
 }
 
+function buildMomentCardHtml(post, ctx) {
+  const { syncOn, syncedSet, nowParsed, friends, activeReplyPostId, activeReplyTarget, activeReplyCommentId } = ctx;
+  const isPlayerPost = post.author === MOMENTS_PLAYER_TOKEN;
+  const playerLiked = (Array.isArray(post.likes) ? post.likes : []).includes(MOMENTS_PLAYER_TOKEN);
+  const relTime = formatRelativeMomentTime(post.time, nowParsed);
+  const isBusyReact = isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === post.id);
+  const canReact = (post.audience || []).some((k) => friends.includes(k)) || (!isPlayerPost && friends.includes(post.author));
+  const photoHtml = post.imageId ? buildPlayerPhotoHtml(post) : post.scene ? buildScenePhotoHtml(post) : '';
+  const placeHtml = post.place && !post.scene && !post.imageId ? `<div class="fx-mom-place"><i class="fa-solid fa-location-dot"></i><span>${escHtml(post.place)}</span></div>` : '';
+  const syncChipHtml = buildMainlineSyncChipHtml({
+    syncOn, isSynced: syncOn && syncedSet.has(post.id), excluded: Boolean(post.excludeFromMainline),
+    actionAttrName: 'data-mom-action', idAttrName: 'data-post-id', actionTargetId: post.id, itemLabel: '这条动态',
+  });
+  const delBtnHtml = isPlayerPost
+    ? `<button type="button" class="fx-mom-del-link" data-mom-action="delete" data-post-id="${escHtml(post.id)}">删除</button>`
+    : `<button type="button" class="fx-mom-del-link is-icon-only" data-mom-action="delete" data-post-id="${escHtml(post.id)}" title="删除这条动态"><i class="fa-regular fa-trash-can"></i></button>`;
+  const isReplyOpen = activeReplyPostId === post.id;
+  const reactBtnHtml = canReact
+    ? `<button type="button" class="fx-mom-act-btn${isBusyReact ? ' is-busy' : ''}" data-mom-action="react" data-post-id="${escHtml(post.id)}"${isBusyReact ? ' disabled' : ''} title="看看好友有没有新点赞或回复"><i class="${isBusyReact ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-comment-dots'}"></i><span>${isBusyReact ? '等待回应...' : '等回应'}</span></button>`
+    : '';
+
+  return (
+    `<article class="fx-mom-card" data-post-id="${escHtml(post.id)}">` +
+      resolveAuthorAvatarHtml(post.author, true) +
+      `<div class="fx-mom-body">` +
+        `<div class="fx-mom-head-row"><div class="fx-mom-author">${buildActorLinkHtml(post.author)}</div><div class="fx-mom-head-sync">${syncChipHtml}</div></div>` +
+        (post.text ? `<div class="fx-mom-text">${renderTextWithEmojis(post.text, false)}</div>` : '') +
+        `${photoHtml}${placeHtml}` +
+        `<div class="fx-mom-footer"><div class="fx-mom-meta-left"><span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>${delBtnHtml}</div>` +
+          `<div class="fx-mom-actions"><button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button><button type="button" class="fx-mom-act-btn${isReplyOpen ? ' is-active' : ''}" data-mom-action="comment" data-post-id="${escHtml(post.id)}"><i class="fa-regular fa-comment"></i><span>评论</span></button>${reactBtnHtml}</div></div>` +
+        `<div class="fx-mom-reply-wrap${isReplyOpen ? ' is-open' : ''}" data-reply-wrap="${escHtml(post.id)}"><div class="fx-mom-reply-inner">${isReplyOpen ? buildReplyDrawerInnerHtml(post.id, activeReplyTarget) : ''}</div></div>` +
+        `<div class="fx-mom-interact-slot" data-interact-slot="${escHtml(post.id)}">${buildInteractBoxHtml(post, isReplyOpen ? activeReplyCommentId : '')}</div>` +
+      `</div>` +
+    `</article>`
+  );
+}
+
+export function buildMomentsSliceHtml(plan, startIdx = 0, endIdx = getMomentsPageLimit(), {
+  activeReplyPostId = '', activeReplyTarget = '', activeReplyCommentId = '', includePager = true,
+} = {}) {
+  const allPosts = plan.posts || [];
+  const posts = allPosts.slice(startIdx, endIdx);
+  const cfg = getMomentsConfig();
+  const ctx = {
+    syncOn: cfg.sync_to_mainline !== false,
+    syncedSet: plan.syncedPostIds || new Set(),
+    nowParsed: fxParseGameTime(getCurrentGameTime()),
+    friends: plan.friends || [],
+    activeReplyPostId,
+    activeReplyTarget,
+    activeReplyCommentId,
+  };
+  const htmlParts = posts.map((post) => buildMomentCardHtml(post, ctx));
+  if (includePager) {
+    htmlParts.push(renderPager({ shownCount: Math.min(endIdx, allPosts.length), totalCount: allPosts.length, pageSize: 10, action: 'load-more', actionAttr: 'data-mom-action' }));
+  }
+  return htmlParts.join('');
+}
+
 export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeReplyTarget = '', activeReplyCommentId = '', hasSearch = false } = {}) {
   const allPosts = plan.posts || [];
   if (allPosts.length === 0) {
@@ -207,50 +267,8 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
         : '发下来的日常会留在这里。解锁好友后，大家就能互相看到新动态。',
     });
   }
-
-  const posts = hasSearch ? allPosts : allPosts.slice(0, getMomentsPageLimit());
-  const cfg = getMomentsConfig();
-  const syncOn = cfg.sync_to_mainline !== false;
-  const syncedSet = plan.syncedPostIds || new Set();
-  const nowParsed = fxParseGameTime(getCurrentGameTime());
-  const htmlParts = posts.map((post) => {
-    const isPlayerPost = post.author === MOMENTS_PLAYER_TOKEN;
-    const playerLiked = (Array.isArray(post.likes) ? post.likes : []).includes(MOMENTS_PLAYER_TOKEN);
-    const relTime = formatRelativeMomentTime(post.time, nowParsed);
-    const isBusyReact = isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === post.id);
-    const canReact = (post.audience || []).some((k) => plan.friends.includes(k)) || (!isPlayerPost && plan.friends.includes(post.author));
-    const photoHtml = post.imageId ? buildPlayerPhotoHtml(post) : post.scene ? buildScenePhotoHtml(post) : '';
-    const placeHtml = post.place && !post.scene && !post.imageId ? `<div class="fx-mom-place"><i class="fa-solid fa-location-dot"></i><span>${escHtml(post.place)}</span></div>` : '';
-    const syncChipHtml = buildMainlineSyncChipHtml({
-      syncOn, isSynced: syncOn && syncedSet.has(post.id), excluded: Boolean(post.excludeFromMainline),
-      actionAttrName: 'data-mom-action', idAttrName: 'data-post-id', actionTargetId: post.id, itemLabel: '这条动态',
-    });
-    const delBtnHtml = isPlayerPost
-      ? `<button type="button" class="fx-mom-del-link" data-mom-action="delete" data-post-id="${escHtml(post.id)}">删除</button>`
-      : `<button type="button" class="fx-mom-del-link is-icon-only" data-mom-action="delete" data-post-id="${escHtml(post.id)}" title="删除这条动态"><i class="fa-regular fa-trash-can"></i></button>`;
-    const isReplyOpen = activeReplyPostId === post.id;
-    const reactBtnHtml = canReact
-      ? `<button type="button" class="fx-mom-act-btn${isBusyReact ? ' is-busy' : ''}" data-mom-action="react" data-post-id="${escHtml(post.id)}"${isBusyReact ? ' disabled' : ''} title="看看好友有没有新点赞或回复"><i class="${isBusyReact ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-comment-dots'}"></i><span>${isBusyReact ? '等待回应...' : '等回应'}</span></button>`
-      : '';
-
-    return (
-      `<article class="fx-mom-card" data-post-id="${escHtml(post.id)}">` +
-        resolveAuthorAvatarHtml(post.author, true) +
-        `<div class="fx-mom-body">` +
-          `<div class="fx-mom-head-row"><div class="fx-mom-author">${buildActorLinkHtml(post.author)}</div><div class="fx-mom-head-sync">${syncChipHtml}</div></div>` +
-          (post.text ? `<div class="fx-mom-text">${renderTextWithEmojis(post.text, false)}</div>` : '') +
-          `${photoHtml}${placeHtml}` +
-          `<div class="fx-mom-footer"><div class="fx-mom-meta-left"><span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>${delBtnHtml}</div>` +
-            `<div class="fx-mom-actions"><button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button><button type="button" class="fx-mom-act-btn${isReplyOpen ? ' is-active' : ''}" data-mom-action="comment" data-post-id="${escHtml(post.id)}"><i class="fa-regular fa-comment"></i><span>评论</span></button>${reactBtnHtml}</div></div>` +
-          `<div class="fx-mom-reply-wrap${isReplyOpen ? ' is-open' : ''}" data-reply-wrap="${escHtml(post.id)}"><div class="fx-mom-reply-inner">${isReplyOpen ? buildReplyDrawerInnerHtml(post.id, activeReplyTarget) : ''}</div></div>` +
-          `<div class="fx-mom-interact-slot" data-interact-slot="${escHtml(post.id)}">${buildInteractBoxHtml(post, isReplyOpen ? activeReplyCommentId : '')}</div>` +
-        `</div>` +
-      `</article>`
-    );
-  });
-
-  if (!hasSearch) htmlParts.push(renderPager({ shownCount: posts.length, totalCount: allPosts.length, pageSize: 10, action: 'load-more', actionAttr: 'data-mom-action' }));
-  return htmlParts.join('');
+  const endIdx = hasSearch ? allPosts.length : getMomentsPageLimit();
+  return buildMomentsSliceHtml(plan, 0, endIdx, { activeReplyPostId, activeReplyTarget, activeReplyCommentId, includePager: !hasSearch });
 }
 
 export function buildDigestModalContent() {
@@ -282,7 +300,7 @@ export function buildNotifModalHtml() {
     const actionTxt = n.kind === 'like' ? '赞了你的动态' : `评论：${n.text || ''}`;
     return (
       `<div class="fx-mom-notif-row" data-jump-post="${escHtml(n.postId)}">` +
-        `<img src="${escHtml(av)}" alt="${escHtml(actorName)}">` +
+        `<img src="${escHtml(av)}" alt="${escHtml(actorName)}" loading="lazy" decoding="async">` +
         `<div class="fx-mom-notif-main"><div><span class="fx-mom-c-name">${escHtml(actorName)}</span> ${escHtml(actionTxt)}</div><div class="fx-mom-notif-sub">${escHtml(n.postPreview || '')} · ${escHtml(n.time || '')}</div></div>` +
       `</div>`
     );

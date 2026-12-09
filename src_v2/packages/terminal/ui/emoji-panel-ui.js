@@ -10,14 +10,8 @@ import { uiState } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { fxNormalizeEmojiName } from '../core/image-cache.js';
 import {
-  getFxEmojiMap,
-  fxGetFavoriteEmojis,
-  fxToggleFavoriteEmoji,
-  fxGetManualEmojiGroups,
-  fxSyncEmojiMap,
-  fxGetActiveEmojiGroups,
-  fxLazyCacheQueue,
-  fxRecordRecentEmoji,
+  getFxEmojiMap, fxGetFavoriteEmojis, fxToggleFavoriteEmoji, fxGetManualEmojiGroups,
+  fxSyncEmojiMap, fxGetActiveEmojiGroups, fxLazyCacheQueue, fxRecordRecentEmoji,
 } from '../core/emoji-system.js';
 import { buildEmojiSearchResults, fxConfirmForceUnlockEmojiGroup, renderEmojiManagerBody } from './emoji-mgr-ui.js';
 import { bindHorizontalDragScroll } from './kit/gestures.js';
@@ -25,22 +19,16 @@ import { showToast } from './kit/toast.js';
 import { insertInlineTextAtCaret } from './composer-draft.js';
 import { positionAnchoredEmojiPanel, startEmojiAnchorTracker, stopEmojiAnchorTracker } from './kit/emoji-anchor.js';
 import {
-  buildEmojiPanelShellHtml,
-  buildEmojiTabsAndChipsHtml,
-  hideEmojiPreview,
-  syncEmojiControls,
-  resolveEmojiViewData,
-  createEmojiCardEl,
-  bindEmojiGridHoverAndClicks,
+  buildEmojiPanelShellHtml, buildEmojiTabsAndChipsHtml, hideEmojiPreview, syncEmojiControls,
+  resolveEmojiViewData, createEmojiCardEl, bindEmojiGridHoverAndClicks,
 } from './emoji-panel-render.js';
 
-let customEmojiCtx = null;
-let lastEmojiAnchorEl = null;
-let panelShellStore = null;
-let mgrBodyStore = null;
-let activeChatKey = '';
-let pendingBatchHandle = null;
-let searchFocusTimer = null;
+let customEmojiCtx = null, lastEmojiAnchorEl = null, panelShellStore = null, mgrBodyStore = null;
+let activeChatKey = '', pendingBatchHandle = null, searchFocusTimer = null, searchDebounceTimer = null;
+
+function clearSearchDebounce() {
+  if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+}
 
 function cancelScheduledBatch() {
   if (!pendingBatchHandle) return;
@@ -52,25 +40,18 @@ function cancelScheduledBatch() {
 
 function disposeEmojiPanelRuntime() {
   cancelScheduledBatch();
+  clearSearchDebounce();
   if (searchFocusTimer) { clearTimeout(searchFocusTimer); searchFocusTimer = null; }
-  mgrBodyStore?.dispose();
-  mgrBodyStore = null;
-  panelShellStore?.dispose();
-  panelShellStore = null;
-  stopEmojiAnchorTracker();
-  lastEmojiAnchorEl = null;
-  customEmojiCtx = null;
+  mgrBodyStore?.dispose(); mgrBodyStore = null;
+  panelShellStore?.dispose(); panelShellStore = null;
+  stopEmojiAnchorTracker(); lastEmojiAnchorEl = null; customEmojiCtx = null;
 }
 
 function resetEmojiPanelSession() {
+  clearSearchDebounce();
   if (searchFocusTimer) { clearTimeout(searchFocusTimer); searchFocusTimer = null; }
-  mgrBodyStore?.dispose();
-  mgrBodyStore = null;
-  uiState.activeEmojiTabId = null;
-  uiState.emojiManageMode = false;
-  uiState.emojiSearchOpen = false;
-  uiState.emojiSearchQuery = '';
-  uiState.emojiTabsExpanded = false;
+  mgrBodyStore?.dispose(); mgrBodyStore = null;
+  Object.assign(uiState, { activeEmojiTabId: null, emojiManageMode: false, emojiSearchOpen: false, emojiSearchQuery: '', emojiTabsExpanded: false });
   fxRestoreEmojiPanelToChat();
 }
 
@@ -83,35 +64,33 @@ export function fxSetEmojiPickerContext(ctx) {
   customEmojiCtx = ctx || null;
 }
 
-export function fxCloseEmojiPanel(immediate = false) {
+export function fxCloseEmojiPanel() {
   const p$ = getJQ();
   cancelScheduledBatch();
+  clearSearchDebounce();
   lastEmojiAnchorEl = null;
   stopEmojiAnchorTracker();
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
   if (!$ep.length || !$ep.is(':visible')) return;
-  $ep.stop(true, true);
-  if (immediate) $ep.hide();
-  else $ep.fadeOut(130);
+  $ep.removeClass('is-open is-closing').hide();
 }
 
 export function fxRestoreEmojiPanelToChat() {
   const p$ = getJQ();
   cancelScheduledBatch();
+  clearSearchDebounce();
   customEmojiCtx = null;
   lastEmojiAnchorEl = null;
   stopEmojiAnchorTracker();
   if (!p$) return;
   const $ep = p$('#fx-emoji-panel');
-  if ($ep.length) $ep.removeClass('is-moments-picker is-simple-picker is-below').stop(true, true).hide();
+  if ($ep.length) $ep.removeClass('is-open is-closing is-moments-picker is-simple-picker is-below').hide();
 }
 
 export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   ensureEmojiPanelResetRegistered();
-  const p$ = getJQ();
-  const $ep = p$?.('#fx-emoji-panel');
-  const $host = p$?.('#fx-main-panel');
+  const p$ = getJQ(), $ep = p$?.('#fx-emoji-panel'), $host = p$?.('#fx-main-panel');
   if (!$ep?.length || !$host?.length) return false;
   if ($ep.is(':visible') && triggerEl && lastEmojiAnchorEl === triggerEl) { fxCloseEmojiPanel(false); return false; }
   if ($ep.parent()[0] !== $host[0]) $ep.appendTo($host);
@@ -120,7 +99,7 @@ export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
 
   $ep.css({ display: 'flex', visibility: 'hidden', left: '8px', top: '8px', bottom: 'auto', right: 'auto' });
   positionAnchoredEmojiPanel(triggerEl);
-  $ep.css('visibility', '').hide().fadeIn(140);
+  $ep.css('visibility', '').addClass('is-open');
   startEmojiAnchorTracker(triggerEl, () => fxCloseEmojiPanel(true));
   return true;
 }
@@ -163,7 +142,9 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
   panelShellStore?.dispose();
   const shellStore = new DisposableStore();
   panelShellStore = shellStore;
+  clearSearchDebounce();
   if (searchFocusTimer) { clearTimeout(searchFocusTimer); searchFocusTimer = null; }
+  shellStore.add(clearSearchDebounce);
 
   $panel.attr('data-tabs-sig', tabsSignature).html(buildEmojiPanelShellHtml((fxEmojiMap && fxEmojiMap.version) || '-'));
   $panel.find('#fx-emoji-search-clear').hide();
@@ -178,12 +159,11 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
   populateTabsBar($tabs, activeList);
 
   const selectGroupTab = (gid) => {
-    uiState.emojiManageMode = false;
-    uiState.emojiTabsExpanded = false;
+    clearSearchDebounce();
+    uiState.emojiManageMode = false; uiState.emojiTabsExpanded = false;
     if (uiState.emojiSearchOpen && uiState.emojiSearchQuery) {
       uiState.emojiSearchQuery = '';
-      $panel.find('#fx-emoji-search-input').val('');
-      $panel.find('#fx-emoji-search-clear').hide();
+      $panel.find('#fx-emoji-search-input').val(''); $panel.find('#fx-emoji-search-clear').hide();
     }
     uiState.activeEmojiTabId = gid;
     fxRenderEmojiPanel(activeChatKey, false);
@@ -205,7 +185,7 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
       if (chipBtn) { ev.stopPropagation(); const gid = chipBtn.getAttribute('data-gid'); if (gid) selectGroupTab(gid); return; }
       if (target.closest('#fx-emoji-refresh-btn')) { ev.stopPropagation(); fxSyncEmojiMap(true); return; }
       if (target.closest('#fx-emoji-search-btn')) {
-        ev.stopPropagation();
+        ev.stopPropagation(); clearSearchDebounce();
         uiState.emojiManageMode = false; uiState.emojiTabsExpanded = false; uiState.emojiSearchOpen = !uiState.emojiSearchOpen;
         if (!uiState.emojiSearchOpen && uiState.emojiSearchQuery) {
           uiState.emojiSearchQuery = ''; $panel.find('#fx-emoji-search-input').val(''); $panel.find('#fx-emoji-search-clear').hide();
@@ -218,7 +198,7 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
         return;
       }
       if (target.closest('#fx-emoji-search-clear')) {
-        ev.stopPropagation();
+        ev.stopPropagation(); clearSearchDebounce();
         uiState.emojiSearchQuery = ''; $panel.find('#fx-emoji-search-input').val(''); $panel.find('#fx-emoji-search-clear').hide();
         fxRenderEmojiPanel(activeChatKey, false);
         try { $panel.find('#fx-emoji-search-input')[0]?.focus(); } catch { /* ignore */ }
@@ -240,8 +220,17 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
     const searchInpEl = $panel.find('#fx-emoji-search-input')[0];
     if (searchInpEl) {
       shellStore.listen(searchInpEl, 'input', () => {
+        const val = String(searchInpEl.value || '');
+        uiState.emojiSearchQuery = val.trim();
+        $panel.find('#fx-emoji-search-clear').toggle(Boolean(val));
+        clearSearchDebounce();
+        if (!uiState.emojiSearchQuery) { fxRenderEmojiPanel(activeChatKey, false); return; }
+        searchDebounceTimer = setTimeout(() => { searchDebounceTimer = null; fxRenderEmojiPanel(activeChatKey, false); }, 150);
+      });
+      shellStore.listen(searchInpEl, 'keydown', (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault(); clearSearchDebounce();
         uiState.emojiSearchQuery = String(searchInpEl.value || '').trim();
-        $panel.find('#fx-emoji-search-clear').toggle(Boolean(searchInpEl.value));
         fxRenderEmojiPanel(activeChatKey, false);
       });
     }
@@ -326,8 +315,18 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
       if (res.added) panelFavSet.add(fullKey); else panelFavSet.delete(fullKey);
       fxSyncChatEmojiFavButtons(fullKey, res.added);
       showToast(res.added ? `已收藏表情「${fullKey}」` : `已取消收藏「${fullKey}」`, res.added ? { type: 'success' } : {});
-      if (uiState.activeEmojiTabId === '__fav__' && !isSearching) { hideEmojiPreview($panel); fxRenderEmojiPanel(activeChatKey, false); }
-      else {
+      if (uiState.activeEmojiTabId === '__fav__' && !isSearching) {
+        hideEmojiPreview($panel);
+        if (!res.added) {
+          favBtn.closest('.fx-emoji-card')?.remove();
+          const rmIdx = viewData.items.findIndex((x) => x.fullKey === fullKey);
+          if (rmIdx >= 0) { viewData.items.splice(rmIdx, 1); if (rmIdx < offset) offset--; }
+          const lockedCnt = viewData.items.filter((x) => x.isLocked).length;
+          $panel.find('#fx-emoji-hdr-title').text(`收藏夹 (${viewData.items.length})`);
+          $panel.find('#fx-emoji-hdr-tag').text(lockedCnt > 0 ? `含 ${lockedCnt} 个未解锁` : '全局收藏');
+          if (viewData.items.length === 0) $grid.append(`<div class="fx-emoji-empty">${viewData.emptyText}</div>`);
+        } else fxRenderEmojiPanel(activeChatKey, false);
+      } else {
         favBtn.classList.toggle('is-fav', res.added);
         favBtn.title = res.added ? '取消收藏' : '加入收藏';
         favBtn.innerHTML = `<i class="${res.added ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;

@@ -114,3 +114,101 @@ export function bindLyricsResizeObserver(hw, stageEl, store, onResize) {
   ro.observe(stageEl);
   store.add(() => ro.disconnect());
 }
+
+/** 绑定 PC 鼠标左键按住拖滚歌词（带惯性滑行与防误触点击） */
+export function bindLyricsMouseDrag({ hw, stageEl, scrollEl, store, dragThresholdPx = 8, setScrollTopSilent, onDragStart, onDirection, onDragEnd }) {
+  if (!stageEl || !scrollEl || !store) return { stopMomentum: () => {} };
+  const { scheduleRaf, cancelRaf } = createRafHelpers(hw);
+  const winTarget = hw && typeof hw.addEventListener === 'function' ? hw : stageEl;
+  let [drag, momRafId] = [null, null];
+
+  const stopMomentum = () => {
+    if (momRafId !== null) { cancelRaf(momRafId); momRafId = null; }
+  };
+
+  const startMomentum = (initialVel) => {
+    stopMomentum();
+    let v = Math.max(-3.2, Math.min(3.2, initialVel));
+    let lastTs = null;
+    const step = (now) => {
+      momRafId = null;
+      const ts = Number.isFinite(now) ? now : Date.now();
+      const dt = lastTs === null ? 16 : Math.max(4, Math.min(40, ts - lastTs));
+      lastTs = ts;
+      const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+      const next = Math.max(0, Math.min(maxTop, scrollEl.scrollTop - v * dt));
+      setScrollTopSilent(next);
+      v *= Math.pow(0.92, dt / 16);
+      if (Math.abs(v) < 0.04 || (next <= 0 && v > 0) || (next >= maxTop && v < 0)) return;
+      momRafId = scheduleRaf(step);
+    };
+    momRafId = scheduleRaf(step);
+  };
+
+  const finishDrag = (e, canceled = false) => {
+    if (!drag) return;
+    const cur = drag;
+    drag = null;
+    scrollEl.classList.remove('is-dragging');
+    try { stageEl.releasePointerCapture?.(cur.id); } catch { /* ignore */ }
+    if (cur.active) {
+      const now = performance.now();
+      const vel = !canceled && now - cur.lastTs <= 80 ? cur.velY : 0;
+      onDragEnd?.(true);
+      if (Math.abs(vel) > 0.14) startMomentum(vel);
+    } else {
+      onDragEnd?.(false);
+    }
+  };
+
+  store.listen(stageEl, 'pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    stopMomentum();
+    drag = {
+      id: e.pointerId, startX: e.clientX, startY: e.clientY, lastY: e.clientY, lastTs: performance.now(),
+      startTop: scrollEl.scrollTop, active: false, velY: 0, dirAccum: 0,
+    };
+  });
+
+  const onMove = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dyTotal = e.clientY - drag.startY;
+    const dxTotal = e.clientX - drag.startX;
+    if (!drag.active) {
+      if (Math.abs(dyTotal) <= dragThresholdPx || Math.abs(dyTotal) < Math.abs(dxTotal) * 0.8) return;
+      drag.active = true;
+      scrollEl.classList.add('is-dragging');
+      try { stageEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+      onDragStart?.();
+    }
+    e.preventDefault?.();
+    const now = performance.now();
+    const stepY = e.clientY - drag.lastY;
+    const dt = now - drag.lastTs;
+    if (dt >= 4 || Math.abs(stepY) > 0.5) {
+      const instV = stepY / Math.max(8, dt);
+      drag.velY = (dt > 50 || instV * drag.velY < 0) ? instV : (drag.velY * 0.45 + instV * 0.55);
+      drag.lastY = e.clientY;
+      drag.lastTs = now;
+    }
+    if (stepY !== 0) {
+      if (drag.dirAccum * stepY < 0) drag.dirAccum = 0;
+      drag.dirAccum += stepY;
+    }
+    const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    setScrollTopSilent(Math.max(0, Math.min(maxTop, drag.startTop - dyTotal)));
+    if (Math.abs(drag.dirAccum) >= dragThresholdPx) {
+      onDirection?.(drag.dirAccum > 0 ? 'up' : 'down');
+    }
+  };
+
+  const onUp = (e) => { if (drag && e.pointerId === drag.id) finishDrag(e, e.type === 'pointercancel'); };
+  [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp]].forEach(([ev, fn]) => {
+    store.listen(stageEl, ev, fn);
+    if (winTarget && winTarget !== stageEl) store.listen(winTarget, ev, fn);
+  });
+  store.listen(stageEl, 'lostpointercapture', (e) => { if (drag && e.pointerId === drag.id) finishDrag(e, true); });
+  if (hw && typeof hw.addEventListener === 'function') store.listen(hw, 'blur', () => finishDrag(null, true));
+  store.add(() => { stopMomentum(); scrollEl.classList.remove('is-dragging'); });
+  return { stopMomentum };
+}

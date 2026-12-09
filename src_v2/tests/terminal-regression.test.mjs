@@ -216,7 +216,7 @@ test('全域架构守卫：零原生弹窗/core DOM/PVP/内联事件/@import/.tr
   assert.ok(importantTotal <= 480, `全终端 !important 总数 ${importantTotal} 超过上限 480`);
 });
 
-test('[P0-1] fxRenderEmojiPanel 非管理态默认渲染与搜索态渲染均正常触发 buildEmojiSearchResults 且无 ReferenceError', () => {
+test('[P0-1] fxRenderEmojiPanel 非管理态默认渲染与搜索态渲染均正常触发 buildEmojiSearchResults 且无 ReferenceError', async () => {
   const { doc, win, jq, El } = createRegressionDom();
   Object.assign(globalThis, { window: win, document: doc, $: jq });
   const panel = new El('div', { id: 'fx-main-panel' }, doc.body);
@@ -233,9 +233,28 @@ test('[P0-1] fxRenderEmojiPanel 非管理态默认渲染与搜索态渲染均正
   const searchInp = doc.getElementById('fx-emoji-search-input');
   searchInp.value = '庆祝';
   searchInp.dispatchEvent({ type: 'input' });
+  assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^咕咕河豚/);
+  await new Promise((r) => setTimeout(r, 180));
   assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^搜索结果 \(\d+\)/);
   const hitCards = doc.querySelectorAll('#fx-emoji-body .fx-emoji-card');
-  assert.ok(hitCards.length >= 1 && hitCards.some((c) => String(c.dataset.emojiFullKey || '').includes('庆祝')));
+  assert.ok(hitCards.length >= 1 && hitCards.every((c) => String(c.dataset.emojiFullKey || '').includes('庆祝')));
+
+  searchInp.value = '';
+  searchInp.dispatchEvent({ type: 'input' });
+  assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^咕咕河豚/);
+  assert.ok(doc.querySelectorAll('#fx-emoji-body .fx-emoji-card').length > 0);
+
+  searchInp.value = '冒泡';
+  searchInp.dispatchEvent({ type: 'input' });
+  assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^咕咕河豚/);
+  searchInp.dispatchEvent({ type: 'keydown', key: 'Enter' });
+  assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^搜索结果 \(\d+\)/);
+  const enterHits = doc.querySelectorAll('#fx-emoji-body .fx-emoji-card');
+  assert.ok(enterHits.length >= 1 && enterHits.every((c) => String(c.dataset.emojiFullKey || '').includes('冒泡')));
+
+  doc.getElementById('fx-emoji-search-clear').dispatchEvent({ type: 'click' });
+  assert.equal(searchInp.value, '');
+  assert.match(doc.getElementById('fx-emoji-hdr-title').textContent, /^咕咕河豚/);
 });
 
 test('[P1-4] 聊天输入侧各调用点派发原生 input 事件可触发原生 addEventListener 监听', () => {

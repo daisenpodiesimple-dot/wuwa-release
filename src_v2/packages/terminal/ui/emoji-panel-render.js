@@ -20,7 +20,7 @@ export const EMOJI_LOCK_SVG =
 
 export function buildEmojiPanelShellHtml(emojiVersion = '-') {
   return (
-    `<div id="fx-emoji-preview" class="fx-emoji-preview"><img src="" alt=""><div class="fx-emoji-preview-name"></div></div>` +
+    `<div id="fx-emoji-preview" class="fx-emoji-preview"><img src="" alt="" decoding="async"><div class="fx-emoji-preview-name"></div></div>` +
     `<div class="fx-emoji-inner">` +
       `<div class="fx-emoji-header">` +
         `<span id="fx-emoji-hdr-title"></span>` +

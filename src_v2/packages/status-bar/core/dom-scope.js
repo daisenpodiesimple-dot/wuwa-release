@@ -4,6 +4,8 @@
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
+import { getHostDoc, resolveTavernFn } from '../../../shared/bridge/tavern-api.js';
+import { hostRaf, hostCancelRaf } from '../../../shared/bridge/lifecycle.js';
 
 /** @type {ShadowRoot | HTMLElement | null} */
 let activeShadowRoot = null;
@@ -102,36 +104,4 @@ export function getUserName() {
   return '漂泊者';
 }
 
-/**
- * 安全获取宿主 Document（用于 #send_textarea 注入等宿主交互）
- * @returns {Document | null}
- */
-export function getHostDocument() {
-  try {
-    const hostWin = getHostWindow();
-    if (hostWin && hostWin.document) return hostWin.document;
-  } catch {
-    // ignore
-  }
-  return typeof document !== 'undefined' ? document : null;
-}
-
-/**
- * 解析 TavernHelper 全局 API 函数（优先脚本沙盒全局，回退宿主窗口及 TavernHelper 对象）
- * @param {string} fnName
- * @returns {Function | null}
- */
-export function resolveApiFn(fnName) {
-  try {
-    if (typeof globalThis[fnName] === 'function') return globalThis[fnName];
-    const hw = getHostWindow();
-    if (hw && typeof hw[fnName] === 'function') return hw[fnName];
-    const th = globalThis.TavernHelper || hw?.TavernHelper;
-    if (th && typeof th[fnName] === 'function') return th[fnName].bind(th);
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-// 原生弹窗桥接（hostConfirm / hostPrompt / hostAlert）已移除，统一使用 ../ui/edit-modal.js 与 toast
+export { getHostDoc as getHostDocument, resolveTavernFn as resolveApiFn, hostRaf, hostCancelRaf };

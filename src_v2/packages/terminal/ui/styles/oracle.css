@@ -17,41 +17,7 @@
   --fx-ora-muted: #94a3b8;
 }
 
-.fx-discover-oracle-ico {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: #7c5dfa;
-}
-#fx-main-panel[data-theme="dark"] .fx-discover-oracle-ico {
-  color: #9b82ff;
-}
-.fx-ora-me-ico {
-  color: #a855f7;
-}
-#fx-main-panel[data-theme="dark"] .fx-ora-me-ico {
-  color: #c084fc;
-}
-.fx-ora-mono-svg {
-  width: 22px;
-  height: 22px;
-  display: block;
-}
-.fx-ora-mono-svg.is-me {
-  width: 20px;
-  height: 20px;
-}
-.fx-ora-red-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ef4444;
-  margin-right: 6px;
-  flex-shrink: 0;
-}
+/* 发现页与功能设置入口图标样式已上提至核心表 me-tab.css */
 
 #fx-view-oracle {
   display: none;
@@ -74,6 +40,8 @@
   flex-shrink: 0;
 }
 .fx-ora-chapter {
+  flex: 1;
+  min-width: 0;
   font-size: calc(13px * var(--fx-font-scale, 1));
   font-weight: 700;
   overflow: hidden;
@@ -116,6 +84,8 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  contain: layout style;
   padding: 14px 15px 22px;
   display: flex;
   flex-direction: column;
@@ -200,6 +170,7 @@
   background: var(--fx-ora-sub);
   border: 1px solid var(--fx-ora-border);
   overflow-x: auto;
+  overscroll-behavior: contain;
   font-size: 0.9em;
   line-height: 1.45;
 }
@@ -216,10 +187,26 @@
   background: rgba(245, 158, 11, 0.12);
   color: var(--fx-warning, #d97706);
   font-size: calc(11.5px * var(--fx-font-scale, 1));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 #fx-main-panel[data-theme="dark"] .fx-ora-warn-box {
   color: #fbbf24;
   background: rgba(245, 158, 11, 0.18);
+}
+.fx-ora-warn-box.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: var(--fx-danger, #dc2626);
+}
+#fx-main-panel[data-theme="dark"] .fx-ora-warn-box.is-error {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fca5a5;
+}
+.fx-ora-patches > .fx-ora-warn-box:first-child {
+  margin-top: 0;
 }
 .fx-ora-patches {
   margin-top: 9px;
@@ -254,7 +241,7 @@
 .fx-ora-act-btn.is-fill { background: var(--fx-ora-accent); color: #ffffff; border-color: var(--fx-ora-accent); }
 .fx-ora-act-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.fx-ora-quick-bar { display: flex; gap: 6px; padding: 6px 12px 4px; overflow-x: auto; flex-shrink: 0; }
+.fx-ora-quick-bar { display: flex; gap: 6px; padding: 6px 12px 4px; overflow-x: auto; overscroll-behavior: contain; contain: layout style; flex-shrink: 0; }
 .fx-ora-qbtn {
   flex-shrink: 0; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--fx-ora-border);
   background: var(--fx-ora-card); color: var(--fx-ora-text); font-size: calc(11.5px * var(--fx-font-scale, 1)); cursor: pointer;
@@ -276,12 +263,14 @@
 }
 .fx-ora-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.fx-ora-sheet-body { display: flex; flex-direction: column; gap: 10px; }
+#fx-ora-chapters-sheet .fx-sheet-hdr { flex-shrink: 0; }
+#fx-ora-chapters-sheet .fx-sheet-body { display: flex; flex-direction: column; overflow: hidden; }
+.fx-ora-sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .fx-ora-sel {
   padding: 4px 8px; border-radius: 7px; border: 1px solid var(--fx-ora-border);
   background: var(--fx-ora-sub); color: var(--fx-ora-text); font-size: calc(12px * var(--fx-font-scale, 1));
 }
-.fx-ora-sheet-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.fx-ora-sheet-foot { flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
 .fx-ora-danger-btn {
   padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.35);
   background: rgba(239, 68, 68, 0.1); color: var(--fx-danger, #ef4444); cursor: pointer; font-size: calc(12px * var(--fx-font-scale, 1));
@@ -294,9 +283,30 @@
   font-size: calc(12px * var(--fx-font-scale, 1)); resize: vertical; outline: none;
 }
 
-.fx-ora-ch-tip { font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-ora-muted); line-height: 1.5; }
-.fx-ora-ch-list { max-height: 48vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.fx-ora-ch-group-title { font-size: calc(11.5px * var(--fx-font-scale, 1)); font-weight: 700; color: var(--fx-ora-accent); margin-bottom: 4px; }
+.fx-ora-ch-tip { flex-shrink: 0; font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-ora-muted); line-height: 1.5; }
+.fx-ora-ch-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; contain: layout style; display: flex; flex-direction: column; gap: 8px; }
+.fx-ora-ch-group { display: flex; flex-direction: column; gap: 5px; }
+.fx-ora-ch-sec-hdr {
+  font-size: calc(11px * var(--fx-font-scale, 1)); font-weight: 700; color: var(--fx-ora-muted);
+  padding: 4px 2px 2px; border-bottom: 1px solid var(--fx-ora-border); margin-top: 4px;
+}
+.fx-ora-ch-sec-hdr:first-child { margin-top: 0; }
+.fx-ora-ch-group-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: calc(11.5px * var(--fx-font-scale, 1)); font-weight: 700; color: var(--fx-ora-accent);
+}
+.fx-ora-ch-group-title.is-side { color: var(--fx-ora-text); min-width: 0; }
+.fx-ora-ch-group-title.is-side > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-ora-ch-badge {
+  font-size: calc(10px * var(--fx-font-scale, 1)); font-weight: 600; padding: 1px 6px; border-radius: 999px;
+  background: rgba(108, 92, 231, 0.12); color: var(--fx-ora-accent); flex-shrink: 0;
+}
+.fx-ora-ch-badge.is-active { background: rgba(108, 92, 231, 0.14); color: #5b4bc4; }
+.fx-ora-ch-badge.is-done { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.fx-ora-ch-badge.is-unlocked { background: rgba(14, 165, 233, 0.13); color: #0284c7; }
+#fx-main-panel[data-theme="dark"] .fx-ora-ch-badge.is-active { background: rgba(139, 124, 248, 0.22); color: #c4b5fd; }
+#fx-main-panel[data-theme="dark"] .fx-ora-ch-badge.is-done { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+#fx-main-panel[data-theme="dark"] .fx-ora-ch-badge.is-unlocked { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
 .fx-ora-ch-item {
   display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 8px;
   background: var(--fx-ora-sub); border: 1px solid var(--fx-ora-border); font-size: calc(12px * var(--fx-font-scale, 1)); cursor: pointer;

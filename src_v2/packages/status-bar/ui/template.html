@@ -61,73 +61,9 @@
       <div class="char-portrait-empty" aria-hidden="true"></div>
 
       <div class="tide-viewport">
-        <div id="page-user" class="tab-page active">
-          <div id="sex-monitor" class="sex-monitor-box" style="display:none"></div>
-          <div class="grid-2-col">
-            <div class="data-block">
-              <div class="block-header">主角档案<span class="edit-hint">✏️ 支持点击虚线项更改</span></div>
-              <div class="row"><span class="label">主角性别</span><span id="u-gender" class="val">--</span></div>
-              <div class="row"><span class="label">是否漂泊者</span><span id="u-is-drifter" class="val">--</span></div>
-              <div class="row"><span class="label">身份设定</span><span id="u-id" class="val">--</span></div>
-              <div class="row"><span class="label">当前状态</span><span id="u-state" class="val">--</span></div>
-              <div class="row"><span class="label">性爱状态</span><span id="u-sex-status" class="val">--</span></div>
-              <div class="row"><span class="label">当前穿着</span><span id="u-wear" class="val">--</span></div>
-              <div class="row"><span class="label">NPC漂泊者</span><span id="u-npc" class="val">--</span></div>
-            </div>
-            <div class="data-block">
-              <div class="block-header">个人档案<span class="edit-hint">✏️ 非原著漂泊者时显示</span></div>
-              <div class="row"><span class="label">姓名</span><span id="u-pf-name" class="val">--</span></div>
-              <div class="row"><span class="label">身份</span><span id="u-pf-id" class="val">--</span></div>
-            </div>
-          </div>
-          <div class="data-block">
-            <div class="block-header">物品栏</div>
-            <div id="u-bag" class="tag-list"></div>
-          </div>
-          <div class="data-block">
-            <div class="block-header">人际关系网</div>
-            <div id="u-rel" class="tag-list"></div>
-          </div>
-        </div>
+        <div id="page-user" class="tab-page active"></div>
 
-        <div id="page-story" class="tab-page">
-          <div class="data-block">
-            <div class="block-header">
-              <span>命途航标</span>
-              <button type="button" class="reset-btn" data-action="open-plot-trail" data-view="current" title="打开漂泊行迹">打开漂泊行迹</button>
-            </div>
-            <div class="row"><span class="label">剧情版本</span><span id="s-ver" class="val hl">--</span></div>
-            <div class="row"><span class="label">后日谈</span><span id="s-post" class="val">--</span></div>
-            <div class="row"><span class="label">长期目标</span><span id="s-goal" class="val">--</span></div>
-            <div class="row"><span class="label">当前事件</span><span id="s-now" class="val">--</span></div>
-            <div class="row"><span class="label">当前节点</span><span id="s-node" class="val">--</span></div>
-            <div class="row"><span class="label">下一节点</span><span id="s-next-node" class="val">--</span></div>
-            <div class="row-divider"></div>
-            <div class="row"><span class="label">上一事件</span><span id="s-last-evt" class="val">--</span></div>
-            <div class="row"><span class="label">上一节点</span><span id="s-last-node" class="val">--</span></div>
-            <div class="row"><span class="label">终止条件</span><span id="s-end" class="val">--</span></div>
-          </div>
-          <div class="data-block">
-            <div class="block-header" style="display:flex;justify-content:space-between;align-items:baseline;">
-              <span>剧情触发器</span>
-              <div>
-                <span class="reset-btn" style="border:none;background:transparent;font-weight:normal;margin-right:4px;" data-action="add-trigger">➕添加</span>
-                <span class="reset-btn" style="border:none;background:transparent;font-weight:normal;" data-action="delete-all-triggers">🗑️一键清空</span>
-              </div>
-            </div>
-            <div id="s-trigs"></div>
-          </div>
-          <div class="data-block">
-            <div class="block-header" style="display:flex;justify-content:space-between;align-items:baseline;">
-              <span>暗线伏笔</span>
-              <div>
-                <span class="reset-btn" style="border:none;background:transparent;font-weight:normal;margin-right:4px;" data-action="add-foreshadow">➕添加</span>
-                <span class="reset-btn" style="border:none;background:transparent;font-weight:normal;" data-action="delete-all-foreshadows">🗑️一键清空</span>
-              </div>
-            </div>
-            <div id="s-fores"></div>
-          </div>
-        </div>
+        <div id="page-story" class="tab-page"></div>
 
         <div id="page-chars" class="tab-page">
           <div id="char-nav" class="char-scroll-nav"></div>
@@ -210,11 +146,11 @@
                   <div class="setting-row" style="flex-wrap:wrap;gap:6px;">
                     <div class="tag-pair-item">
                       <span class="sr-label" style="min-width:auto;flex:0 0 auto">起始标签</span>
-                      <input type="text" class="tag-input" id="tag-open-input" value="<selection>" placeholder="<selection>" style="flex:1 1 80px;min-width:60px;">
+                      <input type="text" class="tag-input" id="tag-open-input" data-action="tag-open-input" value="<selection>" placeholder="<selection>" style="flex:1 1 80px;min-width:60px;">
                     </div>
                     <div class="tag-pair-item">
                       <span class="sr-label" style="min-width:auto;flex:0 0 auto">结束标签</span>
-                      <input type="text" class="tag-input" id="tag-close-input" value="</selection>" placeholder="</selection>" style="flex:1 1 80px;min-width:60px;">
+                      <input type="text" class="tag-input" id="tag-close-input" data-action="tag-close-input" value="</selection>" placeholder="</selection>" style="flex:1 1 80px;min-width:60px;">
                     </div>
                     <span class="mini-reset-btn" data-action="reset-tag-inputs" title="重置为默认 selection" style="flex:0 0 auto;">重置</span>
                   </div>
@@ -344,40 +280,4 @@
     </div>
     </div>
   </div>
-
-  <dialog id="profile-edit-overlay" class="pf-dialog" data-swipe-ignore="true">
-    <div class="pf-card">
-      <div class="pf-title"><b>编辑个人档案 · <span id="pf-mode">--</span></b><button type="button" class="pf-close" data-action="profile-edit-close">✕</button></div>
-      <div class="pf-sec">基础信息</div>
-      <div class="pf-grid">
-        <div class="pf-field"><label>姓名（仅本档案显示用）</label><input type="text" id="pf-name" class="pf-input" placeholder="留空则沿用原值"></div>
-        <div class="pf-field"><label>性别</label><select id="pf-gender" class="pf-input"><option value="男">男</option><option value="女">女</option><option value="未知">未知</option></select></div>
-        <div class="pf-field"><label>年龄</label><input type="text" id="pf-age" class="pf-input" placeholder="可选"></div>
-        <div class="pf-field"><label>势力归属</label><input type="text" id="pf-faction" class="pf-input" placeholder="可选"></div>
-        <div class="pf-field pf-full"><label>角色身份锚定（一句话概括）</label><input type="text" id="pf-identity" class="pf-input" placeholder="一两句话概括"></div>
-        <div class="pf-field pf-full"><label>外貌</label><textarea id="pf-look" class="pf-input"></textarea></div>
-        <div class="pf-field pf-full"><label>性格</label><textarea id="pf-persona" class="pf-input"></textarea></div>
-        <div class="pf-field pf-full"><label>身份补充</label><textarea id="pf-extra" class="pf-input"></textarea></div>
-      </div>
-      <div id="pf-scheme-wrap" style="display:none;">
-        <div class="pf-sec">战力方案</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div class="pf-scheme-pill" id="pf-sp-official" data-action="pf-set-scheme" data-scheme="官方">保留官方战力</div>
-          <div class="pf-scheme-pill" id="pf-sp-custom" data-action="pf-set-scheme" data-scheme="自填">自填战斗信息</div>
-        </div>
-      </div>
-      <div id="pf-combat" style="display:none;">
-        <div class="pf-sec">战斗信息</div>
-        <div class="pf-field" style="margin-bottom:6px;"><label>共鸣属性（每项一条能力描述）</label><div id="pf-attrs"></div><button type="button" class="pf-add-btn" data-action="pf-add-attr">＋ 添加属性</button></div>
-        <div class="pf-grid">
-          <div class="pf-field"><label>战力级别</label><select id="pf-power" class="pf-input"><option value="">未设定</option><option value="轻波级">轻波级</option><option value="巨浪级">巨浪级</option><option value="怒涛级">怒涛级</option><option value="海啸级">海啸级</option><option value="其他">其他</option></select></div>
-          <div class="pf-field"><label>其他战力（自填）</label><input type="text" id="pf-power-custom" class="pf-input" style="display:none;"></div>
-          <div class="pf-field"><label>声痕位置</label><input type="text" id="pf-tacet" class="pf-input" placeholder="可选"></div>
-          <div class="pf-field"><label>武器类别</label><select id="pf-weapon-type" class="pf-input"><option value="">未设定</option><option value="迅刀">迅刀</option><option value="长刃">长刃</option><option value="音感仪">音感仪</option><option value="臂铠">臂铠</option><option value="佩枪">佩枪</option><option value="其他">其他</option></select></div>
-          <div class="pf-field pf-full"><label>常用武器（名称/外观）</label><input type="text" id="pf-weapon" class="pf-input" placeholder="可选"></div>
-        </div>
-      </div>
-      <div class="pf-btn-row"><button type="button" class="pf-btn" data-action="profile-edit-close">取消</button><button type="button" class="pf-btn primary" data-action="profile-edit-save">保存档案</button></div>
-    </div>
-  </dialog>
 </div>

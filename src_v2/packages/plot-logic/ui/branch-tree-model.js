@@ -4,6 +4,7 @@
  */
 
 import { compareVersionStr, isSideQuestUnlocked } from '../../../shared/contracts/companion.js';
+import { normalizeVersion, toSmartBool } from '../../../shared/utils/common.js';
 import { COMPANION_CATALOG, REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { getChapterArtPath } from '../data/journey-assets.js';
 
@@ -15,19 +16,6 @@ const STATE_META = Object.freeze({
   future: { label: '未到达', cls: 'is-state-future' },
   done: { label: '✓ 已完成', cls: 'is-state-done' },
 });
-
-function toSmartBool(val) {
-  if (val === true || val === 1) return true;
-  if (typeof val === 'string') {
-    const lower = val.toLowerCase().trim();
-    return lower === 'true' || lower === 'yes' || lower === '1';
-  }
-  return false;
-}
-
-function normalizeVer(raw) {
-  return String(raw ?? '').trim().replace(/^v/i, '');
-}
 
 function normalizeActs(key, cat, runtimeComp, roverVariant, regionId) {
   const catParts = Array.isArray(cat?.acts) ? cat.acts : Array.isArray(cat?.parts) ? cat.parts : [];
@@ -86,7 +74,7 @@ export function buildUnifiedSideQuestList(opts = {}) {
     : state?._storyState?.activeCompanion || (statPlot?.当前伴星 ? { character: statPlot.当前伴星 } : null);
   const activeChar = typeof rawActive === 'string' ? rawActive.trim() : String(rawActive?.character || '').trim();
   const activeStepIdx = typeof rawActive === 'object' && rawActive ? Math.max(0, parseInt(rawActive.stepIdx, 10) || 0) : 0;
-  const mainVer = normalizeVer(currentMainVer || state?._storyState?._anchorVer || state?.version || '');
+  const mainVer = normalizeVersion(currentMainVer || state?._storyState?._anchorVer || state?.version || '');
 
   const runtimeByKey = new Map();
   if (Array.isArray(companionMap)) {
@@ -105,8 +93,8 @@ export function buildUnifiedSideQuestList(opts = {}) {
     const cat = COMPANION_CATALOG[key] || null;
     const rt = runtimeByKey.get(key) || null;
     const questType = cat?.questType || rt?.questType || 'character';
-    const sourceVer = normalizeVer(cat?.sourceVer || rt?.sourceVer || '1.0') || '1.0';
-    const unlockAtVer = normalizeVer(cat?.unlockAtVer || rt?.unlockAtVer || sourceVer) || sourceVer;
+    const sourceVer = normalizeVersion(cat?.sourceVer || rt?.sourceVer || '1.0') || '1.0';
+    const unlockAtVer = normalizeVersion(cat?.unlockAtVer || rt?.unlockAtVer || sourceVer) || sourceVer;
     const regionId = cat?.regionId || cat?.region || rt?.regionId || getRegionForVersion(sourceVer)?.id || 'jin';
     const title = cat?.title || rt?.title || key;
     const displayTitle = cat?.displayTitle || (questType === 'character' ? `${key} · ${title}` : title);
@@ -198,7 +186,7 @@ export function groupSideQuestsByAnchor(sideQuests) {
   const buckets = new Map();
   for (const item of list) {
     if (!item) continue;
-    const anchor = normalizeVer(item.unlockAtVer || item.sourceVer || '1.0') || '1.0';
+    const anchor = normalizeVersion(item.unlockAtVer || item.sourceVer || '1.0') || '1.0';
     if (!buckets.has(anchor)) buckets.set(anchor, []);
     buckets.get(anchor).push(item);
   }
@@ -253,7 +241,7 @@ export function buildRegionProgressStats(opts = {}) {
   const stats = [];
   for (const reg of regionSource) {
     if (!reg || !reg.id) continue;
-    const regionRows = rows.filter((row) => !row.isOptional && row.regionId === reg.id);
+    const regionRows = rows.filter((row) => row.regionId === reg.id);
     if (reg.isFallback && regionRows.length === 0) continue;
     if (regionRows.length === 0 && rows.length > 0) continue;
 

@@ -6,6 +6,7 @@
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { publishWuWaShared, resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
+import { normalizeVersion } from '../../../shared/utils/common.js';
 import { emitRuntimeEvent } from '../core/runtime-events.js';
 import {
   buildMapsFromParsedItems,
@@ -133,20 +134,17 @@ export function parseStoryAndCompanions(text) {
     } else {
       continue;
     }
+    const verStr = normalizeVersion(`${majorStr}.${minorStr}`);
     items.push({
       major: parseInt(majorStr, 10),
       minor: parseInt(minorStr, 10),
-      verStr: `${majorStr}.${minorStr}`,
+      verStr,
       partNum: parseInt(partNum, 10),
       cleanTitle: cleanRawChapterTitle(title),
       entryName: line,
     });
   }
   return buildMapsFromParsedItems(items);
-}
-
-export function parseStory(text) {
-  return parseStoryAndCompanions(text).storyMap;
 }
 
 const LOCAL_PARSED = parseStoryAndCompanions(rawStoryText);
@@ -167,7 +165,7 @@ export function parseWorldbookEntriesToStoryMap(entries) {
     if (!match) continue;
 
     const [, majorStr, minorStr, partStr, rawTitleText] = match;
-    const verStr = `${majorStr}.${minorStr}`;
+    const verStr = normalizeVersion(`${majorStr}.${minorStr}`);
     const partNum = parseInt(partStr, 10);
     if (!Number.isFinite(partNum) || partNum < 1) continue;
 

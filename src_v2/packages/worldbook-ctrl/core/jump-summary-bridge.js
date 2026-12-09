@@ -4,7 +4,12 @@
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
-import { dispatchHostEvent, getCurrentDepth, getHostWin } from './host-env.js';
+import {
+  publishGlobalContract,
+  unpublishGlobalContract,
+} from '../../../shared/bridge/host.js';
+import { WUWA_EVENTS } from '../../../shared/contracts/events.js';
+import { dispatchHostEvent, getCurrentDepth } from './host-env.js';
 import {
   SWITCHER_STATE,
   createEmptyTempJumpBlue,
@@ -21,14 +26,11 @@ import {
   matchSimpTradMode,
   scanAndPairEntries,
 } from './entry-scanner.js';
-import {
-  EXCLUDED_MAINLINE_VERSIONS,
-  normalizeJumpPayload,
-  selectTempJumpEntries,
-} from './wuwa-meta.js';
+import { EXCLUDED_MAINLINE_VERSIONS } from './entry-meta.js';
+import { normalizeJumpPayload, selectTempJumpEntries } from './jump-selector.js';
 import { applyStrategyChanges } from './worldbook-ops.js';
 
-export const TEMP_SUMMARIES_CHANGED_EVENT = 'wuwa:wb-temp-summaries-changed';
+export const TEMP_SUMMARIES_CHANGED_EVENT = WUWA_EVENTS.WB_TEMP_SUMMARIES_CHANGED;
 
 let tempJumpOpChain = Promise.resolve();
 let publishedApiRef = null;
@@ -68,11 +70,6 @@ export function getTempJumpSummaryState() {
   };
 }
 
-function getContractTargets() {
-  const raw = [typeof globalThis !== 'undefined' ? globalThis : null, typeof window !== 'undefined' ? window : null, getHostWin()];
-  return [...new Set(raw.filter(Boolean))];
-}
-
 function notifyTempSummariesChanged() {
   const snapshot = getTempJumpSummaryState();
   dispatchHostEvent(TEMP_SUMMARIES_CHANGED_EVENT, snapshot);
@@ -80,7 +77,8 @@ function notifyTempSummariesChanged() {
 }
 
 async function runActivateTempJumpSummaries(payload, opts = {}) {
-  const { versions: targetVersions, parts: targetParts, exactStories: targetExactStories } = normalizeJumpPayload(payload);
+  const { versions: targetVersions, parts: targetParts, exactStories: targetExactStories } =
+    normalizeJumpPayload(payload);
   const roundsRaw = Number(opts?.ttlRounds);
   const ttlRounds = Number.isFinite(roundsRaw) && roundsRaw >= 1 ? Math.floor(roundsRaw) : 1;
   const sourceLabel = typeof opts?.sourceLabel === 'string' ? opts.sourceLabel.trim() : '';
@@ -121,28 +119,26 @@ async function runActivateTempJumpSummaries(payload, opts = {}) {
 
   const nextUidSet = new Set(matchedItems.map((i) => i.uid));
   const entryByUid = new Map([...allSummaries, ...allStories].map((entry) => [entry.uid, entry]));
-  const downgradeByBook = {};
+  const mergedOpsByBook = {};
+
+  const pushMergedOp = (item, nextType) => {
+    const nextStrategy = { ...(item.strategy || {}), type: nextType };
+    item.strategy = nextStrategy;
+    if (!mergedOpsByBook[item.bookName]) mergedOpsByBook[item.bookName] = [];
+    mergedOpsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
+  };
 
   for (const oldUid of prevUids) {
     if (nextUidSet.has(oldUid) || runtimeState.manualBlueUids.includes(oldUid)) continue;
     const item = entryByUid.get(oldUid);
     if (item && (item.strategy?.type || 'selective') === 'constant') {
-      if (!downgradeByBook[item.bookName]) downgradeByBook[item.bookName] = [];
-      downgradeByBook[item.bookName].push({
-        uid: item.uid,
-        strategy: { ...(item.strategy || {}), type: 'selective' },
-      });
+      pushMergedOp(item, 'selective');
     }
   }
 
-  const upgradeByBook = {};
   for (const item of matchedItems) {
     if ((item.strategy?.type || 'selective') === 'constant') continue;
-    if (!upgradeByBook[item.bookName]) upgradeByBook[item.bookName] = [];
-    upgradeByBook[item.bookName].push({
-      uid: item.uid,
-      strategy: { ...(item.strategy || {}), type: 'constant' },
-    });
+    pushMergedOp(item, 'constant');
   }
 
   const targetVerSet = new Set(targetVersions);
@@ -176,19 +172,19 @@ async function runActivateTempJumpSummaries(payload, opts = {}) {
     }
   }
 
-  for (const bookName of Object.keys(downgradeByBook)) {
-    await applyStrategyChanges(bookName, downgradeByBook[bookName], true);
-  }
-  for (const bookName of Object.keys(upgradeByBook)) {
-    await applyStrategyChanges(bookName, upgradeByBook[bookName], true);
+  for (const bookName of Object.keys(mergedOpsByBook)) {
+    await applyStrategyChanges(bookName, mergedOpsByBook[bookName], true, { skipUiRefresh: true });
   }
 
   await saveTempJumpBlue();
 
   if (prevUids.length > 0 || matchedItems.length > 0) {
-    const postScan = await scanAndPairEntries();
-    if (postScan.success) setCurrentData(postScan);
-    await uiHooks.refreshFloatingWindowContent();
+    setCurrentData({
+      pairs: currentData.pairs,
+      stories: allStories,
+      summaries: allSummaries,
+    });
+    await uiHooks.refreshFloatingWindowContent(currentData);
     uiHooks.refreshUIIfOpen();
     notifyTempSummariesChanged();
   }
@@ -244,11 +240,10 @@ async function runClearTempJumpSummaries() {
     if (runtimeState.manualBlueUids.includes(uid)) continue;
     const item = entryByUid.get(uid);
     if (item && (item.strategy?.type || 'selective') === 'constant') {
+      const nextStrategy = { ...(item.strategy || {}), type: 'selective' };
+      item.strategy = nextStrategy;
       if (!opsByBook[item.bookName]) opsByBook[item.bookName] = [];
-      opsByBook[item.bookName].push({
-        uid: item.uid,
-        strategy: { ...(item.strategy || {}), type: 'selective' },
-      });
+      opsByBook[item.bookName].push({ uid: item.uid, strategy: nextStrategy });
       restoredCount++;
     }
   }
@@ -256,14 +251,17 @@ async function runClearTempJumpSummaries() {
   runtimeState.tempJumpBlue = createEmptyTempJumpBlue();
 
   for (const bookName of Object.keys(opsByBook)) {
-    await applyStrategyChanges(bookName, opsByBook[bookName], true);
+    await applyStrategyChanges(bookName, opsByBook[bookName], true, { skipUiRefresh: true });
   }
 
   await saveTempJumpBlue();
 
-  const postScan = await scanAndPairEntries();
-  if (postScan.success) setCurrentData(postScan);
-  await uiHooks.refreshFloatingWindowContent();
+  setCurrentData({
+    pairs: currentData.pairs,
+    stories: allStories,
+    summaries: allSummaries,
+  });
+  await uiHooks.refreshFloatingWindowContent(currentData);
   uiHooks.refreshUIIfOpen();
   notifyTempSummariesChanged();
 
@@ -289,35 +287,21 @@ export async function checkTempJumpBlueExpiry() {
 }
 
 export function publishWuwaWbCtrl() {
-  const api = Object.freeze({ activateTempJumpSummaries, clearTempJumpSummaries, getTempJumpSummaryState });
+  const api = Object.freeze({
+    activateTempJumpSummaries,
+    clearTempJumpSummaries,
+    getTempJumpSummaryState,
+  });
   publishedApiRef = api;
-  const key = ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL;
-  for (const target of getContractTargets()) {
-    try {
-      target[key] = api;
-    } catch {
-      // ignore cross-origin
-    }
-  }
+  publishGlobalContract(ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL, api);
   return api;
 }
 
 export function unpublishWuwaWbCtrl() {
-  const key = ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL;
-  for (const target of getContractTargets()) {
-    try {
-      if (!publishedApiRef || target[key] === publishedApiRef) {
-        delete target[key];
-      }
-    } catch {
-      try {
-        if (!publishedApiRef || target[key] === publishedApiRef) {
-          target[key] = undefined;
-        }
-      } catch {
-        // ignore
-      }
-    }
+  if (publishedApiRef) {
+    unpublishGlobalContract(ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL, publishedApiRef);
+  } else {
+    unpublishGlobalContract(ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL);
   }
   publishedApiRef = null;
 }
