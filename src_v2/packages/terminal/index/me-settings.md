@@ -12,11 +12,11 @@
 | `data/terminal-fonts.js` (48L) | 终端可选字体清单与精确文件版本，字体文件存放于 GitHub Font… | `SYSTEM_FONT_STACK:6, TERMINAL_FONTS:8` | — |
 | `data/terminal-icons.js` (41L) | 终端悬浮球二维扁平图标清单（存储于 GitHub TerminalIc… | `DEFAULT_TERMINAL_ICON_ID:33, TERMINAL_ICONS:21, resolveTerminalIconItem:35` | — |
 | `ui/api-summary-modals-ui.js` (285L) | 飞讯独立自定义 API 设置视图与预设管理（记忆归档弹窗已拆至 sum… | `bindApiAndSummaryModalsEvents:67, bindSummaryModalEvents:38, clearThinkPolling:38, openApiSettingsView:45, openSummaryModal:38, renderSummaryList:38` | shared:utils/dom |
-| `ui/font-settings-ui.js` (87L) | 通用设置字体选择、下载进度、重试与取消过期切换。 | `bindFontSettings:12` | shared:bridge/host |
+| `ui/font-settings-ui.js` (91L) | 通用设置字体选择、下载进度、重试与取消过期切换。 | `bindFontSettings:12` | shared:bridge/host |
 | `ui/me-tab-ui.js` (334L) | 终端「我」页签与一级「设置」列表、本人头像/个性签名、关于角色卡与快捷… | `bindMeTabEvents:165, openAboutCardView:107, renderAboutCardView:96, renderMeTab:128` | shared:contracts/registry,utils/dom,contracts/economy-constants · gk:WUWA_V2_SYNC_HUB |
 | `ui/settings-modals-ui.js` (351L) | 终端内嵌二级设置视图控制（界面与显示、终端图标、存储空间、消息与记忆、… | `bindNumEdit:41, bindSettingsModalsEvents:132, fxPaintSlider:34, fxPaintSliders:36, fxSyncSeg:29, openFeixunSettingsView:64, openGeneralSettingsView:63, runClearFxImageCache:65` (+2) | shared:utils/dom |
 | `ui/summary-modal-ui.js` (215L) | 飞讯记忆归档日志弹窗（列表展示、重新扫描、全部重置、单条删除与行内编辑） | `bindSummaryModalEvents:168, openSummaryModal:56, renderSummaryList:24` | shared:utils/dom |
 | `ui/terminal-icon-settings-ui.js` (128L) | 通用设置中的「终端图标」卡片交互：3x3 图标网格、隐藏背景圆盘、悬浮… | `bindTerminalIconSettingsEvents:71, ensureTerminalIconGridRendered:22, fillTerminalIconSettingsUI:61` | shared:utils/dom |
 ## HTML 模板 (1)
-- **`ui/templates/settings-views.html` (358L)**：#id 共 132 个（`#fx-cfg*`×40, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-reset*`×6, `#fx-view*`×5）；区块 `#fx-view-set-general:1-102`, `#fx-view-set-feixun:104-245`, `#fx-view-set-radio:247-292`, `#fx-view-api:294-333`, `#fx-view-about:335-357`
+- **`ui/templates/settings-views.html` (362L)**：#id 共 134 个（`#fx-cfg*`×40, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-font*`×6, `#fx-reset*`×6）；区块 `#fx-view-set-general:1-106`, `#fx-view-set-feixun:108-249`, `#fx-view-set-radio:251-296`, `#fx-view-api:298-337`, `#fx-view-about:339-361`
 <!-- AUTO-GEN:END -->

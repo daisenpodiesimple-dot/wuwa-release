@@ -18,6 +18,8 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
   const status = doc.querySelector('#fx-font-status') || {};
   const retryEl = doc.querySelector('#fx-font-retry');
   const clearEl = doc.querySelector('#fx-font-clear');
+  const download = doc.querySelector('#fx-font-download') || {};
+  const cacheStatus = doc.querySelector('#fx-font-cache-status') || {};
   const retry = retryEl || {}, clear = clearEl || {};
   if (!panel) { loader.dispose(); return { reset() {} }; }
   let active = true, revision = 0, controller = null;
@@ -34,6 +36,7 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
     const item = TERMINAL_FONTS.find((f) => f.id === select.value) || TERMINAL_FONTS[0];
     const isCurrent = () => active && seq === revision;
     retry.hidden = true;
+    download.hidden = false;
     clear.disabled = true;
     progress.hidden = true;
     status.textContent = '';
@@ -42,7 +45,7 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
     const saveNote = saveFailed ? '当前浏览器未能保存字体选择。' : '';
     const withSaveNote = (text) => [text, saveNote].filter(Boolean).join(' ');
     status.textContent = saveNote;
-    if (!item.url) { setFont(''); clear.disabled = false; return; }
+    if (!item.url) { setFont(''); clear.disabled = false; download.hidden = !saveNote; return; }
     status.textContent = withSaveNote('正在加载…');
     try {
       await loader.load(item, { signal, onProgress(loaded, total) {
@@ -57,6 +60,7 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
       clear.disabled = false;
       progress.hidden = true;
       status.textContent = saveNote;
+      download.hidden = !saveNote;
     } catch {
       if (!isCurrent()) return;
       progress.hidden = true;
@@ -72,8 +76,8 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
     clear.disabled = true;
     try {
       const ok = await loader.clear();
-      if (active && seq === revision) status.textContent = ok ? '字体缓存已清除。' : '未能清除字体缓存，请重试。';
-    } catch { if (active && seq === revision) status.textContent = '未能清除字体缓存，请重试。'; }
+      if (active && seq === revision) cacheStatus.textContent = ok ? '字体缓存已清除。' : '未能清除字体缓存，请重试。';
+    } catch { if (active && seq === revision) cacheStatus.textContent = '未能清除字体缓存，请重试。'; }
     finally { if (active && seq === revision) clear.disabled = false; }
   });
   disposables.add(() => {

@@ -23,12 +23,12 @@
         </div>
         <div class="fx-set-row">
           <div class="lbl"><b>界面字体</b></div>
-          <div class="ctl"><select id="fx-cfg-font" class="fx-set-input" aria-label="界面字体"><option value="system">系统默认</option><option value="fangxinshu">鸣潮原生（方新书）</option><option value="ios">IOS原生</option><option value="source-han-sans">思源黑体</option><option value="source-han-serif">思源宋体</option></select></div>
+          <div class="ctl"><select id="fx-cfg-font" class="fx-set-input" aria-label="界面字体"><option value="system">系统默认</option><option value="fangxinshu">鸣潮原生</option><option value="ios">IOS原生</option><option value="source-han-sans">思源黑体</option><option value="source-han-serif">思源宋体</option></select></div>
         </div>
-        <div class="fx-font-download">
+        <div class="fx-font-download" id="fx-font-download" hidden>
           <progress id="fx-font-progress" max="1" value="0" aria-label="字体下载进度" hidden></progress>
           <span id="fx-font-status" role="status" aria-live="polite"></span>
-          <div class="fx-font-actions"><button type="button" class="fx-set-btn" id="fx-font-retry" hidden>重新加载</button><button type="button" class="fx-set-btn" id="fx-font-clear">清除字体缓存</button></div>
+          <div class="fx-font-actions"><button type="button" class="fx-set-btn" id="fx-font-retry" hidden>重新加载</button></div>
         </div>
         <div class="fx-set-srow">
           <div class="s-head">
@@ -91,6 +91,10 @@
         <div class="fx-set-row">
           <div class="lbl"><b>图鉴图片缓存</b><small>清理本地缓存的 CG 图鉴图片，下次浏览时重新加载最新图源</small></div>
           <div class="ctl"><button type="button" class="fx-set-btn" id="fx-set-clear-cg-cache">清除缓存</button></div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>字体缓存</b><small id="fx-font-cache-status" role="status" aria-live="polite">清理本机保存的字体文件</small></div>
+          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-font-clear">清除缓存</button></div>
         </div>
       </div>
     </div>

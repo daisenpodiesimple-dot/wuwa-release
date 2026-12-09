@@ -14,7 +14,7 @@ export const TERMINAL_FONTS = Object.freeze([
   },
   {
     "id": "fangxinshu",
-    "name": "鸣潮原生（方新书）",
+    "name": "鸣潮原生",
     "family": "WuWaFangXinShu",
     "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/fangxinshu.woff2?v=e4e06b2b4bc5",
     "bytes": 2790596,
