@@ -9,6 +9,7 @@ import { getHostWindow, mountSingletonRuntime, publishGlobalContract, unpublishG
 import { bindRuntimeUnload } from '../../shared/bridge/lifecycle.js';
 import { DisposableStore } from '../../shared/utils/dom.js';
 import { isBondChar } from './data/portraits.js';
+import { attachImageRetryGuard } from '../../shared/utils/cdn-image.js';
 import { getShadowRoot, getSbRoot, getHostDocument, hostRaf, q, qa, byId } from './core/dom-scope.js';
 import { createFloorInjector } from './core/floor-injector.js';
 import { bindHeaderInteractions, clearHeaderInteractionState, createActionDelegates } from './core/action-handlers.js';
@@ -250,6 +251,7 @@ export async function mount() {
     onSync: (forcedData) => { if (!isDisposed) render(forcedData); },
   });
 
+  attachImageRetryGuard(floorInjector.shadowRoot, store);
   applyThemeClass('theme-blue', floatingHud);
   activateTabPage('page-user');
   for (const b of qa('.nav-btn')) b.classList.remove('active');

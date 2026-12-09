@@ -169,3 +169,5 @@
     .cta-main { padding: 13px 40px; font-size: 15px; }
     .final-btn { padding: 14px 40px; font-size: 14px; }
 }
+
+#ww-app img.is-img-broken { cursor: pointer; opacity: 0.65; outline: 1px dashed currentColor; }

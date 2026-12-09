@@ -22,7 +22,7 @@ export { isBondChar, syncCharNavOverflow };
 
 let charRenderSeq = 0, pendingPortraitSeq = 0, portraitSwapTimer = null, portraitFadeOutTimer = null;
 let portraitEnterRaf = null, navOverflowRaf = null, focusEdgeRaf = null;
-let swipeCleanup = null, dragCleanup = null, activeLayerChar = '', activeLayerSource = '';
+let swipeCleanup = null, dragCleanup = null, activeLayerChar = '', activeLayerSource = '', failedPortraitName = '';
 
 const getRaf = () => getHostWindow()?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0));
 const getCaf = () => getHostWindow()?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout);
@@ -78,6 +78,7 @@ function beginFadeOut(card, layer, prevLayer) {
 export function disposeCharsTab() {
   charRenderSeq++;
   pendingPortraitSeq = 0;
+  failedPortraitName = '';
   resetCharsTabState();
   swipeCleanup?.();
   dragCleanup?.();
@@ -182,6 +183,10 @@ async function loadAndApplyPortrait(name, mySeq, card, wasLayerShowing) {
   if (pendingPortraitSeq === mySeq) pendingPortraitSeq = 0;
   if (mySeq !== charRenderSeq || state.currentActiveChar !== name) return;
   const actualHas = Boolean(portraitUrl), latestOnChars = syncStageClasses(card, actualHas);
+  const retryBtn = byId('portrait-retry-btn');
+  const failed = !actualHas && hasPortraitSync(name);
+  failedPortraitName = failed ? name : '';
+  if (retryBtn) retryBtn.hidden = !failed || !state.showCharPortrait;
   const switchBtn = byId('portrait-switch-btn');
   if (actualHas) {
     const pCount = await getPortraitCount(name);
@@ -190,6 +195,16 @@ async function loadAndApplyPortrait(name, mySeq, card, wasLayerShowing) {
     precacheAllPortraits(name);
   } else switchBtn?.classList.remove('is-visible');
   await applyPortraitLayer(name, mySeq, portraitUrl, latestOnChars, wasLayerShowing);
+}
+
+export function retryPortrait() {
+  const name = state.currentActiveChar;
+  const { card } = getStageEls();
+  if (!name || !card || !isCharsPageActive() || pendingPortraitSeq) return;
+  const retryBtn = byId('portrait-retry-btn');
+  if (retryBtn) retryBtn.hidden = true;
+  failedPortraitName = '';
+  void loadAndApplyPortrait(name, ++charRenderSeq, card, false);
 }
 
 export function syncPortraitActive() {
@@ -209,7 +224,7 @@ export function syncPortraitActive() {
   const hasExpected = Boolean(hasPortraitSync(activeName));
   syncStageClasses(card, hasExpected);
   byId('portrait-switch-btn')?.classList.toggle('is-visible', hasExpected && getPortraitCountSync(activeName) > 1);
-  if (pendingPortraitSeq && pendingPortraitSeq === charRenderSeq) return;
+  if (failedPortraitName === activeName || (pendingPortraitSeq && pendingPortraitSeq === charRenderSeq)) return;
   if (hasBgVal(layer.style.backgroundImage) && activeLayerChar === activeName && hasExpected) {
     portraitFadeOutTimer = cancelTimer(portraitFadeOutTimer);
     setPortraitStageInline(layer, false);
@@ -267,7 +282,7 @@ export function renderCharsTab(sd) {
   const pageChars = byId('page-chars');
   if (!pageChars) return;
   const isFocused = Boolean(q('.tide-card')?.classList.contains('portrait-focus'));
-  pageChars.innerHTML = `${subBarHtml}<div id="char-nav-shell" class="char-nav-shell${state.isCharNavExpanded ? ' is-expanded' : ''}"><div id="char-nav" class="char-scroll-nav"></div>${expandBtnHtml}</div><button type="button" id="portrait-eye-btn" class="portrait-eye-btn" data-action="toggle-portrait-focus" aria-pressed="${isFocused}" title="${isFocused ? '恢复界面显示' : '专注查看立绘'}">${isFocused ? icon('eyeOff') : icon('eye')}</button><button type="button" class="portrait-switch-btn char-tool-btn" id="portrait-switch-btn" data-action="switch-portrait" title="切换立绘">${icon('swap')}</button><div id="char-detail"></div>`;
+  pageChars.innerHTML = `${subBarHtml}<div id="char-nav-shell" class="char-nav-shell${state.isCharNavExpanded ? ' is-expanded' : ''}"><div id="char-nav" class="char-scroll-nav"></div>${expandBtnHtml}</div><button type="button" id="portrait-eye-btn" class="portrait-eye-btn" data-action="toggle-portrait-focus" aria-pressed="${isFocused}" title="${isFocused ? '恢复界面显示' : '专注查看立绘'}">${isFocused ? icon('eyeOff') : icon('eye')}</button><button type="button" class="portrait-switch-btn char-tool-btn" id="portrait-switch-btn" data-action="switch-portrait" title="切换立绘">${icon('swap')}</button><button type="button" id="portrait-retry-btn" data-action="retry-portrait" hidden>重新加载立绘</button><div id="char-detail"></div>`;
 
   const nav = byId('char-nav'), detail = byId('char-detail'), expandBtn = byId('char-nav-expand-btn');
   if (cKeys.length === 0) {
@@ -305,6 +320,8 @@ export async function renderCharDetail(name, d) {
     !layer?.classList.contains('is-entering') && !layer?.classList.contains('is-swapping')
   );
   if (!wasLayerShowing && activeLayerChar && activeLayerChar !== name) layer?.classList?.add('is-swapping');
+  const retryBtn = byId('portrait-retry-btn');
+  if (retryBtn) retryBtn.hidden = true;
   const expectedHas = Boolean(state.showCharPortrait && hasPortraitSync(name));
   if (!expectedHas) beginFadeOut(card, layer, prevLayer);
   const isOnChars = syncStageClasses(card, expectedHas);

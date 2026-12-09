@@ -3,6 +3,7 @@
  * @description 终端公共头像渲染与兜底降级、顶栏跑马灯溢出检测、富文本表情解析与图片重试委托
  */
 
+import { buildGithubAssetUrls } from '../../../../shared/utils/github-assets.js';
 import { escHtml, asElement, isImgElement } from '../../../../shared/utils/dom.js';
 
 export const DEFAULT_AVATAR_PALETTE = Object.freeze([
@@ -76,6 +77,8 @@ export function bindAvatarFallback(rootEl, { disposables = null, defaultFallback
   const handler = (ev) => {
     const target = ev.target;
     if (!isImgElement(target)) return;
+    const source = target.dataset.origSrc || target.getAttribute('src') || '';
+    if (buildGithubAssetUrls(source).length > 1 && target.dataset.fxRetry && target.dataset.fxBroken !== '1') return;
     const ch = target.getAttribute('data-avatar-fallback');
     if (ch === null || target.dataset?.avatarFallbackDone === '1') return;
     if (target.dataset) target.dataset.avatarFallbackDone = '1';
@@ -84,6 +87,8 @@ export function bindAvatarFallback(rootEl, { disposables = null, defaultFallback
     const span = doc.createElement('span');
     span.className = target.getAttribute('data-avatar-fallback-class') || defaultFallbackClass;
     span.textContent = ch;
+    span.dataset.fxAvatarPlaceholder = '1';
+    span.title = '点击重新加载';
     target.style.display = 'none';
     target.insertAdjacentElement?.('afterend', span);
   };

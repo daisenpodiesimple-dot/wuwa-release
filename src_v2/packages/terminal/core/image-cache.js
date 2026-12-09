@@ -34,12 +34,17 @@ export const fxOrigAvatarUrls = {};
 export const fxOrigEmojiUrls = {};
 export let fxAllImageUrls = [];
 
+/** 图片缓存运行代次；清缓存与卸载后使旧网络请求失效。 */
+export function getImageCacheGeneration() {
+  return cacheGeneration;
+}
+
 export function fxInvalidateEmojiKeyIndex() {
   normEmojiKeyMap = null;
 }
 
 export function fxMemSet(url, val) {
-  const storeVal = typeof Blob !== 'undefined' && val instanceof Blob
+  const storeVal = isBlob(val)
     ? (fxBlobPool.get(url) || fxBlobPool.create(url, val) || '')
     : val;
   if (typeof storeVal !== 'string' || !storeVal) return;
@@ -74,6 +79,13 @@ export function openFxImgDB() {
   return fxImgStore.open();
 }
 
+// 父窗口 fetch / IndexedDB 返回的 Blob 不属于脚本 iframe 的构造器。
+function isBlob(value) {
+  const hostBlob = getHostWin()?.Blob;
+  return (typeof Blob !== 'undefined' && value instanceof Blob) ||
+    (typeof hostBlob === 'function' && value instanceof hostBlob);
+}
+
 async function dataUrlToBlob(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
   const hw = getHostWin();
@@ -83,7 +95,7 @@ async function dataUrlToBlob(dataUrl) {
       const res = await fetchFn(dataUrl);
       if (res?.ok && typeof res.blob === 'function') {
         const blob = await res.blob();
-        if (typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0) return blob;
+        if (isBlob(blob) && blob.size > 0) return blob;
       }
     } catch { /* fallback below when fetch is mocked in tests */ }
   }
@@ -119,12 +131,12 @@ export async function fxGetCachedImage(url) {
     if (fxImgMemCache.has(url)) {
       const mem = fxImgMemCache.get(url);
       if (typeof mem === 'string' && mem) return mem;
-      if (typeof Blob !== 'undefined' && mem instanceof Blob) return (await resolveBlobCacheUrl(url, mem, gen)) || null;
+      if (isBlob(mem)) return (await resolveBlobCacheUrl(url, mem, gen)) || null;
       fxImgMemCache.delete(url);
     }
     const v = await fxImgStore.get(url);
     if (gen !== cacheGeneration || !v) return null;
-    if (typeof Blob !== 'undefined' && v instanceof Blob) return (await resolveBlobCacheUrl(url, v, gen)) || null;
+    if (isBlob(v)) return (await resolveBlobCacheUrl(url, v, gen)) || null;
     if (typeof v === 'string') {
       if (v.startsWith('data:')) {
         const blob = await dataUrlToBlob(v);
@@ -159,7 +171,7 @@ export async function fxPutCachedDataUrl(url, dataUrlOrBlob) {
   }
   await fxImgStore.put(url, storeVal);
   if (gen !== cacheGeneration) return;
-  if (typeof Blob !== 'undefined' && storeVal instanceof Blob) {
+  if (isBlob(storeVal)) {
     if (!storeBlobInCache(url, storeVal, gen)) {
       if (typeof dataUrlOrBlob === 'string') fxMemSet(url, dataUrlOrBlob);
       else await resolveBlobCacheUrl(url, storeVal, gen);
@@ -171,7 +183,7 @@ export function fxDataUrlToBlobUrl(input) {
   try {
     if (!input) return input;
     if (typeof input === 'string' && input.startsWith('blob:')) return input;
-    if (typeof Blob !== 'undefined' && input instanceof Blob) {
+    if (isBlob(input)) {
       const hw = getHostWin();
       const api = typeof hw?.URL?.createObjectURL === 'function' ? hw.URL
         : typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL : null;
@@ -184,7 +196,7 @@ export function fxDataUrlToBlobUrl(input) {
 function applyCachedBlobUrl(url, val) {
   const existing = fxBlobPool.get(url);
   if (existing && existing.startsWith('blob:')) return existing;
-  if (typeof Blob !== 'undefined' && val instanceof Blob) return fxBlobPool.create(url, val) || url;
+  if (isBlob(val)) return fxBlobPool.create(url, val) || url;
   if (typeof val === 'string' && val.startsWith('blob:')) return fxBlobPool.track(url, val);
   return val;
 }
@@ -253,7 +265,7 @@ async function hydrateHitImages(hits, gen) {
     if (gen !== cacheGeneration || fxBlobPool.has(url)) return;
     const v = await fxImgStore.get(url);
     if (gen !== cacheGeneration || !v) return;
-    if (typeof Blob !== 'undefined' && v instanceof Blob) await resolveBlobCacheUrl(url, v, gen);
+    if (isBlob(v)) await resolveBlobCacheUrl(url, v, gen);
     else if (typeof v === 'string' && v.startsWith('data:')) {
       const blob = await dataUrlToBlob(v);
       if (gen !== cacheGeneration) return;
@@ -284,6 +296,13 @@ async function fxCacheAllImages(onProgress, preBatch) {
   if (gen !== cacheGeneration) return;
   fxApplyCacheToDB();
   fxImgCacheReady = true;
+}
+
+/** 仅移除一个失效素材的内存、Blob 与持久缓存，保留其他图片。 */
+export async function fxDeleteCachedImage(url) {
+  fxImgMemCache.delete(url);
+  fxBlobPool.revoke(url);
+  try { await fxImgStore.delete(url); } catch { /* ignore unavailable IDB */ }
 }
 
 export async function fxClearImageCache() {

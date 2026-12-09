@@ -100,7 +100,7 @@ function renderAtlasRail({ doc, rail, rows, sideQuests, activeMainRow, isPostScr
     const head = el(doc, 'span', 'territory-head');
     const seal = el(doc, 'span', 'territory-seal');
     seal.setAttribute('aria-hidden', 'true');
-    applyReliableBgVar(seal, '--seal', resolveRegionSealPath(stat.id), isStale);
+    applyReliableBgVar(seal, '--seal', resolveRegionSealPath(stat.id), isStale, onBgError);
     const count = el(doc, 'span', 'region-count');
     count.append(el(doc, 'b', '', String(stat.reached)), el(doc, 'i', '', `/${stat.total}`));
     head.append(seal, el(doc, 'span', 'region-name', stat.name), count);
@@ -112,7 +112,7 @@ function renderAtlasRail({ doc, rail, rows, sideQuests, activeMainRow, isPostScr
     statusBar.append(makeStatusBadgeSvg(doc, stat.state), doc.createTextNode(stat.statusLabel));
     const roman = el(doc, 'span', 'roman-plaque');
     roman.setAttribute('aria-hidden', 'true');
-    applyReliableBgVar(roman, '--roman', resolveRegionRomanPath(stat.id), isStale);
+    applyReliableBgVar(roman, '--roman', resolveRegionRomanPath(stat.id), isStale, onBgError);
     print.append(statusBar, roman);
     plate.append(print);
 

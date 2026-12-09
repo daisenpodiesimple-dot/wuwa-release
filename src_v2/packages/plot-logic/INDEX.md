@@ -71,7 +71,7 @@
 | `ui/jump-companion-actions.js` (254L) | 跨版本/跨幕跳转衔接闭… | `executeClearTempSummaries:23, executeJumpWithHandoff:50` (+6) | sh:companion |
 | `ui/jump-handoff-dialog.js` (237L) | 跨版本跳转过渡衔接弹窗… | `openJumpHandoffDialog:102` | sh:dom |
 | `ui/jump-picker-dialog.js` (152L) | 全版本章节快速跳转选择… | `openJumpModalDialog:16` | sh:dom |
-| `ui/media-loader.js` (211L) | 漂泊行迹图床路径解析、… | `applyReliableBgVar:117, bindShadowImageGuard:196` (+11) | sh:cdn-image |
+| `ui/media-loader.js` (220L) | 漂泊行迹图床路径解析、… | `applyReliableBgVar:120, bindShadowImageGuard:205` (+11) | sh:cdn-image |
 | `ui/minimal-views.js` (298L) | 简洁模式（Minima… | `renderMinimalAtlasView:137, renderMinimalRouteView:211` | — |
 | `ui/plot-trail-shell.js` (320L) | 「漂泊行迹」全屏 Sh… | `closePlotTrail:284, destroyPlotTrail:319` (+4) | sh:dom |
 | `ui/progress-model.js` (197L) | 漂泊行迹主/支线进度解… | `DISPLAY_MODE_STORAGE_KEY:11, TOUR_SEEN_STORAGE_KEY:12` (+12) | sh:host(+1) |
@@ -102,6 +102,7 @@
 - **`ui/styles/07-minimal-mode.css` (200L, 17.9 KB)** **[DENSE: 17.9 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
 
 ### 关联单测
+- `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/catalog-synopses.test.mjs` (162L)
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)
 - `src_v2/tests/migration-v1-v2.test.mjs` (465L)

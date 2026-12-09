@@ -15,7 +15,7 @@ import * as mvuPlot from './mvu-editors-plot.js';
 import * as mvuChar from './mvu-editors-char.js';
 import * as profile from './profile-store.js';
 import { toggleHeaderEnv } from '../ui/header-dock.js';
-import { onSwitchPortrait, renderCharDetail, switchCharSubTab, togglePortraitFocus } from '../ui/tab-chars.js';
+import { onSwitchPortrait, renderCharDetail, retryPortrait, switchCharSubTab, togglePortraitFocus } from '../ui/tab-chars.js';
 import * as optSettings from '../ui/tab-opt-settings.js';
 import * as customPanel from '../ui/custom-portrait-panel.js';
 
@@ -182,7 +182,7 @@ export function createActionDelegates(ctx) {
 
   for (const [act, fn] of [
     ['open-settings', ctx.openSettings], ['open-feixun', ctx.openFeixun], ['toggle-float-hud', ctx.toggleFloatHud],
-    ['toggle-portrait-focus', togglePortraitFocus], ['switch-portrait', onSwitchPortrait],
+    ['toggle-portrait-focus', togglePortraitFocus], ['switch-portrait', onSwitchPortrait], ['retry-portrait', retryPortrait],
     ['toggle-minimal-help', optSettings.toggleMinimalHelp], ['toggle-minimal-mode', optSettings.toggleMinimalMode],
     ['toggle-inj-help', optSettings.toggleInjHelp], ['toggle-injection', optSettings.toggleInjection],
     ['reset-viewport-height', optSettings.resetViewportHeight], ['toggle-char-portrait', optSettings.toggleCharPortrait],

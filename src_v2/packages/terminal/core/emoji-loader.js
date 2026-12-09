@@ -17,15 +17,50 @@ import {
 } from './image-cache.js';
 
 export function fxBuildEmojiMirrorUrls(origUrl) {
-  const clean = String(origUrl || '').split('?')[0];
-  const mirrors = buildJsDelivrMirrors(clean);
-  if (mirrors.length === 0) return [`${clean}?_r=${Date.now()}`];
-  return [`${clean}?_r=${Date.now()}`, ...mirrors];
+  return buildJsDelivrMirrors(origUrl);
 }
 
 const fxLazyCachePending = new Set();
 export const fxLazyCacheQueue = [];
 const fxEmojiRetryTimers = new Set();
+let imageRetryPending = new WeakMap();
+let imageSources = new WeakMap();
+const imageSource = (img) => img.getAttribute?.('src') || img.src || '';
+
+/** 同一 img 被复用为另一素材时，取消旧代次的重试并重置来源。 */
+export function syncEmojiImageSource(img) {
+  if (!img?.dataset) return null;
+  const src = imageSource(img);
+  let state = imageSources.get(img);
+  if (!state) {
+    state = { src, generation: 0 };
+    imageSources.set(img, state);
+    if (!img.dataset.origSrc) img.dataset.origSrc = src;
+  } else if (state.src !== src) {
+    const pending = imageRetryPending.get(img);
+    if (pending) { clearTimeout(pending); fxEmojiRetryTimers.delete(pending); imageRetryPending.delete(img); }
+    state.src = src;
+    state.generation++;
+    img.dataset.origSrc = src;
+    img.dataset.fxRetry = '0';
+    img.dataset.fxBroken = '0';
+    img.classList.remove('fx-emoji-broken');
+    img.style.display = '';
+    img.dataset.avatarFallbackDone = '0';
+    if (img.nextElementSibling?.dataset?.fxAvatarPlaceholder === '1') img.nextElementSibling.remove();
+    if ('origTitle' in img.dataset) {
+      img.title = img.dataset.origTitle || '';
+      delete img.dataset.origTitle;
+    }
+  }
+  return state;
+}
+
+function assignRetrySource(img, src) {
+  const state = syncEmojiImageSource(img);
+  img.src = src;
+  if (state) state.src = imageSource(img);
+}
 let fxLazyCacheTimer = null;
 let fxLazyCacheIdleId = null;
 let fxLazyCacheRunning = false;
@@ -121,7 +156,10 @@ export function fxResolveEmojiRenderSrc(origUrl) {
 }
 
 export function fxEmojiImgLoadHandler(img) {
-  if (!img) return;
+  if (!img || img.complete === false || img.naturalWidth === 0) return;
+  syncEmojiImageSource(img);
+  const pending = imageRetryPending.get(img);
+  if (pending) { clearTimeout(pending); fxEmojiRetryTimers.delete(pending); imageRetryPending.delete(img); }
   img.dataset.fxBroken = '0';
   img.classList.remove('fx-emoji-broken');
   if ('origTitle' in img.dataset) {
@@ -135,8 +173,11 @@ export function fxEmojiImgLoadHandler(img) {
   }
 }
 
-export function fxEmojiImgErrorHandler(img) {
+export function fxEmojiImgErrorHandler(img, reason = 'error') {
   if (!img) return;
+  const state = syncEmojiImageSource(img);
+  if (reason !== 'timeout' && (img.complete === false || img.naturalWidth > 0)) return;
+  if (imageRetryPending.has(img)) return;
   const orig = img.dataset.origSrc || img.getAttribute('src') || '';
   if (!orig) return;
   if (!img.dataset.origSrc) img.dataset.origSrc = orig;
@@ -146,12 +187,17 @@ export function fxEmojiImgErrorHandler(img) {
     img.dataset.fxRetry = String(retry + 1);
     const nextUrl = mirrors[retry];
     const delay = 450 + retry * 450 + Math.floor(Math.random() * 250);
+    const generation = state?.generation;
+    const expectedSource = state?.src;
     const timerId = setTimeout(() => {
       fxEmojiRetryTimers.delete(timerId);
-      if (uiState.disposed || !img.isConnected) return;
-      img.src = nextUrl;
+      if (imageRetryPending.get(img) !== timerId) return;
+      imageRetryPending.delete(img);
+      if (uiState.disposed || !img.isConnected || state?.generation !== generation || imageSource(img) !== expectedSource) return;
+      assignRetrySource(img, nextUrl);
     }, delay);
     fxEmojiRetryTimers.add(timerId);
+    imageRetryPending.set(img, timerId);
   } else {
     img.dataset.fxBroken = '1';
     img.classList.add('fx-emoji-broken');
@@ -172,7 +218,10 @@ export function fxEmojiManualRetry(img) {
     else img.removeAttribute('title');
     delete img.dataset.origTitle;
   }
-  img.src = `${orig.split('?')[0]}?_m=${Date.now()}`;
+  img.style.display = '';
+  img.dataset.avatarFallbackDone = '0';
+  if (img.nextElementSibling?.dataset?.fxAvatarPlaceholder === '1') img.nextElementSibling.remove();
+  assignRetrySource(img, orig);
   return true;
 }
 
@@ -196,6 +245,8 @@ export function disposeEmojiLoader() {
     clearTimeout(timerId);
   }
   fxEmojiRetryTimers.clear();
+  imageRetryPending = new WeakMap();
+  imageSources = new WeakMap();
   fxLazyCacheQueue.length = 0;
   fxLazyCachePending.clear();
   fxLazyCacheRunning = false;

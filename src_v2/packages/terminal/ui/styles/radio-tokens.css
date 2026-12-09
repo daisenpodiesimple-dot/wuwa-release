@@ -87,7 +87,7 @@
 
 #fx-main-panel #fx-view-radio .now-playing-sheet,
 #fx-main-panel #dynamicIsland {
-  --am-apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", sans-serif;
+  --am-apple-font: var(--fx-ui-font, -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", sans-serif);
   font-family: var(--am-apple-font);
 }
 

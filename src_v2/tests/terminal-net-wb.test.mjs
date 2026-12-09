@@ -105,8 +105,9 @@ test('http-cache: fetchWithTimeout 超时中止、外部信号取消、镜像回
 
   // 3. mirror fallback + jsDelivr mirrors
   const mirrors = buildJsDelivrMirrors('https://testingcf.jsdelivr.net/gh/foo/bar@main/img.webp');
-  assert.equal(mirrors.length, 4);
-  assert.ok(mirrors[0].startsWith('https://fastly.jsdelivr.net/'));
+  assert.equal(mirrors.length, 5);
+  assert.ok(mirrors[0].startsWith('https://gh-proxy.com/'));
+  assert.ok(mirrors.at(-1).startsWith('https://raw.githubusercontent.com/'));
 
   const seen = [];
   globalThis.fetch = async (url) => {

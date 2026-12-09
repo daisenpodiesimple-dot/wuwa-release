@@ -151,7 +151,7 @@ function renderActiveStageAndPage(renderOpts = {}) {
       uiState.regionId = nextRegId;
       renderChrome(uiState);
       if (uiState.displayMode !== 'minimal') {
-        syncBgAuxVars(root, uiState, { isStale });
+        syncBgAuxVars(root, uiState, { isStale, onBgError: handleBgError });
         scheduleBgTransition(root, uiState, resolveBgPathForState(uiState), { hostWin, isReducedMotion, isStale, onBgError: handleBgError, debounceMs: 120 });
       }
     };

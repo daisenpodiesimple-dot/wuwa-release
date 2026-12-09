@@ -17,6 +17,7 @@ import {
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
 import { escHtml } from '../../../shared/utils/dom.js';
+import { attachImageRetryGuard } from '../../../shared/utils/cdn-image.js';
 
 const AVATAR_PALETTE = [
   '#4a9eff',
@@ -242,44 +243,15 @@ export function renderMessageContent(rawContent) {
  */
 export function bindImageFallbackGuard(disposables, root) {
   if (!root) return;
-  disposables.listen(
-    root,
-    'error',
-    (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLImageElement)) return;
-
-      if (target.getAttribute('data-user-av') === '1') {
-        target.remove();
-        return;
-      }
-
-      if (target.getAttribute('data-av-fallback') === '1') {
-        const cls = target.getAttribute('data-av-cls') || 'fxp-msg-av';
-        const size = target.getAttribute('data-av-size') || '34';
-        const font = target.getAttribute('data-av-font') || '15';
-        const bg = target.getAttribute('data-av-bg') || '#4a9eff';
-        const initial = target.getAttribute('data-av-initial') || '?';
-
-        const span = document.createElement('span');
-        span.className = `${cls} fxp-av-fallback`;
-        span.style.width = `${size}px`;
-        span.style.height = `${size}px`;
-        span.style.fontSize = `${font}px`;
-        span.style.background = bg;
-        span.textContent = initial;
-        target.replaceWith(span);
-        return;
-      }
-
-      const emojiFallback = target.getAttribute('data-emoji-fallback');
-      if (emojiFallback !== null) {
-        const span = document.createElement('span');
-        span.className = 'fxp-emoji-tag-fallback';
-        span.textContent = `[表情: ${emojiFallback}]`;
-        target.replaceWith(span);
+  attachImageRetryGuard(root, disposables, {
+    onStateChange(img, state) {
+      if (state === 'broken') {
+        img.title = '加载失败，点击重新加载';
+        const emoji = img.getAttribute('data-emoji-fallback');
+        if (emoji !== null) img.alt = '[表情: ' + emoji + ']';
+      } else if (state === 'loaded') {
+        img.removeAttribute('title');
       }
     },
-    true
-  );
+  });
 }

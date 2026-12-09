@@ -96,7 +96,7 @@
   --s-danger-bd: rgba(209, 85, 80, 0.45);
   --s-input-bg: rgba(15, 23, 42, 0.045);
   --s-shadow: 0 10px 32px rgba(15, 23, 42, 0.20);
-  --s-sans: "Segoe UI", "Microsoft YaHei", sans-serif;
+  --s-sans: var(--fx-ui-font, "Segoe UI", "Microsoft YaHei", sans-serif);
   font-family: var(--s-sans);
 }
 .fx-set-scope[data-theme="dark"],
@@ -311,3 +311,8 @@
 @media (hover: none) and (pointer: coarse) {
   .fx-modal { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0, 0, 0, 0.62); }
 }
+
+#fx-main-panel .fx-font-download { padding: 0 18px 12px; color: var(--s-sub); font-size: 12px; }
+#fx-main-panel .fx-font-download progress { width: 100%; height: 6px; accent-color: var(--fx-accent, #4a9eff); }
+#fx-main-panel .fx-font-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#fx-main-panel .fx-font-download [hidden] { display: none !important; }

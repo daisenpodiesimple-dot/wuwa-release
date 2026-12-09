@@ -3,6 +3,9 @@
  * @description `[封面]鸣潮封面` 交互逻辑：环境依赖检测、使用声明勾选与翻页进入开局设置
  */
 
+import { DisposableStore } from '../../shared/utils/dom.js';
+import { attachImageRetryGuard } from '../../shared/utils/cdn-image.js';
+
 const AGREE_KEY = 'ww_agreement_accepted_v1';
 // 运行时动态构造占位词，严禁写成明文字面量触发相邻正则二次匹配截断脚本
 const COVER_PLACEHOLDER = [12304, 40483, 28526, 23553, 38754, 12305]
@@ -263,12 +266,24 @@ function initCover() {
 
   const coverImg = /** @type {HTMLImageElement | null} */ (document.getElementById('wc-cover-img'));
   const coverWrap = document.getElementById('wc-cover-wrap');
+  const assetStore = new DisposableStore();
+  attachImageRetryGuard(document.body, assetStore, {
+    onStateChange(img, state) {
+      if (state === 'broken') {
+        img.title = '加载失败，点击重新加载';
+      } else if (state === 'loaded') {
+        img.removeAttribute('title');
+      }
+      syncFrameHeight();
+    },
+  });
+  assetStore.listen(window, 'pagehide', () => assetStore.dispose(), { once: true });
   if (coverImg && coverWrap) {
     coverImg.addEventListener('load', syncFrameHeight, { once: true });
     coverImg.addEventListener(
       'error',
       () => {
-        coverWrap.classList.add('hidden');
+        // 保留图片槽供重试；R2 封面地址保持原样。
         syncFrameHeight();
       },
       { once: true }

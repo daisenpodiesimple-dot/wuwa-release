@@ -39,7 +39,7 @@
 <!-- AUTO-GEN:START -->
 ## 源码符号与行号速查（自动生成，勿手改）
 
-### JS 模块 (39)
+### JS 模块 (40)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/action-handlers.js` (249L) | 状态栏根容器统一事件委托动作映射（… | `bindHeaderInteractions:63, clearHeaderInteractionState:33, createActionDelegates:147` | sh:host(+1) |
@@ -56,14 +56,15 @@
 | `core/options-parser.js` (130L) | 行动界面楼层原文读取与 <sele… | `cleanInputText:124, escapeRegex:53, getOptionsSourceText:64` (+1) | — |
 | `core/plot-entry.js` (171L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:160, getPlotTrailEntrySummary:89, resolveCompanionCatalog:47` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
 | `core/portrait-custom-db.js` (140L) | IndexedDB 自定义立绘（c… | `deleteCustomPortraitWithDb:93, getCustomPortraitArrayWithDb:29, loadAllCustomPortraitsWithDb:109` (+2) | — |
-| `core/portrait-db.js` (263L) | 立绘 IndexedDB (por… | `abortAllPortraitCaching:79, cacheAllPortraits:233, clearPortraitCache:182` (+10) | sh:host(+1) |
+| `core/portrait-db.js` (279L) | 立绘 IndexedDB (por… | `abortAllPortraitCaching:80, cacheAllPortraits:249, clearPortraitCache:198` (+10) | sh:host(+1) |
+| `core/portrait-image-validation.js` (45L) | 立绘图片解码验证，拦截损坏图片并回… | `validatePortraitImage:7` | sh:host |
 | `core/portrait-pool-edges.js` (286L) | 立绘候选池匹配/轮切与 Blob … | `bindPortraitResize:285, calcPortraitEdges:20, clearLayerFadeVars:20` (+17) | sh:host |
 | `core/portrait-stage-edges.js` (184L) | 立绘舞台边缘羽化渐变计算、可取消尺… | `calcPortraitEdges:95, cancelPendingEdgeLoader:25, clearLayerFadeVars:70` (+5) | sh:host |
 | `core/profile-store.js` (263L) | 主角双通道个人档案：动态资料写入楼… | `buildProfileExtraRows:78, getProfileCached:61, invalidateProfileCache:32` (+3) | sh:host(+3)·act:edit-user-field:84(+1) |
 | `core/render-signatures.js` (158L) | 顶栏 / 当前激活页签 / 悬浮窗… | `computeFloatSignature:36, computeHeaderSignature:23, computeTabSignature:50` (+6) | — |
 | `core/state-settings.js` (236L) | 状态栏响应式运行状态、防抖串行全局… | `applyActionUiNav:207, applyDayNight:198, applyMinimal:212` (+15) | sh:tavern-api(+1) |
 | `data/portraits.js` (124L) `[DATA]` | 状态栏内置角色立绘映射、多立绘配置… | `OFFICIAL_ALT_PORTRAITS:57, PF_ATTR_OPTIONS:62, PORTRAIT_MAP:6` (+4) | — |
-| `index.js` (299L) | 浪潮状态栏 V2 独立脚本装配入口… | `dispatchOpenPlotTrail:103, mount:224, openSettings:142` (+5) | sh:registry(+4)·ev:TERMINAL·gk:WUWA_STATUS_BAR_READY |
+| `index.js` (301L) | 浪潮状态栏 V2 独立脚本装配入口… | `dispatchOpenPlotTrail:104, mount:225, openSettings:143` (+5) | sh:registry(+5)·ev:TERMINAL·gk:WUWA_STATUS_BAR_READY |
 | `ui/custom-portrait-panel.js` (219L) | 设置页自定义立绘列表渲染、上传替换… | `addCustomPortraitBtn:142, deleteCustomAdded:181, filterCustomCharSelect:77` (+7) | sh:dom·act:upload-custom-portrait:33(+4) |
 | `ui/edit-modal-collect.js` (211L) | 弹窗表单字段实时同步（tags /… | `addTagValue:97, calcPct:36, clampNum:23` (+14) | sh:dom |
 | `ui/edit-modal-fields.js` (187L) | 弹窗表单字段状态初始化、控件渲染（… | `buildCardHtml:167, createFormState:47, renderFieldBlock:122` | sh:dom |
@@ -76,7 +77,7 @@
 | `ui/styles/index.js` (25L) | 状态栏双样式聚合（主面板 MAIN… | `FLOAT_CSS_TEXT:24, MAIN_CSS_TEXT:15, applyShadowStyles:13` | — |
 | `ui/tab-chars-detail.js` (59L) | 角色详情页 HTML 模板拼装（纯… | `buildCharDetailHtml:33` | sh:dom·act:edit-log:21(+21) |
 | `ui/tab-chars-gestures.js` (80L) | 角色页横向滑动切角、导航条拖拽/滚… | `bindCharNavDrag:54, bindCharSwipe:18, q:79` (+1) | sh:dom(+1) |
-| `ui/tab-chars.js` (322L) | 角色页（page-chars）双子… | `disposeCharsTab:78, hasPrivateModule:90, isBondChar:21` (+8) | sh:dom(+1)·act:switch-char-subtab:263(+4) |
+| `ui/tab-chars.js` (339L) | 角色页（page-chars）双子… | `disposeCharsTab:78, hasPrivateModule:91, isBondChar:21` (+9) | sh:dom(+1)·act:switch-char-subtab:278(+5) |
 | `ui/tab-opt-settings.js` (287L) | 行动页（page-opt）安全渲染… | `cacheAllPortraitsBtn:239, changePortraitFitMode:256, onOverlayOpacityChange:283` (+18) | — |
 | `ui/tab-story.js` (221L) | 剧情页（page-story）渲染 | `renderStoryTab:124` | sh:companion(+1)·act:edit-trigger:68(+13) |
 | `ui/tab-user-story.js` (8L) | 状态页（page-user）与剧情… | `renderStoryTab:7, renderUserTab:6` | — |
@@ -95,8 +96,9 @@
 - **`ui/styles/05-floating-hud.css` (131L, 12.0 KB)**：区块 `迷你胶囊态（40px …:108`；类 `.ww-float-*, .ww-trace-*`
 
 ### 关联单测
+- `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
 - `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
-- `src_v2/tests/ui-p1-fixes.test.mjs` (3189L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
+- `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

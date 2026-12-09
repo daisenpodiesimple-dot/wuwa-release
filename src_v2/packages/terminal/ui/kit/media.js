@@ -6,7 +6,7 @@
 import { asElement } from '../../../../shared/utils/dom.js';
 import { getHostDoc, getHostWin, getJQ, notify } from '../../core/host-env.js';
 import { registerRuntimeResettable } from '../../core/services/store-kit.js';
-import { fxEmojiManualRetry } from '../../core/emoji-loader.js';
+import { bindGithubImageRetry } from './github-image-retry.js';
 
 /** 将用户选择的图片居中裁剪为正方形 WebP/PNG DataURL */
 export function cropSquareImageDataUrl(file, size = 152) {
@@ -69,7 +69,6 @@ export function hydrateMediaImages($root, attrName, loadUrlFn) {
   });
 }
 
-const INLINE_EMOJI_RETRY_SEL = '.fx-inline-emoji, .fx-mom-inline-emoji, .fx-mom-comment-emoji';
 const headerState = { obs: null, hdrEl: null, panelEl: null, lastH: 0, rafId: 0, cancelRaf: null };
 let emojiRetryCleanup = null;
 
@@ -363,12 +362,8 @@ export function bindGlobalInlineEmojiRetry(disposables = null) {
   emojiRetryCleanup = null;
   const panelEl = getHostDoc()?.getElementById?.('fx-main-panel') || getJQ()?.('#fx-main-panel')?.[0] || null;
   if (!panelEl || typeof panelEl.addEventListener !== 'function') return () => {};
-  const handleRetryClick = (e) => {
-    const imgEl = asElement(e.target)?.closest?.(INLINE_EMOJI_RETRY_SEL);
-    if (imgEl && panelEl.contains(imgEl) && fxEmojiManualRetry(imgEl)) { e.stopPropagation(); e.preventDefault(); }
-  };
-  panelEl.addEventListener('click', handleRetryClick);
-  const cleanup = () => { panelEl.removeEventListener('click', handleRetryClick); if (emojiRetryCleanup === cleanup) emojiRetryCleanup = null; };
+  const detach = bindGithubImageRetry(panelEl);
+  const cleanup = () => { detach(); if (emojiRetryCleanup === cleanup) emojiRetryCleanup = null; };
   emojiRetryCleanup = cleanup;
   registerRuntimeResettable('terminal:inline-emoji-retry', cleanup, { scope: 'teardown' });
   if (disposables && typeof disposables.add === 'function') disposables.add(cleanup);

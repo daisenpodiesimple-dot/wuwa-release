@@ -4,6 +4,7 @@
  */
 
 import { getHostWin } from '../host-env.js';
+import { buildGithubAssetUrls } from '../../../../shared/utils/github-assets.js';
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 12000;
 
@@ -61,17 +62,7 @@ function revokeUrlSafely(url) {
  * @returns {string[]}
  */
 export function buildJsDelivrMirrors(origUrl) {
-  const clean = String(origUrl || '').split('?')[0];
-  const m = clean.match(/^https?:\/\/[^/]+\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/);
-  if (!m) return [];
-  const [, repo, branch, relPath] = m;
-  const candidates = [
-    `https://fastly.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://gcore.jsdelivr.net/gh/${repo}@${branch}/${relPath}`,
-    `https://raw.githubusercontent.com/${repo}/${branch}/${relPath}`,
-  ];
-  return candidates.filter((c) => c !== clean);
+  return buildGithubAssetUrls(origUrl).filter((url) => url !== origUrl);
 }
 
 async function awaitResponseWithSignal(res, ctrl, onResponse) {
@@ -124,6 +115,7 @@ export async function fetchWithTimeout(url, opts = {}, onResponse = null) {
     onProgress: _onProgress,
     minBytes: _minBytes,
     withMeta: _withMeta,
+    validateBlob: _validateBlob,
     ...restInit
   } = opts || {};
 
@@ -176,6 +168,7 @@ async function runWithMirrorsAndDedupe(kind, url, opts, handler) {
   const method = String(o.method || 'GET').toUpperCase();
   const canDedupe =
     o.dedupe !== false &&
+    !o.validateBlob &&
     method === 'GET' &&
     !o.signal &&
     !o.body &&
@@ -310,6 +303,7 @@ export function fetchBlob(url, opts = {}) {
     if (Number.isFinite(opts.minBytes) && (!blob || blob.size < opts.minBytes)) {
       throw new Error(`blob_too_small_${blob?.size || 0}`);
     }
+    if (typeof opts.validateBlob === 'function') await opts.validateBlob(blob);
     return blob;
   });
 }

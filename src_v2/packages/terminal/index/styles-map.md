@@ -16,7 +16,7 @@
 - **`ui/styles/kit-shared.css` (341L, 23.9 KB)** **[DENSE: 23.9 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (196L, 13.0 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:109`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
-- **`ui/styles/modals-settings.css` (314L, 24.7 KB)** **[DENSE: 24.7 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
+- **`ui/styles/modals-settings.css` (319L, 25.1 KB)** **[DENSE: 25.1 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
 - **`ui/styles/moments.css` (277L, 19.2 KB)** **[DENSE: 19.2 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
 - **`ui/styles/motion.css` (339L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
 - **`ui/styles/oracle.css` (332L, 11.9 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-sheet-*`
@@ -26,9 +26,9 @@
 - **`ui/styles/radio-island.css` (207L, 13.3 KB)**：区块 `紧凑胶囊态（独立纯合成…:31, 展开卡片态（纯 tra…:68`；@kf `islandAbsorbPop:32, islandSwipeNext:95`；类 `.dynamic-island-*, .island-expanded-*`
 - **`ui/styles/radio-library.css` (260L, 19.1 KB)** **[DENSE: 19.1 KB]**：区块 `Views:14, Native Term…:38`；@kf `miniEqBounce:161, radioDetailPushIn:197`；类 `.track-row-*, .apple-music-*`
 - **`ui/styles/radio-now-playing.css` (363L, 29.1 KB)** **[DENSE: 29.1 KB]**：区块 `Pre-Blurred…:23, Full-Bleed …:38`；@kf `fullcoverBreathe:50, npFadeSlideIn:75`；类 `.lyric-line-*, .np-lyrics-*`
-- **`ui/styles/radio-tokens.css` (247L, 10.2 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`
+- **`ui/styles/radio-tokens.css` (247L, 10.4 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
-- **`ui/styles/shell-chat.css` (365L, 46.9 KB)** **[DENSE: 46.9 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:327`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`
+- **`ui/styles/shell-chat.css` (365L, 47.3 KB)** **[DENSE: 47.3 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:327`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`
 - **`ui/styles/tokens.css` (156L, 4.7 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`
 - **`ui/styles/wechat-nav.css` (325L, 9.9 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:19`；@kf `fxPopExpand:66, fxPopCollapse:67`；类 `.fx-header-*, .fx-hdr-*`
 <!-- AUTO-GEN:END -->

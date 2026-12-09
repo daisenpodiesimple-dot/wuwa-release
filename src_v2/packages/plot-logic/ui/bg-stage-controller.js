@@ -57,11 +57,11 @@ export function syncBgAuxVars(root, uiState, opts = {}) {
   const scene = root?.querySelector('.scene');
   if (!scene) return;
   const state = ensureBgState(uiState);
-  const { isStale, force = false } = opts;
+  const { isStale, force = false, onBgError } = opts;
   const sealPath = resolveRegionSealPath(uiState?.regionId || 'jin');
   if (force || sealPath !== state.lastSealPath) {
     state.lastSealPath = sealPath;
-    applyReliableBgVar(scene, '--region-seal', sealPath, isStale);
+    applyReliableBgVar(scene, '--region-seal', sealPath, isStale, onBgError);
   }
   const roverVariant = resolveRoverVariant(uiState?.statData);
   const portraitRel =
@@ -72,11 +72,11 @@ export function syncBgAuxVars(root, uiState, opts = {}) {
         : '';
   if (force || portraitRel !== state.lastPortraitPath) {
     state.lastPortraitPath = portraitRel;
-    applyReliableBgVar(scene, '--rover-portrait', portraitRel, isStale);
+    applyReliableBgVar(scene, '--rover-portrait', portraitRel, isStale, onBgError);
   }
   if (force || !state.baseLoaded) {
     state.baseLoaded = true;
-    applyReliableBgVar(scene, '--base-texture', BASE_TEXTURE_PATH, isStale);
+    applyReliableBgVar(scene, '--base-texture', BASE_TEXTURE_PATH, isStale, onBgError);
   }
 }
 

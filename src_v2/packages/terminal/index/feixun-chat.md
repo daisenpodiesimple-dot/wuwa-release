@@ -10,7 +10,7 @@
 | `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务处理器（基于… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
 | `core/contact-ops.js` (236L) | 飞讯联系人/群聊公共操作：置顶、沉… | `deleteCustomContact:137, dissolveGroupChat:110` (+6) | — |
 | `core/contact-unlock.js` (266L) | 飞讯联系人统一解锁判定（尊重 MV… | `getLogsSnapshot:263, inferRegionTagFromPlace:42` (+2) | sh:companion |
-| `core/emoji-loader.js` (203L) | 表情包多 CDN 镜像备源切换与 … | `disposeEmojiLoader:182, fxBuildEmojiMirrorUrls:19` (+6) | — |
+| `core/emoji-loader.js` (254L) | 表情包多 CDN 镜像备源切换与 … | `disposeEmojiLoader:231, fxBuildEmojiMirrorUrls:19` (+7) | — |
 | `core/emoji-system.js` (365L) | 表情包远程热更新清单、最近使用与收… | `FX_EMOJI_FAV_KEY:42, FX_EMOJI_GV_KEY:39` (+23) | — |
 | `core/feixun-time-migration.js` (83L) | 终端启动 / 切换聊天时，静默迁移… | `migrateLegacyFeixunTimesIfNeeded:44` | sh:feixun-time |
 | `core/generation-stop.js` (315L) | 终端统一停止生成与任务取消接口（基… | `abortGenerationByIds:114, clearCancelledGenIds:26` (+11) | — |
@@ -32,7 +32,7 @@
 | `ui/add-char-ui.js` (133L) | 飞讯「添加自定义角色」子视图事件绑… | `bindAddCharEvents:26` | sh:dom |
 | `ui/char-tags-modal.js` (396L) | 飞讯统一「角色资料」极简社交名片卡… | `openCharTagsModal:115` | sh:dom |
 | `ui/chat-actions-ui.js` (365L) | 飞讯聊天区交互动作：滚动贴底、抖动… | `bindChatSendAndBatchBar:279, doForceScroll:54` (+8) | sh:dom |
-| `ui/chat-appearance.js` (364L) | 飞讯会话外观控制（内置/本机壁纸、… | `bindChatAppearance:135, refreshChatAppearance:55` (+1) | sh:host(+1) |
+| `ui/chat-appearance.js` (396L) | 飞讯会话外观控制（内置/本机壁纸、… | `bindChatAppearance:175, refreshChatAppearance:55` (+2) | sh:host(+1) |
 | `ui/chat-composer-ui.js` (337L) | 飞讯底部方案 A 扩展抽屉（+）、… | `bindChatComposerEvents:303, clearPendingAttachment:91` (+7) | sh:dom |
 | `ui/chat-media-render.js` (247L) | 飞讯聊天流中的「照片卡片」（复用动… | `buildChatLocationCardHtml:180, buildChatPhotoCardHtml:141` (+8) | sh:dom(+3) |
 | `ui/chat-mention-ui.js` (323L) | 群聊输入框智能 @ 提及触发、模糊… | `bindChatMentionEvents:278, closeMentionPopup:106` (+7) | sh:dom |

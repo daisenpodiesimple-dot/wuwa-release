@@ -318,3 +318,5 @@
 .fxp-shell[data-theme="light"] .fxp-lm-road-sub { stroke: #ffffff; }
 .fxp-shell[data-theme="light"] .fxp-lm-road-main { stroke: #fde08d; }
 .fxp-shell[data-theme="light"] .fxp-lm-road-accent { stroke: #ffffff; }
+
+.fxp-shell img.is-img-broken { cursor: pointer; opacity: 0.65; outline: 1px dashed currentColor; }

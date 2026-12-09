@@ -12,6 +12,7 @@ import {
 } from '../data/constants.js';
 import { wwFloorId } from '../core/host-api.js';
 import { state } from '../core/state.js';
+import { createMusicSource } from './music-source.js';
 
 export function initMusicPlayer(disposables) {
   const $ = window.jQuery;
@@ -59,7 +60,7 @@ export function initMusicPlayer(disposables) {
     WW_MUSIC_BASE + encodeURIComponent(WW_MUSIC_BY_THEME[t] || WW_MUSIC_BY_THEME.v35);
   let desiredFile = WW_MUSIC_BY_THEME[curTheme] || WW_MUSIC_BY_THEME.v35;
 
-  const audio = new Audio(WW_MUSIC_BASE + encodeURIComponent(desiredFile));
+  const audio = new Audio();
   audio.preload = 'none';
   audio.loop = true;
   audio.volume = 0;
@@ -70,6 +71,30 @@ export function initMusicPlayer(disposables) {
   let swapping = false;
   let swapInFlight = false;
   let swapSeq = 0;
+  let disposed = false;
+  const source = createMusicSource(audio, disposables, {
+    shouldPlay: () => !disposed && musicOn && !stopped && loaderDone && !isPpxKilled(),
+    resume: () => tryPlay(),
+    onFailed: () => { swapping = false; swapInFlight = false; $btn.removeClass('on armed').prop('title', '加载失败，点击重新播放'); },
+  });
+  source.setSource(musicUrl(curTheme));
+  function playAudio() {
+    source.watch();
+    return audio.play();
+  }
+  let kick = null;
+  function clearKick() {
+    if (!kick) return;
+    document.removeEventListener('pointerdown', kick);
+    document.removeEventListener('keydown', kick);
+    kick = null;
+  }
+  function armGesture() {
+    clearKick();
+    kick = () => { clearKick(); if (musicOn && !stopped && !disposed && !isPpxKilled()) tryPlay(); };
+    document.addEventListener('pointerdown', kick);
+    document.addEventListener('keydown', kick);
+  }
 
   function setSpin(on) {
     $btn
@@ -115,37 +140,30 @@ export function initMusicPlayer(disposables) {
   }
 
   function tryPlay() {
-    if (ppxEnv || isPpxKilled()) return;
+    if (disposed || ppxEnv || isPpxKilled() || !musicOn || stopped || !loaderDone) return;
+    const seq = swapSeq;
     setArmed();
     showNowPlaying();
-    audio
-      .play()
-      .then(() => {
-        setSpin(true);
-        fadeTo(MUSIC_TARGET_VOL);
-      })
-      .catch(() => {
-        setArmed();
-        const kick = () => {
-          document.removeEventListener('pointerdown', kick);
-          document.removeEventListener('keydown', kick);
-          if (musicOn && !stopped && !isPpxKilled()) {
-            audio
-              .play()
-              .then(() => {
-                setSpin(true);
-                fadeTo(MUSIC_TARGET_VOL);
-              })
-              .catch(() => {});
-          }
-        };
-        document.addEventListener('pointerdown', kick);
-        document.addEventListener('keydown', kick);
-      });
+    playAudio().then(() => {
+      if (disposed || seq !== swapSeq || stopped || !musicOn) return;
+      clearKick();
+      swapping = false;
+      swapInFlight = false;
+      setSpin(true);
+      fadeTo(MUSIC_TARGET_VOL);
+    }).catch((err) => {
+      if (disposed || seq !== swapSeq || stopped || !musicOn) return;
+      swapping = false;
+      swapInFlight = false;
+      if (err?.name === 'NotAllowedError') { source.cancel(); setArmed(); armGesture(); }
+      // 网络及解码失败由 error/超时推进备用源，AbortError 不触发换源。
+    });
   }
 
   function stopMusic() {
     stopped = true;
+    source.cancel();
+    clearKick();
     swapSeq++;
     clearTimeout(swapT);
     swapping = false;
@@ -161,40 +179,13 @@ export function initMusicPlayer(disposables) {
 
     const go = () => {
       if (seq !== swapSeq) return;
-      audio.src = WW_MUSIC_BASE + encodeURIComponent(fileName);
-      audio
-        .play()
-        .then(() => {
-          if (seq !== swapSeq) return;
-          swapping = false;
-          swapInFlight = false;
-          fadeTo(MUSIC_TARGET_VOL);
-        })
-        .catch(() => {
-          if (seq !== swapSeq) return;
-          swapping = false;
-          swapInFlight = false;
-          setArmed();
-          const kick = () => {
-            document.removeEventListener('pointerdown', kick);
-            if (seq !== swapSeq) return;
-            if (musicOn && !stopped && !isPpxKilled()) {
-              audio
-                .play()
-                .then(() => {
-                  setSpin(true);
-                  fadeTo(MUSIC_TARGET_VOL);
-                })
-                .catch(() => {});
-            }
-          };
-          document.addEventListener('pointerdown', kick);
-        });
+      source.setSource(WW_MUSIC_BASE + encodeURIComponent(fileName));
+      tryPlay();
     };
 
     const playing = !audio.paused && audio.volume > 0;
     if (!musicOn || !loaderDone) {
-      try { audio.src = WW_MUSIC_BASE + encodeURIComponent(fileName); } catch { /* ignore */ }
+      try { source.setSource(WW_MUSIC_BASE + encodeURIComponent(fileName)); } catch { /* ignore */ }
       return;
     }
     swapInFlight = true;
@@ -214,7 +205,7 @@ export function initMusicPlayer(disposables) {
     curTheme = t;
     if (stopped) {
       desiredFile = WW_MUSIC_BY_THEME[t];
-      try { audio.src = musicUrl(t); } catch { /* ignore */ }
+      try { source.setSource(musicUrl(t)); } catch { /* ignore */ }
       return;
     }
     swapTrack(WW_MUSIC_BY_THEME[t]);
@@ -227,6 +218,8 @@ export function initMusicPlayer(disposables) {
     try { localStorage.setItem(WW_MUSIC_LS_KEY, playing ? '0' : '1'); } catch { /* ignore */ }
     if (playing) {
       swapSeq++;
+      source.cancel();
+      clearKick();
       swapping = false;
       swapInFlight = false;
       fadeTo(0);
@@ -282,6 +275,8 @@ export function initMusicPlayer(disposables) {
   });
 
   disposables.add(() => {
+    disposed = true;
+    clearKick();
     clearInterval(ppxTimer);
     clearInterval(fadeT);
     clearTimeout(swapT);

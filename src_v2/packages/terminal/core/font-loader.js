@@ -1,0 +1,73 @@
+/**
+ * @file font-loader.js
+ * @description 字体按需下载、解码校验与独立 IndexedDB 缓存。
+ */
+import { getHostWin } from './host-env.js';
+import { openIdbStore } from './services/idb-kit.js';
+import { fetchBlob, buildJsDelivrMirrors } from './services/http-cache.js';
+
+export const FONT_CACHE_SPEC = Object.freeze({ dbName: 'wuwaTerminalFonts', version: 1, storeName: 'fonts' });
+
+/** 每个运行实例独立持有 FontFace；所有浏览器对象由宿主窗口创建。 */
+export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FONT_CACHE_SPEC), request = fetchBlob } = {}) {
+  const faces = new Map();
+  let disposed = false;
+  let generation = 0;
+  const assertActive = (signal) => {
+    if (disposed || signal?.aborted) throw new Error('font_cancelled');
+  };
+  async function decode(item, buffer, signal) {
+    assertActive(signal);
+    if (!buffer || buffer.byteLength !== item.bytes) throw new Error('font_size');
+    if (host.crypto?.subtle) {
+      const digest = await host.crypto.subtle.digest('SHA-256', buffer);
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      if (hex !== item.hash) throw new Error('font_hash');
+    }
+    const face = new host.FontFace(item.family, buffer, { weight: '400', style: 'normal', display: 'swap' });
+    await face.load();
+    assertActive(signal);
+    return face;
+  }
+  return {
+    async load(item, { signal, onProgress = () => {} } = {}) {
+      const epoch = generation;
+      const check = () => { assertActive(signal); if (epoch !== generation) throw new Error('font_cache_cleared'); };
+      check();
+      if (typeof host.FontFace !== 'function' || !host.document?.fonts) throw new Error('font_unsupported');
+      const key = `${item.id}:${item.hash}`;
+      if (faces.has(key)) return faces.get(key);
+      let face;
+      const saved = await cache.get(key).catch(() => null);
+      check();
+      if (saved) {
+        try { face = await decode(item, saved, signal); }
+        catch (err) { check(); await cache.delete(key).catch(() => {}); }
+      }
+      if (!face) {
+        const blob = await request(item.url, {
+          timeoutMs: 120000, signal, dedupe: false, minBytes: item.bytes,
+          mirrors: buildJsDelivrMirrors,
+          onProgress: (loaded) => onProgress(loaded, item.bytes),
+          validateBlob: async (value) => { face = await decode(item, await value.arrayBuffer(), signal); },
+        });
+        check();
+        // 请求实现必须完成字体校验后才可返回，测试替身亦遵守此契约。
+        if (!face) face = await decode(item, await blob.arrayBuffer(), signal);
+        const buffer = await blob.arrayBuffer();
+        check();
+        await cache.put(key, buffer).catch(() => false);
+      }
+      check();
+      host.document.fonts.add(face);
+      faces.set(key, face);
+      return face;
+    },
+    async clear() { generation++; return cache.clear(); },
+    dispose() {
+      disposed = true;
+      for (const face of faces.values()) host.document.fonts.delete(face);
+      faces.clear();
+    },
+  };
+}

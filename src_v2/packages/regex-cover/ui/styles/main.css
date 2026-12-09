@@ -353,3 +353,5 @@ html, body {
     width: 100%;
   }
 }
+
+#wc-shell img.is-img-broken { cursor: pointer; opacity: 0.65; outline: 1px dashed currentColor; }

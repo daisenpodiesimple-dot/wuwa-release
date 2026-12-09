@@ -24,6 +24,7 @@ import { fillMainlineSettingsUI, readMainlineSettingsFromDOM, bindMainlineSettin
 import { syncMainlineWorldbookToggle } from '../core/mainline-coordinator.js';
 import { renderAllMainlineSmsCards } from '../core/mainline-sms-cards.js';
 import { refreshChatAppearance, resetChatAppearance } from './chat-appearance.js';
+import { bindFontSettings } from './font-settings-ui.js';
 
 export function fxSyncSeg(segId, val) {
   const p$ = getJQ();
@@ -140,6 +141,7 @@ export function bindSettingsModalsEvents(disposables = null) {
   store.add(() => { if (activeSettingsStore === store) activeSettingsStore = null; });
 
   registerCoreDomUiHooks();
+  const fontSettings = bindFontSettings(store);
 
   const saveSettings = async (patch = {}) => {
     const cur = getFxGlobalConfig();
@@ -302,6 +304,7 @@ export function bindSettingsModalsEvents(disposables = null) {
       terminal_icon: def.terminal_icon, terminal_icon_angle: def.terminal_icon_angle, terminal_ball_size: def.terminal_ball_size, terminal_ball_no_bg: def.terminal_ball_no_bg,
     });
     fxResetPanelPosition(false);
+    await fontSettings.reset();
     initSettingsUI();
     showToast('已恢复默认设置', { type: 'success' });
   };

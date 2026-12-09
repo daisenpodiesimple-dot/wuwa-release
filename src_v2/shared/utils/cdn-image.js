@@ -1,21 +1,19 @@
 /**
  * @file cdn-image.js
- * @description 静态图片多 CDN 镜像回退、递增退避重试、8s 超时保护与背景图预加载工具
+ * @description 静态图片多 CDN 镜像回退、递增退避重试、有限超时保护与背景图预加载工具
  */
 
 import { getHostWindow } from '../bridge/host.js';
 import { ALLOWED_GLOBAL_KEYS } from '../contracts/registry.js';
 import { asElement, isImgElement } from './dom.js';
+import { GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl } from './github-assets.js';
 
-export const CDN_MIRRORS = [
-  { name: 'testingcf', build: (p) => `https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
-  { name: 'fastly', build: (p) => `https://fastly.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
-  { name: 'cdn', build: (p) => `https://cdn.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
-  { name: 'gcore', build: (p) => `https://gcore.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/${p}` },
-  { name: 'raw', build: (p) => `https://raw.githubusercontent.com/daisenpodiesimple-dot/wuwa-release/main/${p}` },
-];
+export const CDN_MIRRORS = GITHUB_ASSET_PROVIDERS.map(({ name, build }) => ({
+  name,
+  build: (path) => { const asset = parseGithubAssetUrl(path); return asset ? build(asset) + asset.suffix : path; },
+}));
 
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 4000;
 const DEFAULT_BACKOFF_BASE_MS = 350;
 const BROKEN_SIM_PREFIX = 'data:image/webp;base64,BROKEN';
 const bgUrlCache = new Map();
@@ -42,26 +40,29 @@ function isMirrorBroken(idx, name) {
 function normalizeRelPath(input) {
   const raw = String(input || '').trim();
   if (!raw || /^(?:data:|blob:)/i.test(raw)) return raw;
-  const m = raw.match(/^https?:\/\/(?:[^/]+\/gh\/daisenpodiesimple-dot\/wuwa-release@[^/]+|raw\.githubusercontent\.com\/daisenpodiesimple-dot\/wuwa-release\/[^/]+)\/(.+?)(?:\?.*)?$/i);
-  if (m) return m[1].replace(/^\/+/, '');
+  const asset = parseGithubAssetUrl(raw);
+  if (asset) return raw;
   return /^https?:\/\//i.test(raw) ? raw : raw.replace(/^(?:\.\/|\/)+/, '');
 }
 function appendCacheBust(url, cacheBust) {
   const token = cacheBust && !/^(?:data:|blob:)/i.test(url) ? String(cacheBust).trim() : '';
   if (!token) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}${token.includes('=') ? token : `_r=${encodeURIComponent(token)}`}`;
+  const [base, hash] = url.split('#', 2);
+  return `${base}${base.includes('?') ? '&' : '?'}${token.includes('=') ? token : `_r=${encodeURIComponent(token)}`}${hash === undefined ? '' : `#${hash}`}`;
 }
-/** 解析静态资源最终 URL（支持本地相对路径覆写与 5 级 CDN 镜像索引） */
+/** 解析静态资源最终 URL（支持本地相对路径覆写与 统一多源 镜像索引） */
 export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
   const norm = normalizeRelPath(relPath);
   if (!norm) return '';
-  if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return appendCacheBust(norm, cacheBust);
+  if (/^(?:data:|blob:)/i.test(norm) || (/^https?:\/\//i.test(norm) && !parseGithubAssetUrl(norm))) return appendCacheBust(norm, cacheBust);
   const idx = Math.max(0, Math.min(CDN_MIRRORS.length - 1, Number(mirrorIdx) || 0));
   if (isMirrorBroken(idx, CDN_MIRRORS[idx].name)) return `${BROKEN_SIM_PREFIX}#${idx}_${cacheBust || 0}`;
   const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
   if (typeof overrideBase === 'string' && overrideBase.trim()) {
     const base = overrideBase.trim().replace(/\/+$/, '');
-    return appendCacheBust(base === '.' ? `./${norm}` : `${base}/${norm}`, cacheBust);
+    const asset = parseGithubAssetUrl(norm);
+    const localPath = asset ? asset.path + asset.suffix : norm;
+    return appendCacheBust(base === '.' ? `./${localPath}` : `${base}/${localPath}`, cacheBust);
   }
   return appendCacheBust(CDN_MIRRORS[idx].build(norm), cacheBust);
 }
@@ -69,7 +70,7 @@ export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
 export function buildAssetFallbackChain(relPath) {
   const norm = normalizeRelPath(relPath);
   if (!norm) return [];
-  if (/^(?:data:|blob:|https?:\/\/)/i.test(norm)) return [norm];
+  if (/^(?:data:|blob:)/i.test(norm) || (/^https?:\/\//i.test(norm) && !parseGithubAssetUrl(norm))) return [norm];
   const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
   if (typeof overrideBase === 'string' && overrideBase.trim() && !readFlag(ALLOWED_GLOBAL_KEYS.WUWA_SIMULATE_BROKEN_CDN)) return [resolveAssetUrl(norm, 0)];
   return CDN_MIRRORS.map((_, idx) => resolveAssetUrl(norm, idx));
@@ -231,8 +232,14 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
   }, true);
   disposables.listen(rootEl, 'error', (e) => { if (isImgElement(e.target)) { activeImgs.add(e.target); lazyIo?.unobserve(e.target); advanceImageMirror(e.target, guard); } }, true);
   disposables.listen(rootEl, 'click', (e) => {
-    const trigger = asElement(e.target)?.closest?.('[data-action="retry-img"]');
-    if (!trigger) return;
+    const clicked = asElement(e.target);
+    const trigger = clicked?.closest?.('[data-action="retry-img"]');
+    if (!trigger) {
+      if (isImgElement(clicked) && clicked.dataset?.imgState === 'broken') {
+        e.preventDefault(); e.stopPropagation(); retrySingleImage(clicked);
+      }
+      return;
+    }
     if (isImgElement(trigger)) { retrySingleImage(trigger); return; }
     const targetPath = trigger.getAttribute('data-retry-path');
     if (targetPath) { rootEl.querySelectorAll('img').forEach((img) => { if (isImgElement(img) && getImageRelPath(img) === targetPath) retrySingleImage(img); }); return; }
@@ -247,6 +254,16 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
         if (r.type === 'attributes' && isImgElement(r.target)) {
           if ((r.target.getAttribute('src') || '') === imgTrackers.get(r.target)?.internalSrc) continue;
           clearImgTimers(r.target);
+          if (r.attributeName === 'src') {
+            const source = r.target.getAttribute('src') || '';
+            const rec = imgTrackers.get(r.target);
+            if (rec) rec.internalSrc = '';
+            // 业务复用图片节点时，以新资源开始一轮，不能沿用旧图地址。
+            if (r.target.dataset) {
+              r.target.dataset.origSrc = source;
+              if (r.target.dataset.assetPath) r.target.dataset.assetPath = source;
+            }
+          }
           if (r.target.dataset) { r.target.dataset.imgMirror = '0'; delete r.target.dataset.imgState; }
           inspectImg(r.target);
         } else if (r.type === 'childList') {
@@ -307,7 +324,7 @@ function probeBgCandidate(url, timeoutMs, options) {
   });
 }
 
-/** 预校验并加载可靠的背景图 URL（支持 5 级 CDN 回退、8s 超时与内存缓存） */
+/** 预校验并加载可靠的背景图 URL（支持 统一多源 回退、有限超时与内存缓存） */
 export async function loadReliableBgUrl(relPath, options = {}) {
   const norm = normalizeRelPath(relPath);
   if (!norm || /^(?:data:|blob:)/i.test(norm)) return norm;

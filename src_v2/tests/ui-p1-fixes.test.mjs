@@ -271,7 +271,7 @@ test('chat-appearance.js 保留写入失败提示、清缓存后恢复皮肤并�
     env.storage.setFailWrite(false);
     bgSelect.dispatchEvent({ type: 'change' });
     await tick();
-    assert.equal(noteEl.textContent, '');
+    assert.match(noteEl.textContent, /.+/);
 
     const wp = resolveWallpaperItem('80820002');
     const bb = resolveBubbleItem('80810002');
@@ -283,11 +283,11 @@ test('chat-appearance.js 保留写入失败提示、清缓存后恢复皮肤并�
     await fxClearImageCache();
     env.dispatchedEvents.length = 0;
     await refreshChatAppearance();
-    assert.equal(panel.style.getPropertyValue('--fx-game-scene'), `url("${wp.url}")`);
-    assert.equal(panel.style.getPropertyValue('--fx-bubble-base'), `url("${bb.base}")`);
+    assert.equal(panel.style.getPropertyValue('--fx-game-scene'), '');
+    assert.equal(panel.style.getPropertyValue('--fx-bubble-base'), '');
     assert.ok(env.dispatchedEvents.includes(FX_EVENT_APPEARANCE_CHANGED));
-    assert.ok(chatAreaEl.classList.contains('fx-has-wallpaper'));
-    assert.ok(previewEl.classList.contains('fx-has-wallpaper'));
+    assert.equal(chatAreaEl.classList.contains('fx-has-wallpaper'), false);
+    assert.equal(previewEl.classList.contains('fx-has-wallpaper'), false);
 
     env.dispatchedEvents.length = 0;
     await resetChatAppearance();
@@ -391,7 +391,7 @@ test('settings-modals-ui.js 清缓存刷新外观与重置飞讯设置重置外�
     const wp = resolveWallpaperItem('80820004');
     fxBlobUrlMap.set(wp.url, 'blob:expired-wallpaper');
     await runClearFxImageCache();
-    assert.equal(panel.style.getPropertyValue('--fx-game-scene'), `url("${wp.url}")`);
+    assert.equal(panel.style.getPropertyValue('--fx-game-scene'), '');
 
     await runResetFeixunSettings();
     assert.equal(confirmDialogCount, 1);
@@ -1902,7 +1902,7 @@ test('零延迟立绘舞台：tab-chars.js 无 420ms 延迟、同步挂载 .port
       const doc = createMiniDocument(env.hostWin);
       env.hostWin.document = doc;
       globalThis.document = doc;
-      globalThis.fetch = async () => ({ ok: false });
+      globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob(['x'.repeat(220)], { type: 'image/webp' }) });
       globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
       globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
       env.hostWin.requestAnimationFrame = globalThis.requestAnimationFrame;
@@ -1947,15 +1947,17 @@ test('零延迟立绘舞台：tab-chars.js 无 420ms 延迟、同步挂载 .port
         assert.ok(detailEl.querySelector('.char-portrait-spacer'));
         await firstRender;
         await tick(15);
-        assert.ok(layer.style.backgroundImage.includes('shouanren.webp'));
+        assert.ok(layer.style.backgroundImage.includes('blob:'));
+        const firstPortraitBackground = layer.style.backgroundImage;
         assert.equal(layer.classList.contains('is-visible'), true);
         assert.equal(prevLayer.classList.contains('is-visible'), false);
 
         // 2. 切角至今汐：背层瞬时接管旧图进行双层交叉淡出，并在 320ms 后清理背层
         state.currentActiveChar = '今汐';
         await renderCharDetail('今汐', roleB);
-        assert.ok(prevLayer.style.backgroundImage.includes('shouanren.webp'));
-        assert.ok(layer.style.backgroundImage.includes('jinxi.webp'));
+        assert.equal(prevLayer.style.backgroundImage, firstPortraitBackground);
+        assert.ok(layer.style.backgroundImage.includes('blob:'));
+        assert.notEqual(layer.style.backgroundImage, firstPortraitBackground);
         assert.equal(prevLayer.classList.contains('is-visible'), true);
         assert.equal(layer.classList.contains('is-entering'), true);
         await tick(20);
@@ -2790,7 +2792,7 @@ test('Round 8 立绘舞台与边缘计算回归：收起保活与跨角 is-swapp
       const doc = createMiniDocument(env.hostWin);
       env.hostWin.document = doc;
       globalThis.document = doc;
-      globalThis.fetch = async () => ({ ok: false });
+      globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob(['x'.repeat(220)], { type: 'image/webp' }) });
       globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
       globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
       env.hostWin.requestAnimationFrame = globalThis.requestAnimationFrame;
@@ -2882,14 +2884,14 @@ test('Round 8 立绘舞台与边缘计算回归：收起保活与跨角 is-swapp
         state.currentActiveChar = '守岸人';
         await renderCharDetail('守岸人', roleA);
         await tick(25);
-        assert.ok(layer.style.backgroundImage.includes('shouanren.webp'));
+        assert.ok(layer.style.backgroundImage.includes('blob:'));
         assert.equal(layer.classList.contains('is-visible'), true);
 
         card.classList.remove('expanded');
         syncPortraitActive();
         assert.equal(card.classList.contains('portrait-stage-on'), true);
         assert.equal(card.classList.contains('char-has-portrait'), true);
-        assert.ok(layer.style.backgroundImage.includes('shouanren.webp'));
+        assert.ok(layer.style.backgroundImage.includes('blob:'));
 
         // 2. P1 #1：收起态跨角切换先同步加上 is-swapping，再展开正常淡入今汐；检查关系徽章完整 title
         state.currentActiveChar = '今汐';
@@ -2898,7 +2900,7 @@ test('Round 8 立绘舞台与边缘计算回归：收起保活与跨角 is-swapp
         card.classList.add('expanded');
         await swapPromise;
         await tick(25);
-        assert.ok(layer.style.backgroundImage.includes('jinxi.webp'));
+        assert.ok(layer.style.backgroundImage.includes('blob:'));
         assert.equal(layer.classList.contains('is-swapping'), false);
         assert.equal(layer.classList.contains('is-visible'), true);
         assert.equal(

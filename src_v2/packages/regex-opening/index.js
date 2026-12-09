@@ -4,6 +4,7 @@
  */
 
 import { DisposableStore } from '../../shared/utils/dom.js';
+import { attachImageRetryGuard } from '../../shared/utils/cdn-image.js';
 import { DEFAULT_SHELL_CREDITS } from '../../shared/contracts/economy-constants.js';
 import { toast, ensureJQueryReady } from './core/host-api.js';
 import { state, isRoverMode, customCharMode, emitOpeningEvent } from './core/state.js';
@@ -100,6 +101,15 @@ async function bootOpeningApp() {
 
   const $ = window.jQuery;
   const appEl = document.getElementById('ww-app');
+  attachImageRetryGuard(appEl, disposables, {
+    onStateChange(img, state) {
+      if (state === 'broken') {
+        img.title = '加载失败，点击重新加载';
+      } else if (state === 'loaded') {
+        img.removeAttribute('title');
+      }
+    },
+  });
   const pageCbs = { applyProfile, renderSummary };
   const alreadyBegun = isFloorAlreadyBegun();
 

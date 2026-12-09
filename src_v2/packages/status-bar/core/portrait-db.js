@@ -5,6 +5,7 @@
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { buildAssetFallbackChain } from '../../../shared/utils/cdn-image.js';
+import { validatePortraitImage } from './portrait-image-validation.js';
 import { PORTRAIT_MAP, OFFICIAL_ALT_PORTRAITS } from '../data/portraits.js';
 import {
   deleteCustomPortraitWithDb,
@@ -111,11 +112,11 @@ export async function getCachedPortrait(url) {
     });
     if (!res) return null;
     if (isBlobLike(res)) {
-      if (!isValidImageBlob(res)) { void deleteCachedPortrait(url); return null; }
+      if (!isValidImageBlob(res)) { await deleteCachedPortrait(url); return null; }
       return res;
     }
     if (typeof res === 'string') {
-      if (!res.startsWith('data:image/') || res.length < 128) { void deleteCachedPortrait(url); return null; }
+      if (!res.startsWith('data:image/') || res.length < 128) { await deleteCachedPortrait(url); return null; }
       return res;
     }
     return null;
@@ -130,12 +131,26 @@ export function fetchAndCachePortrait(url, signal = null) {
   const myEpoch = cachingEpoch;
   const task = (async () => {
     const cached = await getCachedPortrait(url);
-    if (cached) return cached;
     if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+    if (cached) {
+      const cacheCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const onAbort = () => cacheCtrl?.abort();
+      if (cacheCtrl) activeControllers.add(cacheCtrl);
+      signal?.addEventListener?.('abort', onAbort, { once: true });
+      let valid = false;
+      try { valid = await validatePortraitImage(cached, { signal: cacheCtrl?.signal || signal }); }
+      finally { activeControllers.delete(cacheCtrl); signal?.removeEventListener?.('abort', onAbort); }
+      if (signal?.aborted || myEpoch !== cachingEpoch) return '';
+      if (valid) return cached;
+      await deleteCachedPortrait(url);
+    }
 
     const chain = buildAssetFallbackChain(url);
     const candidates = chain.length ? chain : [url];
-    for (const cand of candidates) {
+    const deadline = Date.now() + 24000;
+    for (let index = 0; index < candidates.length; index++) {
+      const cand = candidates[index];
+      if (Date.now() >= deadline && index < candidates.length - 1) continue;
       if (signal?.aborted || myEpoch !== cachingEpoch) return '';
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let timer = null;
@@ -143,13 +158,14 @@ export function fetchAndCachePortrait(url, signal = null) {
       if (ctrl) {
         activeControllers.add(ctrl);
         signal?.addEventListener?.('abort', onExtAbort, { once: true });
-        timer = setTimeout(() => ctrl.abort(), 9000);
+        timer = setTimeout(() => ctrl.abort(), Math.min(4000, Math.max(1000, (deadline - Date.now()) / Math.max(1, candidates.length - index))));
       }
       try {
         const resp = await fetch(cand, ctrl ? { signal: ctrl.signal } : undefined);
         if (!resp.ok) continue;
         const blob = await resp.blob();
-        if (!isValidImageBlob(blob)) continue;
+        if (!isValidImageBlob(blob) || !(await validatePortraitImage(blob, { signal: ctrl?.signal || signal }))) continue;
+        if (ctrl?.signal.aborted) continue;
         if (signal?.aborted || myEpoch !== cachingEpoch) return '';
         const db = await ensurePortraitDb();
         if (db && myEpoch === cachingEpoch) {
@@ -171,7 +187,7 @@ export function fetchAndCachePortrait(url, signal = null) {
         }
       }
     }
-    return candidates[1] || url;
+    return '';
   })().finally(() => {
     if (inFlightFetches.get(url) === task) inFlightFetches.delete(url);
   });

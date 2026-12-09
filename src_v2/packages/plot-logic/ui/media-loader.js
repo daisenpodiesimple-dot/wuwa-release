@@ -70,8 +70,11 @@ const sessionLazyObservers = new Set();
 let observerByRoot = new WeakMap();
 let lazyTasks = new WeakMap();
 const RESOLVED_BG_CACHE = new Map();
+const bgAssignments = new WeakMap();
+let bgResolutionEpoch = 0;
 
 export function clearResolvedBgCache() {
+  bgResolutionEpoch++;
   RESOLVED_BG_CACHE.clear();
 }
 
@@ -116,6 +119,12 @@ function getLazyObserver(lazyRoot) {
  */
 export function applyReliableBgVar(targetEl, cssVar, relPath, isStaleFn, onLoadError, opts = null) {
   if (!targetEl || !cssVar) return;
+  let assignments = bgAssignments.get(targetEl);
+  if (!assignments) { assignments = new Map(); bgAssignments.set(targetEl, assignments); }
+  const token = {};
+  assignments.set(cssVar, token);
+  const epoch = bgResolutionEpoch;
+  const stale = () => isStaleFn?.() || assignments.get(cssVar) !== token || epoch !== bgResolutionEpoch;
   if (!relPath) { targetEl.style.setProperty(cssVar, 'none'); return; }
   const cached = RESOLVED_BG_CACHE.get(relPath);
   if (cached) {
@@ -124,13 +133,13 @@ export function applyReliableBgVar(targetEl, cssVar, relPath, isStaleFn, onLoadE
     return;
   }
   const runLoad = () => {
-    if (isStaleFn?.()) return;
+    if (stale()) return;
     const immediate = resolveAssetUrl(relPath, 0);
     if (immediate) targetEl.style.setProperty(cssVar, `url("${immediate}")`);
     loadReliableBgUrl(relPath)
       .then((validUrl) => {
-        if (validUrl) RESOLVED_BG_CACHE.set(relPath, validUrl);
-        if (isStaleFn?.() || !targetEl.isConnected) return;
+        if (!stale() && validUrl) RESOLVED_BG_CACHE.set(relPath, validUrl);
+        if (stale() || !targetEl.isConnected) return;
         if (validUrl) {
           targetEl.style.setProperty(cssVar, `url("${validUrl}")`);
           targetEl.classList.remove('is-bg-broken');
@@ -141,7 +150,7 @@ export function applyReliableBgVar(targetEl, cssVar, relPath, isStaleFn, onLoadE
         }
       })
       .catch(() => {
-        if (isStaleFn?.() || !targetEl.isConnected) return;
+        if (stale() || !targetEl.isConnected) return;
         targetEl.style.setProperty(cssVar, 'none');
         targetEl.classList.add('is-bg-broken');
         onLoadError?.(relPath);

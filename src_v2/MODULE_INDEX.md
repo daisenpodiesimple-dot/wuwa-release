@@ -26,6 +26,7 @@
 | `shared/bridge/tavern-api.js` | `getHostDoc, resolveTavernFn, showHostToast, callHostPopup, getCurrentCharIdentity, isSameCharIdentity, enqueueWorldbookWrite` (+7) |
 | `shared/utils/dom.js` `🔒` | `escHtml, asElement, isImgElement, DisposableStore` |
 | `shared/utils/cdn-image.js` | `CDN_MIRRORS, resolveAssetUrl, buildAssetFallbackChain, attachImageRetryGuard` (+4) |
+| `shared/utils/github-assets.js` | `GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl, buildGithubAssetUrls` |
 | `shared/utils/common.js` | `cloneJsonSafe, getByPath, setByPath, unsetByPath, debounce, toSmartBool, normalizeVersion` (+1) |
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |
 | `shared/contracts/events.js` | `WUWA_EVENTS, dispatchHostEvent, listenHostEvent` |

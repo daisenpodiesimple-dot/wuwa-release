@@ -16,13 +16,13 @@
 ### JS 模块 (1)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `index.js` (370L) | `[封面]鸣潮封面` 交互逻辑：环境依赖检测、使用声明勾选与翻页进入开… | `getHostWin:15, getTavernApi:24, showToast:38, syncFrameHeight:47, getSyncLock:76, setDepRowState:84, syncEnterButtonState:108, runEnvironmentChecks:122` (+3) | — |
+| `index.js` (385L) | `[封面]鸣潮封面` 交互逻辑：环境依赖检测、使用声明勾选与翻页进入开… | `getHostWin:18, getTavernApi:27, showToast:41, syncFrameHeight:50, getSyncLock:79, setDepRowState:87, syncEnterButtonState:111, runEnvironmentChecks:125` (+3) | shared:utils/dom,utils/cdn-image |
 
 ### HTML 模板 (1)
 - **`ui/template.html` (59L)**：#id 共 21 个（`#wc-cover*`×2, `#wc-shell*`×1, `#wc-main*`×1, `#wc-deps*`×1, `#wc-recheck*`×1, `#dot-mvu*`×1）；区块 `#wc-shell:11-53`
 
 ### CSS 样式 (1)
-- **`ui/styles/main.css` (356L, 6.1 KB)**：@kf `wcPulse:213`；类 `.wc-dep-*, .wc-cover-*, .wc-dot-*`
+- **`ui/styles/main.css` (358L, 6.5 KB)**：@kf `wcPulse:213`；类 `.wc-dep-*, .wc-cover-*, .wc-dot-*`
 
 ### 关联单测
 - 暂无直接关联单测（仅受 `v2:verify` 与 `v2:build` 覆盖）

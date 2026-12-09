@@ -18,9 +18,9 @@ import { fetchBlob } from '../core/services/http-cache.js';
 import { fxBuildEmojiMirrorUrls } from '../core/emoji-loader.js';
 import {
   fxBlobUrlMap,
-  fxImgMemCache,
-  fxMemSet,
   fxGetCachedImage,
+  getImageCacheGeneration,
+  fxDeleteCachedImage,
   fxDataUrlToBlobUrl,
   fxPutCachedDataUrl,
 } from '../core/image-cache.js';
@@ -73,58 +73,98 @@ function toCssUrl(url) {
   return url ? `url("${url}")` : 'none';
 }
 
+/** 缓存命中和网络图片均需确认可解码，失效 Blob URL 也会失败。 */
+async function validateSkinImageUrl(url) {
+  if (!url) throw new Error('empty_image');
+  const ImageCtor = getHostWin()?.Image || globalThis.Image;
+  if (typeof ImageCtor !== 'function') return;
+  await new Promise((resolve, reject) => {
+    const image = new ImageCtor();
+    const loaded = () => done();
+    const failed = () => done(new Error('image_decode'));
+    const done = (err) => {
+      clearTimeout(timer);
+      image.removeEventListener('load', loaded);
+      image.removeEventListener('error', failed);
+      err ? reject(err) : resolve();
+    };
+    const timer = setTimeout(() => done(new Error('image_timeout')), 4000);
+    image.addEventListener('load', loaded, { once: true });
+    image.addEventListener('error', failed, { once: true });
+    image.src = url;
+  });
+}
+
 /**
  * 通过本地缓存 + 多 CDN 镜像自动重试解析皮肤图片 URL，返回稳定的本地 blob: URL
  * @param {string} origUrl
  * @returns {Promise<string>}
  */
-async function resolveSkinAssetUrl(origUrl) {
+export async function resolveSkinAssetUrl(origUrl) {
   if (!origUrl || !/^https?:\/\//i.test(origUrl)) return origUrl || '';
-  if (fxBlobUrlMap.has(origUrl)) return fxBlobUrlMap.get(origUrl);
-  if (fxImgMemCache.has(origUrl)) {
-    const b = fxDataUrlToBlobUrl(fxImgMemCache.get(origUrl));
-    if (b) fxBlobUrlMap.set(origUrl, b);
-    return b || origUrl;
-  }
-  if (skinFetchInflight.has(origUrl)) return skinFetchInflight.get(origUrl);
+  const generation = getImageCacheGeneration();
+  const inflightKey = `${generation}:${origUrl}`;
+  const isCurrent = () => generation === getImageCacheGeneration();
+  if (skinFetchInflight.has(inflightKey)) return skinFetchInflight.get(inflightKey);
 
   const task = (async () => {
     try {
       const cached = await fxGetCachedImage(origUrl);
+      if (!isCurrent()) return '';
       if (cached) {
-        fxMemSet(origUrl, cached);
-        const b = fxDataUrlToBlobUrl(cached);
-        if (b) {
-          fxBlobUrlMap.set(origUrl, b);
-          return b;
+        const url = fxDataUrlToBlobUrl(cached);
+        try {
+          await validateSkinImageUrl(url);
+          if (!isCurrent()) return '';
+          fxBlobUrlMap.set(origUrl, url);
+          return url;
+        } catch {
+          if (!isCurrent()) return '';
+          await fxDeleteCachedImage(origUrl);
+          if (!isCurrent()) return '';
         }
       }
     } catch { /* ignore cache read error */ }
 
+    if (!isCurrent()) return '';
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const checkCurrent = () => {
+      if (!isCurrent()) { controller?.abort(); throw new Error('stale_image_request'); }
+    };
     try {
       const blob = await fetchBlob(origUrl, {
-        timeoutMs: 12000,
+        timeoutMs: 4000,
+        signal: controller?.signal,
         cache: 'default',
         minBytes: 80,
+        validateBlob: async (blob) => {
+          checkCurrent();
+          if (blob.type && !/^image\//i.test(blob.type) && blob.type !== 'application/octet-stream') throw new Error('image_type');
+          const url = fxDataUrlToBlobUrl(blob);
+          try { await validateSkinImageUrl(url); checkCurrent(); }
+          finally { revokePreviewUrl(url, getHostWin()); }
+        },
         mirrors: () => fxBuildEmojiMirrorUrls(origUrl),
       });
+      if (!isCurrent()) return '';
       if (blob && (!blob.type || /^image\//i.test(blob.type) || blob.type === 'application/octet-stream')) {
         await fxPutCachedDataUrl(origUrl, blob).catch(() => {});
+        if (!isCurrent()) return '';
         const blobUrl = fxBlobUrlMap.get(origUrl) || fxDataUrlToBlobUrl(blob);
         if (blobUrl) {
           fxBlobUrlMap.set(origUrl, blobUrl);
           return blobUrl;
         }
       }
-    } catch { /* fallback to origUrl */ }
-    return origUrl;
+    } catch { /* keep default appearance until retry */ }
+    return '';
   })();
 
-  skinFetchInflight.set(origUrl, task);
+  skinFetchInflight.set(inflightKey, task);
   try {
     return await task;
   } finally {
-    skinFetchInflight.delete(origUrl);
+    if (skinFetchInflight.get(inflightKey) === task) skinFetchInflight.delete(inflightKey);
   }
 }
 
@@ -145,6 +185,7 @@ export function bindChatAppearance(disposables) {
   const uploadBtn = /** @type {HTMLButtonElement | null} */ (panel.querySelector('#fx-wallpaper-upload-btn'));
   const noteEl = panel.querySelector('#fx-appearance-note');
   const previewEl = panel.querySelector('#fx-skin-preview');
+  const retryBtn = panel.querySelector('#fx-appearance-retry');
   const chatAreaEl = panel.querySelector('#fx-chat-area');
 
   const savedPrefs = readStorageJson(PREF_STORAGE_KEY, DEFAULT_APPEARANCE_PREFS) || DEFAULT_APPEARANCE_PREFS;
@@ -190,7 +231,7 @@ export function bindChatAppearance(disposables) {
       target.style.removeProperty('--fx-game-scene');
       delete target.dataset.fxHasWallpaper;
     }
-    const hasGameBubble = currentSkin.bubbleId !== 'none';
+    const hasGameBubble = currentSkin.bubbleId !== 'none' && Boolean(currentSkin.bubbleBase);
     if (hasGameBubble) target.dataset.fxBubble = currentSkin.bubbleId;
     else delete target.dataset.fxBubble;
     for (const [cssVar, field] of [['--fx-bubble-base', 'bubbleBase'], ['--fx-bubble-left', 'bubbleLeft'], ['--fx-bubble-right', 'bubbleRight']]) {
@@ -222,6 +263,7 @@ export function bindChatAppearance(disposables) {
   async function paint(opts = {}) {
     const preserveNote = Boolean(opts && opts.preserveNote);
     const seq = ++revision;
+    if (retryBtn) retryBtn.hidden = true;
     const selectedBgId = bgSelect ? bgSelect.value : fallbackBg;
     const selectedBubbleId = bubbleSelect ? bubbleSelect.value : fallbackBubble;
     const boldText = boldToggle ? Boolean(boldToggle.checked) : fallbackBold;
@@ -243,8 +285,8 @@ export function bindChatAppearance(disposables) {
       setNote('');
     }
 
-    // 先用已知缓存或直连地址即时渲染，避免切换卡顿
-    const resolveSync = (u) => (u && fxBlobUrlMap.has(u) ? fxBlobUrlMap.get(u) : u || '');
+    // 本机图片立即显示；远程素材及其缓存均验证后再显示。
+    const resolveSync = (u) => /^https?:/i.test(u || '') ? '' : u || '';
     currentSkin = {
       bgUrl: resolveSync(rawBgUrl),
       bubbleId: bubbleItem.id,
@@ -255,31 +297,20 @@ export function bindChatAppearance(disposables) {
     };
     applyAndBroadcast();
 
-    // 异步走多镜像重试 + IndexedDB 本地缓存，确保断图自动切源补齐并永久秒开
-    const [resolvedBg, resolvedBase, resolvedLeft, resolvedRight] = await Promise.all([
-      resolveSkinAssetUrl(rawBgUrl),
-      resolveSkinAssetUrl(bubbleItem.base),
-      resolveSkinAssetUrl(bubbleItem.left),
-      resolveSkinAssetUrl(bubbleItem.right),
-    ]);
-    if (!active || seq !== revision) return;
-
-    if (
-      resolvedBg !== currentSkin.bgUrl ||
-      resolvedBase !== currentSkin.bubbleBase ||
-      resolvedLeft !== currentSkin.bubbleLeft ||
-      resolvedRight !== currentSkin.bubbleRight
-    ) {
-      currentSkin = {
-        bgUrl: resolvedBg || '',
-        bubbleId: bubbleItem.id,
-        bubbleBase: resolvedBase || '',
-        bubbleLeft: resolvedLeft || '',
-        bubbleRight: resolvedRight || '',
-        boldText,
-      };
+    // 每个素材完成后立即应用，装饰加载不会阻塞背景与底框。
+    const failed = new Set();
+    await Promise.all([
+      ['bgUrl', rawBgUrl], ['bubbleBase', bubbleItem.base],
+      ['bubbleLeft', bubbleItem.left], ['bubbleRight', bubbleItem.right],
+    ].map(async ([field, url]) => {
+      const resolved = await resolveSkinAssetUrl(url);
+      if (!active || seq !== revision) return;
+      currentSkin[field] = resolved || '';
+      if (url && !resolved) failed.add(field);
       applyAndBroadcast();
-    }
+      if (retryBtn) retryBtn.hidden = failed.size === 0;
+      if (failed.size && !preserveNote) setNote('部分图片加载失败，请重新加载。');
+    }));
   }
 
   function applyPrefsAndSave(nextPrefs) {
@@ -314,6 +345,7 @@ export function bindChatAppearance(disposables) {
     applySkinToTarget(target);
   });
 
+  if (retryBtn) disposables.listen(retryBtn, 'click', () => { void paint(); });
   if (bgSelect) disposables.listen(bgSelect, 'change', saveAndPaint);
   if (bubbleSelect) disposables.listen(bubbleSelect, 'change', saveAndPaint);
   if (boldToggle) disposables.listen(boldToggle, 'change', saveAndPaint);
