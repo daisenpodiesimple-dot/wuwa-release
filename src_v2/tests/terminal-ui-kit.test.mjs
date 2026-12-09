@@ -189,6 +189,29 @@ test('overlay-stack: LIFO layering, scroll/focus lock, single bubble Escape & re
   });
 });
 
+test('overlay-stack: entering layout is committed and reopening cancels pending removal', async () => {
+  await withDomEnv(async ({ doc, panel }) => {
+    const stack = createOverlayStack({ getDoc: () => doc });
+    const el = doc.createElement('div'); el.id = 'reopen'; el.className = 'fx-modal'; panel.appendChild(el);
+    let measuredClosed = 0;
+    el.getBoundingClientRect = () => { if (!el.classList.contains('is-open')) measuredClosed++; return {}; };
+    stack.push({ id: el.id, el, removeOnClose: true });
+    assert.equal(measuredClosed, 1);
+    stack.close(el.id);
+    assert.equal(el.parentNode, panel, '关闭后保留节点播放退场');
+    stack.push({ id: el.id, el, removeOnClose: true });
+    await new Promise((resolve) => setTimeout(resolve, 370));
+    assert.equal(el.parentNode, panel, '重开后旧计时器不得删除节点');
+    assert.equal(el.classList.contains('is-open'), true);
+    stack.close(el.id);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(el.parentNode, panel, '节点必须覆盖完整的320ms卡片过渡');
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    assert.equal(el.parentNode, null);
+    stack.reset('test');
+  });
+});
+
 test('dialog: openModal, confirmDialog, promptDialog validation, openSheet & openLightbox', async () => {
   await withDomEnv(async ({ doc, panel }) => {
     const stack = getDefaultOverlayStack();

@@ -36,7 +36,7 @@
 | `ui/kit/github-image-retry.js` (82L) | 终端 GitHub 图片超时换源与… | `bindGithubImageRetry:8` | sh:github-assets |
 | `ui/kit/list-widgets.js` (172L) | 子应用公共列表与筛选控件：Chip… | `bindCharPickerSearch:137, bindScrollLoadMore:69` (+8) | sh:dom |
 | `ui/kit/media.js` (372L) | 终端公共媒体与视图辅助：1:1 头… | `bindGlobalInlineEmojiRetry:360, createImmersiveScrollController:134` (+4) | sh:dom |
-| `ui/kit/overlay-stack.js` (258L) | 终端统一 LIFO 浮层栈管理（Z… | `OVERLAY_LAYER_TOKENS:10, bindOverlayStackEscape:256` (+8) | sh:dom |
+| `ui/kit/overlay-stack.js` (260L) | 终端统一 LIFO 浮层栈管理（Z… | `OVERLAY_LAYER_TOKENS:10, bindOverlayStackEscape:258` (+8) | sh:dom |
 | `ui/kit/overlay.js` (217L) | 终端浮层兼容门面：顶栏 Popov… | `CLOSE_X_SVG:10, bindGlobalOverlayHandlers:125` (+13) | — |
 | `ui/kit/settings-form.js` (317L) | 声明式设置表单绑定器（开关 / 下… | `bindRefreshCountSlider:276, buildRefreshCountSliderHtml:231` (+4) | sh:dom |
 | `ui/kit/toast.js` (123L) | 终端面板内统一轻提示胶囊（基于 `… | `createToastController:14, hideToast:121` (+2) | sh:dom |

@@ -36,13 +36,11 @@
 .fx-bottom-tab.active .fx-bottom-tab-icon-wrap { animation: fxTabIconPop 0.34s var(--fx-ease-out); }
 .fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
 
-/* 全终端所有 .fx-modal 统一双向丝滑缩放淡入与淡出（动态节点首帧挂载也稳定播淡入，关闭走平滑 transition 淡出） */
-@keyframes fxModalMaskIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fxModalCardIn { from { opacity: 0; transform: translateY(14px) scale(0.952); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.24s; }
+/* 弹窗开关共用过渡；首帧隐藏态由浮层栈提交，避免入场动画截断淡出。 */
+.fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.32s; }
 .fx-modal > .fx-modal-content { opacity: 0; transform: translateY(14px) scale(0.952); transition: transform 0.32s var(--fx-ease-out), opacity 0.24s ease; }
-.fx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.28s ease, visibility 0s linear 0s; animation: fxModalMaskIn 0.24s ease both; }
-.fx-modal.is-open > .fx-modal-content { opacity: 1; transform: translateY(0) scale(1); animation: fxModalCardIn 0.3s var(--fx-ease-out) both; }
+.fx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.28s ease, visibility 0s linear 0s; }
+.fx-modal.is-open > .fx-modal-content { opacity: 1; transform: translateY(0) scale(1); }
 
 /* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
 @keyframes fxStatusBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }

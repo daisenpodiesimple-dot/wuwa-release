@@ -120,7 +120,7 @@ export function createOverlayStack({ getDoc, getPanel, getWin } = {}) {
       dismissible: opts.dismissible !== false,
       closeOnBackdrop: opts.closeOnBackdrop !== false,
       removeOnClose: Boolean(opts.removeOnClose || el?.dataset?.fxDynamic === '1'),
-      removeDelayMs: Number.isFinite(opts.removeDelayMs) ? opts.removeDelayMs : 260,
+      removeDelayMs: Number.isFinite(opts.removeDelayMs) ? opts.removeDelayMs : 340,
       openClass,
       backdropEl: asElement(opts.backdropEl),
       lockedScrollEl: opts.blocking !== false ? setScrollLock(opts.lockScrollEl, true) : null,
@@ -144,6 +144,8 @@ export function createOverlayStack({ getDoc, getPanel, getWin } = {}) {
         el.dataset.fxOverlayId = entry.id;
         if (entry.layer) el.dataset.fxLayer = entry.layer;
       }
+      // 提交新挂载节点的隐藏态，让同一套 transition 支持入场、退场与中途反转。
+      if (openClass && (el.classList?.contains('fx-modal') || el.classList?.contains('fx-sheet-mask'))) el.getBoundingClientRect?.();
       if (openClass) el.classList?.add?.(openClass);
     }
     if (entry.backdropEl && openClass) entry.backdropEl.classList?.add?.(openClass);

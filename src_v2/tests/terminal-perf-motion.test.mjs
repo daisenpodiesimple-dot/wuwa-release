@@ -519,8 +519,8 @@ test('实机反馈回归防线：入口图标核心样式、弹窗淡入、灵�
   assert.match(meTabCss, /#fx-view-discover\.active\s+\.fx-discover-radio-pill:not\(\.is-paused\)\s+\.fx-mini-bars\s+span\s*\{[^}]*animation:\s*fxMiniEq\s+var\(--eq-dur/, '发现页播放波形必须通过 CSS 变量保留各条独立周期与相位，防止 shorthand 覆写导致三柱等高齐跳');
 
   const motionCss = fs.readFileSync(path.join(STYLES_DIR, 'motion.css'), 'utf8');
-  assert.match(motionCss, /@keyframes\s+fxModalMaskIn\b/, '动态弹窗必须具备首帧淡入 keyframes');
-  assert.match(motionCss, /\.fx-modal\.is-open\s*\{[^}]*animation:\s*fxModalMaskIn/, '.fx-modal.is-open 必须挂载首帧淡入动画');
+  assert.match(motionCss, /\.fx-modal\s*\{[^}]*transition:\s*opacity/, '弹窗必须保留双向透明度过渡');
+  assert.doesNotMatch(motionCss, /\.fx-modal\.is-open[^}]*animation:/, '禁止入场动画覆盖关闭过渡');
 
   const islandCss = fs.readFileSync(path.join(STYLES_DIR, 'radio-island.css'), 'utf8');
   assert.equal(/\.dynamic-island\.has-lyric\s+\.island-lyric-row/.test(islandCss), false, '禁止未限定 state-expanded 的 .has-lyric .island-lyric-row 覆盖收起态点击');

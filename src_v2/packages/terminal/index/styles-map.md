@@ -13,12 +13,12 @@
 - **`ui/styles/contact-profile.css` (280L, 15.0 KB)**：区块 `飞讯「角色资料」极简社…:1, 角色资料名片卡（兼容独…:3`；类 `.fx-prof-*, .fx-ctag-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
 - **`ui/styles/forum.css` (326L, 17.9 KB)**：区块 `发现页「索拉论坛」沉浸…:1, 发现页入口样式已上提至…:68`；@kf `fxFrmCardIn:139, fxFrmPulse:140`；类 `.fx-frm-*, .fx-emoji-*`
-- **`ui/styles/kit-shared.css` (341L, 23.9 KB)** **[DENSE: 23.9 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
+- **`ui/styles/kit-shared.css` (338L, 23.9 KB)** **[DENSE: 23.9 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (196L, 13.0 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:109`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
 - **`ui/styles/modals-settings.css` (319L, 25.1 KB)** **[DENSE: 25.1 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
 - **`ui/styles/moments.css` (277L, 19.2 KB)** **[DENSE: 19.2 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
-- **`ui/styles/motion.css` (339L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
+- **`ui/styles/motion.css` (337L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
 - **`ui/styles/oracle.css` (332L, 11.9 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-sheet-*`
 - **`ui/styles/payment-detail.css` (213L, 10.4 KB)**：区块 `微信拆红包大弹窗、红包…:1, 微信拆红包大弹窗（收编…:3`；@kf `fxRpSpin:52`；类 `.fx-rpd-*, .fx-wallet-*`
 - **`ui/styles/payment.css` (225L, 11.4 KB)**：区块 `微信风转账、红包、指纹…:1, 聊天流转账与红包气泡卡片:3`；类 `.fx-tx-*, .fx-fp-*`

@@ -53,8 +53,8 @@
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 7 | 2039L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4859L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2586L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 46 | 11471L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7121L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 46 | 11473L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7116L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (349L, 27.7 KB) `[DATA]`
@@ -62,7 +62,7 @@
 - `data/feixun-db.js` (161L, 14.1 KB) `[DATA]`
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
 - `ui/styles/forum-detail.css` (363L, 28.4 KB) `[DENSE]`
-- `ui/styles/kit-shared.css` (341L, 23.9 KB) `[DENSE]`
+- `ui/styles/kit-shared.css` (338L, 23.9 KB) `[DENSE]`
 - `ui/styles/modals-settings.css` (319L, 25.1 KB) `[DENSE]`
 - `ui/styles/moments.css` (277L, 19.2 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
@@ -91,6 +91,6 @@
 - `src_v2/tests/terminal-regression.test.mjs` (325L)
 - `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (301L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
-- `src_v2/tests/terminal-ui-kit.test.mjs` (404L)
+- `src_v2/tests/terminal-ui-kit.test.mjs` (427L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->
