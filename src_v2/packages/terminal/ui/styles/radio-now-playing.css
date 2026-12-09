@@ -40,15 +40,16 @@
   position: absolute; inset: 0; z-index: 1; opacity: 0; pointer-events: none; overflow: hidden; transition: opacity 0.42s var(--spring-smooth);
 }
 #fx-main-panel #fx-view-radio .np-fullbleed-img {
-  width: 100%; height: 100%; object-fit: cover; object-position: center; transform: scale(1.05); transition: transform 0.6s var(--spring-smooth);
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; transform: scale(1.05); transition: transform 0.6s var(--spring-smooth); z-index: 1;
 }
+#fx-main-panel #fx-view-radio .np-fullbleed-prev { z-index: 0; opacity: 0; visibility: hidden; pointer-events: none; animation: none !important; }
 #fx-main-panel #fx-view-radio .now-playing-sheet.mode-fullcover .np-fullbleed-bg { opacity: 1; }
-#fx-main-panel #fx-view-radio .now-playing-sheet.mode-fullcover .np-fullbleed-img {
+#fx-main-panel #fx-view-radio .now-playing-sheet.mode-fullcover .np-fullbleed-img:not(.np-fullbleed-prev) {
   transform: scale(1); animation: fullcoverBreathe 16s ease-in-out infinite alternate;
 }
 @keyframes fullcoverBreathe { 0% { transform: scale(1); } 100% { transform: scale(1.06); } }
 #fx-main-panel #fx-view-radio .np-fullbleed-scrim {
-  position: absolute; inset: 0;
+  position: absolute; inset: 0; z-index: 2;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.05) 26%, rgba(0, 0, 0, 0.14) 46%, rgba(0, 0, 0, 0.58) 64%, rgba(0, 0, 0, 0.8) 80%, rgba(0, 0, 0, 0.92) 100%);
 }
 
@@ -108,7 +109,8 @@
 }
 #fx-main-panel #fx-view-radio .now-playing-sheet.is-playing .np-cover-card { transform: scale(1); }
 #fx-main-panel #fx-view-radio .np-cover-card:active { transform: scale(0.95); }
-#fx-main-panel #fx-view-radio .np-cover-img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#fx-main-panel #fx-view-radio .np-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 2; }
+#fx-main-panel #fx-view-radio .np-cover-prev { z-index: 1; opacity: 0; visibility: hidden; }
 #fx-main-panel #fx-view-radio .np-fullcover-lyric-pill {
   display: none; position: absolute; left: var(--np-pad-x); right: var(--np-pad-x);
   bottom: calc(var(--np-pad-bottom) + 152px + var(--np-gap-a) + var(--np-gap-b) * 2 + 88px); z-index: 4;

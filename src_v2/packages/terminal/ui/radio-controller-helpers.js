@@ -180,7 +180,7 @@ export function startRadioCloseExitAnimation({ viewEl, appEl, hostPanelEl, viaBa
 
 export function bindRadioAudioEvents({ audio, store, getDeps, isPanelVisible = () => true, isSheetVisible = () => true, onSyncTrack, onSyncPlay, emitState }) {
   [
-    ['trackchange', (track) => { onSyncTrack(track); emitState(); }],
+    ['trackchange', (track, meta) => { onSyncTrack(track, meta); emitState(); }],
     ['playstate', () => {
       onSyncPlay();
       if (isPanelVisible()) {

@@ -6,12 +6,55 @@
 import { getHostWin } from '../core/host-env.js';
 
 const SPRING_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const [OPEN_MS, ISLAND_OPEN_MS, CLOSE_MS, DRAG_CLOSE_MS, SNAP_MS, FLIP_MS, ORIGIN] = [340, 280, 290, 240, 260, 400, '50% 0%'];
+const [OPEN_MS, ISLAND_OPEN_MS, CLOSE_MS, DRAG_CLOSE_MS, SNAP_MS, FLIP_MS, COVER_SWAP_MS, FB_SWAP_MS, ORIGIN] = [340, 280, 290, 240, 260, 400, 360, 440, '50% 0%'];
 
 const isCompactMode = (m) => m === 'lyrics' || m === 'queue';
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
 const prefersReducedMotion = () => Boolean(getHostWin()?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-const cancelWaapi = (anim) => { if (anim) { try { anim.onfinish = null; anim.cancel(); } catch { /* ignore */ } } return null; };
+const cancelWaapi = (anim) => { if (anim) { try { anim.onfinish = null; anim.oncancel = null; anim.cancel(); } catch { /* ignore */ } } return null; };
+const softImgState = new WeakMap();
+
+/** 异步预解码封面图（已缓存同步命中；超限兜底防止永久等待） */
+export function preloadCoverUrl(url, onReady, timeoutMs = 1100) {
+  if (!url) return () => {};
+  const ImgCtor = getHostWin()?.Image || (typeof Image === 'function' ? Image : null);
+  if (typeof ImgCtor !== 'function') { onReady(); return () => {}; }
+  let [done, timer] = [false, null];
+  const finish = () => { if (done) return; done = true; if (timer) { clearTimeout(timer); timer = null; } onReady(); };
+  try {
+    const img = new ImgCtor();
+    img.decoding = 'async'; img.src = url;
+    if (img.complete && img.naturalWidth > 0) { finish(); return () => {}; }
+    img.addEventListener?.('load', finish, { once: true });
+    img.addEventListener?.('error', finish, { once: true });
+    if (typeof img.decode === 'function') img.decode().then(finish, finish);
+    timer = setTimeout(finish, timeoutMs);
+  } catch { finish(); return () => {}; }
+  return () => { done = true; if (timer) { clearTimeout(timer); timer = null; } };
+}
+
+/** 轻量小封面柔切（仅在可见且换图时触发合成微缩放淡入，防竞态闪烁） */
+export function swapImgSoft(imgEl, nextUrl, { animate = true, duration = 240 } = {}) {
+  if (!imgEl || !nextUrl) return;
+  let st = softImgState.get(imgEl);
+  if (!st) { st = { seq: 0, curUrl: '', cancelLoad: null, anim: null }; softImgState.set(imgEl, st); }
+  const prevUrl = st.curUrl || imgEl.getAttribute?.('src') || '';
+  st.cancelLoad?.(); st.cancelLoad = null;
+  if (!animate || !prevUrl || prevUrl === nextUrl || prefersReducedMotion() || typeof imgEl.animate !== 'function') {
+    st.seq += 1; st.anim = cancelWaapi(st.anim); st.curUrl = nextUrl; imgEl.src = nextUrl;
+    return;
+  }
+  const seq = ++st.seq;
+  st.cancelLoad = preloadCoverUrl(nextUrl, () => {
+    if (seq !== st.seq) return;
+    st.cancelLoad = null; st.anim = cancelWaapi(st.anim); st.curUrl = nextUrl; imgEl.src = nextUrl;
+    try {
+      st.anim = imgEl.animate([{ opacity: 0.35, transform: 'scale(0.92)' }, { opacity: 1, transform: 'scale(1)' }], { duration, easing: SPRING_EASE });
+      const clear = () => { st.anim = null; };
+      st.anim.onfinish = clear; st.anim.oncancel = clear;
+    } catch { st.anim = null; }
+  });
+}
 
 function parseTranslateY(tf) {
   if (!tf || tf === 'none') return 0;
@@ -25,6 +68,14 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
   let [activeTimer, dismissSnapTimer] = [null, null];
   let [activeSheetAnim, activeFlipAnim, clearFlipZ] = [null, null, null];
   let [miniDragging, dismissOffsetY, dragAppHeight] = [false, 0, 0];
+  const makeLayerState = () => ({ seq: 0, curUrl: '', cancelLoad: null, inAnim: null, outAnim: null, prevEl: null });
+  const [coverSt, fbSt] = [makeLayerState(), makeLayerState()];
+  const hidePrevLayer = (el) => { if (el?.style) { el.style.visibility = 'hidden'; el.style.opacity = '0'; } };
+  const cancelLayerSwap = (st) => {
+    st.seq += 1; st.cancelLoad?.(); st.cancelLoad = null;
+    st.inAnim = cancelWaapi(st.inAnim); st.outAnim = cancelWaapi(st.outAnim);
+    hidePrevLayer(st.prevEl);
+  };
 
   const scaleNow = () => Number(getScale?.()) || 1;
   const playingNow = () => Boolean(isPlayingFn?.());
@@ -71,6 +122,7 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
 
   function cancel() {
     cancelSheetMotion(); cancelFlip();
+    cancelLayerSwap(coverSt); cancelLayerSwap(fbSt);
     miniDragging = false; dismissOffsetY = 0; dragAppHeight = 0;
     clearBgScale(); clearSheetInline();
   }
@@ -268,9 +320,62 @@ export function createNowPlayingMorph({ appEl, sheetEl, getScale, isPlayingFn } 
     activeFlipAnim.oncancel = cleanup;
   }
 
+  function runLayerCrossfade(st, mainEl, prevEl, nextUrl, { animate, direction, duration, fullbleed = false } = {}) {
+    if (!mainEl || !nextUrl) return;
+    st.prevEl = prevEl || null;
+    const prevUrl = st.curUrl || mainEl.getAttribute?.('src') || '';
+    const canAnim = Boolean(animate && prevUrl && !prefersReducedMotion() && typeof mainEl.animate === 'function');
+    if (!canAnim) { cancelLayerSwap(st); st.curUrl = nextUrl; mainEl.src = nextUrl; return; }
+    if (prevUrl === nextUrl) {
+      if (!fullbleed && (direction === 'next' || direction === 'prev')) {
+        st.inAnim = cancelWaapi(st.inAnim);
+        try {
+          st.inAnim = mainEl.animate([{ transform: 'scale(0.975)' }, { transform: 'scale(1)' }], { duration: 220, easing: SPRING_EASE });
+          const clr = () => { st.inAnim = null; };
+          st.inAnim.onfinish = clr; st.inAnim.oncancel = clr;
+        } catch { st.inAnim = null; }
+      }
+      return;
+    }
+    st.cancelLoad?.(); st.cancelLoad = null;
+    const seq = ++st.seq;
+    if (prevEl) {
+      if (prevEl.getAttribute?.('src') !== prevUrl) prevEl.src = prevUrl;
+      if (prevEl.style) { prevEl.style.visibility = 'visible'; prevEl.style.opacity = '1'; }
+    }
+    st.cancelLoad = preloadCoverUrl(nextUrl, () => {
+      if (seq !== st.seq) return;
+      st.cancelLoad = null; st.inAnim = cancelWaapi(st.inAnim); st.outAnim = cancelWaapi(st.outAnim);
+      st.curUrl = nextUrl; mainEl.src = nextUrl;
+      const inFrom = fullbleed ? 'scale(1.04)'
+        : direction === 'next' ? 'translate3d(18px, 0, 0) scale(0.95)'
+          : direction === 'prev' ? 'translate3d(-18px, 0, 0) scale(0.95)' : 'scale(1.045)';
+      const outTo = fullbleed ? 'scale(1)'
+        : direction === 'next' ? 'translate3d(-14px, 0, 0) scale(0.96)'
+          : direction === 'prev' ? 'translate3d(14px, 0, 0) scale(0.96)' : 'scale(0.965)';
+      try {
+        st.inAnim = mainEl.animate([{ opacity: 0, transform: inFrom }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }], { duration, easing: SPRING_EASE });
+        if (prevEl && typeof prevEl.animate === 'function') {
+          st.outAnim = prevEl.animate([{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }, { opacity: 0, transform: outTo }], { duration, easing: SPRING_EASE });
+        }
+        const done = () => { st.inAnim = null; st.outAnim = null; hidePrevLayer(prevEl); };
+        st.inAnim.onfinish = done;
+        st.inAnim.oncancel = () => { st.inAnim = null; };
+      } catch { st.inAnim = null; st.outAnim = null; hidePrevLayer(prevEl); }
+    });
+  }
+
+  function transitionCovers({ coverImg, coverPrevImg, fullbleedImg, fullbleedPrevImg, compactCover, miniCover, nextUrl, direction = 'jump', sheetOpen = false, mode = 'cover', appOpen = false, panelVisible = true } = {}) {
+    if (!nextUrl) return;
+    runLayerCrossfade(coverSt, coverImg, coverPrevImg, nextUrl, { animate: panelVisible && sheetOpen && mode === 'cover', direction, duration: COVER_SWAP_MS, fullbleed: false });
+    runLayerCrossfade(fbSt, fullbleedImg, fullbleedPrevImg, nextUrl, { animate: panelVisible && sheetOpen && mode === 'fullcover', direction, duration: FB_SWAP_MS, fullbleed: true });
+    swapImgSoft(compactCover, nextUrl, { animate: panelVisible && sheetOpen && isCompactMode(mode) });
+    swapImgSoft(miniCover, nextUrl, { animate: panelVisible && appOpen && !sheetOpen });
+  }
+
   return {
     animateOpen, animateClose, beginMiniDrag, updateMiniDrag, finishMiniDrag,
-    runCoverCompactFlip, runCoverLyricsFlip: runCoverCompactFlip,
+    runCoverCompactFlip, runCoverLyricsFlip: runCoverCompactFlip, transitionCovers,
     beginDismissDrag, applyDismissDrag, snapBackDismiss, clearDragState, cancel, destroy: cancel,
   };
 }

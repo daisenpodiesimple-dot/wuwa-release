@@ -6,10 +6,16 @@
 import { getHostWin, getHostDoc } from './host-env.js';
 import { getRadioConfig, subscribeRadioConfig, updateRadioConfig } from './radio-config.js';
 import { getAlternateAssetUrl, isSameOriginUrl, resolveAssetUrl } from './radio-utils.js';
+import { shuffleArray } from './services/text-id-kit.js';
 
 const TIME_EMIT_MIN_MS = 90;
 const BUFFER_ON_TIME_MIN_MS = 400;
 const fin = (v, fb = 0) => (Number.isFinite(v) ? v : fb);
+const clampIdx = (i, len) => (len > 0 ? Math.max(0, Math.min(Number(i) || 0, len - 1)) : -1);
+const isSameTrackList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((t, i) => t?.id === b[i]?.id);
+const findTrackIdx = (list, tr) => { if (!tr || !list.length) return -1; const ref = list.indexOf(tr); return ref >= 0 ? ref : list.findIndex((t) => t?.id === tr.id); };
+const shuffleTail = (list, curIdx) => (list.length <= 1 ? list.slice() : curIdx < 0 || curIdx >= list.length ? shuffleArray(list) : [...list.slice(0, curIdx + 1), ...shuffleArray(list.slice(curIdx + 1))]);
+const shufflePinnedFirst = (list, pinned) => { const idx = findTrackIdx(list, pinned); if (idx < 0) return shuffleArray(list); const rest = list.filter((_, i) => i !== idx); return [list[idx], ...shuffleArray(rest)]; };
 
 function createHostAudio() {
   const hw = getHostWin(), doc = getHostDoc();
@@ -39,7 +45,7 @@ export function createRadioAudioEngine(opts = {}) {
   let audio = null;
   let bound = [];
   let volume = clampVol(opts.initialVolume ?? getRadioConfig().volume, 0.85);
-  let queue = [];
+  let queue = [], originalQueue = [];
   let currentIndex = -1, shuffle = false, repeat = 'all';
   let isPlaying = false, isLoading = false, pendingAutoPlay = false, bufferedRatio = 0;
   let loadSeq = 0, fadeSeq = 0, retryCount = 0, prefetchedSeq = -1;
@@ -228,7 +234,7 @@ export function createRadioAudioEngine(opts = {}) {
 
   const ensureAudioElement = () => { if (destroyed || !audio || !bound.length) createAudioElement(); return audio; };
 
-  function loadCurrent(autoPlay, fadeInMs = 0, origin = 'user') {
+  function loadCurrent(autoPlay, fadeInMs = 0, origin = 'user', direction = 'jump') {
     const track = engine.getCurrentTrack();
     if (!track) return;
     activeOrigin = origin || 'user';
@@ -245,8 +251,27 @@ export function createRadioAudioEngine(opts = {}) {
     audio.src = currentSrcUrl; audio.load();
     prog.buf = 0;
     emit('bufferupdate', { bufferedRatio: 0, currentTime: 0, duration: 0 });
-    emit('trackchange', track, { origin: activeOrigin }); syncMediaMeta(track);
+    emit('trackchange', track, { origin: activeOrigin, direction }); syncMediaMeta(track);
     if (autoPlay) engine.play({ origin: activeOrigin, fadeInMs: useFade ? fadeInMs : 0 });
+  }
+
+  function applyShuffleMode(nextVal, { emitEvents = true } = {}) {
+    const target = Boolean(nextVal), changed = target !== shuffle;
+    shuffle = target;
+    if (changed && queue.length) {
+      if (shuffle) {
+        if (originalQueue.length !== queue.length) originalQueue = queue.slice();
+        queue = shuffleTail(queue, currentIndex);
+      } else if (originalQueue.length) {
+        const cur = engine.getCurrentTrack();
+        queue = originalQueue.slice();
+        const restored = findTrackIdx(queue, cur);
+        currentIndex = restored >= 0 ? restored : clampIdx(currentIndex, queue.length);
+      }
+      if (emitEvents) emit('queuechange', { queue, index: currentIndex });
+    }
+    if (emitEvents) emit('modechange', { shuffle, repeat });
+    return shuffle;
   }
 
   const syncConfigSub = () => {
@@ -254,39 +279,50 @@ export function createRadioAudioEngine(opts = {}) {
   };
 
   const engine = {
-    get audio() { return audio; }, get volume() { return volume; }, get queue() { return queue; }, get currentIndex() { return currentIndex; },
-    get shuffle() { return shuffle; }, set shuffle(v) { shuffle = Boolean(v); }, get repeat() { return repeat; }, set repeat(v) { repeat = v; },
+    get audio() { return audio; }, get volume() { return volume; }, get queue() { return queue; }, get originalQueue() { return originalQueue; }, get currentIndex() { return currentIndex; },
+    get shuffle() { return shuffle; }, set shuffle(v) { applyShuffleMode(v, { emitEvents: false }); }, get repeat() { return repeat; }, set repeat(v) { repeat = v; },
     get isPlaying() { return isPlaying; }, get isLoading() { return isLoading; }, get bufferedRatio() { return bufferedRatio; },
     init() { syncConfigSub(); volume = clampVol(getRadioConfig().volume, volume); const el = ensureAudioElement(); if (el) el.volume = volume; return el; },
     rebind: ensureAudioElement, ensureAudioElement, on, emit,
     getCurrentTrack: () => (currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null),
-    getNextTrack: () => (!queue.length || shuffle ? null : currentIndex + 1 < queue.length ? queue[currentIndex + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null),
-    setQueue(tracks, startIndex = 0, autoPlay = true, { origin } = {}) {
+    getNextTrack: () => (!queue.length ? null : currentIndex + 1 < queue.length ? queue[currentIndex + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null),
+    setQueue(tracks, startIndex = 0, autoPlay = true, { origin, shuffle: nextShuffle } = {}) {
       if (!Array.isArray(tracks) || !tracks.length) return;
-      queue = tracks.slice(); currentIndex = Math.max(0, Math.min(startIndex, queue.length - 1));
-      loadCurrent(autoPlay, 0, origin || (autoPlay ? 'user' : 'system'));
+      const prevShuffle = shuffle;
+      if (typeof nextShuffle === 'boolean') shuffle = nextShuffle;
+      originalQueue = tracks.slice();
+      const start = clampIdx(startIndex, originalQueue.length);
+      queue = shuffle ? (nextShuffle === true || start <= 0 ? shuffleArray(originalQueue) : shufflePinnedFirst(originalQueue, originalQueue[start])) : originalQueue.slice();
+      currentIndex = shuffle ? 0 : start;
+      loadCurrent(autoPlay, 0, origin || (autoPlay ? 'user' : 'system'), 'jump');
       emit('queuechange', { queue, index: currentIndex });
+      if (shuffle !== prevShuffle) emit('modechange', { shuffle, repeat });
     },
     syncQueue(tracks, startIndex = 0) {
       if (!Array.isArray(tracks) || !tracks.length) return;
-      queue = tracks.slice(); currentIndex = Math.max(0, Math.min(startIndex, queue.length - 1));
+      originalQueue = tracks.slice();
+      currentIndex = clampIdx(startIndex, originalQueue.length);
+      queue = shuffle ? shuffleTail(originalQueue, currentIndex) : originalQueue.slice();
       emit('queuechange', { queue, index: currentIndex });
     },
     loadTrack(track, { autoplay = true, fadeInMs = 0, fadeOutMs, queue: nextQueue = null, origin = 'user' } = {}) {
       if (!track?.id) return false;
       activeOrigin = origin || 'user';
-      if (Array.isArray(nextQueue) && nextQueue.length) queue = nextQueue.slice();
-      let idx = queue.findIndex((t) => t?.id === track.id);
-      if (idx < 0) { queue = queue.length ? [...queue, track] : [track]; idx = queue.length - 1; }
+      if (Array.isArray(nextQueue) && nextQueue.length) {
+        if (!shuffle) { originalQueue = nextQueue.slice(); queue = originalQueue.slice(); }
+        else if (!isSameTrackList(originalQueue, nextQueue) || queue.length !== nextQueue.length) { originalQueue = nextQueue.slice(); queue = shufflePinnedFirst(originalQueue, track); }
+      }
+      let idx = findTrackIdx(queue, track);
+      if (idx < 0) { queue = [...queue, track]; originalQueue = [...originalQueue, track]; idx = queue.length - 1; }
       currentIndex = idx; emit('queuechange', { queue, index: currentIndex });
       const outMs = Number.isFinite(fadeOutMs) ? Math.max(0, fadeOutMs) : fadeInMs > 0 && isPlaying ? Math.min(420, Math.round(fadeInMs * 0.4)) : 0;
       if (autoplay && outMs > 24 && isPlaying && audio && !audio.paused) {
         const targetSeq = ++loadSeq;
-        rampVolume(audio.volume, 0, outMs, () => { if (!destroyed && targetSeq === loadSeq) loadCurrent(autoplay, fadeInMs, activeOrigin); });
-      } else loadCurrent(autoplay, fadeInMs, activeOrigin);
+        rampVolume(audio.volume, 0, outMs, () => { if (!destroyed && targetSeq === loadSeq) loadCurrent(autoplay, fadeInMs, activeOrigin, 'jump'); });
+      } else loadCurrent(autoplay, fadeInMs, activeOrigin, 'jump');
       return true;
     },
-    playIndex(idx, { origin = 'user' } = {}) { if (idx >= 0 && idx < queue.length) { currentIndex = idx; loadCurrent(true, 0, origin); emit('queuechange', { queue, index: currentIndex }); } },
+    playIndex(idx, { origin = 'user' } = {}) { if (idx >= 0 && idx < queue.length) { const dir = idx > currentIndex ? 'next' : idx < currentIndex ? 'prev' : 'jump'; currentIndex = idx; loadCurrent(true, 0, origin, dir); emit('queuechange', { queue, index: currentIndex }); } },
     retryCurrent() { if (engine.getCurrentTrack()) loadCurrent(true, 0, 'user'); },
     reloadCurrentSource(preservePlay = false) { if (engine.getCurrentTrack()) loadCurrent(Boolean(preservePlay && isPlaying), 0, 'system'); },
     play({ origin = 'user', fadeInMs = 0 } = {}) {
@@ -307,24 +343,22 @@ export function createRadioAudioEngine(opts = {}) {
     next(fromEnded = false, { origin } = {}) {
       if (!queue.length) return;
       const nextOrigin = origin || (fromEnded ? 'system' : 'user');
-      if (shuffle && queue.length > 1) { let n = currentIndex; while (n === currentIndex) n = Math.floor(Math.random() * queue.length); currentIndex = n; }
-      else if (currentIndex + 1 < queue.length) currentIndex += 1;
+      if (currentIndex + 1 < queue.length) currentIndex += 1;
       else if (repeat === 'all' || !fromEnded) currentIndex = 0;
       else { engine.pause({ origin: nextOrigin }); return; }
-      loadCurrent(true, 0, nextOrigin); emit('queuechange', { queue, index: currentIndex });
+      loadCurrent(true, 0, nextOrigin, 'next'); emit('queuechange', { queue, index: currentIndex });
     },
     prev({ origin = 'user' } = {}) {
       if (!queue.length) return;
       if (audio && audio.currentTime > 3) { audio.currentTime = 0; emitTime(true); return; }
       currentIndex = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
-      loadCurrent(true, 0, origin); emit('queuechange', { queue, index: currentIndex });
+      loadCurrent(true, 0, origin, 'prev'); emit('queuechange', { queue, index: currentIndex });
     },
     seekRatio(ratio) { const d = audio?.duration; if (Number.isFinite(d) && d > 0) { audio.currentTime = Math.max(0, Math.min(1, ratio)) * d; emitTime(true); } },
     seekSeconds(sec) {
       if (!Number.isFinite(sec)) return;
       ensureAudioElement();
-      const dur = fin(audio.duration);
-      const t = dur > 0 ? Math.min(Math.max(0, sec), dur) : Math.max(0, sec);
+      const dur = fin(audio.duration), t = dur > 0 ? Math.min(Math.max(0, sec), dur) : Math.max(0, sec);
       if (audio.readyState === 0) pendingSeekSeconds = t; else { pendingSeekSeconds = null; audio.currentTime = t; }
       emitTime(true, audio.readyState === 0 ? t : undefined);
     },
@@ -336,7 +370,8 @@ export function createRadioAudioEngine(opts = {}) {
       if (persist) updateRadioConfig({ volume });
       return volume;
     },
-    toggleShuffle() { shuffle = !shuffle; emit('modechange', { shuffle, repeat }); return shuffle; },
+    setShuffle(val) { return applyShuffleMode(val, { emitEvents: true }); },
+    toggleShuffle() { return applyShuffleMode(!shuffle, { emitEvents: true }); },
     cycleRepeat() { const o = ['all', 'one', 'off']; repeat = o[(o.indexOf(repeat) + 1) % o.length]; emit('modechange', { shuffle, repeat }); return repeat; },
     getWaveformLevels(barCount = 6) {
       const out = new Array(barCount).fill(0.15);
@@ -344,10 +379,7 @@ export function createRadioAudioEngine(opts = {}) {
       if (analyserCtx.ready && analyserCtx.node && analyserCtx.data) {
         analyserCtx.node.getByteFrequencyData(analyserCtx.data);
         let energy = 0;
-        for (let i = 0; i < barCount; i++) {
-          const v = analyserCtx.data[Math.min(analyserCtx.data.length - 1, 2 + i * 3)] / 255;
-          energy += v; out[i] = Math.max(0.18, Math.min(1, v * 1.15));
-        }
+        for (let i = 0; i < barCount; i++) { const v = analyserCtx.data[Math.min(analyserCtx.data.length - 1, 2 + i * 3)] / 255; energy += v; out[i] = Math.max(0.18, Math.min(1, v * 1.15)); }
         if (energy > 0.08) return out;
       }
       const t = performance.now() * 0.0065;
@@ -356,16 +388,10 @@ export function createRadioAudioEngine(opts = {}) {
     },
     destroy() {
       cancelFade(); clearTimeout(retryTimer); clearTimeout(loadDelayTimer); resetProgress();
-      loadSeq += 1; prefetchedSeq = -1; isPlaying = false; pendingAutoPlay = false;
-      retryCount = 0; altTried = false; pendingSeekSeconds = null; currentSrcUrl = '';
-      setLoading(false); teardownAudioElement(); closeAnalyser();
-      unsubConfig?.(); unsubConfig = null;
-      Object.keys(listeners).forEach((k) => { delete listeners[k]; });
-      destroyed = true;
+      loadSeq += 1; prefetchedSeq = -1; isPlaying = false; pendingAutoPlay = false; retryCount = 0; altTried = false; pendingSeekSeconds = null; currentSrcUrl = '';
+      setLoading(false); teardownAudioElement(); closeAnalyser(); unsubConfig?.(); unsubConfig = null;
+      Object.keys(listeners).forEach((k) => { delete listeners[k]; }); destroyed = true;
     },
   };
-
-  syncConfigSub();
-  createAudioElement();
-  return engine;
+  syncConfigSub(); createAudioElement(); return engine;
 }

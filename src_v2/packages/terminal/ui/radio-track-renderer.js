@@ -337,7 +337,7 @@ export function spawnFavBurstDom({ coverCardEl, doc, starFilledSvg, scale = 1, a
 
 const NP_ELEMENT_IDS = [
   'miniPlayer', 'miniCover', 'miniTitle', 'miniArtist', 'miniPlayBtn', 'miniNextBtn', 'npGrabberZone', 'npCompactCover', 'npCompactMeta', 'npCompactTitle',
-  'npCompactArtist', 'npCompactFavBtn', 'npCompactMoreBtn', 'npCoverCard', 'npCoverImg', 'npFullbleedImg', 'npAmbient1', 'npAmbient2',
+  'npCompactArtist', 'npCompactFavBtn', 'npCompactMoreBtn', 'npCoverCard', 'npCoverPrevImg', 'npCoverImg', 'npFullbleedPrevImg', 'npFullbleedImg', 'npAmbient1', 'npAmbient2',
   'npLyricsStage', 'npLyricsScroll', 'npQueueStage', 'npQueueScroll', 'npQueueShuffleBtn', 'npQueueRepeatBtn', 'npQueueRepeatLabel', 'npQueueSubtitle', 'npQueueList',
   'npTitle', 'npArtist', 'npTagRow', 'npFavBtn', 'npMoreBtn', 'npProgressTrack', 'npProgressBuffered', 'npProgressFill',
   'npTimeElapsed', 'npTimeRemaining', 'npPrevBtn', 'npPlayBtn', 'npNextBtn', 'npLowerDeck', 'npVolMuteBtn', 'npVolumeTrack',

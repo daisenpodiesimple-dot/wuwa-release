@@ -7,6 +7,7 @@ import { getHostDoc, getHostWin } from '../core/host-env.js';
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getDefaultOverlayStack } from './kit/overlay-stack.js';
 import { createToastController } from './kit/toast.js';
+import { swapImgSoft } from './radio-now-playing-morph.js';
 
 const UI_ICONS = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 4.8c0-1.1 1.2-1.8 2.1-1.2l10.2 6.8c.9.6.9 1.8 0 2.4L9.6 19.6c-.9.6-2.1-.1-2.1-1.2V4.8z"/></svg>',
@@ -252,8 +253,10 @@ export function createRadioIslandUI({ islandRootEl, hostPanelEl, audio, utils, u
     pendingTrackSync = null;
     applyLyricDom('');
     const coverUrl = track.cover ? utils.resolveAssetUrl(track.cover) : '';
-    if (miniCoverEl && coverUrl) miniCoverEl.src = coverUrl;
-    if (expCoverEl && coverUrl) expCoverEl.src = coverUrl;
+    if (coverUrl) {
+      swapImgSoft(miniCoverEl, coverUrl, { animate: panelVisible && state === 'compact' });
+      swapImgSoft(expCoverEl, coverUrl, { animate: panelVisible && state === 'expanded' });
+    }
     if (expArtistEl) expArtistEl.textContent = track.artist || '';
     updateFavorite(favorited);
     if (state === 'expanded') { syncExpandedLatestState(); scheduleExpandedTitleMarquee({ immediate: true }); }

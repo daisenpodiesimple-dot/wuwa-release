@@ -48,8 +48,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
 
   function playTracks(tracks, shuffleMode = false) {
     if (!tracks.length) return;
-    audio.shuffle = shuffleMode;
-    audio.setQueue(tracks, shuffleMode ? Math.floor(Math.random() * tracks.length) : 0, true);
+    audio.setQueue(tracks, 0, true, { shuffle: Boolean(shuffleMode) });
   }
 
   const homeUI = createRadioHomeUI({ appEl, getCatalogState, catalogApi: api, coverUrl });

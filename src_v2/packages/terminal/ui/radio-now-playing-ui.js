@@ -179,7 +179,7 @@ export function createRadioNowPlayingUI(opts) {
     els.npTagRow.scrollLeft = 0;
   }
 
-  function updateTrack(track, favorited) {
+  function updateTrack(track, favorited, meta = null) {
     if (!track) return;
     const likelyHasLyrics = Boolean(track.hasLyrics && track.lyrics);
     syncLyricsAvailabilityUI(likelyHasLyrics);
@@ -187,7 +187,17 @@ export function createRadioNowPlayingUI(opts) {
       if (sheetOpen) setMode('cover', { fromSystem: true }); else applyModeClasses('cover');
     }
     const cov = track.cover ? utils.resolveAssetUrl(track.cover) : '';
-    [els.miniCover, els.npCompactCover, els.npCoverImg, els.npFullbleedImg].forEach((img) => { if (img && cov) img.src = cov; });
+    if (cov && typeof morph?.transitionCovers === 'function') {
+      morph.transitionCovers({
+        coverImg: els.npCoverImg, coverPrevImg: els.npCoverPrevImg,
+        fullbleedImg: els.npFullbleedImg, fullbleedPrevImg: els.npFullbleedPrevImg,
+        compactCover: els.npCompactCover, miniCover: els.miniCover,
+        nextUrl: cov, direction: meta?.direction || 'jump',
+        sheetOpen, mode, appOpen: Boolean(appEl?.classList?.contains('is-open')), panelVisible,
+      });
+    } else if (cov) {
+      [els.miniCover, els.npCompactCover, els.npCoverImg, els.npFullbleedImg].forEach((img) => { if (img) img.src = cov; });
+    }
     [els.miniTitle, els.npCompactTitle, els.npTitle].forEach((el) => uiKit.setMarqueeText(el, track.title || '先约电台'));
     [els.miniArtist, els.npCompactArtist, els.npArtist].forEach((el) => { if (el) el.textContent = track.artist || ''; });
     [els.npFavBtn, els.npCompactFavBtn].forEach((b) => uiKit.setStarBtn(b, favorited));
@@ -270,7 +280,7 @@ export function createRadioNowPlayingUI(opts) {
       [els.npLyricsToggleBtn, () => { if (lyricsAvailable) setMode(mode === 'lyrics' ? 'cover' : 'lyrics'); }],
       [els.npFullcoverToggleBtn, () => setMode(mode === 'fullcover' ? 'cover' : 'fullcover')],
       [els.npQueueToggleBtn, () => setMode(mode === 'queue' ? 'cover' : 'queue')],
-      [els.npQueueShuffleBtn, () => { audio.toggleShuffle(); renderQueue(); }],
+      [els.npQueueShuffleBtn, () => { audio.toggleShuffle(); renderQueue({ scrollCurrentIntoView: true }); }],
       [els.npQueueRepeatBtn, () => { audio.cycleRepeat(); renderQueue(); }],
       [els.npVolMuteBtn, (e) => { e.stopPropagation(); const c = audio.getVolume(); if (c > 0.001) { lastNonZeroVol = c; audio.setVolume(0); } else audio.setVolume(lastNonZeroVol > 0.02 ? lastNonZeroVol : 0.85); wakeControls(); }],
       [els.npVolMaxBtn, (e) => { e.stopPropagation(); audio.setVolume(Math.min(1, (audio.getVolume() || 0) + 0.15)); wakeControls(); }],

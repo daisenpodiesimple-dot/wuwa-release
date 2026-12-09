@@ -25,7 +25,7 @@
 - **`ui/styles/radio-discovery.css` (232L, 14.1 KB)**：区块 `Home Quick …:6, Playlist Ca…:44`；类 `.np-tag-*, .rt-tag-*`
 - **`ui/styles/radio-island.css` (207L, 13.3 KB)**：区块 `紧凑胶囊态（独立纯合成…:31, 展开卡片态（纯 tra…:68`；@kf `islandAbsorbPop:32, islandSwipeNext:95`；类 `.dynamic-island-*, .island-expanded-*`
 - **`ui/styles/radio-library.css` (260L, 19.1 KB)** **[DENSE: 19.1 KB]**：区块 `Views:14, Native Term…:38`；@kf `miniEqBounce:161, radioDetailPushIn:197`；类 `.track-row-*, .apple-music-*`
-- **`ui/styles/radio-now-playing.css` (361L, 28.7 KB)** **[DENSE: 28.7 KB]**：区块 `Pre-Blurred…:23, Full-Bleed …:38`；@kf `fullcoverBreathe:49, npFadeSlideIn:74`；类 `.lyric-line-*, .np-lyrics-*`
+- **`ui/styles/radio-now-playing.css` (363L, 29.1 KB)** **[DENSE: 29.1 KB]**：区块 `Pre-Blurred…:23, Full-Bleed …:38`；@kf `fullcoverBreathe:50, npFadeSlideIn:75`；类 `.lyric-line-*, .np-lyrics-*`
 - **`ui/styles/radio-tokens.css` (247L, 10.2 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
 - **`ui/styles/shell-chat.css` (361L, 46.5 KB)** **[DENSE: 46.5 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:323`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`

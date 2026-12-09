@@ -245,7 +245,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
     return next;
   }
 
-  function syncActiveTrackUI(track) {
+  function syncActiveTrackUI(track, meta) {
     if (!track) return;
     paintAccent(track);
     const fav = Boolean(libraryUI?.isFavorite(track.id));
@@ -254,8 +254,8 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
       libraryUI?.recordRecent(track.id);
     }
     libraryUI?.refreshPlayingState();
-    nowPlayingUI?.updateTrack(track, fav);
-    islandUI?.updateTrack(track, { favorited: fav, triggerEnter: audio.isPlaying });
+    nowPlayingUI?.updateTrack(track, fav, meta);
+    islandUI?.updateTrack(track, { favorited: fav, triggerEnter: audio.isPlaying, direction: meta?.direction });
     lyricsUI?.loadForTrack(track);
   }
 
