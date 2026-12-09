@@ -55,6 +55,15 @@ test('多字重以真实描述符全部就绪后注册，进度合并且分别�
   f.loader.dispose();assert.equal(f.added.size,0);
 });
 
+test('可变字体保留连续字重描述符，与旧静态字重缓存隔离', async () => {
+  const f=fixture();
+  await f.loader.load({...item,weight:'150 700'});
+  assert.deepEqual([...f.added].map(face=>face.weight),['150 700']);
+  assert.ok(f.entries.has(`test:150 700:${item.hash}`));
+  assert.equal(f.entries.has(`test:400:${item.hash}`),false);
+  f.loader.dispose();
+});
+
 test('部分字重失败时不向文档注册半套字体', async () => {
   let calls=0;
   const f=fixture({request:async(_,opts)=>{
