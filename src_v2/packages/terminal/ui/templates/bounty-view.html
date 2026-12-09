@@ -91,6 +91,26 @@
         <div class="fx-lock-desc">当前处于主线剧情阶段，无法使用地区委托<br>进入后日谈模式后再来承接当地委托</div>
         <button type="button" class="fx-lock-btn" id="fx-bty-mask-back-btn">返回</button>
       </div>
+
+      <div class="fx-sheet-mask" id="fx-bty-refresh-sheet">
+        <div class="fx-sheet-card">
+          <div class="fx-sheet-hdr">
+            <span>刷新地区委托</span>
+            <button type="button" class="fx-sheet-close" id="fx-bty-refresh-close" data-close-fx-sheet="1">✕</button>
+          </div>
+          <div class="fx-sheet-body" id="fx-bty-refresh-body">
+            <div class="fx-bty-ref-loc">
+              <span>刷新地区</span>
+              <b id="fx-bty-refresh-loc">瑝珑-今州城</b>
+            </div>
+            <div id="fx-bty-refresh-count-slot"></div>
+            <div class="fx-bty-ref-actions">
+              <button type="button" class="fx-btn-cancel" data-close-fx-sheet="1">取消</button>
+              <button type="button" class="fx-btn-primary" id="fx-bty-refresh-confirm">确认刷新</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -103,9 +123,9 @@
           <div class="fx-set-srow">
             <div class="s-head">
               <span class="s-lbl">每次刷新委托数</span>
-              <span class="fx-num-wrap"><input type="number" id="val-btycount" class="fx-num-edit" min="3" max="5" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btycount">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btycount">▼</button></span></span>
+              <span class="fx-num-wrap"><input type="number" id="val-btycount" class="fx-num-edit" min="1" max="6" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-btycount">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-btycount">▼</button></span></span>
             </div>
-            <input type="range" class="fx-set-slider" id="fx-bty-cfg-count" min="3" max="5" value="4">
+            <input type="range" class="fx-set-slider" id="fx-bty-cfg-count" min="1" max="6" value="4">
           </div>
           <div class="fx-set-srow">
             <div class="s-head">

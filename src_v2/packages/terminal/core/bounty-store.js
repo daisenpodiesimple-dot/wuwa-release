@@ -36,7 +36,7 @@ export const DEFAULT_BOUNTY_CONFIG = Object.freeze({
 function normalizeBountyConfig(raw) {
   const g = raw && typeof raw === 'object' ? raw : {};
   return {
-    bounties_per_refresh: clampInt(g.bounties_per_refresh, 3, 5, DEFAULT_BOUNTY_CONFIG.bounties_per_refresh),
+    bounties_per_refresh: clampInt(g.bounties_per_refresh, 1, 6, DEFAULT_BOUNTY_CONFIG.bounties_per_refresh),
     max_active_bounties: clampInt(g.max_active_bounties, 1, 5, DEFAULT_BOUNTY_CONFIG.max_active_bounties),
     ref_char_count: clampInt(g.ref_char_count, 0, 10, DEFAULT_BOUNTY_CONFIG.ref_char_count),
     allow_future_spoiler:

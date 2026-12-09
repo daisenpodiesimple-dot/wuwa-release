@@ -31,7 +31,7 @@ import {
 } from './forum-helpers.js';
 
 export const DEFAULT_FORUM_CONFIG = Object.freeze({
-  posts_per_refresh: 3,
+  posts_per_refresh: 4,
   ref_char_count: 3,
   auto_reply_player: true,
   auto_refresh: false,
@@ -48,7 +48,7 @@ export const DEFAULT_FORUM_CONFIG = Object.freeze({
 function normalizeForumConfig(raw) {
   const g = raw && typeof raw === 'object' ? raw : {};
   return {
-    posts_per_refresh: clampInt(g.posts_per_refresh, 1, 5, DEFAULT_FORUM_CONFIG.posts_per_refresh),
+    posts_per_refresh: clampInt(g.posts_per_refresh, 1, 6, DEFAULT_FORUM_CONFIG.posts_per_refresh),
     ref_char_count: clampInt(g.ref_char_count, 0, 5, DEFAULT_FORUM_CONFIG.ref_char_count),
     auto_reply_player: typeof g.auto_reply_player === 'boolean' ? g.auto_reply_player : DEFAULT_FORUM_CONFIG.auto_reply_player,
     auto_refresh: typeof g.auto_refresh === 'boolean' ? g.auto_refresh : DEFAULT_FORUM_CONFIG.auto_refresh,

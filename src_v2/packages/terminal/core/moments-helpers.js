@@ -34,7 +34,7 @@ export const DEFAULT_MOMENTS_CONFIG = Object.freeze({
   sync_limit: 5,
   sync_depth: 4,
   max_participants: 8,
-  posts_per_refresh: 3,
+  posts_per_refresh: 4,
   sort_by_time: false,
 });
 
@@ -59,7 +59,7 @@ export function normalizeMomentsConfig(raw) {
     sync_limit: clampInt(g.sync_limit, 3, 10, DEFAULT_MOMENTS_CONFIG.sync_limit),
     sync_depth: clampInt(g.sync_depth, 0, 20, DEFAULT_MOMENTS_CONFIG.sync_depth),
     max_participants: clampInt(g.max_participants, 4, 15, DEFAULT_MOMENTS_CONFIG.max_participants),
-    posts_per_refresh: clampInt(g.posts_per_refresh, 1, 5, DEFAULT_MOMENTS_CONFIG.posts_per_refresh),
+    posts_per_refresh: clampInt(g.posts_per_refresh, 1, 6, DEFAULT_MOMENTS_CONFIG.posts_per_refresh),
     sort_by_time: typeof g.sort_by_time === 'boolean' ? g.sort_by_time : DEFAULT_MOMENTS_CONFIG.sort_by_time,
   };
 }

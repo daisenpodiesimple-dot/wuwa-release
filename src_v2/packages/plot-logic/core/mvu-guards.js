@@ -138,6 +138,12 @@ export function protectMvuVariablesOnUpdate(vars, oldVars) {
           restoredChar.是否在场 = true;
           if (newCharData && typeof newCharData === 'object') {
             if (newCharData.归属 === '牵绊' || newCharData.归属 === '同伴') restoredChar.归属 = newCharData.归属;
+            if (newCharData.身份 !== undefined && !isPlaceholderText(newCharData.身份)) {
+              restoredChar.身份 = newCharData.身份;
+            }
+            if (typeof newCharData.经济状况 === 'string' && newCharData.经济状况.trim()) {
+              restoredChar.经济状况 = newCharData.经济状况.trim();
+            }
             if (newCharData.所在地 !== undefined) restoredChar.所在地 = newCharData.所在地;
             if (newCharData.当前活动 !== undefined) restoredChar.当前活动 = newCharData.当前活动;
             if (newCharData.联系方式 !== undefined) restoredChar.联系方式 = newCharData.联系方式;
@@ -162,8 +168,14 @@ export function protectMvuVariablesOnUpdate(vars, oldVars) {
             }
           }
         } else if (newCharData && typeof newCharData === 'object') {
-          // 离场 → 仍离场：仅放行归属、所在地、当前活动、联系方式、身体状态与对主角关系变更，保护被折叠的穿着/内心/私密资料
+          // 离场 → 仍离场：放行归属、身份、经济状况、所在地、当前活动、联系方式、身体状态与对主角关系变更，保护被折叠的穿着/内心/私密资料
           if (newCharData.归属 === '牵绊' || newCharData.归属 === '同伴') restoredChar.归属 = newCharData.归属;
+          if (newCharData.身份 !== undefined && !isPlaceholderText(newCharData.身份)) {
+            restoredChar.身份 = newCharData.身份;
+          }
+          if (typeof newCharData.经济状况 === 'string' && newCharData.经济状况.trim()) {
+            restoredChar.经济状况 = newCharData.经济状况.trim();
+          }
           if (newCharData.所在地 !== undefined) restoredChar.所在地 = newCharData.所在地;
           if (newCharData.当前活动 !== undefined) restoredChar.当前活动 = newCharData.当前活动;
           if (newCharData.联系方式 !== undefined) restoredChar.联系方式 = newCharData.联系方式;

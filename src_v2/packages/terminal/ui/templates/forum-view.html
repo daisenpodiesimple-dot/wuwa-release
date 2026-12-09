@@ -154,6 +154,7 @@
           <button type="button" class="fx-sheet-close" data-frm-action="close-refresh" data-close-fx-sheet="1">✕</button>
         </div>
         <div class="fx-sheet-body">
+          <div id="fx-frm-refresh-count-slot"></div>
           <input type="text" class="fx-frm-ip-input fx-frm-ref-topic-input" id="fx-frm-refresh-topic" maxlength="120" placeholder="想看点什么？（可留空，如：最近演出、美食推荐）">
           <div class="fx-form-stack" id="fx-frm-refresh-body"></div>
         </div>
@@ -265,9 +266,9 @@
           <div class="fx-set-srow">
             <div class="s-head">
               <span class="s-lbl">单次刷新帖子数</span>
-              <span class="fx-num-wrap"><input type="number" id="val-frmposts" class="fx-num-edit" min="1" max="5" step="1" value="3"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmposts">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmposts">▼</button></span></span>
+              <span class="fx-num-wrap"><input type="number" id="val-frmposts" class="fx-num-edit" min="1" max="6" step="1" value="4"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-frmposts">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-frmposts">▼</button></span></span>
             </div>
-            <input type="range" class="fx-set-slider" id="fx-frm-cfg-postcount" min="1" max="5" value="3">
+            <input type="range" class="fx-set-slider" id="fx-frm-cfg-postcount" min="1" max="6" value="4">
           </div>
           <div class="fx-set-srow">
             <div class="s-head">

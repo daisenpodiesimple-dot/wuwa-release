@@ -199,6 +199,8 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
   let forumFilter = opts.forumFilter || 'all';
   const ipFilter = String(opts.ipFilter || '').trim();
   const extraTopic = String(opts.extraTopic || '').trim().slice(0, 120);
+  const rawCount = opts.count !== null && opts.count !== undefined ? Number(opts.count) : NaN;
+  const requestedCount = Number.isFinite(rawCount) ? Math.max(1, Math.min(6, Math.round(rawCount))) : null;
 
   if (targetPost) {
     forumFilter = targetPost.forum;
@@ -237,6 +239,7 @@ export function buildForumPlan(mode = 'feed', opts = {}) {
     forumFilter,
     ipFilter,
     extraTopic,
+    requestedCount,
     unlockStatus,
     unlockedForums,
     targetForumIds,

@@ -17,6 +17,7 @@ import {
 } from './ai-generate.js';
 import { requestAiJson } from './services/ai-client.js';
 import { registerTaskHandler, getTaskHandler, isTaskInFlight } from './services/task-runner.js';
+import { clampInt } from './services/text-id-kit.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import { enqueueTask } from './task-queue.js';
 import { mutateMvu } from './services/mvu-bridge.js';
@@ -131,9 +132,10 @@ async function generateAndParseForum(plan, taskId, silent = false) {
     }),
     validateJson: (parsedObj) => {
       try {
+        const maxPosts = clampInt(plan.requestedCount, 1, 6, cfg.posts_per_refresh);
         parsedResult = parseForumAiResponse(parsedObj, plan, {
           validRefChars: mergedChars,
-          maxPosts: cfg.posts_per_refresh,
+          maxPosts,
         });
         return true;
       } catch (err) {
@@ -196,13 +198,13 @@ registerForumTaskHandler();
 export async function processForumTask(task) {
   if (task._cancelled) { task._finished = true; return; }
   const {
-    mode = 'feed', forumFilter = 'all', ipFilter = '', extraTopic = '',
+    mode = 'feed', forumFilter = 'all', ipFilter = '', extraTopic = '', count = null,
     targetPostId = null, force = false, silent = false,
   } = task.payload || {};
   task._producedCount = 0;
 
   try {
-    const plan = buildForumPlan(mode, { forumFilter, ipFilter, extraTopic, targetPostId });
+    const plan = buildForumPlan(mode, { forumFilter, ipFilter, extraTopic, targetPostId, count });
     if (plan.targetForumIds.length === 0) {
       task._finished = true;
       if (!silent) setForumStatus('对应地区需结识至少 3 位好友后才开放');
@@ -273,10 +275,11 @@ export async function processForumTask(task) {
 }
 
 export async function requestForumFeed({
-  forumFilter = 'all', ipFilter = '', extraTopic = '', force = true, silent = false,
+  forumFilter = 'all', ipFilter = '', extraTopic = '', count = null, force = true, silent = false,
 } = {}) {
   if (!getTaskHandler('forum')) registerForumTaskHandler();
-  const plan = buildForumPlan('feed', { forumFilter, ipFilter, extraTopic });
+  const overrideCount = count !== null && count !== undefined ? clampInt(count, 1, 6, null) : null;
+  const plan = buildForumPlan('feed', { forumFilter, ipFilter, extraTopic, count: overrideCount });
   if (plan.targetForumIds.length === 0) {
     if (!silent) {
       const ch = FORUM_CHANNEL_MAP[forumFilter];
@@ -297,12 +300,14 @@ export async function requestForumFeed({
     if (!silent) notify('info', '正在刷新论坛帖子，请稍候');
     return { skipped: true, reason: 'busy' };
   }
-  await enqueueTask({
+  const taskId = await enqueueTask({
     type: 'forum',
     charKey: '__forum_feed__',
     _priorityHead: !silent,
-    payload: { mode: 'feed', forumFilter, ipFilter, extraTopic, targetPostId: null, force, silent },
+    payload: { mode: 'feed', forumFilter, ipFilter, extraTopic, count: overrideCount, targetPostId: null, force, silent },
   });
+  if (!taskId) return { skipped: true, reason: 'queue_full' };
+  if (isViewingForumPage()) uiHooks.renderForumView?.();
   return { queued: true };
 }
 

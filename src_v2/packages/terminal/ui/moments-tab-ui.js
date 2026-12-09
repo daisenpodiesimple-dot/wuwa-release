@@ -259,14 +259,14 @@ export async function openMomentsSubView() {
   syncHeaderAndViews();
 }
 
-async function handleRefreshAction(regionFilter = 'random') {
+async function handleRefreshAction(regionFilter = 'random', count = null) {
   const p$ = getJQ();
   try {
     if (p$) p$('#fx-moments-refresh-btn').addClass('is-spinning');
     uiState.momentsStatusText = '';
     momentsToast.hide();
-    const res = await requestMomentsFeed({ force: true, silent: false, regionFilter });
-    if (res?.skipped && p$) p$('#fx-moments-refresh-btn').removeClass('is-spinning');
+    const res = await requestMomentsFeed({ force: true, silent: false, regionFilter, count });
+    if (!res?.queued && p$) p$('#fx-moments-refresh-btn').removeClass('is-spinning');
   } catch (err) {
     console.warn('[终端] 刷新好友动态失败:', err);
     if (p$) p$('#fx-moments-refresh-btn').removeClass('is-spinning');
@@ -346,7 +346,7 @@ export function mountAndBindMomentsUI(disposables = null) {
 
   bindMomentsComposeAndOverlays({
     openSharedEmojiPicker, renderMomentsView, setCardReactBusyInPlace,
-    onSelectRefreshRegion: (regionId) => handleRefreshAction(regionId),
+    onSelectRefreshRegion: (regionId, count) => handleRefreshAction(regionId, count),
     onSyncScrollHeader: () => syncScrollHeaderState(true),
     disposables: store,
   });

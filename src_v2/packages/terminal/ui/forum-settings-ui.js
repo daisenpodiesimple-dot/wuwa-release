@@ -23,7 +23,7 @@ let forumBinder = null;
 let settingsStore = null;
 
 const FORUM_SETTING_FIELDS = {
-  posts_per_refresh: { type: 'range', selector: '#fx-frm-cfg-postcount', numberSelector: '#val-frmposts', min: 1, max: 5, defaultValue: 3 },
+  posts_per_refresh: { type: 'range', selector: '#fx-frm-cfg-postcount', numberSelector: '#val-frmposts', min: 1, max: 6, defaultValue: 4 },
   ref_char_count: { type: 'range', selector: '#fx-frm-cfg-refchar', numberSelector: '#val-frmrefchar', min: 0, max: 5, defaultValue: 3 },
   auto_reply_player: { type: 'checkbox', selector: '#fx-frm-cfg-autoreply', defaultValue: true },
   auto_refresh: { type: 'checkbox', selector: '#fx-frm-cfg-autorefresh', defaultValue: false },

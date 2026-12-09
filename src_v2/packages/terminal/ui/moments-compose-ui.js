@@ -16,6 +16,7 @@ import { requestMomentReactions } from '../core/moments-engine.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
 import { closeAllHdrPopovers } from './kit/overlay.js';
 import { openSheet, closeSheet } from './kit/dialog.js';
+import { bindRefreshCountSlider, buildRefreshCountSliderHtml, readRefreshCountFrom } from './kit/settings-form.js';
 import { showToast } from './kit/toast.js';
 import {
   buildRefreshRegionSheetHtml, buildComposePlaceSheetHtml, openMomentsDigestDialog, openMomentsNotifDialog,
@@ -29,6 +30,7 @@ let latestWorldPlace = '';
 let regionSheetMode = 'refresh';
 let hasCustomCover = false;
 let composeStore = null;
+let refreshSliderHandle = null;
 
 export const setMomentsHasCustomCover = (flag) => { hasCustomCover = Boolean(flag); };
 export const getMomentsHasCustomCover = () => hasCustomCover;
@@ -108,11 +110,20 @@ export function openCoverActionSheet() {
 
 export function openRefreshRegionSheet() {
   const p$ = getJQ();
+  const doc = getHostDoc();
   if (!p$) return;
   regionSheetMode = 'refresh';
   p$('#fx-mom-region-title').text('选择刷新地区');
-  p$('#fx-mom-region-body').html(buildRefreshRegionSheetHtml(getUnlockedMomentFriends(), getCurrentPlotWeight()));
-  openSheet('#fx-mom-region-sheet');
+  const defaultCount = getMomentsConfig().posts_per_refresh;
+  const sliderHtml = buildRefreshCountSliderHtml({
+    id: 'fx-mom-refresh-count', label: '本次刷新动态数', unit: '条', min: 1, max: 6, value: defaultCount,
+  });
+  p$('#fx-mom-region-body').html(sliderHtml + buildRefreshRegionSheetHtml(getUnlockedMomentFriends(), getCurrentPlotWeight()));
+  refreshSliderHandle?.dispose?.();
+  refreshSliderHandle = bindRefreshCountSlider(doc?.getElementById('fx-mom-region-body'), {
+    min: 1, max: 6, defaultValue: defaultCount, disposables: composeStore,
+  });
+  openSheet('#fx-mom-region-sheet', { disposables: composeStore });
 }
 
 export function openComposePlaceSheet() {
@@ -219,7 +230,12 @@ export function bindMomentsComposeAndOverlays({
   const store = new DisposableStore();
   composeStore = store;
   if (disposables?.add) disposables.add(() => store.dispose());
-  store.add(() => { clearPendingPhoto(); if (composeStore === store) composeStore = null; });
+  store.add(() => {
+    clearPendingPhoto();
+    refreshSliderHandle?.dispose?.();
+    refreshSliderHandle = null;
+    if (composeStore === store) composeStore = null;
+  });
   const onIdClick = (id, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, 'click', fn); };
   const closeSheetById = (id) => closeSheet(doc.getElementById(id) || `#${id}`);
 
@@ -229,8 +245,9 @@ export function bindMomentsComposeAndOverlays({
       const target = asElement(ev.target);
       const refBtn = target?.closest?.('[data-refresh-region]');
       if (refBtn && regionSheetMode === 'refresh' && !refBtn.disabled) {
+        const count = readRefreshCountFrom(regionBody, { min: 1, max: 6, fallback: getMomentsConfig().posts_per_refresh });
         closeSheetById('fx-mom-region-sheet');
-        onSelectRefreshRegion?.(refBtn.getAttribute('data-refresh-region') || 'random');
+        onSelectRefreshRegion?.(refBtn.getAttribute('data-refresh-region') || 'random', count);
         return;
       }
       const placeBtn = target?.closest?.('[data-compose-place]');

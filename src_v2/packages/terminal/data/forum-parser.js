@@ -197,7 +197,7 @@ export function parseForumAiResponse(cleanedText, plan, opts = {}) {
   }
   const allowedForums = new Set(plan.targetForumIds);
   const fallbackForum = plan.targetForumIds[0] || '';
-  const maxPosts = clampInt(opts.maxPosts, 1, 5, getForumConfig().posts_per_refresh);
+  const maxPosts = clampInt(opts.maxPosts, 1, 6, getForumConfig().posts_per_refresh);
   const existingTitles = new Set((plan.posts || []).slice(0, 20).map((p) => `${p.forum}::${p.title}`));
 
   const posts = [];

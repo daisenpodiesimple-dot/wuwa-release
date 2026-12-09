@@ -17,7 +17,9 @@ import {
   BOUNTY_REGION_OPTIONS, abandonBounty, acceptBounty, claimBountyReward,
   fillBountyActionToChatInput, hasPendingBountyTask, refreshLocalBounties, resolveBountyRegionContext,
 } from '../core/bounty-engine.js';
-import { closeModal, confirmDialog, openModal } from './kit/dialog.js';
+import { closeModal, closeSheet, confirmDialog, openModal, openSheet } from './kit/dialog.js';
+import { bindRefreshCountSlider, buildRefreshCountSliderHtml, readRefreshCountFrom } from './kit/settings-form.js';
+import { showToast } from './kit/toast.js';
 import { bindHorizontalDragScroll } from './kit/gestures.js';
 import { bindAvatarFallback, renderAvatarHtml } from './kit/avatar-media.js';
 import { renderChipBar, renderEmptyState, syncChipBarOverflow } from './kit/list-widgets.js';
@@ -31,7 +33,7 @@ let selectedRegionOpt = 'current';
 let dockExpanded = false;
 let dockScrollLeft = 0;
 let lastBountySig = '';
-let [fallbackStore, activeStore] = [null, null];
+let [fallbackStore, activeStore, refreshSliderHandle] = [null, null, null];
 let dockRaf = 0;
 
 const BOUNTY_BADGE_MAP = {
@@ -312,6 +314,8 @@ export function mountAndBindBountyUI(disposables = null) {
   const hw = getHostWin();
   store.add(() => {
     lastBountySig = '';
+    refreshSliderHandle?.dispose?.();
+    refreshSliderHandle = null;
     if (activeStore === store) activeStore = null;
     if (dockRaf) { try { (hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame)?.(dockRaf); } catch { /* ignore */ } dockRaf = 0; }
   });
@@ -358,12 +362,34 @@ export function mountAndBindBountyUI(disposables = null) {
       syncBountyDockBar(viewEl);
     },
   });
+  const openBountyRefreshSheet = () => {
+    if (!isPostludeModeActive()) { showToast('地区委托仅在后日谈模式下可用', { type: 'info' }); return; }
+    if (hasPendingBountyTask()) { showToast('地区委托正在刷新中，请稍候...', { type: 'info' }); return; }
+    const ctx = resolveBountyRegionContext(selectedRegionOpt);
+    const label = selectedRegionOpt !== 'current'
+      ? (BOUNTY_REGION_OPTIONS.find((o) => o.id === selectedRegionOpt)?.label || ctx.exactLocation) : ctx.exactLocation;
+    p$('#fx-bty-refresh-loc').text(label);
+    const def = getBountyConfig().bounties_per_refresh;
+    const slotEl = doc.getElementById('fx-bty-refresh-count-slot');
+    if (slotEl) {
+      slotEl.innerHTML = buildRefreshCountSliderHtml({ id: 'fx-bty-refresh-count', label: '本次刷新委托数', unit: '条', min: 1, max: 6, value: def });
+      refreshSliderHandle?.dispose?.();
+      refreshSliderHandle = bindRefreshCountSlider(slotEl, { min: 1, max: 6, defaultValue: def, disposables: store });
+    }
+    openSheet('#fx-bty-refresh-sheet', { disposables: store });
+  };
+  bindClick('#fx-bty-refresh-confirm', () => {
+    const count = readRefreshCountFrom(doc.getElementById('fx-bty-refresh-sheet'), { min: 1, max: 6, fallback: getBountyConfig().bounties_per_refresh });
+    closeSheet('#fx-bty-refresh-sheet');
+    refreshLocalBounties(selectedRegionOpt, { count }).catch(() => {});
+  });
+
   store.listen(viewEl, 'click', (ev) => {
     const t = asElement(ev.target);
     if (!t) return;
     const tabBtn = t.closest('[data-bty-tab]');
     if (tabBtn) { activeBountyTab = tabBtn.getAttribute('data-bty-tab') || 'available'; renderBountyView(); return; }
-    if (t.closest('#fx-bty-fab-refresh')) { refreshLocalBounties(selectedRegionOpt).catch(() => {}); return; }
+    if (t.closest('#fx-bty-fab-refresh')) { openBountyRefreshSheet(); return; }
     const card = t.closest('[data-bounty-open]');
     const id = card?.getAttribute('data-bounty-open');
     if (id) openBountyDetailModal(id);

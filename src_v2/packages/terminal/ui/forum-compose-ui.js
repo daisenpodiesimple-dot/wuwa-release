@@ -13,6 +13,7 @@ import { getForumUnlockStatus, getUnlockedForumIds } from '../core/forum-planner
 import { requestForumFeed, requestForumPostReplies } from '../core/forum-engine.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
 import { openSheet, closeSheet } from './kit/dialog.js';
+import { bindRefreshCountSlider, buildRefreshCountSliderHtml, readRefreshCountFrom } from './kit/settings-form.js';
 import { showToast } from './kit/toast.js';
 import { insertEmojiTokenAtCursor } from './composer-tokens.js';
 import { fxCloseEmojiPanel, fxOpenScopedEmojiPicker } from './emoji-panel-ui.js';
@@ -23,6 +24,7 @@ let composeForum = 'huanglong';
 let pendingPhotoBlob = null;
 let pendingPhotoPreviewUrl = '';
 let composeStore = null;
+let refreshSliderHandle = null;
 
 const storeTimers = new WeakMap();
 
@@ -118,8 +120,18 @@ export function isForumSheetOpen() {
 
 export function openRefreshSheet(presetTopic = '') {
   const p$ = getJQ();
+  const doc = getHostDoc();
   if (!p$) return;
   if (presetTopic) p$('#fx-frm-refresh-topic').val(presetTopic);
+  const defaultCount = getForumConfig().posts_per_refresh;
+  const slotEl = doc?.getElementById('fx-frm-refresh-count-slot');
+  if (slotEl) {
+    slotEl.innerHTML = buildRefreshCountSliderHtml({
+      id: 'fx-frm-refresh-count', label: '本次刷新帖子数', unit: '篇', min: 1, max: 6, value: defaultCount,
+    });
+    refreshSliderHandle?.dispose?.();
+    refreshSliderHandle = bindRefreshCountSlider(slotEl, { min: 1, max: 6, defaultValue: defaultCount, disposables: composeStore });
+  }
   renderForumSheetOptions();
   openSheet('#fx-frm-refresh-sheet', { disposables: composeStore });
 }
@@ -197,6 +209,8 @@ export function bindForumComposeEvents(disposables = null) {
   if (disposables?.add) disposables.add(() => store.dispose());
   store.add(() => {
     clearPendingForumPhoto();
+    refreshSliderHandle?.dispose?.();
+    refreshSliderHandle = null;
     if (composeStore === store) composeStore = null;
   });
 
@@ -239,6 +253,7 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
     el.classList.remove('is-spin-once');
     void el.offsetWidth;
     el.classList.add('is-spin-once');
+    el.querySelector?.('svg')?.addEventListener?.('animationend', () => el.classList.remove('is-spin-once'), { once: true });
     openRefreshSheet('');
     return true;
   }
@@ -259,11 +274,19 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
     const forumFilter = p$(el).attr('data-forum') || 'all';
     const ipFilter = p$(el).attr('data-ip') || '';
     const extraTopic = String(p$('#fx-frm-refresh-topic').val() || '').trim();
+    const count = readRefreshCountFrom(getHostDoc()?.getElementById('fx-frm-refresh-sheet'), {
+      min: 1, max: 6, fallback: getForumConfig().posts_per_refresh,
+    });
     p$('#fx-frm-refresh-topic').val('');
     closeForumSheets();
-    p$('#fx-frm-fab-refresh').addClass('is-spinning');
-    const res = await requestForumFeed({ forumFilter, ipFilter, extraTopic, force: true, silent: false });
-    if (res?.skipped) p$('#fx-frm-fab-refresh').removeClass('is-spinning');
+    const $fab = p$('#fx-frm-fab-refresh').removeClass('is-spin-once').addClass('is-spinning');
+    try {
+      const res = await requestForumFeed({ forumFilter, ipFilter, extraTopic, count, force: true, silent: false });
+      if (!res?.queued) $fab.removeClass('is-spinning');
+    } catch (err) {
+      $fab.removeClass('is-spinning');
+      showToast(err?.message || '刷新论坛失败', { type: 'warning' });
+    }
     return true;
   }
   if (act === 'open-compose') { openComposeSheet(activeForum); return true; }

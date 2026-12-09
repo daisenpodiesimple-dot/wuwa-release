@@ -176,7 +176,7 @@ export function createDefaultGlobalConfig() {
       sync_to_mainline: true,
       sync_limit: 5,
       max_participants: 8,
-      posts_per_refresh: 3,
+      posts_per_refresh: 4,
     },
     mainline_linkage: {
       enabled: true,

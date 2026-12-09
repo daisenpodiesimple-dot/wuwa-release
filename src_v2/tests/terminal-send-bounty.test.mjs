@@ -129,7 +129,7 @@ test('bounty-store: saveBountyConfig 在落盘前通过 normalizeBountyConfig �
   });
 
   const expected = {
-    bounties_per_refresh: 5,
+    bounties_per_refresh: 6,
     max_active_bounties: 1,
     ref_char_count: 0,
     allow_future_spoiler: false,
@@ -146,10 +146,10 @@ test('bounty-store: saveBountyConfig 在落盘前通过 normalizeBountyConfig �
 
   // 既有脏值与局部补丁负越界同步被夹紧
   mockEnv.globalVars.fx_global_config.bounty.floor_gap = 999;
-  const patched = await saveBountyConfig({ sync_depth: -3, bounties_per_refresh: 2 });
+  const patched = await saveBountyConfig({ sync_depth: -3, bounties_per_refresh: 0 });
   assert.equal(patched.floor_gap, 20);
   assert.equal(patched.sync_depth, 0);
-  assert.equal(patched.bounties_per_refresh, 3);
+  assert.equal(patched.bounties_per_refresh, 1);
   assert.equal(mockEnv.globalVars.fx_global_config.bounty.floor_gap, 20);
   assert.equal(mockEnv.globalVars.fx_global_config.bounty.sync_depth, 0);
 });

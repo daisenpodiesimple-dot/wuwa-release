@@ -25,6 +25,7 @@ import {
 } from './ai-generate.js';
 import { requestAiJson } from './services/ai-client.js';
 import { registerTaskHandler, getTaskHandler, isTaskInFlight } from './services/task-runner.js';
+import { clampInt } from './services/text-id-kit.js';
 import { getDisplayName } from './time-quote.js';
 import { fxBuildEmojiPromptBlock } from './emoji-system.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
@@ -96,9 +97,10 @@ function buildMomentsEmojiBlock(participants) {
 
 async function generateAndParseMoments(plan, participants, allowedPostAuthors, taskId, regionOpts = {}, silent = false) {
   const cfg = getMomentsConfig();
+  const maxPosts = clampInt(regionOpts.postsPerRefresh, 1, 6, cfg.posts_per_refresh);
   const playerName = getPlayerName() || '漂泊者';
   const userIdentity = buildFeixunUserIdentityBlock(playerName);
-  const userInput = buildMomentsUserInput(plan, userIdentity, participants, allowedPostAuthors, regionOpts);
+  const userInput = buildMomentsUserInput(plan, userIdentity, participants, allowedPostAuthors, { ...regionOpts, postsPerRefresh: maxPosts });
   const emojiBlock = buildMomentsEmojiBlock(participants);
   const antiMech = getAntiMechPrompt();
   const batchProBlock = await loadBatchProEntries(participants);
@@ -134,7 +136,7 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
         parsedResult = parseMomentsAiResponse(parsedObj, plan, {
           participants,
           allowedPostAuthors,
-          maxPosts: cfg.posts_per_refresh,
+          maxPosts,
         });
         return true;
       } catch (err) {
@@ -195,7 +197,7 @@ registerMomentsTaskHandler();
 
 export async function processMomentsTask(task) {
   if (task._cancelled) { task._finished = true; return; }
-  const { mode = 'feed', targetPostId = null, force = false, silent = false, regionFilter = 'random' } = task.payload || {};
+  const { mode = 'feed', targetPostId = null, force = false, silent = false, regionFilter = 'random', count = null } = task.payload || {};
   task._producedCount = 0;
 
   try {
@@ -218,24 +220,25 @@ export async function processMomentsTask(task) {
     }
 
     const cfg = getMomentsConfig();
+    const postsPerRefresh = clampInt(count, 1, 6, cfg.posts_per_refresh);
     const participants = selectMomentsParticipants(plan.audience, {
       maxCount: cfg.max_participants,
       targetPost: plan.targetPost,
       recentPosts: plan.posts,
       genderFilter: mode === 'react' ? 'all' : cfg.gender_filter,
-      postsPerRefresh: cfg.posts_per_refresh,
+      postsPerRefresh,
       regionFilter: mode === 'react' ? 'random' : plan.regionFilter,
     });
     let allowedPostAuthors = mode === 'react' ? null : filterMomentPostAuthors(participants, cfg.gender_filter);
     let preferredRegionPosters = [];
     if (mode !== 'react' && plan.regionFilter && plan.regionFilter !== 'random' && Array.isArray(allowedPostAuthors)) {
       preferredRegionPosters = allowedPostAuthors.filter((k) => matchesRefreshRegion(k, plan.regionFilter));
-      if (preferredRegionPosters.length >= cfg.posts_per_refresh) allowedPostAuthors = preferredRegionPosters;
+      if (preferredRegionPosters.length >= postsPerRefresh) allowedPostAuthors = preferredRegionPosters;
     }
 
     const parsed = await generateAndParseMoments(
       plan, participants, allowedPostAuthors, task.taskId,
-      { regionFilter: plan.regionFilter, preferredRegionPosters }, silent
+      { regionFilter: plan.regionFilter, preferredRegionPosters, postsPerRefresh }, silent
     );
     task._finished = true;
     if (!parsed || task._cancelled || sharedQueue.activeTaskId !== task.taskId) {
@@ -286,9 +289,10 @@ export async function processMomentsTask(task) {
   }
 }
 
-export async function requestMomentsFeed({ force = false, silent = false, regionFilter = 'random' } = {}) {
+export async function requestMomentsFeed({ force = false, silent = false, regionFilter = 'random', count = null } = {}) {
   if (!getTaskHandler('moments')) registerMomentsTaskHandler();
   const normRegion = regionFilter && regionFilter !== 'random' ? regionFilter : 'random';
+  const overrideCount = count !== null && count !== undefined ? clampInt(count, 1, 6, null) : null;
   const plan = buildMomentsPlan(null, { regionFilter: normRegion });
   if (plan.audience.length === 0) {
     if (!silent) notify('info', '当前还没有已解锁好友');
@@ -306,12 +310,14 @@ export async function requestMomentsFeed({ force = false, silent = false, region
     if (!silent) notify('info', '正在刷新动态，请稍候');
     return { skipped: true, reason: 'busy' };
   }
-  await enqueueTask({
+  const taskId = await enqueueTask({
     type: 'moments',
     charKey: '__moments_feed__',
     _priorityHead: !silent,
-    payload: { mode: 'feed', targetPostId: null, force, silent, regionFilter: normRegion },
+    payload: { mode: 'feed', targetPostId: null, force, silent, regionFilter: normRegion, count: overrideCount },
   });
+  if (!taskId) return { skipped: true, reason: 'queue_full' };
+  if (isViewingMomentsPage()) uiHooks.renderMomentsView?.();
   return { queued: true };
 }
 

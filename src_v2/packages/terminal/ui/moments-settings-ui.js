@@ -40,7 +40,7 @@ function refreshCoverSettingPreview() {
 }
 
 const MOMENTS_SETTING_FIELDS = {
-  posts_per_refresh: { type: 'range', selector: '#fx-mom-cfg-postcount', numberSelector: '#val-momposts', min: 1, max: 5, defaultValue: 3 },
+  posts_per_refresh: { type: 'range', selector: '#fx-mom-cfg-postcount', numberSelector: '#val-momposts', min: 1, max: 6, defaultValue: 4 },
   max_participants: { type: 'range', selector: '#fx-mom-cfg-maxchar', numberSelector: '#val-mommaxchar', min: 4, max: 15, defaultValue: 8 },
   gender_filter: {
     type: 'seg',

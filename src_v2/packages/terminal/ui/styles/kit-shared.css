@@ -143,8 +143,8 @@
 #fx-main-panel .fx-fab-btn:hover, #fx-main-panel .fx-fab-primary:hover { transform: translateY(-2px) scale(1.03); }
 #fx-main-panel .fx-fab-btn.is-mini:hover, #fx-main-panel .fx-fab-mini:hover { transform: translateY(-2px); color: var(--fx-accent); }
 #fx-main-panel .fx-fab-btn:active, #fx-main-panel .fx-fab-primary:active, #fx-main-panel .fx-fab-mini:active { transform: scale(0.91); }
+#fx-main-panel .fx-fab-btn.is-spin-once:not(.is-spinning) svg, #fx-main-panel .fx-fab-mini.is-spin-once:not(.is-spinning) svg { animation: fxFrmSpin 0.56s var(--fx-ease-std); }
 #fx-main-panel .fx-fab-btn.is-spinning svg, #fx-main-panel .fx-fab-mini.is-spinning svg { animation: fxFrmSpin 0.78s linear infinite; }
-#fx-main-panel .fx-fab-btn.is-spin-once svg, #fx-main-panel .fx-fab-mini.is-spin-once svg { animation: fxFrmSpin 0.56s var(--fx-ease-std); }
 
 .fx-lightbox-mask {
   position: absolute; inset: 0; z-index: var(--fx-z-lightbox, 150);

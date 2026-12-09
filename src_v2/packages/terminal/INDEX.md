@@ -47,14 +47,14 @@
 |---|---|---:|---:|---|
 | `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 42 | 11294L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
-| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4847L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
-| `moments` | [./index/moments.md](./index/moments.md) | 12 | 3594L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
-| `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5445L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
+| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4883L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
+| `moments` | [./index/moments.md](./index/moments.md) | 12 | 3618L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
+| `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5504L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 7 | 2039L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4859L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 9 | 2335L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 45 | 11288L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7060L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 45 | 11376L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7100L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (349L, 27.7 KB) `[DATA]`
@@ -63,7 +63,7 @@
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
 - `ui/styles/forum-detail.css` (363L, 28.4 KB) `[DENSE]`
 - `ui/styles/kit-shared.css` (341L, 23.9 KB) `[DENSE]`
-- `ui/styles/modals-settings.css` (274L, 23.5 KB) `[DENSE]`
+- `ui/styles/modals-settings.css` (314L, 24.7 KB) `[DENSE]`
 - `ui/styles/moments.css` (277L, 19.2 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
 - `ui/styles/radio-now-playing.css` (363L, 29.1 KB) `[DENSE]`
@@ -84,6 +84,7 @@
 - `src_v2/tests/terminal-r3-seams.test.mjs` (181L)
 - `src_v2/tests/terminal-r3-social.test.mjs` (181L)
 - `src_v2/tests/terminal-radio-unification.test.mjs` (263L)
+- `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (223L)
 - `src_v2/tests/terminal-regression.test.mjs` (325L)
 - `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (301L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)

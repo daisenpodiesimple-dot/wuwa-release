@@ -159,7 +159,8 @@ export function buildMomentsUserInput(
     data['近期已发布的动态（请勿重复相同话题）'] = recentPosts;
   }
 
-  const targetCount = Math.min(cfg.posts_per_refresh, Math.max(1, posterPool.length));
+  const postsPerRefresh = clampInt(regionOpts.postsPerRefresh, 1, 6, cfg.posts_per_refresh);
+  const targetCount = Math.min(postsPerRefresh, Math.max(1, posterPool.length));
   const countDesc = targetCount === 1 ? '1 条' : `最多 ${targetCount} 条（建议 ${targetCount} 条，不同角色各发一条）`;
   const authorRule = restrictPostAuthors
     ? '本次新动态的发帖人（author）必须从「允许发帖的精确姓名」中选取，点赞（likes）与评论（comments）仍可由「可发言的精确姓名」中的任意熟人参与。'
@@ -258,7 +259,7 @@ export function parseMomentsAiResponse(cleanedText, plan, opts = {}) {
   if (!Array.isArray(obj.posts)) {
     throw new Error('模型返回的动态格式不完整，请重试');
   }
-  const maxPosts = clampInt(opts.maxPosts, 1, 5, getMomentsConfig().posts_per_refresh);
+  const maxPosts = clampInt(opts.maxPosts, 1, 6, getMomentsConfig().posts_per_refresh);
   const posterLookup =
     Array.isArray(opts.allowedPostAuthors) && opts.allowedPostAuthors.length > 0
       ? buildAuthorLookup(opts.allowedPostAuthors)

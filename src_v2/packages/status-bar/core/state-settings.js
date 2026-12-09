@@ -15,6 +15,7 @@ export const state = {
   isCharNavExpanded: false,
   isInjectionEnabled: false,
   targetMessageId: -1,
+  isFloorDeferred: false,
   isFloatHudOpen: false,
   tabRendered: { 'page-user': false, 'page-story': false, 'page-chars': false, 'page-opt': false, 'page-settings': false },
 

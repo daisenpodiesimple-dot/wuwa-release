@@ -36,6 +36,12 @@ function getFallbackMessageId() {
     : -1;
 }
 
+function getMessageIdReadOrder() {
+  const targetId = getFallbackMessageId();
+  if (state.isFloorDeferred && targetId >= 0) return [targetId, -1];
+  return targetId >= 0 ? [-1, targetId] : [-1];
+}
+
 function readSyncStatData(fn, msgId) {
   if (typeof fn !== 'function') return null;
   try {
@@ -51,17 +57,11 @@ export function getData() {
     const mvu = getMvuApi();
     const getMvuFn = mvu && typeof mvu.getMvuData === 'function' ? mvu.getMvuData.bind(mvu) : null;
     const gv = resolveApiFn('getVariables');
-    const latestMvuStat = readSyncStatData(getMvuFn, -1);
-    if (latestMvuStat) return latestMvuStat;
-    const latestVarStat = readSyncStatData(gv, -1);
-    if (latestVarStat) return latestVarStat;
-
-    const fallbackId = getFallbackMessageId();
-    if (fallbackId >= 0) {
-      const floorMvuStat = readSyncStatData(getMvuFn, fallbackId);
-      if (floorMvuStat) return floorMvuStat;
-      const floorVarStat = readSyncStatData(gv, fallbackId);
-      if (floorVarStat) return floorVarStat;
+    for (const msgId of getMessageIdReadOrder()) {
+      const mvuStat = readSyncStatData(getMvuFn, msgId);
+      if (mvuStat) return mvuStat;
+      const varStat = readSyncStatData(gv, msgId);
+      if (varStat) return varStat;
     }
 
     const gav = resolveApiFn('getAllVariables');
@@ -77,21 +77,14 @@ async function readTargetMvuEnvelope() {
   if (!mvu || typeof mvu.getMvuData !== 'function') return { mvu: null, mvuData: null, messageId: -1 };
   let usedId = -1;
   let mvuData = null;
-  try {
-    mvuData = await mvu.getMvuData({ type: 'message', message_id: -1 });
-  } catch {
-    mvuData = null;
-  }
-  if (!mvuData || !mvuData.stat_data) {
-    const fallbackId = getFallbackMessageId();
-    if (fallbackId >= 0) {
-      usedId = fallbackId;
-      try {
-        mvuData = await mvu.getMvuData({ type: 'message', message_id: fallbackId });
-      } catch {
-        mvuData = null;
-      }
+  for (const msgId of getMessageIdReadOrder()) {
+    usedId = msgId;
+    try {
+      mvuData = await mvu.getMvuData({ type: 'message', message_id: msgId });
+    } catch {
+      mvuData = null;
     }
+    if (mvuData && mvuData.stat_data) break;
   }
   return { mvu, mvuData, messageId: usedId };
 }

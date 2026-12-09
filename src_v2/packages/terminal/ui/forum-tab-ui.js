@@ -244,7 +244,10 @@ export function renderForumView() {
   if (!p$ || !p$('#fx-view-forum').length) return;
   const store = getForumStore();
   const unlockStatus = getForumUnlockStatus();
-  p$('#fx-frm-fab-refresh').toggleClass('is-spinning', isTaskInFlight('forum', (t) => !t._finished && t.payload?.mode === 'feed'));
+  const spinning = isTaskInFlight('forum', (t) => !t._finished && t.payload?.mode === 'feed');
+  const $fab = p$('#fx-frm-fab-refresh');
+  if (spinning) $fab.removeClass('is-spin-once');
+  $fab.toggleClass('is-spinning', spinning);
   const stageSig = computeStageSig(unlockStatus, store);
   if (stageSig !== lastStageSig || !p$('#fx-frm-grid')[0]?.children?.length) {
     renderForumStageView(p$, unlockStatus, store, forumState, syncChrome);

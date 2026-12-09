@@ -208,7 +208,8 @@ export function buildForumUserInput(
     data['近期已发帖子标题_请勿重复相同话题'] = recentTitles;
   }
 
-  const targetCount = Math.max(1, Math.min(5, cfg.posts_per_refresh));
+  const baseCount = Number.isFinite(Number(plan.requestedCount)) ? Number(plan.requestedCount) : cfg.posts_per_refresh;
+  const targetCount = Math.max(1, Math.min(6, Math.round(baseCount)));
   const countDesc = targetCount === 1 ? '1 篇' : `${targetCount} 篇`;
   const focusHint =
     plan.targetForumIds.length === 1

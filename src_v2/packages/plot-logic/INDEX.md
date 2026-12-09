@@ -40,7 +40,7 @@
 | `core/jump-handoff.js` (323L) | 跨版本/跨幕剧情跳转衔… | `activateSkippedSummaries:161, applyForceAdvanceTransition:304` (+8) | sh:registry·gk:WUWA_WB_CTRL |
 | `core/jump-plan.js` (269L) | 纯主线跳转区间分解引擎… | `EXCLUDED_MAINLINE_VERSIONS:11, computeJumpContextPlan:171` (+4) | sh:companion(+1) |
 | `core/manual-actions.js` (335L) | 剧情控制台运行态状态树… | `computeChatStamp:73, computeStoryRevision:84` (+6) | sh:companion |
-| `core/mvu-guards.js` (248L) | MVU 变量更新防篡改… | `protectMvuVariablesOnUpdate:120, stripUnauthorizedSideQuestCommands:97` | sh:registry(+1)·gk:FX_USER_NPC_EDIT(+2) |
+| `core/mvu-guards.js` (260L) | MVU 变量更新防篡改… | `protectMvuVariablesOnUpdate:120, stripUnauthorizedSideQuestCommands:97` | sh:registry(+1)·gk:FX_USER_NPC_EDIT(+2) |
 | `core/prompt-injections.js` (151L) | 剧情过渡提示词（in_… | `clearStartupLegacyInjections:33, resetInjectionCache:26` (+1) | — |
 | `core/relation-rules.js` (144L) | 角色归属（牵绊/同伴）… | `INTIMATE_RELATION_RE:6, guardCharacterAffiliation:121` (+7) | — |
 | `core/runtime-events.js` (100L) | plot-logic … | `bumpStoryStateEpoch:22, emitRuntimeEvent:53` (+6) | — |

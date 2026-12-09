@@ -11,6 +11,7 @@ import { enqueueTask } from './task-queue.js';
 import { getCurrentGameTime, getDisplayName, isPostludeModeActive } from './time-quote.js';
 import { STORE_LOCK_DOMAINS, registerRuntimeResettable, withDomainLock } from './services/store-kit.js';
 import { isTaskInFlight, registerTaskHandler } from './services/task-runner.js';
+import { clampInt } from './services/text-id-kit.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
 import { buildFeixunScanInject } from './ai-generate.js';
 import { applyWalletTransaction, getPlayerBalance, grantBountyBonusItems, rollbackAndEraseLedgerEntries } from './economy-wallet.js';
@@ -41,10 +42,10 @@ async function syncBountyUiAndWorldbook() {
 }
 
 export function hasPendingBountyTask() {
-  return isTaskInFlight('bounty');
+  return isTaskInFlight('bounty', (t) => !t._finished);
 }
 
-export async function refreshLocalBounties(selectedOpt = 'current', { silent = false } = {}) {
+export async function refreshLocalBounties(selectedOpt = 'current', { silent = false, count = null } = {}) {
   ensureBountyRuntimeReset();
   if (!isPostludeModeActive()) {
     if (!silent) notify('info', '地区委托仅在后日谈模式下可用');
@@ -54,11 +55,20 @@ export async function refreshLocalBounties(selectedOpt = 'current', { silent = f
     if (!silent) notify('info', '地区委托正在刷新中，请稍候...');
     return false;
   }
-  if (!silent) {
-    uiState.bountyStatusText = '正在刷新当地委托...';
+  const overrideCount = count !== null && count !== undefined ? clampInt(count, 1, 6, null) : null;
+  const prevStatus = uiState.bountyStatusText;
+  if (!silent) uiState.bountyStatusText = '正在刷新当地委托...';
+  const taskId = await enqueueTask({
+    type: 'bounty',
+    charKey: '__bounty__',
+    payload: { selectedOpt: selectedOpt || 'current', silent: Boolean(silent), count: overrideCount },
+  });
+  if (!taskId) {
+    if (!silent) uiState.bountyStatusText = prevStatus;
     uiHooks.renderBountyView?.();
+    return false;
   }
-  await enqueueTask({ type: 'bounty', charKey: '__bounty__', payload: { selectedOpt: selectedOpt || 'current', silent: Boolean(silent) } });
+  uiHooks.renderBountyView?.();
   return true;
 }
 
@@ -69,7 +79,7 @@ export async function processBountyTask(task) {
   try {
     const cfg = getBountyConfig();
     const ctx = resolveBountyRegionContext(selectedOpt);
-    const count = cfg.bounties_per_refresh || 4;
+    const count = clampInt(task.payload?.count, 1, 6, cfg.bounties_per_refresh || 4);
     const poolInfo = sampleBountyCandidatePool(ctx, {
       refCharCount: cfg.ref_char_count,
       allowFutureSpoiler: cfg.allow_future_spoiler,
@@ -125,6 +135,7 @@ export async function processBountyTask(task) {
     console.error('[终端] 刷新地区委托异常:', e);
     if (!silent) notify('error', '刷新委托失败，请检查 API 设置');
   } finally {
+    task._finished = true;
     uiState.bountyStatusText = '';
     uiHooks.renderBountyView?.();
   }

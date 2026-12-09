@@ -99,7 +99,8 @@
   --s-sans: "Segoe UI", "Microsoft YaHei", sans-serif;
   font-family: var(--s-sans);
 }
-.fx-set-scope[data-theme="dark"] {
+.fx-set-scope[data-theme="dark"],
+#fx-main-panel[data-theme="dark"] .fx-refresh-count-box.fx-set-scope {
   --s-bg: rgba(24, 28, 36, 0.97);
   --s-card: rgba(255, 255, 255, 0.035);
   --s-card-hover: rgba(255, 255, 255, 0.07);
@@ -266,6 +267,45 @@
 .fx-set-scope .fx-set-btn.fx-btn-compact { padding: 3px 10px; font-size: 11px; }
 #fx-main-panel input.fx-num-edit.fx-num-edit-sm { width: 38px; }
 #fx-main-panel input.fx-num-edit.fx-num-edit-md { width: 52px; }
+
+/* 刷新确认抽屉复用单次生成数量滑块卡片 */
+.fx-refresh-count-box {
+  background: var(--s-card);
+  border: 1px solid var(--s-line-soft);
+  border-radius: 10px;
+  padding: 9px 12px 10px;
+  margin-bottom: 10px;
+}
+.fx-refresh-count-box .fx-set-srow { padding: 0; }
+.fx-refresh-count-box .s-lbl { font-size: calc(12.5px * var(--fx-font-scale, 1)); }
+.fx-refresh-count-box .fx-set-slider { pointer-events: auto; margin: 9px 0 2px; }
+.fx-refresh-count-unit {
+  font-size: calc(11.5px * var(--fx-font-scale, 1));
+  color: var(--s-sub);
+  padding-right: 4px;
+  user-select: none;
+}
+.fx-bty-ref-loc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--fx-input-field);
+  border: 1px solid var(--fx-hairline);
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+  color: var(--fx-sub);
+}
+.fx-bty-ref-loc b { color: var(--fx-text); font-weight: 600; }
+.fx-bty-ref-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
 .fx-set-scope select.fx-set-input.fx-set-select-sm { width: 74px; padding: 4px 6px; }
 
 @media (hover: none) and (pointer: coarse) {

@@ -42,7 +42,7 @@ function createBountyBinder(store = null) {
       }
     },
     fields: {
-      bounties_per_refresh: { selector: '#fx-bty-cfg-count', numberSelector: '#val-btycount', type: 'range', min: 3, max: 5, step: 1, defaultValue: 4 },
+      bounties_per_refresh: { selector: '#fx-bty-cfg-count', numberSelector: '#val-btycount', type: 'range', min: 1, max: 6, step: 1, defaultValue: 4 },
       max_active_bounties: { selector: '#fx-bty-cfg-maxactive', numberSelector: '#val-btymaxactive', type: 'range', min: 1, max: 5, step: 1, defaultValue: 3 },
       ref_char_count: { selector: '#fx-bty-cfg-refchar', numberSelector: '#val-btyrefchar', type: 'range', min: 0, max: 10, step: 1, defaultValue: 4 },
       allow_future_spoiler: { selector: '#fx-bty-cfg-futurespoiler', type: 'checkbox', defaultValue: true },

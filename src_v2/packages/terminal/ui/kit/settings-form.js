@@ -3,7 +3,7 @@
  * @description 声明式设置表单绑定器（开关 / 下拉 / 滑动条联动数字框与步进 / 文本校验 / 分段胶囊 / 恢复默认）
  */
 
-import { DisposableStore, asElement } from '../../../../shared/utils/dom.js';
+import { DisposableStore, asElement, escHtml } from '../../../../shared/utils/dom.js';
 import { getHostDoc } from '../../core/host-env.js';
 
 export function clampNumericValue(raw, { min = -Infinity, max = Infinity, precision = 0, fallback = 0 } = {}) {
@@ -225,4 +225,92 @@ export function createSettingsBinder(opts = {}) {
   }
 
   return { sync, read, save: (patch) => commit('*', patch), reset, paintSliders: () => queryAll('input[type="range"]').forEach(paintRangeSlider), dispose: () => store.dispose() };
+}
+
+/** 构造刷新确认抽屉复用的单次数量拖动条 HTML（沿用设置页 .fx-set-slider 外观，不改动持久配置） */
+export function buildRefreshCountSliderHtml({
+  id = 'fx-refresh-count',
+  label = '本次生成数量',
+  unit = '条',
+  min = 1,
+  max = 6,
+  step = 1,
+  value = 4,
+} = {}) {
+  const safeMin = Number.isFinite(Number(min)) ? Number(min) : 1;
+  const safeMax = Number.isFinite(Number(max)) ? Number(max) : 6;
+  const safeStep = Number.isFinite(Number(step)) && Number(step) > 0 ? Number(step) : 1;
+  const cur = clampNumericValue(value, { min: safeMin, max: safeMax, fallback: safeMin });
+  const pct = safeMax > safeMin ? ((cur - safeMin) / (safeMax - safeMin)) * 100 : 0;
+  const numId = `${id}-num`;
+  return (
+    `<div class="fx-refresh-count-box fx-set-scope" data-refresh-count-box="1" data-no-swipe="1">` +
+      `<div class="fx-set-srow">` +
+        `<div class="s-head">` +
+          `<span class="s-lbl">${escHtml(label)}<span class="s-hint">（仅本次生效）</span></span>` +
+          `<span class="fx-num-wrap">` +
+            `<input type="number" id="${escHtml(numId)}" class="fx-num-edit" data-refresh-count-num="1" min="${safeMin}" max="${safeMax}" step="${safeStep}" value="${cur}">` +
+            `<span class="fx-refresh-count-unit">${escHtml(unit)}</span>` +
+            `<span class="fx-num-btns">` +
+              `<button type="button" class="fx-num-btn fx-num-up" data-refresh-step="1" aria-label="增加">▲</button>` +
+              `<button type="button" class="fx-num-btn fx-num-dn" data-refresh-step="-1" aria-label="减少">▼</button>` +
+            `</span>` +
+          `</span>` +
+        `</div>` +
+        `<input type="range" id="${escHtml(id)}" class="fx-set-slider" data-refresh-count-range="1" min="${safeMin}" max="${safeMax}" step="${safeStep}" value="${cur}" style="--fill:${pct}%;">` +
+      `</div>` +
+    `</div>`
+  );
+}
+
+/** 读取刷新确认抽屉内单次数量滑块的当前有效值 */
+export function readRefreshCountFrom(containerEl, { min = 1, max = 6, fallback = 4 } = {}) {
+  const root = asElement(containerEl);
+  const rangeEl = root?.querySelector?.('[data-refresh-count-range="1"]');
+  const numEl = root?.querySelector?.('[data-refresh-count-num="1"]');
+  const raw = rangeEl ? rangeEl.value : numEl?.value;
+  return clampNumericValue(raw, { min, max, fallback });
+}
+
+/** 为刷新确认抽屉内的单次数量滑块绑定滑块/数字框/步进按钮双向联动 */
+export function bindRefreshCountSlider(containerEl, { min = 1, max = 6, step = 1, defaultValue = 4, disposables = null } = {}) {
+  const root = asElement(containerEl);
+  const store = new DisposableStore();
+  if (disposables?.add) disposables.add(() => store.dispose());
+  const box = root?.querySelector?.('[data-refresh-count-box="1"]') || root;
+  const rangeEl = box?.querySelector?.('[data-refresh-count-range="1"]');
+  const numEl = box?.querySelector?.('[data-refresh-count-num="1"]');
+  const bounds = { min, max, step, fallback: defaultValue };
+
+  const syncVal = (raw) => {
+    const val = clampNumericValue(raw, bounds);
+    if (rangeEl) { rangeEl.value = String(val); paintRangeSlider(rangeEl); }
+    if (numEl) numEl.value = String(val);
+    return val;
+  };
+
+  if (rangeEl) {
+    paintRangeSlider(rangeEl);
+    store.listen(rangeEl, 'input', () => syncVal(rangeEl.value));
+    store.listen(rangeEl, 'change', () => syncVal(rangeEl.value));
+  }
+  if (numEl) {
+    store.listen(numEl, 'change', () => syncVal(numEl.value));
+  }
+  if (box) {
+    store.listen(box, 'click', (ev) => {
+      const btn = asElement(ev.target)?.closest?.('[data-refresh-step]');
+      if (!btn || !box.contains(btn)) return;
+      ev.stopPropagation();
+      const delta = Number(btn.getAttribute('data-refresh-step')) || 0;
+      const cur = readRefreshCountFrom(box, { min, max, fallback: defaultValue });
+      syncVal(cur + delta * step);
+    });
+  }
+
+  return {
+    getValue: () => readRefreshCountFrom(box, { min, max, fallback: defaultValue }),
+    setValue: syncVal,
+    dispose: () => store.dispose(),
+  };
 }

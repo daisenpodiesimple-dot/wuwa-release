@@ -4,7 +4,7 @@
 
 ## 1. 任务意图 → 首看文件（样式见 §3）
 
-- **注入/脏检查**：`core/floor-injector.js`, `core/render-signatures.js`, `index.js`
+- **注入/门控/脏检查**：`core/floor-injector.js`, `core/generation-gate.js`, `core/render-signatures.js`, `index.js`
 - **顶栏/悬浮窗**：`ui/header-dock.js`, `ui/header-diff.js`, `core/nav-chrome.js`, `ui/floating-hud.js`
 - **主角/剧情页**：`ui/tab-user.js`, `core/profile-store.js`, `core/mvu-editors-economy.js`｜`ui/tab-story.js`, `core/plot-entry.js`, `core/mvu-editors-plot.js`, `core/mvu-editors.js`
 - **角色/手势**：`ui/tab-chars.js`, `ui/tab-chars-detail.js`, `ui/tab-chars-gestures.js`, `core/mvu-editors-char.js`, `core/mvu-editors-char-private.js`
@@ -39,18 +39,19 @@
 <!-- AUTO-GEN:START -->
 ## 源码符号与行号速查（自动生成，勿手改）
 
-### JS 模块 (38)
+### JS 模块 (39)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/action-handlers.js` (249L) | 状态栏根容器统一事件委托动作映射（… | `bindHeaderInteractions:63, clearHeaderInteractionState:33, createActionDelegates:147` | sh:host(+1) |
 | `core/dom-scope.js` (108L) | 状态栏 Shadow DOM 查询… | `byId:66, getHostDocument:107, getSbRoot:33` (+8) | sh:host(+2) |
-| `core/floor-injector.js` (350L) | 状态栏宿主楼层探测、抗流式 .me… | `LIVE_HOST_ID:11, PREVIEW_MOUNT_ID:12, applySwipeGuardAttrs:31` (+4) | sh:host(+1)·ev:V1_MIGRATED(+1) |
+| `core/floor-injector.js` (348L) | 状态栏宿主楼层探测、生成期双门控旧… | `LIVE_HOST_ID:12, PREVIEW_MOUNT_ID:13, applySwipeGuardAttrs:35` (+4) | sh:host(+1)·ev:V1_MIGRATED(+1) |
+| `core/generation-gate.js` (197L) | 状态栏生成期与 MVU 变量更新期… | `DEFAULT_GATE_TIMINGS:7, GATE_STATES:6, createGenerationGate:34` (+3) | — |
 | `core/mvu-editors-char-private.js` (144L) | 角色牵绊归属切换、初夜/性爱状态、… | `deleteLog:132, editCharSecret:78, editFirstNightStatus:39` (+3) | sh:mvu-keys |
 | `core/mvu-editors-char.js` (296L) | 统一角色表（牵绊 / 同伴）MVU… | `addCharGift:255, deleteCharacter:289, deleteLog:12` (+16) | sh:mvu-keys |
 | `core/mvu-editors-economy.js` (161L) | 状态栏经济与信物（贝币 / 债务 … | `addPlayerRecord:145, editUserCredits:40, managePlayerRecord:154` | sh:economy-constants |
 | `core/mvu-editors-plot.js` (307L) | 状态栏剧情页「重要事件 / 剧情分… | `addAppointment:193, addForeshadow:302, addPlotDivergence:152` (+19) | — |
 | `core/mvu-editors.js` (245L) | 世界 / 玩家 / 共鸣能力 / … | `addAbility:119, addAppointment:36, addForeshadow:36` (+33) | sh:mvu-keys |
-| `core/mvu-service.js` (172L) | MVU V2 统一读写桥接（复用 … | `applyMvuEdit:147, getData:49, getEditData:99` (+5) | sh:mvu-keys |
+| `core/mvu-service.js` (165L) | MVU V2 统一读写桥接（复用 … | `applyMvuEdit:140, getData:55, getEditData:92` (+5) | sh:mvu-keys |
 | `core/nav-chrome.js` (110L) | 状态栏主题同步、导航分段滑块与页签… | `activateTabPage:79, applyThemeClass:42, collapseCard:97` (+7) | sh:dom |
 | `core/options-parser.js` (130L) | 行动界面楼层原文读取与 <sele… | `cleanInputText:124, escapeRegex:53, getOptionsSourceText:64` (+1) | — |
 | `core/plot-entry.js` (171L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:160, getPlotTrailEntrySummary:89, resolveCompanionCatalog:47` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
@@ -60,7 +61,7 @@
 | `core/portrait-stage-edges.js` (184L) | 立绘舞台边缘羽化渐变计算、可取消尺… | `calcPortraitEdges:95, cancelPendingEdgeLoader:25, clearLayerFadeVars:70` (+5) | sh:host |
 | `core/profile-store.js` (263L) | 主角双通道个人档案：动态资料写入楼… | `buildProfileExtraRows:78, getProfileCached:61, invalidateProfileCache:32` (+3) | sh:host(+3)·act:edit-user-field:84(+1) |
 | `core/render-signatures.js` (158L) | 顶栏 / 当前激活页签 / 悬浮窗… | `computeFloatSignature:36, computeHeaderSignature:23, computeTabSignature:50` (+6) | — |
-| `core/state-settings.js` (235L) | 状态栏响应式运行状态、防抖串行全局… | `applyActionUiNav:206, applyDayNight:197, applyMinimal:211` (+15) | sh:tavern-api(+1) |
+| `core/state-settings.js` (236L) | 状态栏响应式运行状态、防抖串行全局… | `applyActionUiNav:207, applyDayNight:198, applyMinimal:212` (+15) | sh:tavern-api(+1) |
 | `data/portraits.js` (124L) `[DATA]` | 状态栏内置角色立绘映射、多立绘配置… | `OFFICIAL_ALT_PORTRAITS:57, PF_ATTR_OPTIONS:62, PORTRAIT_MAP:6` (+4) | — |
 | `index.js` (299L) | 浪潮状态栏 V2 独立脚本装配入口… | `dispatchOpenPlotTrail:103, mount:224, openSettings:142` (+5) | sh:registry(+4)·ev:TERMINAL·gk:WUWA_STATUS_BAR_READY |
 | `ui/custom-portrait-panel.js` (219L) | 设置页自定义立绘列表渲染、上传替换… | `addCustomPortraitBtn:142, deleteCustomAdded:181, filterCustomCharSelect:77` (+7) | sh:dom·act:upload-custom-portrait:33(+4) |
@@ -95,6 +96,7 @@
 
 ### 关联单测
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
+- `src_v2/tests/statusbar-generation-gate.test.mjs` (1070L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3189L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->
