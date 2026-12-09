@@ -153,3 +153,17 @@
   --fx-toast-border: rgba(255, 255, 255, 0.14);
   --fx-toast-shadow: 0 6px 24px rgba(0, 0, 0, 0.48);
 }
+
+/* 中西文混排只调整排版间距，保留消息与输入的原始文本。 */
+#fx-main-panel,
+.fx-modal,
+#dynamicIsland,
+#fx-floating-ball,
+#fx-panel-reset-pill {
+  text-autospace: normal;
+}
+
+:is(#fx-main-panel, .fx-modal, #dynamicIsland, #fx-floating-ball, #fx-panel-reset-pill)
+:is(button, input, textarea, select) {
+  text-autospace: inherit;
+}

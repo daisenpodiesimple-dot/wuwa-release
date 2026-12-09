@@ -29,6 +29,6 @@
 - **`ui/styles/radio-tokens.css` (247L, 10.4 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
 - **`ui/styles/shell-chat.css` (365L, 47.3 KB)** **[DENSE: 47.3 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:327`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`
-- **`ui/styles/tokens.css` (156L, 4.7 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`
+- **`ui/styles/tokens.css` (170L, 5.2 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`；类 `.fx-modal-*`
 - **`ui/styles/wechat-nav.css` (325L, 9.9 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:19`；@kf `fxPopExpand:66, fxPopCollapse:67`；类 `.fx-header-*, .fx-hdr-*`
 <!-- AUTO-GEN:END -->
