@@ -54,6 +54,42 @@ export function ensureArray(val) {
   return [];
 }
 
+/**
+ * 按优先级顺序合并多个已完成支线映射（先传入的来源优先），过滤非法键与空值并转布尔
+ * @param {...any} sources
+ * @returns {Record<string, boolean>}
+ */
+export function mergeNormalizedCompletedSideQuests(...sources) {
+  const out = {};
+  for (const src of sources) {
+    if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+    for (const [k, v] of Object.entries(src)) {
+      const ch = String(k || '').trim();
+      if (!ch || ch === '__proto__' || ch === 'constructor' || ch === 'prototype') continue;
+      if (v === undefined || v === null) continue;
+      if (!Object.hasOwn(out, ch)) {
+        out[ch] = toSmartBool(v, false);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 按优先级解析当前进行中的支线键名（首个非空字符串），无则返回 null
+ * @param {...any} candidates
+ * @returns {string | null}
+ */
+export function resolveCurrentSideQuestField(...candidates) {
+  for (const raw of candidates) {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return null;
+}
+
 export function normalizeSexStatus(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {

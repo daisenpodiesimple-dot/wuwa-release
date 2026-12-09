@@ -13,9 +13,11 @@ import {
   buildAppearanceAndTacet,
   deriveRelation,
   ensureArray,
+  mergeNormalizedCompletedSideQuests,
   migrateCharacter,
   normalizeInventory,
   normalizeSexStatus,
+  resolveCurrentSideQuestField,
   toNullableBool,
 } from './v1-to-v2-helpers.js';
 import { cloneJsonSafe, toSmartBool } from '../utils/common.js';
@@ -75,6 +77,40 @@ export function convertV1TimeToV2(rawTime) {
   return s.replace(/^第(\d+)年/, (_, yearStr) => `新历${623 + Number(yearStr)}年`);
 }
 
+function migrateTopLevelSideQuestsIntoPlot(target) {
+  const hasTopDone = Object.hasOwn(target, '已完成伴星') || Object.hasOwn(target, '已完成支线');
+  const hasTopCur = Object.hasOwn(target, '当前伴星') || Object.hasOwn(target, '当前支线');
+  const plot = target.剧情 && typeof target.剧情 === 'object' && !Array.isArray(target.剧情) ? target.剧情 : null;
+  const hasPlotLegacy = Boolean(plot && (Object.hasOwn(plot, '已完成伴星') || Object.hasOwn(plot, '当前伴星')));
+  if (!hasTopDone && !hasTopCur && !hasPlotLegacy) return;
+
+  if (!target.剧情 || typeof target.剧情 !== 'object' || Array.isArray(target.剧情)) {
+    target.剧情 = {};
+  }
+  if (hasTopDone || Object.hasOwn(target.剧情, '已完成伴星')) {
+    target.剧情.已完成支线 = mergeNormalizedCompletedSideQuests(
+      target.剧情.已完成支线,
+      target.已完成支线,
+      target.剧情.已完成伴星,
+      target.已完成伴星
+    );
+    delete target.剧情.已完成伴星;
+    delete target.已完成伴星;
+    delete target.已完成支线;
+  }
+  if (hasTopCur || Object.hasOwn(target.剧情, '当前伴星')) {
+    target.剧情.当前支线 = resolveCurrentSideQuestField(
+      target.剧情.当前支线,
+      target.当前支线,
+      target.剧情.当前伴星,
+      target.当前伴星
+    );
+    delete target.剧情.当前伴星;
+    delete target.当前伴星;
+    delete target.当前支线;
+  }
+}
+
 /**
  * 将 V1 `stat_data` 纯函数转换为 V2 二级领域结构（幂等、不修改入参）
  * @param {Record<string, any>} rawStatData
@@ -83,20 +119,19 @@ export function convertV1TimeToV2(rawTime) {
 export function migrateV1ToV2(rawStatData) {
   if (!needsFullV1Migration(rawStatData)) {
     const cloned = cloneJsonSafe(rawStatData);
-    if (
-      cloned &&
-      typeof cloned === 'object' &&
-      !Array.isArray(cloned) &&
-      hasLegacyV1TopKeys(cloned) &&
-      hasSubstantiveV2Domains(cloned) === true
-    ) {
-      for (const legacyKey of V1_LEGACY_TOP_KEYS) {
-        delete cloned[legacyKey];
-      }
-      if (!cloned._storyState || typeof cloned._storyState !== 'object') {
-        cloned._storyState = { majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 };
-      } else {
-        cloned._storyState._schemaVer = 2;
+    if (cloned && typeof cloned === 'object' && !Array.isArray(cloned)) {
+      if (hasSubstantiveV2Domains(cloned) === true) {
+        migrateTopLevelSideQuestsIntoPlot(cloned);
+        if (hasLegacyV1TopKeys(cloned)) {
+          for (const legacyKey of V1_LEGACY_TOP_KEYS) {
+            delete cloned[legacyKey];
+          }
+          if (!cloned._storyState || typeof cloned._storyState !== 'object') {
+            cloned._storyState = { majorVerIdx: 0, partIdx: 0, isPostScript: false, _schemaVer: 2 };
+          } else if ((Number(cloned._storyState._schemaVer) || 0) < 2) {
+            cloned._storyState._schemaVer = 2;
+          }
+        }
       }
     }
     return cloned;
@@ -132,6 +167,15 @@ export function migrateV1ToV2(rawStatData) {
         ? oldCmd.重置高潮计数_角色名
         : null,
   };
+  if (oldCmd.开启支线 != null || oldCmd.开启伴星 != null) {
+    cmd.开启支线 = cloneJsonSafe(oldCmd.开启支线 ?? oldCmd.开启伴星);
+  }
+  if (oldCmd.退出支线 != null || oldCmd.退出伴星 != null) {
+    cmd.退出支线 = cloneJsonSafe(oldCmd.退出支线 ?? oldCmd.退出伴星);
+  }
+  if (oldCmd.设置支线完成 != null || oldCmd.设置伴星完成 != null) {
+    cmd.设置支线完成 = cloneJsonSafe(oldCmd.设置支线完成 ?? oldCmd.设置伴星完成);
+  }
 
   const worldLocation =
     typeof src.所在地点 === 'string' && src.所在地点.trim() ? src.所在地点.trim() : '未知地点';
@@ -177,10 +221,24 @@ export function migrateV1ToV2(rawStatData) {
   if (typeof src.即将进行的下一个事件节点 === 'string') mainlineProgress.下一节点 = src.即将进行的下一个事件节点;
 
   const weight = Number.isFinite(Number(src.剧情权重)) ? Number(src.剧情权重) : 0;
+  const completedSideQuests = mergeNormalizedCompletedSideQuests(
+    src.剧情?.已完成支线,
+    src.已完成支线,
+    src.剧情?.已完成伴星,
+    src.已完成伴星
+  );
+  const currentSideQuest = resolveCurrentSideQuestField(
+    src.剧情?.当前支线,
+    src.当前支线,
+    src.剧情?.当前伴星,
+    src.当前伴星
+  );
   const plot = {
     剧情显示: typeof src.剧情显示 === 'string' && src.剧情显示.trim() ? src.剧情显示 : '初始化中...',
     剧情权重: weight,
     是否为后日谈: isPostScript,
+    已完成支线: completedSideQuests,
+    当前支线: currentSideQuest,
     战斗状态: '非战斗',
     主线进度: mainlineProgress,
     事件: {},

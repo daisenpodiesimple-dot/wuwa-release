@@ -3,7 +3,12 @@
  * @description 统一 14 项支线（9 伴星 + 5 官方支线）归一化模型、锚点分组排序与四大地区进度统计
  */
 
-import { compareVersionStr, isSideQuestUnlocked } from '../../../shared/contracts/companion.js';
+import {
+  compareVersionStr,
+  getCompletedSideQuestsMap,
+  getCurrentSideQuest,
+  isSideQuestUnlocked,
+} from '../../../shared/contracts/companion.js';
 import { normalizeVersion, toSmartBool } from '../../../shared/utils/common.js';
 import { COMPANION_CATALOG, REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { getChapterArtPath } from '../data/journey-assets.js';
@@ -68,10 +73,13 @@ export function buildUnifiedSideQuestList(opts = {}) {
 
   const variant = roverVariant ?? gender ?? 'm';
   const statPlot = state?.剧情 || state || {};
-  const doneMap = completedMap && typeof completedMap === 'object' ? completedMap : statPlot?.已完成伴星 || {};
+  const doneMap = completedMap && typeof completedMap === 'object'
+    ? completedMap
+    : (state?.剧情 ? getCompletedSideQuestsMap(state) : (statPlot?.已完成支线 || statPlot?.已完成伴星 || {}));
+  const curSide = state?.剧情 ? getCurrentSideQuest(state) : (statPlot?.当前支线 || statPlot?.当前伴星 || null);
   const rawActive = activeCompanion !== undefined
     ? activeCompanion
-    : state?._storyState?.activeCompanion || (statPlot?.当前伴星 ? { character: statPlot.当前伴星 } : null);
+    : state?._storyState?.activeCompanion || (curSide ? { character: curSide } : null);
   const activeChar = typeof rawActive === 'string' ? rawActive.trim() : String(rawActive?.character || '').trim();
   const activeStepIdx = typeof rawActive === 'object' && rawActive ? Math.max(0, parseInt(rawActive.stepIdx, 10) || 0) : 0;
   const mainVer = normalizeVersion(currentMainVer || state?._storyState?._anchorVer || state?.version || '');

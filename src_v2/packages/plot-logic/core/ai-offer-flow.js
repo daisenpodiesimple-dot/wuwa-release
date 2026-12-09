@@ -3,6 +3,7 @@
  * @description AI 自动跳转/推进建议构造、事件广播与无 UI 原生确认兜底流
  */
 
+import { getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import {
   computeNextStoryStep,
   getCompanionMap,
@@ -85,8 +86,9 @@ export function buildAdvanceOfferSnapshot(data, stamp) {
   const storyMap = getStoryMap();
   const companionMap = getCompanionMap();
   const st = data?._storyState || {};
+  const completedCompanions = getCompletedSideQuestsMap(data);
   const step = computeNextStoryStep(st, storyMap, companionMap, {
-    completedCompanions: data?.剧情?.已完成伴星,
+    completedCompanions,
   });
   const currentDisplay = getStoryDisplayString(st, storyMap, companionMap);
   const nextLabel = getStoryDisplayString(step, storyMap, companionMap);
@@ -94,7 +96,7 @@ export function buildAdvanceOfferSnapshot(data, stamp) {
   if (!st.activeCompanion && step.atVersionEnd) {
     const skipStep = computeNextStoryStep(st, storyMap, companionMap, {
       skipPostScript: true,
-      completedCompanions: data?.剧情?.已完成伴星,
+      completedCompanions,
     });
     if (!skipStep.hitFinalEnd && (skipStep.majorVerIdx !== st.majorVerIdx || !skipStep.isPostScript)) {
       skipLabel = getStoryDisplayString(skipStep, storyMap, companionMap);

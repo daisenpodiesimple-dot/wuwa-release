@@ -3,6 +3,7 @@
  * @description Atlas 地区总览声波轨道、Route 路线分支树调度与简洁模式零头图视图分发
  */
 
+import { getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { buildRegionProgressStats, buildUnifiedSideQuestList } from './branch-tree-model.js';
 import { btn, cleanChapterTitle, el, svgEl } from './dom-kit.js';
@@ -208,7 +209,7 @@ export function renderMapStage(opts) {
   const sideQuests = buildUnifiedSideQuestList({
     companionMap: Array.isArray(companionList) && companionList.length > 0 ? companionList : companionMap,
     state: statData,
-    completedMap: completedMap || statData?.剧情?.已完成伴星,
+    completedMap: completedMap || getCompletedSideQuestsMap(statData),
     activeCompanion: activeCompanion !== undefined ? activeCompanion : effectiveActiveInfo?.activeCompanion,
     currentMainVer: currentMainVer || resolvedMainRow?.version || '',
     isPostScript: Boolean(isPostScript || effectiveActiveInfo?.isPostScript),

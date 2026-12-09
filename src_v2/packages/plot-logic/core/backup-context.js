@@ -3,6 +3,7 @@
  * @description 手动剧情操作的一步撤销备份快照、偏移记录与 AI 指令袋恢复工具
  */
 
+import { getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { cloneDeep } from './host-env.js';
 
 const PRESERVABLE_AI_CMD_KEYS = [
@@ -41,7 +42,7 @@ export function createBackupContext(stat) {
   const prog = plot.主线进度 || {};
   return {
     storyState: cloneDeep(stat._storyState || { majorVerIdx: 0, partIdx: 0, isPostScript: false }),
-    completedCompanions: cloneDeep(plot.已完成伴星 || {}),
+    completedCompanions: cloneDeep(getCompletedSideQuestsMap(stat)),
     currentEvent: prog.当前事件,
     currentNode: prog.当前节点,
     prevEvent: prog.已完成事件,
@@ -58,7 +59,8 @@ export function restoreBackupContext(stat) {
   const bk = stat._backupContext;
   stat._storyState = cloneDeep(bk.storyState);
   if (bk.completedCompanions && typeof bk.completedCompanions === 'object') {
-    stat.剧情.已完成伴星 = cloneDeep(bk.completedCompanions);
+    stat.剧情.已完成支线 = cloneDeep(bk.completedCompanions);
+    delete stat.剧情.已完成伴星;
   }
   stat.剧情.主线进度.当前事件 = bk.currentEvent || '无';
   stat.剧情.主线进度.当前节点 = bk.currentNode || '无';

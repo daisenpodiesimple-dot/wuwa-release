@@ -324,8 +324,8 @@ export function buildPreviewScenarios() {
       剧情显示: '',
       剧情权重: '',
       是否为后日谈: Boolean(over.ps),
-      当前伴星: over.activeComp?.character || null,
-      已完成伴星: { ...baseDone, ...(over.done || {}) },
+      当前支线: over.activeComp?.character || null,
+      已完成支线: { ...baseDone, ...(over.done || {}) },
       主线进度: {
         当前事件: over.curEvent || '前线战事暂告一段落',
         当前节点: over.curNode || '抵达目标观测点并了解现状',

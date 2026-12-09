@@ -3,7 +3,11 @@
  * @description 主线/支线推进、后日谈切换、AI 建议审批与撤回操作弹窗编排
  */
 
-import { getCompanionsUnlockedAtVersion, getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
+import {
+  getCompanionsUnlockedAtVersion,
+  getCompletedSideQuestsMap,
+  getSideQuestDisplayName,
+} from '../../../shared/contracts/companion.js';
 import { clearSkippedSummaries, applyForceAdvanceTransition, buildForceAdvancePrevSpec, getSkippedSummariesState } from '../core/jump-handoff.js';
 import { manualAction } from '../core/manual-actions.js';
 import { openConfirmDialog } from './confirm-dialog.js';
@@ -20,15 +24,18 @@ export async function runPlotCommand(commandObj, ctx, opts = {}) {
   if (!res?.ok) { ctx?.announce?.(res?.reason || '当前无法应用该剧情操作。'); return { ok: false, res }; }
   await ctx?.refreshFromStore?.();
   if (opts.openCompanionsAfter) ctx?.openCompanionsView?.();
+  const setSideDoneCmd = commandObj.设置支线完成 || commandObj.设置伴星完成;
+  const startSideCmd = commandObj.开启支线 || commandObj.开启伴星;
+  const exitSideCmd = commandObj.退出支线 || commandObj.退出伴星;
   if (commandObj.重置状态) {
     if (getSkippedSummariesState()?.active) { await clearSkippedSummaries(); ctx?.onTempSummariesUpdated?.(getSkippedSummariesState()); }
     ctx?.announce?.('已撤销上次剧情操作。');
   } else if (commandObj.拒绝AI推进) ctx?.announce?.('已暂缓本次推进建议。');
-  else if (commandObj.设置伴星完成) {
-    const ch = commandObj.设置伴星完成.character;
-    ctx?.announce?.(commandObj.设置伴星完成.completed ? `已记录「${ch}」支线完成，回忆已解锁。` : `已将「${ch}」支线标为未完成。`);
-  } else if (commandObj.开启伴星) ctx?.announce?.(`已开启「${commandObj.开启伴星.character}」支线任务。`);
-  else if (commandObj.退出伴星) ctx?.announce?.('已暂离支线，回到原先记录的剧情位置。');
+  else if (setSideDoneCmd) {
+    const ch = setSideDoneCmd.character;
+    ctx?.announce?.(setSideDoneCmd.completed ? `已记录「${ch}」支线完成，回忆已解锁。` : `已将「${ch}」支线标为未完成。`);
+  } else if (startSideCmd) ctx?.announce?.(`已开启「${startSideCmd.character}」支线任务。`);
+  else if (exitSideCmd) ctx?.announce?.('已暂离支线，回到原先记录的剧情位置。');
   else ctx?.announce?.(res.message || '已保存，下一轮正文将承接当前章节。');
   return { ok: true, res };
 }
@@ -106,7 +113,7 @@ export function promptAdvanceLive({ shadowRoot, activeInfo, companionList, statD
 
   const atVersionEnd = Boolean(!isPostScript && nextStep?.isPostScript);
   if (atVersionEnd) {
-    const completedMap = statData?.剧情?.已完成伴星 || {};
+    const completedMap = getCompletedSideQuestsMap(statData);
     const unlocked = getCompanionsUnlockedAtVersion(activeMainRow?.version || '', companionList, completedMap);
     openConfirmDialog(shadowRoot, {
       title: '本版主线已近尾声，选择后续去向',

@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **全局共享数据库** | `WuWaShared = { STORY_MAP, COMPANION_MAP, LOCAL_STORY_MAP, LOCAL_COMPANION_MAP, rawStoryText, getStoryDisplayString, computeNextStoryStep, isReady, source, bookName }` | `data/story-db.js` | 挂载至 `globalThis` / `window` / `parent` / `top`。`STORY_MAP` 仅含纯主线 20 版（`1.4`/`2.1`/`2.3` 整版与 `3.4上`/`3.7 P4` 剥离），`COMPANION_MAP` 统一汇总全部 14 项支线及其 `origPartNum`、`keyword`、`questType` |
 | **全局派生重算函数** | `calculateStoryLogic(stat_data)` | `core/story-calculator.js` | 挂载至可达全局对象；兼作 R2 Loader `verifyToken`；100% 保留 V1 守卫、三轴关系态度、`归属`（「牵绊/同伴」）分类、`3.4` 权重映射（`weightPartNum = 4/5` → `3404/3405/3406`）与伏笔/触发器容错 |
-| **支线共享纯函数** | `COMPANION_TITLE_RE`, `OFFICIAL_SIDE_QUEST_KEYS`, `BUILTIN_COMPANIONS`, `compareVersionStr`, `isCompanionCompleted`, `computeAutoCompletedCompanions`, `getCompanionsUnlockedAtVersion`, `getSideQuestDisplayName`, `getCompanionStatusList` | `shared/contracts/companion.js` | 跨 `plot-logic`、`regex-opening`、`status-bar` 统一 14 项支线命名、版本排序与自动解锁语义（保留内部 MVU 键名） |
+| **支线共享纯函数** | `COMPANION_TITLE_RE`, `OFFICIAL_SIDE_QUEST_KEYS`, `BUILTIN_COMPANIONS`, `compareVersionStr`, `hasLegacyCompanionKeys`, `migrateLegacyCompanionKeys`, `getCompletedSideQuestsMap`, `getCurrentSideQuest`, `isCompanionCompleted`, `computeAutoCompletedCompanions`, `getCompanionsUnlockedAtVersion`, `getSideQuestDisplayName`, `getCompanionStatusList` | `shared/contracts/companion.js` | 跨 `plot-logic`、`regex-opening`、`status-bar` 统一 14 项支线命名、版本排序、自动解锁与旧「伴星」键名无损迁移兼容 |
 | **手动指令执行器** | `manualAction(commandObj, hooks, request)`、`plotRuntimeState` | `core/manual-actions.js` | 返回 `Promise<{ ok, reason?, message?, unlockedCompanions?, statData? }>`；支持推进/后日谈切换/章节与场景跳转/开启支线/退出支线/设置支线完成/记录偏移/拒绝AI推进/撤销回滚 |
 | **跨版本/跨幕跳转衔接桥** | `computeJumpContextPlan`, `computeSkippedVersions`, `buildJumpTransitionCommand`, `injectPromptToChatInput`, `activateSkippedSummaries`, `clearSkippedSummaries`, `getSkippedSummariesState`, `subscribeTempSummariesChanged` | `core/jump-handoff.js`、`core/jump-plan.js` | 分解跳过整版与小版本前置分幕（严格排除 14 项支线与 `1.4/2.1/2.3`），安全桥接 `WUWA_WB_CTRL.activateTempJumpSummaries({ versions, parts })` 与 `#send_textarea` |
 | **运行时事件订阅** | `subscribeRuntimeEvents(listener)`、`getPendingAiAdvanceOffer()`、`getStoryStateEpoch()`、`bumpStoryStateEpoch()` | `core/runtime-flow.js`、`core/runtime-events.js` | 广播 `state-updated`、`ai-offer`、`story-map-updated`、`temp-summaries-changed`、`chat-changed`；`getPendingAiAdvanceOffer()` 返回挂起建议；`getStoryStateEpoch()` 供 UI 替代 1s 全量 `JSON.stringify` |
@@ -25,12 +25,12 @@
 ## 2. V3/V4 `_storyState` 与 14 项统一支线核心规则
 
 1. **数据结构（`var-schema` + `_storyState` v3/v4）**：
-   - `stat_data.剧情.已完成伴星`（只读 `Record<string, boolean>`）与 `stat_data.剧情.当前伴星`（只读 `string | null`）；
+   - `stat_data.剧情.已完成支线`（只读 `Record<string, boolean>`）与 `stat_data.剧情.当前支线`（只读 `string | null`），以及 `stat_data.指令.{ 开启支线, 退出支线, 设置支线完成 }`（同时无损自动迁移兼容旧「伴星」键名）；
    - `stat_data._storyState` 升级至 `_schemaVer: 4`（含 `_companionMigrated`、`_sideQuestMigrated` 与 `activeCompanion: { character, sourceVer, stepIdx, returnMain }`），支持新老档将 9 位角色支线与 5 项官方支线（`叶落无声`、`老人、鱼、海`、`唯你的长夏永不凋落`、`边缘行者联动`、`璇心如月寄尘情`）统一迁移。
 2. **动态剥离与权重锚点**：
    - 主线纯版共 20 版 62 幕（`1.4`、`2.1`、`2.3` 整版与 `3.4上`/`3.7 P4` 剥离入 `COMPANION_MAP`）；
    - `3.4` 主线两幕（`我们选择天空 (上/下)`）通过 `weightPartNum = 4, 5` 保持 `3404/3405/3406` 权重不变；
-   - 支线期间主线 `_storyState.{ majorVerIdx, partIdx, _anchorVer }`、`剧情.剧情权重` 与顶层 `剧情权重` 完全冻结，完结后自动写回 `已完成伴星[key] = true` 并恢复 `returnMain`。
+   - 支线期间主线 `_storyState.{ majorVerIdx, partIdx, _anchorVer }`、`剧情.剧情权重` 与顶层 `剧情权重` 完全冻结，完结后自动写回 `已完成支线[key] = true` 并恢复 `returnMain`。
 
 ---
 
@@ -56,7 +56,7 @@
 ## 4. 验收清单
 
 - [x] **[V1]** 纯主线 `STORY_MAP` 稳定收敛为 20 版 62 幕；全部 14 项支线（9 位角色 + 5 项官方支线）统一入 `COMPANION_MAP`、`COMPANION_CATALOG` 与 `BUILTIN_COMPANIONS`，`3.4` 权重精确映射 `3404/3405/3406`
-- [x] **[V2]** 所有玩家可见 UI 全面改称「支线」（保留内部 MVU 协议键）；全 14 项支线均支持目录检索与多幕卷宗翻阅、启停与完成标定
+- [x] **[V2]** 所有玩家可见 UI 与正式 MVU 协议键全面改称「支线」（并无损自动迁移旧档「伴星」键名）；全 14 项支线均支持目录检索与多幕卷宗翻阅、启停与完成标定
 - [x] **[V3]** Bug #1 修复：展开版本叠卡后切回总览再选原区或跨区不再发生旧焦点回弹拉扯
 - [x] **[V4]** Bug #2 修复：同版本跨幕向前跳（如 `v2.0 P1→P3`、`v3.3 P1→P6`）与跨版本跳入非第 1 幕精准点亮分段总结与前置主线，严格排除 14 项支线，1 轮对话后全量恢复
 - [x] **[V5]** 简洁模式全视图（总览 / 路线 / 支线 / 卷宗）实现 0 张 `<img>` 纯文字树状排版与独立 `.crumb` 分化，并通过全量单测与 V2 质检门禁

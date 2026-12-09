@@ -142,7 +142,7 @@ export function promptStartCompanion({ shadowRoot, character, actIdx = 0, active
   openConfirmDialog(shadowRoot, {
     title: '开启支线任务？',
     message: msg,
-    choices: [{ label: '确认开启', buttonLabel: '开启支线', destination: title, command: { 开启伴星: { character, stepIdx: actIdx } } }],
+    choices: [{ label: '确认开启', buttonLabel: '开启支线', destination: title, command: { 开启支线: { character, stepIdx: actIdx } } }],
     cancelText: '暂不开启',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
@@ -152,7 +152,7 @@ export function promptExitCompanion({ shadowRoot, activeCompanion, activeMainRow
   openConfirmDialog(shadowRoot, {
     title: '暂离支线返回原进度？',
     message: `将退出当前「${activeCompanion?.character || ''}」支线（暂不标为已完成），并恢复原先保存的主线或后日谈位置。`,
-    choices: [{ label: '确认返回', buttonLabel: '确认返回', destination: activeMainRow?.title || '原剧情位置', command: { 退出伴星: { markCompleted: false } } }],
+    choices: [{ label: '确认返回', buttonLabel: '确认返回', destination: activeMainRow?.title || '原剧情位置', command: { 退出支线: { markCompleted: false } } }],
     cancelText: '继续支线',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
@@ -164,7 +164,7 @@ export function promptToggleCompanionDone({ shadowRoot, character, completed, ct
     message: completed
       ? `将「${character}」支线标为已完成后，相关角色将在后续对话中拥有此支线任务的回忆。`
       : `将「${character}」支线标为未完成后，相关角色在后续对话中将暂不附带此支线任务的回忆。`,
-    choices: [{ label: completed ? '确认标为已完成' : '确认标为未完成', buttonLabel: '确认更改', destination: `${character} · ${completed ? '已完成' : '未完成'}`, command: { 设置伴星完成: { character, completed: Boolean(completed) } } }],
+    choices: [{ label: completed ? '确认标为已完成' : '确认标为未完成', buttonLabel: '确认更改', destination: `${character} · ${completed ? '已完成' : '未完成'}`, command: { 设置支线完成: { character, completed: Boolean(completed) } } }],
     cancelText: '取消',
     onConfirm: (picked) => executePlotCommand(picked.command, ctx),
   });
@@ -191,7 +191,7 @@ export function promptJumpToChapter({ shadowRoot, row, model = null, sceneLabel 
     openConfirmDialog(shadowRoot, {
       title: cleanScene ? '开启支线并跳至指定场景？' : '开启此支线篇章？',
       message: cleanScene ? `将开启「${targetName}」并从「${cleanScene}」开始演绎。` : `将切换至「${targetName}」。`,
-      choices: [{ label: '确认前往', buttonLabel: '确认前往', destination: cleanScene ? `${targetName} · ${cleanScene}` : targetName, command: { 开启伴星: { character: model.character, stepIdx: model.actIdx, sceneLabel: cleanScene || undefined, nextSceneLabel: cleanNext || undefined } } }],
+      choices: [{ label: '确认前往', buttonLabel: '确认前往', destination: cleanScene ? `${targetName} · ${cleanScene}` : targetName, command: { 开启支线: { character: model.character, stepIdx: model.actIdx, sceneLabel: cleanScene || undefined, nextSceneLabel: cleanNext || undefined } } }],
       cancelText: '取消',
       onConfirm: (picked) => executePlotCommand(picked.command, ctx),
     });

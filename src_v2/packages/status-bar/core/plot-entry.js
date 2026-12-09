@@ -3,7 +3,12 @@
  * @description 状态栏全链路「漂泊行迹」入口状态摘要与统一事件派发封装
  */
 
-import { BUILTIN_COMPANIONS, getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import {
+  BUILTIN_COMPANIONS,
+  getCompanionStatusList,
+  getCompletedSideQuestsMap,
+  getCurrentSideQuest,
+} from '../../../shared/contracts/companion.js';
 import { WUWA_EVENTS } from '../../../shared/contracts/events.js';
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
@@ -36,7 +41,7 @@ function getSharedNamespace() {
 }
 
 /**
- * 解析当前生效的伴星列表（优先复用 WuWaShared.COMPANION_MAP，回退 shared/contracts/companion.js）
+ * 解析当前生效的支线列表（优先复用 WuWaShared.COMPANION_MAP，回退 shared/contracts/companion.js）
  * @returns {Array<Record<string, any>>}
  */
 export function resolveCompanionCatalog() {
@@ -48,7 +53,7 @@ export function resolveCompanionCatalog() {
 }
 
 /**
- * 从 MVU 状态解析当前主线版本号（供版本标签与伴星解锁统计使用）
+ * 从 MVU 状态解析当前主线版本号（供版本标签与支线解锁统计使用）
  * @param {Record<string, any> | null | undefined} sd
  * @returns {string}
  */
@@ -87,11 +92,11 @@ export function getPlotTrailEntrySummary(sd) {
   const st = data._storyState && typeof data._storyState === 'object' ? data._storyState : {};
 
   const version = resolveCurrentMainVersion(data);
-  const activeCompanionChar = String(plot.当前伴星 || st.activeCompanion?.character || '').trim();
+  const activeCompanionChar = String(getCurrentSideQuest(data) || st.activeCompanion?.character || '').trim();
   const isPostScript = !activeCompanionChar && (toBoolFlag(plot.是否为后日谈) || toBoolFlag(st.isPostScript));
   const pendingAiAdvance = toBoolFlag(data.指令?.推进剧情);
 
-  const completedMap = plot.已完成伴星 && typeof plot.已完成伴星 === 'object' ? plot.已完成伴星 : {};
+  const completedMap = getCompletedSideQuestsMap(data);
   const companionCatalog = resolveCompanionCatalog();
   const statusList = getCompanionStatusList(version, companionCatalog, completedMap, { isPostScript });
   const totalCount = statusList.length;

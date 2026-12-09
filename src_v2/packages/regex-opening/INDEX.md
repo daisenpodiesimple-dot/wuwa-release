@@ -40,17 +40,17 @@
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/ai-generator.js` (405L) | AI 独立生成引擎：P2 角色档案 JSON 生成与 P3 开场场景四… | `runAiProfileGen:147, runAiSceneGen:283, stopAiProfileGen:265, stopAiSceneGen:397, wwGenerate:98, wwStopGenById:21` | — |
-| `core/companion-init.js` (240L) | 开局伴星记忆初始化工具：解析参考版本、计算已完成伴星并注入 [init… | `formatCompanionMapYaml:92, getActiveCompanionList:42, getActiveStoryMap:19, injectCompanionFieldsIntoYaml:195, injectCompanionIntoPresetText:216, resolveLatestStoryVersion:63, resolvePresetTargetVersion:78, upsertYamlSectionFields:110` | shared:contracts/companion |
+| `core/companion-init.js` (278L) | 开局支线记忆初始化工具：解析参考版本、计算已完成支线并注入 [init… | `formatCompanionMapYaml:93, getActiveCompanionList:42, getActiveStoryMap:19, injectCompanionFieldsIntoYaml:230, injectCompanionIntoPresetText:254, resolveLatestStoryVersion:63, resolvePresetTargetVersion:78, upsertYamlSectionFields:136` | shared:contracts/companion |
 | `core/env-restore.js` (397L) | 10 项运行环境轮询自检、超时收尾、聊天变量主角档案恢复与 [open… | `detectEnvironment:53, forceDepTimeout:254, initializeUI:292, restoreFromChatVar:271` | shared:contracts/mvu-keys,contracts/registry · gk:WUWA_STATUS_BAR_READY |
 | `core/host-api.js` (189L) | 酒馆宿主窗口桥接、toastr 安全封装、变量/世界书 API 探测、… | `ST_WIN:10, api_getCharWorldbookNames:67, api_getVariables:70, api_getWorldbook:68, api_insertOrAssignVariables:71, api_updateVariablesWith:72, api_updateWorldbookWith:69, ensureJQueryReady:153` (+9) | shared:bridge/host,contracts/mvu-keys |
 | `core/state.js` (154L) | [开场白]鸣潮开场 响应式状态存储、模式派生选择器与内部事件总线 | `combatVisible:71, customCharMode:63, emitOpeningEvent:147, formSkipped:67, isAutoCompanionEnabled:137, isRoverMode:59, modeLabel:77, readStoredAutoCompanion:9` (+4) | shared:contracts/economy-constants |
-| `core/submit-opening.js` (440L) | 开局提交落盘：写入聊天变量「主角档案」、0 楼 MVU 初始变量、[i… | `submitOpening:208` | shared:contracts/mvu-keys,contracts/companion |
+| `core/submit-opening.js` (442L) | 开局提交落盘：写入聊天变量「主角档案」、0 楼 MVU 初始变量、[i… | `submitOpening:210` | shared:contracts/mvu-keys,contracts/companion |
 | `data/constants.js` (144L) | [开场白]鸣潮开场 静态配置表、枚举、存储键、破限指令与防常量折叠标签… | `ATTR_OPTIONS:7, FACTION_OPTIONS:10, MUSIC_TARGET_VOL:53, MVU_MINIMAL_CONFIRM_TEXT:81, POWER_OPTIONS:13, TUTORIAL_TEXT:69, WEAPON_TYPE_OPTIONS:16, WW_AGREEMENT_LS_KEY:34` (+16) | — |
 | `data/presets-catalog.js` (138L) | 云端精选角色固定开局默认内置索引（同时支持从 R2 presets-m… | `BUILTIN_OPENING_PRESETS:8, R2_OPENING_PRESETS_BASE:6` | — |
 | `index.js` (247L) | [开场白]鸣潮开场 V2 模块化装配入口（统一事件委托、环境检测启动流… | `setupViewportAndSloganHooks:68, wwMarkReady:88, bootOpeningApp:94` | shared:utils/dom,contracts/economy-constants |
 | `ui/music-player.js` (298L) | 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动… | `initMusicPlayer:16` | shared:utils/dom |
 | `ui/pages-form.js` (494L) | 页面步骤条导航、wwExpand 折叠动画、口号自适应、P1 身份/性… | `addAttrRow:288, bindStoryControls:446, buildCompanionSwitchNote:402, delAttrRow:301, factionVal:309, goToPage:106, handleNavNext:138, handleNavPrev:132` (+15) | shared:utils/dom,contracts/companion · act:set-my-gender:205,attr-del:267 |
-| `ui/presets-gallery.js` (254L) | 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重… | `closePresetsGallery:158, handleFilterPresetRegion:166, handleLaunchPresetOpening:173, openPresetsGallery:144` | shared:utils/dom · act:close-presets-gallery:77,filter-preset-region:121,launch-preset-opening:138 |
+| `ui/presets-gallery.js` (397L) | 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重… | `closePresetsGallery:270, handleFilterPresetRegion:278, handleLaunchPresetOpening:285, openPresetsGallery:256` | shared:contracts/mvu-keys,utils/dom · act:close-presets-gallery:189,filter-preset-region:233,launch-preset-opening:250 |
 | `ui/profile-summary-tools.js` (307L) | 档案收集与表单回填、P4 确认页汇总渲染、使用教程、默认示例填充与 M… | `applyProfile:76, collectProfile:31, fillDefaultExample:215, refreshMvuBtn:245, renderSummary:128, showTutorial:211, toggleMvuMinimalMode:270` | shared:utils/dom,contracts/mvu-keys,contracts/economy-constants |
 | `ui/theme-agreement-begun.js` (235L) | 9 套主题面板与雪绒 5 连击彩蛋、首次进入用户协议弹窗、已开场静默封… | `collapseToBegun:132, confirmAgreement:222, handlePickTheme:105, initAgreement:174, initThemes:59, isFloorAlreadyBegun:127, restoreFromBegun:149, toggleThemePop:83` (+2) | shared:utils/dom |
 
@@ -66,6 +66,6 @@
 - **`ui/styles/main.css` (7L, 0.3 KB)**
 
 ### 关联单测
-- `src_v2/tests/opening-companion-init.test.mjs` (117L)
+- `src_v2/tests/opening-companion-init.test.mjs` (184L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3189L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

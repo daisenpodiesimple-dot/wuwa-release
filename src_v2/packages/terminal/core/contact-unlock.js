@@ -3,7 +3,7 @@
  * @description 飞讯联系人统一解锁判定（尊重 MVU 联系方式=false 锁定）与在场 NPC 自动入库
  */
 
-import { isCompanionCompleted } from '../../../shared/contracts/companion.js';
+import { getCompletedSideQuestsMap, isCompanionCompleted } from '../../../shared/contracts/companion.js';
 import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import {
   getPlayerName,
@@ -59,7 +59,7 @@ function hasKeyInCollection(col, key) {
  * 统一联系人解锁判定：
  * 1. 联系方式 === true、手动强解、自定义角色、或已有聊天记录 → 解锁；
  * 2. 联系方式 === false 且无聊天记录（且未强解）→ 明确锁定（不再被 plotWeight 或 knownSet 覆盖）；
- * 3. 联系方式未显式设值（null / undefined）且主角是漂泊者 → 达到调整后版本主线/后日谈权重 或 已完成对应伴星任务，均可解锁。
+ * 3. 联系方式未显式设值（null / undefined）且主角是漂泊者 → 达到调整后版本主线/后日谈权重 或 已完成对应支线任务，均可解锁。
  */
 export function isCharContactUnlocked(key, ctx) {
   const {
@@ -90,9 +90,10 @@ export function isCharContactUnlocked(key, ctx) {
   if (plotWeight > (data?.plotWeight || 0)) return true;
 
   if (data?.companionKey) {
-    const compStat = completedCompanions
-      ? { 剧情: { 已完成伴星: completedCompanions } }
-      : statData || readMvuSnapshot().statData;
+    const compStat =
+      completedCompanions && typeof completedCompanions === 'object'
+        ? { 剧情: { 已完成支线: completedCompanions } }
+        : statData || readMvuSnapshot().statData;
     if (isCompanionCompleted(compStat, data.companionKey)) return true;
   }
   return false;
@@ -157,7 +158,7 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
           forcedUnlocks,
           customKeys: mergedCustom,
           allLogs,
-          completedCompanions: statData?.['剧情']?.['已完成伴星'],
+          completedCompanions: getCompletedSideQuestsMap(statData),
           statData,
         };
         for (const [k, data] of Object.entries(FEIXUN_DB.characters || {})) {

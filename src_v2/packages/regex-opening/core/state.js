@@ -28,7 +28,7 @@ export const state = {
   /** 开局初始贝币（默认 50,000） */
   initCredits: DEFAULT_SHELL_CREDITS,
   initCreditsCustom: false,
-  /** 开局自动附带当前版本前已完成伴星记忆（默认开启） */
+  /** 开局自动附带当前版本前已完成支线记忆（默认开启） */
   autoUnlockCompanion: readStoredAutoCompanion(),
   autoCompanionUserTouched: false,
   /** @type {Array<{ 属性: string, 能力: string }>} */

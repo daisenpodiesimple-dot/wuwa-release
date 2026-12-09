@@ -152,10 +152,12 @@ async function forceUpdateFloorZero(config, storyLocTitle, profile = null) {
   targetData.剧情 = targetData.剧情 || {};
   targetData.剧情.剧情显示 = storyLocTitle;
   targetData.剧情.是否为后日谈 = Boolean(config.isPostScript);
-  targetData.剧情.已完成伴星 = config.autoUnlockCompanion
+  targetData.剧情.已完成支线 = config.autoUnlockCompanion
     ? { ...(config.completedCompanions || {}) }
     : {};
-  targetData.剧情.当前伴星 = null;
+  targetData.剧情.当前支线 = null;
+  delete targetData.剧情.已完成伴星;
+  delete targetData.剧情.当前伴星;
   if (!targetData.剧情.战斗状态) targetData.剧情.战斗状态 = '非战斗';
   if (!targetData.剧情.主线进度) targetData.剧情.主线进度 = {};
   if (!targetData.剧情.事件) targetData.剧情.事件 = {};

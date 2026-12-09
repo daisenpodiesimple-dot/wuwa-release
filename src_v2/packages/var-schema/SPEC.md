@@ -31,10 +31,10 @@
    - `CharacterSchema`：`归属`、`性别`、`身份`、`经济状况`、`是否在场`、`所在地`、`当前活动`、`联系方式`、`外貌与声痕`、`当前穿着`、`身体状态`、`心情`、`携带物品`、`对主角关系`、`内心想法`、`收到赠礼`、可选 `性爱状态`/`私密资料`
    - `TriggerSchema`（`明线`/`暗线`触发器）、`ForeshadowSchema`（伏笔）、`ActiveCompanionSchema`（支线衔接状态）
 3. **顶层根图式（`core/schema-builder.js`）**：
-   - **核心二级域**：`_storyState`（`schema-builder.js` 默认 `_schemaVer: z.number().prefault(2)` 兼容老档，而 `plot-logic` 运行期已推进至 `_schemaVer: 4`；另含 `majorVerIdx`、`partIdx`、`isPostScript`、`activeCompanion` 等）、`指令`、`世界`（含 `NPC漂泊者`）、`玩家`（含 `贝币`、`债务`、只读 `_贝币账本`、`信物`、`资产`、`共鸣状态`、`物品栏`、`性爱状态`）、`角色`、`剧情`（含只读 `剧情显示`/`剧情权重`/`是否为后日谈`/`已完成伴星`/`当前伴星`，及 `主线进度`/`事件`/`分歧`/`约定`/`剧情触发器`/`伏笔`）
+   - **核心二级域**：`_storyState`（`schema-builder.js` 默认 `_schemaVer: z.number().prefault(2)` 兼容老档，而 `plot-logic` 运行期已推进至 `_schemaVer: 4`；另含 `majorVerIdx`、`partIdx`、`isPostScript`、`activeCompanion` 等）、`指令`（含 `开启支线`/`退出支线`/`设置支线完成` 等）、`世界`（含 `NPC漂泊者`）、`玩家`（含 `贝币`、`债务`、只读 `_贝币账本`、`信物`、`资产`、`共鸣状态`、`物品栏`、`性爱状态`）、`角色`、`剧情`（含只读 `剧情显示`/`剧情权重`/`是否为后日谈`/`已完成支线`/`当前支线`，及 `主线进度`/`事件`/`分歧`/`约定`/`剧情触发器`/`伏笔`）
    - **顶层只读镜像**：`剧情权重`（与 `剧情.剧情权重` 同步，供世界书 EJS 读取）
    - **显式可选透传字段**：`插图系统`（`terminal` CG 图鉴解锁记录）、`_trans_prompt` / `_trans_depth` / `_backupContext`（`plot-logic` 章节过渡临时态），同时保留 `looseObject`/`.passthrough()` 兜底兼容
-   - **V1 自动迁移兜底**：根 `z.preprocess` 调用 `needsFullV1Migration` / `migrateV1ToV2` 自动转换未迁移旧档
+   - **V1 与旧支线键名自动迁移兜底**：根 `z.preprocess` 先调用 `needsFullV1Migration` / `migrateV1ToV2` 转换未迁移 V1 旧档，再通过 `migrateLegacyCompanionKeys` 无损迁移旧「伴星」字段名（`已完成伴星`/`当前伴星`/`开启伴星`/`退出伴星`/`设置伴星完成` → 正式「支线」键名）
 
 ---
 

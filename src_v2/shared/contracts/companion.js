@@ -134,18 +134,109 @@ export function compareVersionStr(a, b) {
   return 0;
 }
 
-/**
- * 判断指定角色的伴星任务是否已完成
- * @param {Record<string, any> | null | undefined} statData
- * @param {string} character
- * @returns {boolean}
- */
+const LEGACY_CMD_KEY_MAP = [
+  ['开启伴星', '开启支线'],
+  ['退出伴星', '退出支线'],
+  ['设置伴星完成', '设置支线完成'],
+];
+const isPlainObj = (val) => Boolean(val && typeof val === 'object' && !Array.isArray(val));
+const isSafeKey = (key) => Boolean(key) && key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+
+/** 检测 statData 是否包含任一旧「伴星」MVU 字段名 */
+export function hasLegacyCompanionKeys(statData) {
+  if (!isPlainObj(statData)) return false;
+  if (Object.hasOwn(statData, '已完成伴星')) return true;
+  const plot = statData.剧情;
+  if (isPlainObj(plot) && (Object.hasOwn(plot, '已完成伴星') || Object.hasOwn(plot, '当前伴星'))) return true;
+  const cmd = statData.指令;
+  return isPlainObj(cmd) && LEGACY_CMD_KEY_MAP.some(([legacyKey]) => Object.hasOwn(cmd, legacyKey));
+}
+
+/** 不可变纯函数：将旧「伴星」MVU 键名无损迁移合并至正式「支线」键名并移除旧键 */
+export function migrateLegacyCompanionKeys(statData) {
+  if (!hasLegacyCompanionKeys(statData)) return statData;
+  const next = { ...statData };
+  const hasTopDone = Object.hasOwn(next, '已完成伴星');
+  const rawPlot = next.剧情;
+  const hasPlotDone = isPlainObj(rawPlot) && Object.hasOwn(rawPlot, '已完成伴星');
+  const hasPlotCur = isPlainObj(rawPlot) && Object.hasOwn(rawPlot, '当前伴星');
+
+  if (hasTopDone || hasPlotDone || hasPlotCur) {
+    const nextPlot = isPlainObj(rawPlot) ? { ...rawPlot } : {};
+    if (hasTopDone || hasPlotDone) {
+      const mergedDone = isPlainObj(nextPlot.已完成支线) ? { ...nextPlot.已完成支线 } : {};
+      const mergeLegacyInto = (src) => {
+        if (!isPlainObj(src)) return;
+        for (const [k, v] of Object.entries(src)) {
+          const ch = String(k || '').trim();
+          if (!isSafeKey(ch) || v === undefined || v === null) continue;
+          if (!Object.hasOwn(mergedDone, ch) || mergedDone[ch] === undefined) mergedDone[ch] = v;
+        }
+      };
+      if (hasPlotDone) mergeLegacyInto(nextPlot.已完成伴星);
+      if (hasTopDone) mergeLegacyInto(next.已完成伴星);
+      nextPlot.已完成支线 = mergedDone;
+      delete nextPlot.已完成伴星;
+      delete next.已完成伴星;
+    }
+    if (hasPlotCur) {
+      const legacyCur = nextPlot.当前伴星;
+      const nonEmptyLegacy = typeof legacyCur === 'string' ? legacyCur.trim() : legacyCur;
+      if ((nextPlot.当前支线 === undefined || nextPlot.当前支线 === null) && nonEmptyLegacy) {
+        nextPlot.当前支线 = nonEmptyLegacy;
+      } else if (nextPlot.当前支线 === undefined) {
+        nextPlot.当前支线 = null;
+      }
+      delete nextPlot.当前伴星;
+    }
+    next.剧情 = nextPlot;
+  }
+
+  const rawCmd = next.指令;
+  if (isPlainObj(rawCmd) && LEGACY_CMD_KEY_MAP.some(([legacyKey]) => Object.hasOwn(rawCmd, legacyKey))) {
+    const nextCmd = { ...rawCmd };
+    for (const [legacyKey, newKey] of LEGACY_CMD_KEY_MAP) {
+      if (!Object.hasOwn(nextCmd, legacyKey)) continue;
+      const legacyVal = nextCmd[legacyKey];
+      if ((nextCmd[newKey] === undefined || nextCmd[newKey] === null) && legacyVal !== undefined && legacyVal !== null) {
+        nextCmd[newKey] = legacyVal;
+      }
+      delete nextCmd[legacyKey];
+    }
+    next.指令 = nextCmd;
+  }
+  return next;
+}
+
+/** 读取已完成支线映射（优先读 剧情.已完成支线，回退兼容旧键 剧情.已完成伴星 / 顶层 已完成伴星） */
+export function getCompletedSideQuestsMap(statData) {
+  if (!isPlainObj(statData)) return {};
+  const plot = isPlainObj(statData.剧情) ? statData.剧情 : null;
+  const newMap = plot && isPlainObj(plot.已完成支线) ? plot.已完成支线 : null;
+  const legacyPlotMap = plot && isPlainObj(plot.已完成伴星) ? plot.已完成伴星 : null;
+  const legacyTopMap = isPlainObj(statData.已完成伴星) ? statData.已完成伴星 : null;
+  if (!legacyPlotMap && !legacyTopMap) return newMap || {};
+  if (!newMap && !legacyTopMap) return legacyPlotMap;
+  if (!newMap && !legacyPlotMap) return legacyTopMap;
+  return { ...(legacyTopMap || {}), ...(legacyPlotMap || {}), ...(newMap || {}) };
+}
+
+/** 读取当前正在进行的支线键名（优先读 剧情.当前支线，回退兼容旧键 剧情.当前伴星） */
+export function getCurrentSideQuest(statData) {
+  if (!isPlainObj(statData)) return null;
+  const plot = isPlainObj(statData.剧情) ? statData.剧情 : null;
+  if (!plot) return null;
+  const curNew = typeof plot.当前支线 === 'string' ? plot.当前支线.trim() : '';
+  if (curNew) return curNew;
+  const curLegacy = typeof plot.当前伴星 === 'string' ? plot.当前伴星.trim() : '';
+  return curLegacy || null;
+}
+
+/** 判断指定支线任务是否已完成（优先读 剧情.已完成支线，回退兼容旧键） */
 export function isCompanionCompleted(statData, character) {
   const key = String(character || '').trim();
   if (!key || !statData || typeof statData !== 'object') return false;
-  const completedMap = statData.剧情?.已完成伴星 || statData.已完成伴星;
-  if (!completedMap || typeof completedMap !== 'object') return false;
-  return toSmartBool(completedMap[key]);
+  return toSmartBool(getCompletedSideQuestsMap(statData)[key]);
 }
 
 /**

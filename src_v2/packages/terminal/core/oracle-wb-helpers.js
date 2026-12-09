@@ -11,6 +11,8 @@ import {
   COMPANION_TITLE_RE,
   SIDE_QUEST_PART_KEYS,
   getCompanionStatusList,
+  getCompletedSideQuestsMap,
+  getCurrentSideQuest,
   getSideQuestDisplayName,
   matchBuiltinSideQuestByVerPart,
   resolveSideQuestEntry,
@@ -201,7 +203,7 @@ function resolveMainlineAnchor(st, storyMap, list = [], fallbackVer = '', isPost
 export function resolveCurrentChapterInfo(statData, storyMap, list = []) {
   const st = statData?._storyState;
   const stCompChar = String(st?.activeCompanion?.character ?? '').trim();
-  const statCompChar = String(statData?.剧情?.当前伴星 ?? '').trim();
+  const statCompChar = String(getCurrentSideQuest(statData) || '').trim();
   const activeComp = stCompChar
     ? { ...st.activeCompanion, character: stCompChar }
     : (statCompChar ? { character: statCompChar, stepIdx: 0 } : null);
@@ -308,7 +310,7 @@ export function buildSystemInternalStateBlock(statData) {
   const companionMap = resolveActiveCompanionMap();
   const cur = resolveCurrentChapterInfo(statData, storyMap, []);
   const catalogLines = storyMap.map(formatVersionPartRange);
-  const completedMap = statData?.剧情?.已完成伴星 || {};
+  const completedMap = getCompletedSideQuestsMap(statData);
   const statusList = getCompanionStatusList(cur.mainlineVersion, companionMap, completedMap, {
     isPostScript: cur.mainlineIsPostScript,
   });
@@ -349,17 +351,20 @@ export function buildSystemInternalStateBlock(statData) {
     剧情显示: statData?.剧情?.剧情显示 || statData?.剧情显示 || '',
     剧情权重: getStoryWeight(statData),
     是否为后日谈: toSmartBool(statData?.剧情?.是否为后日谈 ?? statData?._storyState?.isPostScript),
-    当前伴星: String(statData?.剧情?.当前伴星 ?? '').trim() || String(statData?._storyState?.activeCompanion?.character ?? '').trim() || null,
-    已完成伴星: completedMap,
+    当前支线:
+      getCurrentSideQuest(statData) ||
+      String(statData?._storyState?.activeCompanion?.character ?? '').trim() ||
+      null,
+    已完成支线: completedMap,
     指令当前值: {
       推进剧情: statData?.指令?.推进剧情 ?? null,
       跳转版本: statData?.指令?.跳转版本 ?? null,
       跳转版本_选项: statData?.指令?.跳转版本_选项 ?? null,
       修改后日谈模式为: statData?.指令?.修改后日谈模式为 ?? null,
       重置高潮计数_角色名: statData?.指令?.重置高潮计数_角色名 ?? null,
-      开启伴星: statData?.指令?.开启伴星 ?? null,
-      退出伴星: statData?.指令?.退出伴星 ?? null,
-      设置伴星完成: statData?.指令?.设置伴星完成 ?? null,
+      开启支线: statData?.指令?.开启支线 ?? statData?.指令?.开启伴星 ?? null,
+      退出支线: statData?.指令?.退出支线 ?? statData?.指令?.退出伴星 ?? null,
+      设置支线完成: statData?.指令?.设置支线完成 ?? statData?.指令?.设置伴星完成 ?? null,
     },
     可用主线目录: catalogLines,
     ...(sideQuestLines.length ? { 支线目录与状态: sideQuestLines } : {}),

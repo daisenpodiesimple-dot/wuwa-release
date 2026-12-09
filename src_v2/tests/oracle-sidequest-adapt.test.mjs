@@ -199,8 +199,8 @@ function createV2State(ver = '1.0', partIdx = 0, isPostScript = false) {
       剧情显示: isPostScript ? `v${ver} 后日谈` : `v${ver} Part ${partIdx + 1}`,
       剧情权重: (Number(ver.replace('.', '')) || 10) * 100 + partIdx + 1,
       是否为后日谈: isPostScript,
-      当前伴星: null,
-      已完成伴星: {},
+      当前支线: null,
+      已完成支线: {},
       主线进度: {},
     },
     指令: {
@@ -213,7 +213,7 @@ function createV2State(ver = '1.0', partIdx = 0, isPostScript = false) {
   };
 }
 
-test('收紧 createMockZod：拦截非法类型并验证 P2-1 退出伴星 null/字符串布尔契约', () => {
+test('收紧 createMockZod：拦截非法类型并验证 P2-1 退出支线 null/字符串布尔契约', () => {
   const z = createMockZod();
   assert.throws(() => z.boolean().parse('false'), TypeError);
   assert.throws(() => z.coerce.number().parse('abc'), TypeError);
@@ -223,23 +223,23 @@ test('收紧 createMockZod：拦截非法类型并验证 P2-1 退出伴星 null/
   const schema = buildWuwaMvuSchema(z);
   const base = createV2State('3.3', 6, true);
 
-  const nullMark = schema.parse({ ...base, 指令: { ...base.指令, 退出伴星: { markCompleted: null } } });
-  assert.deepEqual(nullMark.指令.退出伴星, { markCompleted: null });
+  const nullMark = schema.parse({ ...base, 指令: { ...base.指令, 退出支线: { markCompleted: null } } });
+  assert.deepEqual(nullMark.指令.退出支线, { markCompleted: null });
 
-  const strTrue = schema.parse({ ...base, 指令: { ...base.指令, 退出伴星: 'true' } });
-  assert.deepEqual(strTrue.指令.退出伴星, { markCompleted: false });
+  const strTrue = schema.parse({ ...base, 指令: { ...base.指令, 退出支线: 'true' } });
+  assert.deepEqual(strTrue.指令.退出支线, { markCompleted: false });
 
-  const strFalse = schema.parse({ ...base, 指令: { ...base.指令, 退出伴星: 'false' } });
-  assert.equal(strFalse.指令.退出伴星, null);
+  const strFalse = schema.parse({ ...base, 指令: { ...base.指令, 退出支线: 'false' } });
+  assert.equal(strFalse.指令.退出支线, null);
 
-  const markStrFalse = schema.parse({ ...base, 指令: { ...base.指令, 退出伴星: { markCompleted: 'false' } } });
-  assert.deepEqual(markStrFalse.指令.退出伴星, { markCompleted: false });
+  const markStrFalse = schema.parse({ ...base, 指令: { ...base.指令, 退出支线: { markCompleted: 'false' } } });
+  assert.deepEqual(markStrFalse.指令.退出支线, { markCompleted: false });
 
-  const markStrTrue = schema.parse({ ...base, 指令: { ...base.指令, 退出伴星: { markCompleted: 'true' } } });
-  assert.deepEqual(markStrTrue.指令.退出伴星, { markCompleted: true });
+  const markStrTrue = schema.parse({ ...base, 指令: { ...base.指令, 退出支线: { markCompleted: 'true' } } });
+  assert.deepEqual(markStrTrue.指令.退出支线, { markCompleted: true });
 
-  assert.throws(() => schema.parse({ ...base, 指令: { ...base.指令, 开启伴星: { character: 123 } } }));
-  assert.throws(() => schema.parse({ ...base, 指令: { ...base.指令, 开启伴星: { character: '吟霖', stepIdx: 'abc' } } }));
+  assert.throws(() => schema.parse({ ...base, 指令: { ...base.指令, 开启支线: { character: 123 } } }));
+  assert.throws(() => schema.parse({ ...base, 指令: { ...base.指令, 开启支线: { character: '吟霖', stepIdx: 'abc' } } }));
 });
 
 test('v3.4 后日谈、主线态支线标签、缺 _storyState 兜底与 v3.8 末版边界（P1-2 / P2-4 / P2-6）', () => {
@@ -248,7 +248,7 @@ test('v3.4 后日谈、主线态支线标签、缺 _storyState 兜底与 v3.8 �
     const stat34 = createV2State('3.4', 1, true);
     stat34.剧情.剧情显示 = 'v3.4 后日谈: 我们选择天空 (已完结)';
     stat34.剧情.剧情权重 = 3406;
-    stat34.剧情.已完成伴星 = { 吟霖: true };
+    stat34.剧情.已完成支线 = { 吟霖: true };
 
     const cur34 = resolveCurrentChapterInfo(stat34, LOCAL_STORY_MAP, []);
     assert.equal(cur34.mode, 'epilogue');
@@ -284,7 +284,7 @@ test('v3.4 后日谈、主线态支线标签、缺 _storyState 兜底与 v3.8 �
     assert.equal(cleanEntryTitle('(簡) 🌙边缘幻梦（上）'), '边缘幻梦 (上)');
 
     const noStoryState = {
-      剧情: { 剧情显示: 'v3.4 后日谈: 我们选择天空 (已完结)', 当前伴星: null, 已完成伴星: {} },
+      剧情: { 剧情显示: 'v3.4 后日谈: 我们选择天空 (已完结)', 当前支线: null, 已完成支线: {} },
     };
     const offlineList = [
       { key: 'v3.4 P4', version: '3.4', part: 4, isCompanion: false },
@@ -328,7 +328,7 @@ test('大纲自动投喂：在线三态、离线无 WuWaShared（v3.4/v3.3 后�
         returnMain: { majorVerIdx: idx33, partIdx: 6, isPostScript: true, _anchorVer: '3.3' },
       };
       sideStat.剧情.剧情显示 = 'v3.4 Part 1: 边缘行者联动 - 边缘幻梦 (上)';
-      sideStat.剧情.当前伴星 = '边缘行者联动';
+      sideStat.剧情.当前支线 = '边缘行者联动';
 
       const sidePack = await buildStoryOutlinePack(sideStat, { windowSize: 1 });
       assert.match(sidePack.promptText, /\[当前支线原文 · 边缘行者联动 · 边缘幻梦（第 1\/3 幕）\] v3\.4 P1/);
@@ -395,7 +395,7 @@ test('P0-1 & P1-4：跳转版本 "v3.4"（无 Part）、"v3.4 P5" 简写与纯�
       stepIdx: 0,
       returnMain: { majorVerIdx: sideActive._storyState.majorVerIdx, partIdx: 6, isPostScript: true, _anchorVer: '3.3' },
     };
-    sideActive.剧情.当前伴星 = '边缘行者联动';
+    sideActive.剧情.当前支线 = '边缘行者联动';
 
     // P0-1a: 主线态 "v3.4" 放行，不误判成边缘行者支线
     const mainJump34 = extractAndInspectPatch(
@@ -415,7 +415,7 @@ test('P0-1 & P1-4：跳转版本 "v3.4"（无 Part）、"v3.4 P5" 简写与纯�
     assert.equal(epiJump34.ops[0].path, '/指令/跳转版本');
     const verified34 = validateCommandOpsBeforeApply(epiJump34.ops, epi33);
     const calc34 = calculateStoryLogic(schema.parse(applyPatchOpsForTest(epi33, verified34)));
-    assert.equal(calc34.剧情.当前伴星, null);
+    assert.equal(calc34.剧情.当前支线, null);
     assert.equal(calc34.剧情.是否为后日谈, false);
     assert.match(calc34.剧情.剧情显示, /^v3\.4 Part 4: 我们选择天空 \(上\)/);
 
@@ -428,7 +428,7 @@ test('P0-1 & P1-4：跳转版本 "v3.4"（无 Part）、"v3.4 P5" 简写与纯�
     assert.equal(leaveBatch.ops.length, 2);
     assert.equal(validateCommandOpsBeforeApply(leaveBatch.ops, sideActive).length, 2);
 
-    // P0-1d: 纯支线版本 "v1.4" 仍按支线走门禁（主线拦截 / 未解锁拦截 / 已解锁转开启伴星）
+    // P0-1d: 纯支线版本 "v1.4" 仍按支线走门禁（主线拦截 / 未解锁拦截 / 已解锁转开启支线）
     const v14InMain = extractAndInspectPatch(
       '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/跳转版本","value":"v1.4"}]</JSONPatch></UpdateVariable>',
       main10
@@ -448,7 +448,7 @@ test('P0-1 & P1-4：跳转版本 "v3.4"（无 Part）、"v3.4 P5" 简写与纯�
       epi13
     );
     assert.equal(v14Unlocked.ops.length, 1);
-    assert.equal(v14Unlocked.ops[0].path, '/指令/开启伴星');
+    assert.equal(v14Unlocked.ops[0].path, '/指令/开启支线');
     assert.deepEqual(v14Unlocked.ops[0].value, { character: '椿', stepIdx: 0 });
 
     // 离线无 WuWaShared 时 "v3.4" 仍放行主线，"v1.4" 仍按纯支线门禁处理
@@ -493,16 +493,16 @@ test('P0-2 & P1-5 & P2-2 & P2-3：JSONPatch 四条绕过路径双重拦截、路
   const restore = setupSharedMaps();
   try {
     const bypassCases = [
-      { label: '整块替换 /指令', op: { op: 'replace', path: '/指令', value: { 开启伴星: { character: '璇心如月寄尘情', stepIdx: 0 } } }, state: main10 },
-      { label: '整块替换 /剧情', op: { op: 'replace', path: '/剧情', value: { 已完成伴星: { 璇心如月寄尘情: true } } }, state: main10 },
+      { label: '整块替换 /指令', op: { op: 'replace', path: '/指令', value: { 开启支线: { character: '璇心如月寄尘情', stepIdx: 0 } } }, state: main10 },
+      { label: '整块替换 /剧情', op: { op: 'replace', path: '/剧情', value: { 已完成支线: { 璇心如月寄尘情: true } } }, state: main10 },
       { label: '空串路径 ""', op: { op: 'replace', path: '', value: {} }, state: main10 },
       { label: '根路径 "/"', op: { op: 'replace', path: '/', value: {} }, state: main10 },
-      { label: 'move 移入 /指令/*', op: { op: 'move', from: '/剧情/事件/tmp', path: '/指令/开启伴星' }, state: main10 },
+      { label: 'move 移入 /指令/*', op: { op: 'move', from: '/剧情/事件/tmp', path: '/指令/开启支线' }, state: main10 },
       { label: 'move 移出 /指令/*', op: { op: 'move', from: '/指令/跳转版本/', path: '/剧情/事件/tmp' }, state: main10 },
-      { label: '二级子路径 /指令/开启伴星/character', op: { op: 'replace', path: '/指令/开启伴星/character', value: '璇心如月寄尘情' }, state: epi10 },
-      { label: '二级子路径 /指令/退出伴星/markCompleted', op: { op: 'replace', path: '/指令/退出伴星/markCompleted', value: true }, state: epi10 },
+      { label: '二级子路径 /指令/开启支线/character', op: { op: 'replace', path: '/指令/开启支线/character', value: '璇心如月寄尘情' }, state: epi10 },
+      { label: '二级子路径 /指令/退出支线/markCompleted', op: { op: 'replace', path: '/指令/退出支线/markCompleted', value: true }, state: epi10 },
       { label: '点路径 stat_data.剧情.剧情权重', op: { op: 'replace', path: 'stat_data.剧情.剧情权重', value: 9999 }, state: main10 },
-      { label: '带 stat_data 前缀指令子路径', op: { op: 'replace', path: '/stat_data/指令/开启伴星/stepIdx', value: 2 }, state: epi10 },
+      { label: '带 stat_data 前缀指令子路径', op: { op: 'replace', path: '/stat_data/指令/开启支线/stepIdx', value: 2 }, state: epi10 },
     ];
 
     for (const tc of bypassCases) {
@@ -522,16 +522,16 @@ test('P0-2 & P1-5 & P2-2 & P2-3：JSONPatch 四条绕过路径双重拦截、路
 
     // P2-3: 不存在的可选支线指令键 op: "remove" 拦截；存在时放行
     const rmMissing = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"remove","path":"/指令/开启伴星"}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"remove","path":"/指令/开启支线"}]</JSONPatch></UpdateVariable>',
       epi33
     );
     assert.equal(rmMissing.ops.length, 0);
     assert.match(rmMissing.dropped[0], /当前为空，无需移除/);
-    assert.throws(() => validateCommandOpsBeforeApply([{ op: 'remove', path: '/指令/开启伴星' }], epi33), /当前为空/);
+    assert.throws(() => validateCommandOpsBeforeApply([{ op: 'remove', path: '/指令/开启支线' }], epi33), /当前为空/);
 
-    const withOpen = { ...epi33, 指令: { ...epi33.指令, 开启伴星: { character: '吟霖', stepIdx: 0 } } };
+    const withOpen = { ...epi33, 指令: { ...epi33.指令, 开启支线: { character: '吟霖', stepIdx: 0 } } };
     const rmPresent = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"remove","path":"/指令/开启伴星"}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"remove","path":"/指令/开启支线"}]</JSONPatch></UpdateVariable>',
       withOpen
     );
     assert.equal(rmPresent.ops.length, 1);
@@ -562,26 +562,26 @@ test('P0-3：主线正文 AI 回复经 protectMvuVariablesOnUpdate / runLogicFlo
 
     // 1. protectMvuVariablesOnUpdate 直接清空
     const varsForGuard = { stat_data: JSON.parse(JSON.stringify(baseMain)) };
-    varsForGuard.stat_data.指令.开启伴星 = { character: '边缘行者联动', stepIdx: 0 };
-    varsForGuard.stat_data.指令.退出伴星 = { markCompleted: true };
-    varsForGuard.stat_data.指令.设置伴星完成 = { character: '吟霖', completed: true };
+    varsForGuard.stat_data.指令.开启支线 = { character: '边缘行者联动', stepIdx: 0 };
+    varsForGuard.stat_data.指令.退出支线 = { markCompleted: true };
+    varsForGuard.stat_data.指令.设置支线完成 = { character: '吟霖', completed: true };
     protectMvuVariablesOnUpdate(varsForGuard, oldVars);
-    assert.equal(varsForGuard.stat_data.指令.开启伴星, undefined);
-    assert.equal(varsForGuard.stat_data.指令.退出伴星, undefined);
-    assert.equal(varsForGuard.stat_data.指令.设置伴星完成, undefined);
+    assert.equal(varsForGuard.stat_data.指令.开启支线, undefined);
+    assert.equal(varsForGuard.stat_data.指令.退出支线, undefined);
+    assert.equal(varsForGuard.stat_data.指令.设置支线完成, undefined);
 
-    // 2. runLogicFlow 拦截清空，绝不切入支线或篡改已完成伴星
+    // 2. runLogicFlow 拦截清空，绝不切入支线或篡改已完成支线
     const varsForFlow = { stat_data: JSON.parse(JSON.stringify(baseMain)) };
-    varsForFlow.stat_data.指令.开启伴星 = { character: '边缘行者联动', stepIdx: 0 };
-    varsForFlow.stat_data.指令.退出伴星 = { markCompleted: true };
-    varsForFlow.stat_data.指令.设置伴星完成 = { character: '吟霖', completed: true };
+    varsForFlow.stat_data.指令.开启支线 = { character: '边缘行者联动', stepIdx: 0 };
+    varsForFlow.stat_data.指令.退出支线 = { markCompleted: true };
+    varsForFlow.stat_data.指令.设置支线完成 = { character: '吟霖', completed: true };
     await runLogicFlow(varsForFlow, false, { isDisposed: () => false });
 
-    assert.equal(varsForFlow.stat_data.指令.开启伴星, undefined);
-    assert.equal(varsForFlow.stat_data.指令.退出伴星, undefined);
-    assert.equal(varsForFlow.stat_data.指令.设置伴星完成, undefined);
-    assert.equal(varsForFlow.stat_data.剧情.当前伴星, null);
-    assert.equal(varsForFlow.stat_data.剧情.已完成伴星['吟霖'], undefined);
+    assert.equal(varsForFlow.stat_data.指令.开启支线, undefined);
+    assert.equal(varsForFlow.stat_data.指令.退出支线, undefined);
+    assert.equal(varsForFlow.stat_data.指令.设置支线完成, undefined);
+    assert.equal(varsForFlow.stat_data.剧情.当前支线, null);
+    assert.equal(varsForFlow.stat_data.剧情.已完成支线['吟霖'], undefined);
     assert.equal(varsForFlow.stat_data.剧情.是否为后日谈, false);
     assert.equal(varsForFlow.stat_data._storyState.majorVerIdx, baseMain._storyState.majorVerIdx);
     assert.equal(varsForFlow.stat_data._storyState.partIdx, 1);
@@ -603,14 +603,14 @@ test('P1-1 / P1-3 / 端到端闭环：指令清空无残留、字符串布尔与
 
     // 1. 主线禁止与未解锁禁止
     const blocked1 = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/开启伴星","value":{"character":"吟霖","stepIdx":0}},{"op":"replace","path":"/指令/跳转版本","value":"v1.0 Part 4"}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/开启支线","value":{"character":"吟霖","stepIdx":0}},{"op":"replace","path":"/指令/跳转版本","value":"v1.0 Part 4"}]</JSONPatch></UpdateVariable>',
       main10
     );
     assert.equal(blocked1.ops.length, 0);
     assert.equal(blocked1.dropped.length, 2);
 
     const blocked2 = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启伴星","value":{"character":"边缘行者联动"}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启支线","value":{"character":"边缘行者联动"}}]</JSONPatch></UpdateVariable>',
       epi10
     );
     assert.equal(blocked2.ops.length, 0);
@@ -618,73 +618,73 @@ test('P1-1 / P1-3 / 端到端闭环：指令清空无残留、字符串布尔与
 
     // 2. 端到端开启 -> 清空残留验证 -> 字符串布尔暂离("false") -> 再开启 -> 标完成 -> 取消完成("0")
     const enterRes = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/开启伴星","value":{"character":"边缘行者联动","stepIdx":0}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/开启支线","value":{"character":"边缘行者联动","stepIdx":0}}]</JSONPatch></UpdateVariable>',
       epi33
     );
     const verifiedEnter = validateCommandOpsBeforeApply(enterRes.ops, epi33);
     const calcEnter = calculateStoryLogic(schema.parse(applyPatchOpsForTest(epi33, verifiedEnter)));
-    assert.equal(calcEnter.剧情.当前伴星, '边缘行者联动');
+    assert.equal(calcEnter.剧情.当前支线, '边缘行者联动');
     assert.equal(calcEnter.剧情.剧情权重, 3308);
-    assert.equal(calcEnter.指令.开启伴星, undefined, 'calculateStoryLogic 执行后必须彻底清空开启伴星');
-    assert.equal(calcEnter.指令.退出伴星, undefined);
-    assert.equal(calcEnter.指令.设置伴星完成, undefined);
+    assert.equal(calcEnter.指令.开启支线, undefined, 'calculateStoryLogic 执行后必须彻底清空开启支线');
+    assert.equal(calcEnter.指令.退出支线, undefined);
+    assert.equal(calcEnter.指令.设置支线完成, undefined);
 
     // P1-1: 字符串布尔 "false" 暂离不标记完成
     const tempLeave = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出伴星","value":{"markCompleted":"false"}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出支线","value":{"markCompleted":"false"}}]</JSONPatch></UpdateVariable>',
       calcEnter
     );
     assert.deepEqual(tempLeave.ops[0].value, { markCompleted: false });
     const calcTempLeave = calculateStoryLogic(schema.parse(applyPatchOpsForTest(calcEnter, tempLeave.ops)));
-    assert.equal(calcTempLeave.剧情.当前伴星, null);
-    assert.equal(calcTempLeave.剧情.已完成伴星['边缘行者联动'], undefined);
-    assert.equal(calcTempLeave.指令.退出伴星, undefined);
+    assert.equal(calcTempLeave.剧情.当前支线, null);
+    assert.equal(calcTempLeave.剧情.已完成支线['边缘行者联动'], undefined);
+    assert.equal(calcTempLeave.指令.退出支线, undefined);
 
-    // P1-1: 字符串布尔 退出伴星: "false" 归 null 且不报错；是否为后日谈: "false" 阻断开启支线
+    // P1-1: 字符串布尔 退出支线: "false" 归 null 且不报错；是否为后日谈: "false" 阻断开启支线
     const exitFalse = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出伴星","value":"false"}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出支线","value":"false"}]</JSONPatch></UpdateVariable>',
       calcTempLeave
     );
     assert.equal(exitFalse.ops[0].value, null);
 
     const strFalsePsState = {
-      剧情: { 剧情显示: 'v1.0 Part 2: 但觉今州胜旧州 (中)', 是否为后日谈: 'false', 当前伴星: null, 已完成伴星: {} },
+      剧情: { 剧情显示: 'v1.0 Part 2: 但觉今州胜旧州 (中)', 是否为后日谈: 'false', 当前支线: null, 已完成支线: {} },
     };
     const blockedStrPs = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启伴星","value":{"character":"吟霖"}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启支线","value":{"character":"吟霖"}}]</JSONPatch></UpdateVariable>',
       strFalsePsState
     );
     assert.equal(blockedStrPs.ops.length, 0);
     assert.match(buildSystemInternalStateBlock(strFalsePsState), /"是否为后日谈": false/);
 
-    // P1-1: 设置伴星完成 completed: true -> completed: "0" 取消完成
+    // P1-1: 设置支线完成 completed: true -> completed: "0" 取消完成
     const markOn = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/设置伴星完成","value":{"character":"吟霖","completed":true}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/设置支线完成","value":{"character":"吟霖","completed":true}}]</JSONPatch></UpdateVariable>',
       calcTempLeave
     );
     const calcMarkOn = calculateStoryLogic(schema.parse(applyPatchOpsForTest(calcTempLeave, markOn.ops)));
-    assert.equal(calcMarkOn.剧情.已完成伴星['吟霖'], true);
-    assert.equal(calcMarkOn.指令.设置伴星完成, undefined);
+    assert.equal(calcMarkOn.剧情.已完成支线['吟霖'], true);
+    assert.equal(calcMarkOn.指令.设置支线完成, undefined);
 
     const markOff = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/设置伴星完成","value":{"character":"吟霖","completed":"0"}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/设置支线完成","value":{"character":"吟霖","completed":"0"}}]</JSONPatch></UpdateVariable>',
       calcMarkOn
     );
     assert.deepEqual(markOff.ops[0].value, { character: '吟霖', completed: false });
     const calcMarkOff = calculateStoryLogic(schema.parse(applyPatchOpsForTest(calcMarkOn, markOff.ops)));
-    assert.equal(calcMarkOff.剧情.已完成伴星['吟霖'], false);
+    assert.equal(calcMarkOff.剧情.已完成支线['吟霖'], false);
 
     // P1-3: 同批互斥拦截 + 夹带无效 copy op 不误放行 + 合法组合放行
     const conflict1 = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出伴星","value":{"markCompleted":true}},{"op":"replace","path":"/指令/修改后日谈模式为","value":false}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出支线","value":{"markCompleted":true}},{"op":"replace","path":"/指令/修改后日谈模式为","value":false}]</JSONPatch></UpdateVariable>',
       calcEnter
     );
     assert.equal(conflict1.ops.length, 1);
-    assert.equal(conflict1.ops[0].path, '/指令/退出伴星');
+    assert.equal(conflict1.ops[0].path, '/指令/退出支线');
     assert.match(conflict1.dropped[0], /支线任务进行中无法切换后日谈模式|同批指令冲突/);
     assert.throws(
       () => validateCommandOpsBeforeApply(
-        [{ op: 'add', path: '/指令/退出伴星', value: { markCompleted: true } }, { op: 'replace', path: '/指令/修改后日谈模式为', value: false }],
+        [{ op: 'add', path: '/指令/退出支线', value: { markCompleted: true } }, { op: 'replace', path: '/指令/修改后日谈模式为', value: false }],
         calcEnter
       ),
       /支线任务进行中无法切换后日谈模式|同批指令冲突/
@@ -705,14 +705,14 @@ test('P1-1 / P1-3 / 端到端闭环：指令清空无残留、字符串布尔与
     );
 
     const conflict2 = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出伴星","value":{"markCompleted":true}},{"op":"replace","path":"/指令/跳转版本","value":"v3.4 Part 4"}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/退出支线","value":{"markCompleted":true}},{"op":"replace","path":"/指令/跳转版本","value":"v3.4 Part 4"}]</JSONPatch></UpdateVariable>',
       calcEnter
     );
     assert.equal(conflict2.ops.length, 1);
     assert.match(conflict2.dropped[0], /同批指令冲突/);
 
     const conflict3 = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启伴星","value":{"character":"吟霖"}},{"op":"add","path":"/指令/退出伴星","value":{"markCompleted":false}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"add","path":"/指令/开启支线","value":{"character":"吟霖"}},{"op":"add","path":"/指令/退出支线","value":{"markCompleted":false}}]</JSONPatch></UpdateVariable>',
       epi33
     );
     assert.equal(conflict3.ops.length, 1);
@@ -726,9 +726,9 @@ test('P1-1 / P1-3 / 端到端闭环：指令清空无残留、字符串布尔与
     assert.equal(dirtyCopyBatch.ops.length, 0);
     assert.equal(dirtyCopyBatch.dropped.length, 2);
 
-    // 合法组合：主线 跳转版本 + 修改后日谈模式为；以及 跳转版本 + 独立指令 设置伴星完成
+    // 合法组合：主线 跳转版本 + 修改后日谈模式为；以及 跳转版本 + 独立指令 设置支线完成
     const legalPair = extractAndInspectPatch(
-      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/跳转版本","value":"v3.4 Part 4"},{"op":"replace","path":"/指令/修改后日谈模式为","value":false},{"op":"add","path":"/指令/设置伴星完成","value":{"character":"吟霖","completed":true}}]</JSONPatch></UpdateVariable>',
+      '<UpdateVariable><JSONPatch>[{"op":"replace","path":"/指令/跳转版本","value":"v3.4 Part 4"},{"op":"replace","path":"/指令/修改后日谈模式为","value":false},{"op":"add","path":"/指令/设置支线完成","value":{"character":"吟霖","completed":true}}]</JSONPatch></UpdateVariable>',
       calcEnter
     );
     assert.equal(legalPair.ops.length, 3);
@@ -747,7 +747,7 @@ test('UI 边界：自选章节徽章、空操作栏隐藏、持久化错误盒�
       { key: 'v3.4 P1', version: '3.4', part: 1, title: '边缘幻梦 (上)', isCompanion: true, companionCharacter: '边缘行者联动', companionDisplayName: '边缘行者联动 · 边缘幻梦' },
     ];
     const stat = createV2State('3.4', 1, true);
-    stat.剧情.已完成伴星 = { 边缘行者联动: true };
+    stat.剧情.已完成支线 = { 边缘行者联动: true };
     const html = buildChaptersSheetBodyHtml(catalog, ['v3.4 P1'], stat);
     assert.match(html, /主线章节/);
     assert.match(html, /支线任务/);
@@ -766,7 +766,7 @@ test('UI 边界：自选章节徽章、空操作栏隐藏、持久化错误盒�
     const errHtml = buildPatchHtml(
       {
         id: 'ora_err',
-        patch: { found: true, doubleBlock: false, ops: [{ op: 'add', path: '/指令/开启伴星', value: { character: '吟霖', stepIdx: 0 } }], dropped: [], applied: false },
+        patch: { found: true, doubleBlock: false, ops: [{ op: 'add', path: '/指令/开启支线', value: { character: '吟霖', stepIdx: 0 } }], dropped: [], applied: false },
       },
       { patchError: '无法应用：<script>alert(1)</script>' }
     );
@@ -776,7 +776,7 @@ test('UI 边界：自选章节徽章、空操作栏隐藏、持久化错误盒�
     const appliedHtml = buildPatchHtml(
       {
         id: 'ora_done',
-        patch: { found: true, doubleBlock: false, ops: [{ op: 'add', path: '/指令/开启伴星', value: { character: '吟霖', stepIdx: 0 } }], dropped: [], applied: true },
+        patch: { found: true, doubleBlock: false, ops: [{ op: 'add', path: '/指令/开启支线', value: { character: '吟霖', stepIdx: 0 } }], dropped: [], applied: true },
       },
       { patchError: '旧错误不应再显示' }
     );
@@ -789,14 +789,14 @@ test('UI 边界：自选章节徽章、空操作栏隐藏、持久化错误盒�
         found: true,
         doubleBlock: false,
         ops: [
-          { op: 'add', path: '/指令/开启伴星', value: null },
-          { op: 'add', path: '/指令/开启伴星', value: '吟霖' },
-          { op: 'add', path: '/指令/开启伴星', value: { character: '', stepIdx: null } },
-          { op: 'add', path: '/指令/开启伴星', value: { character: '吟霖', stepIdx: 1 } },
-          { op: 'add', path: '/指令/退出伴星', value: null },
-          { op: 'add', path: '/指令/退出伴星', value: { markCompleted: 'false' } },
-          { op: 'add', path: '/指令/设置伴星完成', value: null },
-          { op: 'add', path: '/指令/设置伴星完成', value: { character: '', completed: 'false' } },
+          { op: 'add', path: '/指令/开启支线', value: null },
+          { op: 'add', path: '/指令/开启支线', value: '吟霖' },
+          { op: 'add', path: '/指令/开启支线', value: { character: '', stepIdx: null } },
+          { op: 'add', path: '/指令/开启支线', value: { character: '吟霖', stepIdx: 1 } },
+          { op: 'add', path: '/指令/退出支线', value: null },
+          { op: 'add', path: '/指令/退出支线', value: { markCompleted: 'false' } },
+          { op: 'add', path: '/指令/设置支线完成', value: null },
+          { op: 'add', path: '/指令/设置支线完成', value: { character: '', completed: 'false' } },
         ],
         dropped: [],
         applied: false,
@@ -872,18 +872,18 @@ test('P0-3-R2：applyOracleJsonPatch 真实宿主 parseMessage/replaceMvuData �
       },
     };
 
-    // 1. 神谕应用：开启伴星 + NPC漂泊者 + 身份与额外设定（作用域内不被 VARIABLE_UPDATE_ENDED 删除/回滚）
+    // 1. 神谕应用：开启支线 + NPC漂泊者 + 身份与额外设定（作用域内不被 VARIABLE_UPDATE_ENDED 删除/回滚）
     const patch1 = [
-      { op: 'add', path: '/指令/开启伴星', value: { character: '边缘行者联动', stepIdx: 0 } },
+      { op: 'add', path: '/指令/开启支线', value: { character: '边缘行者联动', stepIdx: 0 } },
       { op: 'replace', path: '/世界/NPC漂泊者/是否存在', value: true },
       { op: 'replace', path: '/玩家/身份与额外设定', value: '漂泊者新设定' },
     ];
     const res1 = await applyOracleJsonPatch(patch1, '开启支线并更新设定', 'ora_r2_1');
     assert.equal(res1.applied, 3);
     assert.equal(res1.unchanged, false);
-    assert.equal(storedMvu.stat_data.剧情.当前伴星, '边缘行者联动');
+    assert.equal(storedMvu.stat_data.剧情.当前支线, '边缘行者联动');
     assert.equal(storedMvu.stat_data.剧情.是否为后日谈, false);
-    assert.equal(storedMvu.stat_data.指令.开启伴星, undefined);
+    assert.equal(storedMvu.stat_data.指令.开启支线, undefined);
     assert.equal(storedMvu.stat_data.世界.NPC漂泊者.是否存在, true);
     assert.equal(storedMvu.stat_data.玩家.身份与额外设定, '漂泊者新设定');
     assert.equal(isOracleMvuPatchActive(), false);
@@ -897,7 +897,7 @@ test('P0-3-R2：applyOracleJsonPatch 真实宿主 parseMessage/replaceMvuData �
       'ora_r2_2'
     );
     assert.equal(res2.applied, 1);
-    assert.equal(storedMvu.stat_data.剧情.当前伴星, null);
+    assert.equal(storedMvu.stat_data.剧情.当前支线, null);
     assert.match(storedMvu.stat_data.剧情.剧情显示, /^v3\.4 Part 5: 我们选择天空 \(下\)/);
     assert.equal(isOracleMvuPatchActive(), false);
     assert.ok(emittedEvents.includes('mvu:variable_update_ended'));
@@ -905,16 +905,16 @@ test('P0-3-R2：applyOracleJsonPatch 真实宿主 parseMessage/replaceMvuData �
     // 3. 紧接着常规主线正文 AI 回复（无 beginOracleMvuPatch）触发 VARIABLE_UPDATE_ENDED 仍 100% 拦截清空
     const oldMainVars = JSON.parse(JSON.stringify(storedMvu));
     const aiReplyVars = JSON.parse(JSON.stringify(storedMvu));
-    aiReplyVars.stat_data.指令.开启伴星 = { character: '吟霖', stepIdx: 0 };
-    aiReplyVars.stat_data.指令.退出伴星 = { markCompleted: true };
-    aiReplyVars.stat_data.指令.设置伴星完成 = { character: '吟霖', completed: true };
+    aiReplyVars.stat_data.指令.开启支线 = { character: '吟霖', stepIdx: 0 };
+    aiReplyVars.stat_data.指令.退出支线 = { markCompleted: true };
+    aiReplyVars.stat_data.指令.设置支线完成 = { character: '吟霖', completed: true };
     await simulatePlotVariableUpdateEnded(aiReplyVars, oldMainVars);
 
-    assert.equal(aiReplyVars.stat_data.指令.开启伴星, undefined);
-    assert.equal(aiReplyVars.stat_data.指令.退出伴星, undefined);
-    assert.equal(aiReplyVars.stat_data.指令.设置伴星完成, undefined);
-    assert.equal(aiReplyVars.stat_data.剧情.当前伴星, null);
-    assert.equal(aiReplyVars.stat_data.剧情.已完成伴星['吟霖'], undefined);
+    assert.equal(aiReplyVars.stat_data.指令.开启支线, undefined);
+    assert.equal(aiReplyVars.stat_data.指令.退出支线, undefined);
+    assert.equal(aiReplyVars.stat_data.指令.设置支线完成, undefined);
+    assert.equal(aiReplyVars.stat_data.剧情.当前支线, null);
+    assert.equal(aiReplyVars.stat_data.剧情.已完成支线['吟霖'], undefined);
     assert.match(aiReplyVars.stat_data.剧情.剧情显示, /^v3\.4 Part 5: 我们选择天空 \(下\)/);
 
     // 4. 校验嵌套令牌计数清理行为

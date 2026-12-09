@@ -1,6 +1,6 @@
 /**
  * @file companion-init.js
- * @description 开局伴星记忆初始化工具：解析参考版本、计算已完成伴星并注入 [initvar] / <initvar> YAML
+ * @description 开局支线记忆初始化工具：解析参考版本、计算已完成支线并注入 [initvar] / <initvar> YAML
  */
 
 import {
@@ -36,7 +36,7 @@ export function getActiveStoryMap() {
 }
 
 /**
- * 读取当前伴星列表（优先 WuWaShared.COMPANION_MAP，回退 BUILTIN_COMPANIONS）
+ * 读取当前支线列表（优先 WuWaShared.COMPANION_MAP，回退 BUILTIN_COMPANIONS）
  * @returns {Array<{ character: string, sourceVer: string }>}
  */
 export function getActiveCompanionList() {
@@ -85,14 +85,23 @@ export function resolvePresetTargetVersion(anchorVer, storyMap) {
 }
 
 /**
- * 将已完成伴星对象序列化为单行 YAML Flow Mapping
+ * 将已完成支线对象序列化为标准 YAML（空对象返回 '{}'，非空返回按子级缩进排列的多行块级映射）
  * @param {Record<string, boolean>} completedMap
+ * @param {string} [entryIndent='    ']
  * @returns {string}
  */
-export function formatCompanionMapYaml(completedMap) {
+export function formatCompanionMapYaml(completedMap, entryIndent = '    ') {
   const entries = Object.entries(completedMap || {}).filter(([, val]) => Boolean(val));
   if (entries.length === 0) return '{}';
-  return '{ ' + entries.map(([k]) => `${JSON.stringify(k)}: true`).join(', ') + ' }';
+  return entries.map(([k]) => `${entryIndent}${formatYamlKey(k)}: true`).join('\n');
+}
+
+function formatYamlKey(key) {
+  const s = String(key ?? '').trim();
+  if (!s || /[:#\r\n"'[\]{},&*?|>!%@`]/.test(s) || /^\s|\s$/.test(s)) {
+    return JSON.stringify(s);
+  }
+  return s;
 }
 
 function getIndentWidth(line) {
@@ -101,10 +110,27 @@ function getIndentWidth(line) {
 }
 
 /**
- * 在指定顶级 YAML 区块内就地更新或追加标量/流式字段（保留原换行符与无关注释/键）
+ * 构建单个 YAML 字段的一行或多行（支持标量值或块级映射子行数组，自动按父级缩进再缩进两格）
+ * @param {string} childIndent
+ * @param {string} key
+ * @param {string | string[]} val
+ * @returns {string[]}
+ */
+function buildYamlFieldLines(childIndent, key, val) {
+  if (Array.isArray(val)) {
+    if (val.length === 0) return [`${childIndent}${key}: {}`];
+    const nestedIndent = `${childIndent}  `;
+    return [`${childIndent}${key}:`, ...val.map((line) => `${nestedIndent}${line}`)];
+  }
+  return [`${childIndent}${key}: ${val}`];
+}
+
+/**
+ * 在指定顶级 YAML 区块内就地更新或追加标量或块级映射字段（保留原换行符与无关注释/键）
+ * 支持为每个字段传入旧键别名列表，若存在旧键则就地迁移为新键并清理重复项（含多行子项）
  * @param {string} yamlText
  * @param {string} sectionName
- * @param {Array<[string, string]>} fieldPairs
+ * @param {Array<[string, string | string[], string[]?]>} fieldPairs
  * @returns {string}
  */
 export function upsertYamlSectionFields(yamlText, sectionName, fieldPairs) {
@@ -120,7 +146,7 @@ export function upsertYamlSectionFields(yamlText, sectionName, fieldPairs) {
     const appended = [
       ...lines,
       `${sectionName}:`,
-      ...fieldPairs.map(([k, val]) => `  ${k}: ${val}`),
+      ...fieldPairs.flatMap(([k, val]) => buildYamlFieldLines('  ', k, val)),
     ];
     return appended.join(eol);
   }
@@ -145,41 +171,50 @@ export function upsertYamlSectionFields(yamlText, sectionName, fieldPairs) {
   }
   const childIndentLen = childIndent.length;
 
-  for (const [key, val] of fieldPairs) {
-    let foundIdx = -1;
+  for (const [key, val, legacyKeys] of fieldPairs) {
+    const fieldLines = buildYamlFieldLines(childIndent, key, val);
+    const aliasSet = new Set(Array.isArray(legacyKeys) ? legacyKeys.filter(Boolean) : []);
+    const matches = [];
     for (let i = secIdx + 1; i < secEnd; i++) {
       const cur = lines[i];
       if (!cur.trim() || cur.trim().startsWith('#')) continue;
       if (getIndentWidth(cur) !== childIndentLen) continue;
       const keyMatch = cur.trimStart().match(/^([^\s:#]+)\s*:(.*)$/);
-      if (keyMatch && keyMatch[1] === key) {
-        foundIdx = i;
-        break;
-      }
-    }
-
-    if (foundIdx !== -1) {
-      lines[foundIdx] = `${childIndent}${key}: ${val}`;
-      // 若旧值是无同行内容的块级映射/列表，清除其下方更深缩进的子行
-      let rmEnd = foundIdx + 1;
+      if (!keyMatch) continue;
+      const matchedName = keyMatch[1];
+      if (matchedName !== key && !aliasSet.has(matchedName)) continue;
+      // 若旧值是无同行内容的块级映射/列表，先计算其下方更深缩进的子行范围
+      let rmEnd = i + 1;
       while (rmEnd < secEnd) {
         const nextLine = lines[rmEnd];
         if (!nextLine.trim() || nextLine.trim().startsWith('#')) break;
         if (getIndentWidth(nextLine) > childIndentLen) rmEnd++;
         else break;
       }
-      if (rmEnd > foundIdx + 1) {
-        const removed = rmEnd - (foundIdx + 1);
-        lines.splice(foundIdx + 1, removed);
-        secEnd -= removed;
+      matches.push({ idx: i, end: rmEnd, isPrimary: matchedName === key });
+      i = rmEnd - 1;
+    }
+
+    if (matches.length > 0) {
+      const keepTarget = matches.find((m) => m.isPrimary) || matches[0];
+      for (let k = matches.length - 1; k >= 0; k--) {
+        const m = matches[k];
+        const oldCount = m.end - m.idx;
+        if (m === keepTarget) {
+          lines.splice(m.idx, oldCount, ...fieldLines);
+          secEnd += fieldLines.length - oldCount;
+        } else {
+          lines.splice(m.idx, oldCount);
+          secEnd -= oldCount;
+        }
       }
     } else {
       let insertAt = secIdx + 1;
       for (let i = secIdx + 1; i < secEnd; i++) {
         if (lines[i].trim()) insertAt = i + 1;
       }
-      lines.splice(insertAt, 0, `${childIndent}${key}: ${val}`);
-      secEnd++;
+      lines.splice(insertAt, 0, ...fieldLines);
+      secEnd += fieldLines.length;
     }
   }
 
@@ -187,7 +222,7 @@ export function upsertYamlSectionFields(yamlText, sectionName, fieldPairs) {
 }
 
 /**
- * 向 [initvar] / <initvar> YAML 文本写入伴星完成映射与 v3 状态标记
+ * 向 [initvar] / <initvar> YAML 文本写入支线完成映射与 v4 状态标记（标准块级 YAML）
  * @param {string} yamlText
  * @param {{ completedMap: Record<string, boolean>, autoUnlock: boolean }} opts
  * @returns {string}
@@ -200,15 +235,18 @@ export function injectCompanionFieldsIntoYaml(yamlText, { completedMap, autoUnlo
     ['_companionMigrated', 'true'],
     ['_sideQuestMigrated', 'true'],
   ]);
+  const completedEntries = Object.entries(completedMap || {})
+    .filter(([, val]) => Boolean(val))
+    .map(([k]) => `${formatYamlKey(k)}: true`);
   out = upsertYamlSectionFields(out, '剧情', [
-    ['已完成伴星', formatCompanionMapYaml(completedMap)],
-    ['当前伴星', 'null'],
+    ['已完成支线', completedEntries.length > 0 ? completedEntries : '{}', ['已完成伴星']],
+    ['当前支线', 'null', ['当前伴星']],
   ]);
   return out;
 }
 
 /**
- * 在预设开场白文本拉取后、写入聊天消息前，原地注入 <initvar> 伴星字段
+ * 在预设开场白文本拉取后、写入聊天消息前，原地注入 <initvar> 支线字段
  * @param {string} rawText
  * @param {boolean} autoUnlock
  * @returns {string}

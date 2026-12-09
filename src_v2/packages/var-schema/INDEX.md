@@ -18,11 +18,12 @@
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/primitives.js` (100L) | MVU V2 变量结构基础类型转换与边界钳制原语 | `coerceClampedInt:16, coerceSmartBoolean:30, coerceSmartNullableBoolean:46, createSchemaPrimitives:67` | shared:contracts/economy-constants |
-| `core/schema-builder.js` (205L) | MVU V2 二级分类变量结构 Zod Schema 纯装配器（世界 … | `buildWuwaMvuSchema:15` | shared:migration/v1-to-v2,contracts/economy-constants |
+| `core/schema-builder.js` (204L) | MVU V2 二级分类变量结构 Zod Schema 纯装配器（世界 … | `buildWuwaMvuSchema:16` | shared:migration/v1-to-v2,contracts/companion,contracts/economy-constants |
 | `core/sub-schemas.js` (147L) | MVU V2 子域 Zod Schema（性爱状态 / 私密资料 / … | `createSubSchemas:13` | — |
 | `index.js` (167L) | `var-schema`（变量结构）V2 主入口：多源 CDN 回退拉… | `resolveZodInstance:22, publishVarStructLoadedFlag:30, runOnDomReady:49, notifyLoadError:61, importWithTimeout:70, loadMvuZodWithFallback:82, bootVarSchema:105` | shared:contracts/registry,bridge/host · gk:WUWA_VARSTRUCT_LOADED |
 
 ### 关联单测
 - `src_v2/tests/oracle-sidequest-adapt.test.mjs` (942L)
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
+- `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
 <!-- AUTO-GEN:END -->

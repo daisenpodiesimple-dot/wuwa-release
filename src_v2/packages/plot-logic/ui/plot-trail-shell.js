@@ -74,7 +74,7 @@ function makeActionCtx() {
     onStateUpdated: (stat, commandObj) => {
       if (stat) uiState.statData = stat;
       if (!uiState.shell?.isConnected) return;
-      const follow = shouldSyncFocusCommand(commandObj) && (uiState.page === 'chapter' || (Boolean(commandObj?.开启伴星) && uiState.view === 'companions'));
+      const follow = shouldSyncFocusCommand(commandObj) && (uiState.page === 'chapter' || (Boolean(commandObj?.开启支线 || commandObj?.开启伴星) && uiState.view === 'companions'));
       if (follow) locateCurrentFocus(uiState, true, { isReducedMotion, renderActiveStageAndPage, announce });
       else renderActiveStageAndPage();
     },

@@ -3,7 +3,7 @@
  * @description 漂泊行迹快照派生、焦点同步判定与轻量标量/集合签名指纹
  */
 
-import { getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import { getCompanionStatusList, getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { toSmartBool } from '../../../shared/utils/common.js';
 import { computeNextStoryStep, getCompanionMap, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
 import { getCurrentDepth } from '../core/host-env.js';
@@ -45,7 +45,7 @@ export function rebuildSnapshot(uiState, statInput) {
   const rows = buildMainlineRows(storyMap, roverVariant);
   const activeInfo = buildActiveInfo(stat, storyMap, companionMap, rows);
   const curVer = activeInfo.activeMainRow?.version || '1.0';
-  const completedMap = stat?.剧情?.已完成伴星 || {};
+  const completedMap = getCompletedSideQuestsMap(stat);
   const effectiveMainPS = Boolean(
     activeInfo.activeCompanion ? activeInfo.activeCompanion.returnMain?.isPostScript : activeInfo.isPostScript
   );
@@ -60,7 +60,8 @@ export function rebuildSnapshot(uiState, statInput) {
 export function shouldSyncFocusCommand(commandObj) {
   if (!commandObj || typeof commandObj !== 'object') return false;
   return Boolean(
-    commandObj.推进剧情 || commandObj.开启伴星 || commandObj.退出伴星 ||
+    commandObj.推进剧情 || commandObj.开启支线 || commandObj.退出支线 ||
+    commandObj.开启伴星 || commandObj.退出伴星 ||
     commandObj.跳转版本_选项 || commandObj.跳转版本 || commandObj.重置状态
   );
 }

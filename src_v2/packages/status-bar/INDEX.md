@@ -53,7 +53,7 @@
 | `core/mvu-service.js` (172L) | MVU V2 统一读写桥接（复用 … | `applyMvuEdit:147, getData:49, getEditData:99` (+5) | sh:mvu-keys |
 | `core/nav-chrome.js` (110L) | 状态栏主题同步、导航分段滑块与页签… | `activateTabPage:79, applyThemeClass:42, collapseCard:97` (+7) | sh:dom |
 | `core/options-parser.js` (130L) | 行动界面楼层原文读取与 <sele… | `cleanInputText:124, escapeRegex:53, getOptionsSourceText:64` (+1) | — |
-| `core/plot-entry.js` (166L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:155, getPlotTrailEntrySummary:84, resolveCompanionCatalog:42` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
+| `core/plot-entry.js` (171L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:160, getPlotTrailEntrySummary:89, resolveCompanionCatalog:47` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
 | `core/portrait-custom-db.js` (140L) | IndexedDB 自定义立绘（c… | `deleteCustomPortraitWithDb:93, getCustomPortraitArrayWithDb:29, loadAllCustomPortraitsWithDb:109` (+2) | — |
 | `core/portrait-db.js` (263L) | 立绘 IndexedDB (por… | `abortAllPortraitCaching:79, cacheAllPortraits:233, clearPortraitCache:182` (+10) | sh:host(+1) |
 | `core/portrait-pool-edges.js` (286L) | 立绘候选池匹配/轮切与 Blob … | `bindPortraitResize:285, calcPortraitEdges:20, clearLayerFadeVars:20` (+17) | sh:host |
@@ -77,7 +77,7 @@
 | `ui/tab-chars-gestures.js` (80L) | 角色页横向滑动切角、导航条拖拽/滚… | `bindCharNavDrag:54, bindCharSwipe:18, q:79` (+1) | sh:dom(+1) |
 | `ui/tab-chars.js` (322L) | 角色页（page-chars）双子… | `disposeCharsTab:78, hasPrivateModule:90, isBondChar:21` (+8) | sh:dom(+1)·act:switch-char-subtab:263(+4) |
 | `ui/tab-opt-settings.js` (287L) | 行动页（page-opt）安全渲染… | `cacheAllPortraitsBtn:239, changePortraitFitMode:256, onOverlayOpacityChange:283` (+18) | — |
-| `ui/tab-story.js` (219L) | 剧情页（page-story）渲染 | `renderStoryTab:123` | sh:dom·act:edit-trigger:67(+13) |
+| `ui/tab-story.js` (221L) | 剧情页（page-story）渲染 | `renderStoryTab:124` | sh:companion(+1)·act:edit-trigger:68(+13) |
 | `ui/tab-user-story.js` (8L) | 状态页（page-user）与剧情… | `renderStoryTab:7, renderUserTab:6` | — |
 | `ui/tab-user.js` (176L) | 状态页（page-user）渲染 | `renderUserTab:88` | sh:dom(+2)·act:manage-player-record:60(+17) |
 
@@ -95,6 +95,6 @@
 
 ### 关联单测
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
-- `src_v2/tests/statusbar-plot-entry.test.mjs` (796L)
+- `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3189L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

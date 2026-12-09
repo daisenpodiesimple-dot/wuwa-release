@@ -3,7 +3,11 @@
  * @description 剧情控制台运行态状态树、并发校验、备份快照回滚与全量手动指令执行器
  */
 
-import { isCompanionCompleted, isSideQuestUnlocked } from '../../../shared/contracts/companion.js';
+import {
+  getCompletedSideQuestsMap,
+  isCompanionCompleted,
+  isSideQuestUnlocked,
+} from '../../../shared/contracts/companion.js';
 import {
   computeNextStoryStep,
   getCompanionMap,
@@ -86,7 +90,7 @@ export function computeStoryRevision(stat) {
     st.partIdx ?? 0,
     Boolean(st.isPostScript),
     st.activeCompanion ? [st.activeCompanion.character, st.activeCompanion.stepIdx] : null,
-    plot.已完成伴星 || {},
+    getCompletedSideQuestsMap(stat),
     plot.主线进度 || {},
     plot.章节终止条件 ?? null,
     plot.当前长期目标 ?? null,
@@ -96,7 +100,7 @@ export function computeStoryRevision(stat) {
 }
 
 /**
- * 执行手动剧情操作（推进 / 后日谈切换 / 跳转 / 开启或退出伴星 / 伴星完成标记 / 记录偏移 / 拒绝AI推进 / 撤销回滚）
+ * 执行手动剧情操作（推进 / 后日谈切换 / 跳转 / 开启或退出支线 / 支线完成标记 / 记录偏移 / 拒绝AI推进 / 撤销回滚）
  * @param {Record<string, any>} commandObj
  * @param {{ onUiUpdate?: (data: Record<string, any>) => void, isDisposed?: () => boolean, expectedRevision?: string }} [hooks]
  * @param {Record<string, any>} [request]
@@ -143,6 +147,10 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
     let clearsOffer = false;
     let preservedCommandBag = null;
 
+    const setSideDoneCmd = cmd.设置支线完成 || cmd.设置伴星完成;
+    const startSideCmd = cmd.开启支线 || cmd.开启伴星;
+    const exitSideCmd = cmd.退出支线 || cmd.退出伴星;
+
     if (cmd.重置状态 === true) {
       if (!stat._backupContext) {
         toast('warning', '没有可撤销的备份状态。');
@@ -164,14 +172,14 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         : `v${storyMap[baseState.majorVerIdx]?.version || baseState._anchorVer || '1.0'} P${(Number(baseState.partIdx) || 0) + 1}`;
       applyDivergenceRecord(stat, cmd.记录偏移, tag);
       actionLabel = '已记入本局剧情偏移';
-    } else if (cmd.设置伴星完成 && cmd.设置伴星完成.character && Object.keys(cmd).length === 1) {
+    } else if (setSideDoneCmd && setSideDoneCmd.character && Object.keys(cmd).length === 1) {
       preservedCommandBag = stat.指令 && typeof stat.指令 === 'object' ? cloneDeep(stat.指令) : null;
       stat.指令 = createCleanCommandBag();
-      const rawCh = String(cmd.设置伴星完成.character).trim();
+      const rawCh = String(setSideDoneCmd.character).trim();
       const resolved = findCompanionEntry(companionMap, rawCh);
       const ch = resolved?.character || rawCh;
-      stat.指令.设置伴星完成 = { ...cmd.设置伴星完成, character: ch };
-      actionLabel = cmd.设置伴星完成.completed ? `已标记完成「${ch}」支线` : `已取消「${ch}」支线完成标记`;
+      stat.指令.设置支线完成 = { ...setSideDoneCmd, character: ch };
+      actionLabel = setSideDoneCmd.completed ? `已标记完成「${ch}」支线` : `已取消「${ch}」支线完成标记`;
     } else {
       if (stat._trans_prompt) {
         toast('error', '当前处于过渡状态，请先发送消息或点击撤销按钮。');
@@ -180,8 +188,8 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
       stat._backupContext = createBackupContext(stat);
       let singleCmd = null;
 
-      if (cmd.开启伴星 && cmd.开启伴星.character) {
-        const rawCh = String(cmd.开启伴星.character).trim();
+      if (startSideCmd && startSideCmd.character) {
+        const rawCh = String(startSideCmd.character).trim();
         const comp = findCompanionEntry(companionMap, rawCh);
         if (!comp) throw new Error(`未找到「${rawCh}」支线条目。`);
         const effectiveMainPS = Boolean(
@@ -197,24 +205,24 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
           throw new Error(`需先完成 v${unlockVer} 主线进入后日谈后，才能开启「${comp.character}」支线。`);
         }
         const ch = comp.character;
-        const stepIdx = Math.max(0, Math.min(parseInt(cmd.开启伴星.stepIdx, 10) || 0, Math.max(0, comp.steps.length - 1)));
+        const stepIdx = Math.max(0, Math.min(parseInt(startSideCmd.stepIdx, 10) || 0, Math.max(0, comp.steps.length - 1)));
         const compTitle = getStoryDisplayString({ activeCompanion: { character: ch, sourceVer: comp.sourceVer, stepIdx } }, storyMap, companionMap);
         stat._trans_depth = floorBefore;
         stat._trans_prompt = buildCompanionEnterTransPrompt(oldTitle, compTitle, ch);
         if (!stat.剧情 || typeof stat.剧情 !== 'object') stat.剧情 = {};
         stat.剧情.章节终止条件 = TERM_COND_JUMP;
-        singleCmd = { 开启伴星: { ...cmd.开启伴星, character: ch, stepIdx } };
+        singleCmd = { 开启支线: { ...startSideCmd, character: ch, stepIdx } };
         actionLabel = `已开启「${ch}」支线`;
         clearsOffer = true;
-      } else if (cmd.退出伴星) {
+      } else if (exitSideCmd) {
         const ac = baseState.activeCompanion;
         if (!ac?.character) throw new Error('当前未处于支线任务中。');
         const rm = ac.returnMain || baseState;
         const retTitle = getStoryDisplayString(rm, storyMap, companionMap);
-        const markCompleted = Boolean(cmd.退出伴星?.markCompleted);
+        const markCompleted = Boolean(exitSideCmd?.markCompleted);
         stat._trans_depth = floorBefore;
         stat._trans_prompt = buildCompanionReturnTransPrompt(ac.character, retTitle, rm.progress, markCompleted);
-        singleCmd = { 退出伴星: cmd.退出伴星 };
+        singleCmd = { 退出支线: exitSideCmd };
         actionLabel = markCompleted ? `已完成「${ac.character}」支线并返回主线` : `已退出「${ac.character}」支线并返回主线`;
         clearsOffer = true;
       } else if (cmd.推进剧情 === true) {
@@ -222,7 +230,7 @@ export async function manualAction(commandObj, hooks = {}, request = {}) {
         const forceAdvance = Boolean(cmd.forceAdvance ?? cmd.强制推进 ?? hooks.forceAdvance ?? request.forceAdvance);
         const step = computeNextStoryStep(baseState, storyMap, companionMap, {
           skipPostScript: skipPS,
-          completedCompanions: stat.剧情?.已完成伴星,
+          completedCompanions: getCompletedSideQuestsMap(stat),
         });
         if (step.hitFinalEnd) {
           toast('warning', '已是最终版本后日谈，无法推进。');

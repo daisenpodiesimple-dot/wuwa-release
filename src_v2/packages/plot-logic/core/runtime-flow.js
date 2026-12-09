@@ -13,6 +13,7 @@ import {
   replaceMvuMessage,
 } from './host-env.js';
 import { isV1StatData, needsFullV1Migration, needsV1MigrationOrCleanup } from '../../../shared/migration/v1-to-v2.js';
+import { hasLegacyCompanionKeys } from '../../../shared/contracts/companion.js';
 import { isOracleMvuPatchActive } from '../../../shared/contracts/mvu-keys.js';
 import { calculateStoryLogic } from './story-calculator.js';
 import { stripUnauthorizedSideQuestCommands } from './mvu-guards.js';
@@ -155,7 +156,7 @@ export async function runHeartbeatTick(hooks = {}) {
       hooks.onUiUpdate?.(stat);
     }
 
-    if (needsV1MigrationOrCleanup(stat)) {
+    if (needsV1MigrationOrCleanup(stat) || hasLegacyCompanionKeys(stat)) {
       await runV1AutoMigration(hooks, { trigger: 'heartbeat' });
       return;
     }
@@ -165,7 +166,7 @@ export async function runHeartbeatTick(hooks = {}) {
     const st = stat._storyState || {};
     const expectedPS = st.activeCompanion ? false : Boolean(st.isPostScript);
     const psStale = Boolean(plot.是否为后日谈) !== expectedPS;
-    const companionStale = (plot.当前伴星 ?? null) !== (st.activeCompanion?.character ?? null);
+    const companionStale = (plot.当前支线 ?? null) !== (st.activeCompanion?.character ?? null);
     const schemaStale =
       (Number(st._schemaVer) || 2) < 4 ||
       st._companionMigrated !== true ||

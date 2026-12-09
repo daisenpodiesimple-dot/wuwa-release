@@ -3,6 +3,7 @@
  * @description 剧情页（page-story）渲染
  */
 
+import { getCurrentSideQuest } from '../../../shared/contracts/companion.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { byId } from '../core/dom-scope.js';
 import { getPlotTrailEntrySummary } from '../core/plot-entry.js';
@@ -195,7 +196,8 @@ export function renderStoryTab(sd) {
     })
     .join('');
 
-  const compRow = plot.当前伴星 ? `<div class="row"><span class="label">当前支线</span><span class="val hl">${escHtml(plot.当前伴星)}</span></div>` : '';
+  const curSide = getCurrentSideQuest(data);
+  const compRow = curSide ? `<div class="row"><span class="label">当前支线</span><span class="val hl">${escHtml(curSide)}</span></div>` : '';
   const page = byId('page-story');
   if (!page) return;
   page.innerHTML = `

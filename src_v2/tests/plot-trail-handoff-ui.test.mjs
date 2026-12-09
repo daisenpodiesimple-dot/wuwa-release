@@ -554,7 +554,7 @@ test('跳转闭环全链路：0楼拦截不开灯 / 跳转激活临时梗概 / �
       世界: { 当前时间: '新历624年', 当前地点: '云陵谷' },
       角色: {},
       剧情: {
-        是否为后日谈: false, 已完成伴星: {},
+        是否为后日谈: false, 已完成支线: {},
         主线进度: { 当前事件: '苏醒', 当前节点: '初遇', 下一节点: '进城', 已完成事件: '无', 已完成节点: '无' },
       },
       指令: {},
@@ -758,7 +758,7 @@ test('壳状态隔离：引导、简洁模式持久化、搜索输入框保活�
       玩家: { 性别: '女' },
       世界: { 当前时间: '新历624年', 当前地点: '今州城' },
       角色: {},
-      剧情: { 是否为后日谈: true, 已完成伴星: {}, 主线进度: {} },
+      剧情: { 是否为后日谈: true, 已完成支线: {}, 主线进度: {} },
       指令: {},
       _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: true, activeCompanion: null },
     },
@@ -850,7 +850,7 @@ test('P1-1 简洁模式展开保滚动、/ 键搜索、theme SVG 切换与重进
       玩家: { 性别: '女' },
       世界: { 当前时间: '新历624年', 当前地点: '七丘' },
       角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} },
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} },
       指令: {},
       _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 9, partIdx: 0, isPostScript: false, activeCompanion: null },
     },
@@ -1058,7 +1058,7 @@ test('Round 6 指令舱 (.trail-dock) 全状态映射、定位与进卷宗分离
   const mockMvu = {
     stat_data: {
       玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} }, 指令: {},
       _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
     },
   };
@@ -1091,7 +1091,7 @@ test('Round 6 指令舱 (.trail-dock) 全状态映射、定位与进卷宗分离
     assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, companionList: compList, activeInfo: { activeCompanion: { character: '吟霖', stepIdx: 1 } } }, 4).cta.label, '完成支线并返回');
     assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v10MidRow, isPostScript: false, nextStep: { isPostScript: false } } }, 4).cta.label, '推进下一幕 →');
     assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v13EndRow, isPostScript: false, nextStep: { isPostScript: true } } }, 4).cta.label, '进入后日谈 / 下一版 →');
-    const psModel = resolveCommandDockModel({ rows: allRows, statData: { 剧情: { 已完成伴星: {} } }, companionList: compList, activeInfo: { activeMainRow: v13EndRow, isPostScript: true, nextStep: { hitFinalEnd: false } } }, 4);
+    const psModel = resolveCommandDockModel({ rows: allRows, statData: { 剧情: { 已完成支线: {} } }, companionList: compList, activeInfo: { activeMainRow: v13EndRow, isPostScript: true, nextStep: { hitFinalEnd: false } } }, 4);
     assert.equal(psModel.cta.label, '前往下一版本 →');
     assert.ok(psModel.compHint?.label?.includes('支线'));
     assert.equal(resolveCommandDockModel({ rows: allRows, statData: {}, activeInfo: { activeMainRow: v38EndRow, isPostScript: true, nextStep: { hitFinalEnd: true } } }, 4).cta.action, 'open-companions');
@@ -1133,7 +1133,7 @@ test('Round 6 5 步交互式聚光灯引导：Step 1 保护存档、Step 2~4 真
   const mockMvu = {
     stat_data: {
       玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} }, 指令: {},
       _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
     },
   };
@@ -1216,7 +1216,7 @@ test('Round 7 专项回归：底栏信标金点、搜索键盘流、卷宗左右
   const mockMvu = {
     stat_data: {
       玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} }, 指令: {},
       _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
     },
   };
@@ -1363,7 +1363,7 @@ test('Round 8 专项回归：Bug #1 跨区零回弹 / 支线折叠与检索保�
   let mockMvu = {
     stat_data: {
       玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} }, 指令: {},
       _storyState: { _schemaVer: 4, _companionMigrated: true, _sideQuestMigrated: true, majorVerIdx: 4, partIdx: 0, isPostScript: false, activeCompanion: null },
     },
   };
@@ -1565,7 +1565,7 @@ test('Round 9 集成回归：简洁全部展开保滚 / 聚光灯四端底栏安
   const mockMvu = {
     stat_data: {
       玩家: { 性别: '女' }, 世界: { 当前时间: '新历624年', 当前地点: '今州城' }, 角色: {},
-      剧情: { 是否为后日谈: false, 已完成伴星: {}, 主线进度: {} }, 指令: {},
+      剧情: { 是否为后日谈: false, 已完成支线: {}, 主线进度: {} }, 指令: {},
       _storyState: { _schemaVer: 4, _companionMigrated: true, _sideQuestMigrated: true, majorVerIdx: 3, partIdx: 2, isPostScript: false, activeCompanion: null },
     },
   };

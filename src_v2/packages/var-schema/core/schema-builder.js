@@ -4,6 +4,7 @@
  */
 
 import { migrateV1ToV2, needsFullV1Migration } from '../../../shared/migration/v1-to-v2.js';
+import { migrateLegacyCompanionKeys } from '../../../shared/contracts/companion.js';
 import { DEFAULT_SHELL_CREDITS } from '../../../shared/contracts/economy-constants.js';
 import { createSchemaPrimitives } from './primitives.js';
 import { createSubSchemas } from './sub-schemas.js';
@@ -51,13 +52,13 @@ export function buildWuwaMvuSchema(z) {
           .prefault(null),
         修改后日谈模式为: smartBoolean.nullable().prefault(null),
         重置高潮计数_角色名: z.string().nullable().describe('输入角色名或"主角"').prefault(null),
-        开启伴星: createLooseObject({
+        开启支线: createLooseObject({
           character: z.string(),
           stepIdx: z.coerce.number().optional(),
         })
           .nullable()
           .optional(),
-        退出伴星: z
+        退出支线: z
           .preprocess(
             (val) => {
               if (val === true) return { markCompleted: false };
@@ -71,7 +72,7 @@ export function buildWuwaMvuSchema(z) {
             },
             createLooseObject({ markCompleted: smartBoolean.nullable().optional() }).nullable().optional()
           ),
-        设置伴星完成: createLooseObject({
+        设置支线完成: createLooseObject({
           character: z.string(),
           completed: smartBoolean,
         })
@@ -138,16 +139,16 @@ export function buildWuwaMvuSchema(z) {
         剧情显示: z.string().readonly().prefault('初始化中...'),
         剧情权重: z.number().readonly().prefault(0),
         是否为后日谈: smartBoolean.readonly().prefault(false),
-        已完成伴星: z
+        已完成支线: z
           .record(z.string(), smartBoolean)
           .readonly()
-          .describe('已完成支线任务记录（包含9位角色支线与5个官方支线，仅兼容保留内部键名），只读')
+          .describe('已完成支线任务记录（包含9位角色支线与5个官方支线），只读')
           .prefault({}),
-        当前伴星: z
+        当前支线: z
           .string()
           .nullable()
           .readonly()
-          .describe('当前正在进行的支线任务键名（无进行中支线时为null，仅兼容保留内部键名），只读')
+          .describe('当前正在进行的支线任务键名（无进行中支线时为null），只读')
           .prefault(null),
         战斗状态: z.string().prefault('非战斗'),
         当前长期目标: z.string().optional(),
@@ -194,11 +195,9 @@ export function buildWuwaMvuSchema(z) {
       .describe('章节跳转前状态快照，由 plot-logic 临时维护'),
   });
 
-  // 防剥离兜底：若宿主直接拿 V2 Schema 校验未迁移（含被误打 _schemaVer:2）的 V1 旧档，先转为 V2 再校验
+  // 防剥离兜底：先兼容未迁移的 V1 旧档，再将旧「伴星」键名无损迁移至正式「支线」键名
   return z.preprocess((val) => {
-    if (needsFullV1Migration(val)) {
-      return migrateV1ToV2(val);
-    }
-    return val;
+    const afterV1 = needsFullV1Migration(val) ? migrateV1ToV2(val) : val;
+    return migrateLegacyCompanionKeys(afterV1);
   }, RootSchema);
 }

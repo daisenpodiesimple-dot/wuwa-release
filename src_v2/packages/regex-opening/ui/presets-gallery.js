@@ -3,15 +3,127 @@
  * @description 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重读初始变量并附带一键返回按钮
  */
 
+import { emitMvuUpdated } from '../../../shared/contracts/mvu-keys.js';
 import { escHtml } from '../../../shared/utils/dom.js';
+import { codeFenceTicks, openXmlTag, closeXmlTag } from '../data/constants.js';
 import { BUILTIN_OPENING_PRESETS, R2_OPENING_PRESETS_BASE } from '../data/presets-catalog.js';
-import { getSTFn, toast } from '../core/host-api.js';
+import { ST_WIN, api_updateVariablesWith, getSTFn, toast, tryApplyStoryLogic } from '../core/host-api.js';
 import { state, syncAutoCompanionPreference } from '../core/state.js';
 import { injectCompanionIntoPresetText } from '../core/companion-init.js';
 
 let cachedCatalog = null;
+let cachedYamlLib = null;
 let activeRegion = '全部';
 let isLaunchingPreset = false;
+
+const importRemoteEsm = new Function('url', 'return import(url)');
+const YAML_CDN_URLS = [
+  'https://testingcf.jsdelivr.net/npm/yaml@2.7.0/+esm',
+  'https://fastly.jsdelivr.net/npm/yaml@2.7.0/+esm',
+  'https://cdn.jsdelivr.net/npm/yaml@2.7.0/+esm',
+];
+
+async function resolveYamlLib() {
+  for (const lib of [globalThis?.YAML, ST_WIN?.YAML, ST_WIN?.TavernHelper?.YAML]) {
+    if (lib && (typeof lib.parseDocument === 'function' || typeof lib.parse === 'function')) return lib;
+  }
+  if (cachedYamlLib) return cachedYamlLib;
+  for (const url of YAML_CDN_URLS) {
+    try {
+      const mod = await importRemoteEsm(url);
+      const lib = mod?.default || mod;
+      if (lib && (typeof lib.parseDocument === 'function' || typeof lib.parse === 'function')) {
+        cachedYamlLib = lib;
+        return lib;
+      }
+    } catch { /* try next mirror */ }
+  }
+  return null;
+}
+
+function extractInitvarYamlBody(rawText) {
+  const text = String(rawText || '');
+  const openTag = openXmlTag('initvar');
+  const startIdx = text.indexOf(openTag);
+  if (startIdx === -1) return '';
+  const bodyStart = startIdx + openTag.length;
+  const endIdx = text.indexOf(closeXmlTag('initvar'), bodyStart);
+  if (endIdx === -1) return '';
+  const body = text.slice(bodyStart, endIdx).trim();
+  const fence = codeFenceTicks();
+  if (body.startsWith(fence) && body.endsWith(fence)) {
+    const firstNl = body.indexOf('\n');
+    if (firstNl !== -1) return body.slice(firstNl + 1, body.length - fence.length);
+  }
+  return body;
+}
+
+/**
+ * 按 MVU 原生流程解析预设 <initvar> 并完成 Schema 校验与剧情逻辑补算
+ * （避免新版 MagVarUpdate 在同聊天 CHAT_CHANGED 去重时不重读 <initvar> 导致 stat_data 为 undefined）
+ */
+async function initializePresetSwipeMvuData(presetText, newSwipeId) {
+  const rawYamlBody = extractInitvarYamlBody(presetText);
+  if (!rawYamlBody.trim()) return null;
+
+  const yamlLib = await resolveYamlLib();
+  if (!yamlLib) {
+    console.warn('[WuWa Opening] 未找到可用 YAML 解析库，回退交由 MVU 延迟初始化');
+    return null;
+  }
+
+  const subMacros =
+    getSTFn('substitudeMacros') || ST_WIN?.TavernHelper?.substitudeMacros ||
+    getSTFn('substituteParams') || ST_WIN?.substituteParams || ((s) => s);
+  let parsed = null;
+  try {
+    const expanded = subMacros(rawYamlBody);
+    parsed = typeof yamlLib.parseDocument === 'function'
+      ? yamlLib.parseDocument(expanded, { merge: true }).toJS()
+      : yamlLib.parse(expanded);
+  } catch (err) {
+    console.error('[WuWa Opening] 解析预设 <initvar> YAML 失败:', err);
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+  const mvu = ST_WIN?.Mvu || globalThis?.Mvu || null;
+  const getCharWb = getSTFn('getCharWorldbookNames') || ST_WIN?.TavernHelper?.getCharWorldbookNames || null;
+  let primaryBook = 'unknown';
+  try { primaryBook = getCharWb?.('current')?.primary || 'unknown'; } catch { /* ignore */ }
+
+  /** @type {Record<string, any>} */
+  let swipeData = {
+    initialized_lorebooks: { [primaryBook]: [] },
+    stat_data: parsed,
+    display_data: {},
+    delta_data: {},
+  };
+  if (mvu && typeof mvu.reloadInitVar === 'function') {
+    try { await mvu.reloadInitVar(swipeData); } catch (err) {
+      console.warn('[WuWa Opening] Mvu.reloadInitVar 异常:', err);
+    }
+  }
+  const emitEv = getSTFn('eventEmit') || ST_WIN?.TavernHelper?.eventEmit || null;
+  if (emitEv) {
+    try { await emitEv(mvu?.events?.VARIABLE_INITIALIZED || 'mag_variable_initialized', swipeData, newSwipeId); } catch (err) {
+      console.warn('[WuWa Opening] VARIABLE_INITIALIZED 派发异常:', err);
+    }
+  }
+  if (mvu && typeof mvu.parseMessage === 'function') {
+    try {
+      const parsedEnv = await mvu.parseMessage(presetText, swipeData);
+      if (parsedEnv && typeof parsedEnv === 'object' && parsedEnv.stat_data) swipeData = parsedEnv;
+    } catch (err) {
+      console.warn('[WuWa Opening] Mvu.parseMessage 异常:', err);
+    }
+  }
+  if (swipeData.stat_data && typeof swipeData.stat_data === 'object') {
+    swipeData.stat_data = tryApplyStoryLogic(swipeData.stat_data);
+  }
+  if (swipeData.schema === undefined) swipeData.schema = '没有用别管这个';
+  return swipeData;
+}
 
 // 运行时构造占位符与隐藏注释，避免明文被相邻正则误匹配
 const COVER_PLACEHOLDER = [12304, 40483, 28526, 23553, 38754, 12305]
@@ -228,7 +340,7 @@ export async function handleLaunchPresetOpening(btnEl, { onStopMusic } = {}) {
       }
     }
 
-    // 始终追加生成一页全新开场白并切换过去，保留新页变量槽为空并触发 refresh: 'all'，由 MVU 原生自动读取 <initvar>
+    // 追加新开场白页，并在切换前主动走 MVU 原生流程完成 <initvar> 初始化、Schema 校验与剧情逻辑补算
     const newSwipeId = prevSwipes.length;
     const nextSwipes = [...prevSwipes, finalPresetText];
     /** @type {Record<string, any>} */
@@ -237,11 +349,42 @@ export async function handleLaunchPresetOpening(btnEl, { onStopMusic } = {}) {
       swipes: nextSwipes,
       swipe_id: newSwipeId,
     };
-    if (rawSwipesData && rawSwipesData.length > prevSwipes.length) {
+
+    const initializedSwipeData = await initializePresetSwipeMvuData(finalPresetText, newSwipeId);
+    if (initializedSwipeData) {
+      const nextSwipesData = [];
+      for (let i = 0; i < prevSwipes.length; i++) {
+        nextSwipesData.push(
+          rawSwipesData && rawSwipesData[i] !== undefined ? rawSwipesData[i] : {}
+        );
+      }
+      nextSwipesData.push(initializedSwipeData);
+      updatePayload.swipes_data = nextSwipesData;
+
+      const updateVarsWith = api_updateVariablesWith();
+      if (updateVarsWith) {
+        try {
+          await updateVarsWith(
+            (vars) => Object.assign(vars || {}, initializedSwipeData),
+            { type: 'chat' }
+          );
+        } catch {
+          // ignore
+        }
+      }
+    } else if (rawSwipesData && rawSwipesData.length > prevSwipes.length) {
       updatePayload.swipes_data = rawSwipesData.slice(0, prevSwipes.length);
     }
 
     await setMsgs([updatePayload], { refresh: 'all' });
+
+    if (initializedSwipeData?.stat_data) {
+      try {
+        emitMvuUpdated(initializedSwipeData.stat_data, 'regex-opening');
+      } catch {
+        // ignore if iframe already detached during refresh
+      }
+    }
   } catch (err) {
     console.error('[WuWa Opening] 载入预设开场白失败:', err);
     toast.error(`载入失败：${err?.message || err}`);

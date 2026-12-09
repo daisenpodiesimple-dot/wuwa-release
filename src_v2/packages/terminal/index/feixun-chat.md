@@ -9,7 +9,7 @@
 | `core/availability-store.js` (356L) | 飞讯角色「当日无法发送飞讯」可用性… | `clearCharUnavailable:130, emitLocalAutoReply:167` (+11) | — |
 | `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务处理器（基于… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
 | `core/contact-ops.js` (236L) | 飞讯联系人/群聊公共操作：置顶、沉… | `deleteCustomContact:137, dissolveGroupChat:110` (+6) | — |
-| `core/contact-unlock.js` (265L) | 飞讯联系人统一解锁判定（尊重 MV… | `getLogsSnapshot:262, inferRegionTagFromPlace:42` (+2) | sh:companion |
+| `core/contact-unlock.js` (266L) | 飞讯联系人统一解锁判定（尊重 MV… | `getLogsSnapshot:263, inferRegionTagFromPlace:42` (+2) | sh:companion |
 | `core/emoji-loader.js` (203L) | 表情包多 CDN 镜像备源切换与 … | `disposeEmojiLoader:182, fxBuildEmojiMirrorUrls:19` (+6) | — |
 | `core/emoji-system.js` (365L) | 表情包远程热更新清单、最近使用与收… | `FX_EMOJI_FAV_KEY:42, FX_EMOJI_GV_KEY:39` (+23) | — |
 | `core/feixun-time-migration.js` (83L) | 终端启动 / 切换聊天时，静默迁移… | `migrateLegacyFeixunTimesIfNeeded:44` | sh:feixun-time |

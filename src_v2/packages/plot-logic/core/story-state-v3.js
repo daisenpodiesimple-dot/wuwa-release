@@ -3,7 +3,11 @@
  * @description v3/v4 统一支线解耦状态机迁移与 returnMain 断点恢复辅助纯函数
  */
 
-import { compareVersionStr } from '../../../shared/contracts/companion.js';
+import {
+  compareVersionStr,
+  hasLegacyCompanionKeys,
+  migrateLegacyCompanionKeys,
+} from '../../../shared/contracts/companion.js';
 import { toSmartBool } from '../../../shared/utils/common.js';
 import { buildRelationAttitude } from '../data/attitude-prompts.js';
 import { cloneDeep } from './host-env.js';
@@ -11,6 +15,12 @@ import { normalizeCharacterAffiliation } from './relation-rules.js';
 import { findCompanionEntry } from './story-step-engine.js';
 
 export function ensureStoryDomains(data) {
+  if (hasLegacyCompanionKeys(data)) {
+    const migrated = migrateLegacyCompanionKeys(data);
+    if (migrated.剧情) data.剧情 = migrated.剧情;
+    if (migrated.指令) data.指令 = migrated.指令;
+    if (Object.hasOwn(data, '已完成伴星')) delete data.已完成伴星;
+  }
   if (!data.世界 || typeof data.世界 !== 'object') data.世界 = {};
   if (!data.玩家 || typeof data.玩家 !== 'object') data.玩家 = {};
   if (!data.角色 || typeof data.角色 !== 'object') data.角色 = {};
@@ -19,8 +29,10 @@ export function ensureStoryDomains(data) {
   if (!data.剧情.事件 || typeof data.剧情.事件 !== 'object') data.剧情.事件 = {};
   if (!data.剧情.分歧 || typeof data.剧情.分歧 !== 'object') data.剧情.分歧 = {};
   if (!data.剧情.约定 || typeof data.剧情.约定 !== 'object') data.剧情.约定 = {};
-  data.剧情.已完成伴星 = normalizeCompletedCompanionsMap(data.剧情.已完成伴星);
-  if (data.剧情.当前伴星 === undefined) data.剧情.当前伴星 = null;
+  data.剧情.已完成支线 = normalizeCompletedCompanionsMap(data.剧情.已完成支线);
+  if (data.剧情.当前支线 === undefined) data.剧情.当前支线 = null;
+  delete data.剧情.已完成伴星;
+  delete data.剧情.当前伴星;
 }
 
 export function updateCharacterRelations(data) {
@@ -185,7 +197,7 @@ export function initAndMigrateStoryState(data, storyMap, companionMap) {
   const hasAutoFlag = Object.prototype.hasOwnProperty.call(rawSt, '_companionAutoUnlock');
   const companionAutoUnlock = hasAutoFlag ? toSmartBool(rawSt._companionAutoUnlock, true) : undefined;
   const autoUnlockDisabled = hasAutoFlag && companionAutoUnlock === false;
-  const doneMap = data.剧情.已完成伴星;
+  const doneMap = data.剧情.已完成支线;
   const displayStr = String(data?.剧情?.剧情显示 || '');
   const weightVal = Number(data?.剧情?.剧情权重 || data?.剧情权重 || 0);
   let migratedNow = false;

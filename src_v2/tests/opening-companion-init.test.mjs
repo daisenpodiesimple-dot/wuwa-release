@@ -12,7 +12,10 @@ import {
 import { LOCAL_STORY_MAP } from '../packages/plot-logic/data/story-db.js';
 import { STORY_CATALOG } from '../packages/plot-logic/data/catalog.js';
 import { BUILTIN_OPENING_PRESETS } from '../packages/regex-opening/data/presets-catalog.js';
-import { injectCompanionIntoPresetText } from '../packages/regex-opening/core/companion-init.js';
+import {
+  injectCompanionFieldsIntoYaml,
+  injectCompanionIntoPresetText,
+} from '../packages/regex-opening/core/companion-init.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PRESETS_DIR = path.resolve(__dirname, '..', 'packages', 'regex-opening', 'presets');
@@ -110,7 +113,71 @@ test('开场支线记忆初始化涵盖全部 14 项统一支线并自动写入 
 
   const liliRaw = fs.readFileSync(path.join(PRESETS_DIR, 'preset-16-lili.txt'), 'utf8');
   const injected = injectCompanionIntoPresetText(liliRaw, true);
-  assert.ok(injected.includes('"边缘行者联动": true'));
-  assert.ok(injected.includes('"璇心如月寄尘情": true'));
+  assert.ok(injected.includes('  已完成支线:\r\n') || injected.includes('  已完成支线:\n'));
+  assert.ok(injected.includes('    边缘行者联动: true'));
+  assert.ok(injected.includes('    璇心如月寄尘情: true'));
+  assert.ok(injected.includes('  当前支线: null'));
+  assert.ok(!injected.includes('已完成支线: {'), '不应输出单行 JSON 流式映射');
+  assert.ok(!injected.includes('已完成伴星'), '不应残留旧键 已完成伴星');
+  assert.ok(!injected.includes('当前伴星'), '不应残留旧键 当前伴星');
   assert.ok(injected.includes('_schemaVer: 4'));
+
+  const injectedOff = injectCompanionIntoPresetText(liliRaw, false);
+  assert.ok(injectedOff.includes('  已完成支线: {}'));
+  assert.ok(injectedOff.includes('  当前支线: null'));
+  assert.ok(!injectedOff.includes('已完成伴星'));
+  assert.ok(!injectedOff.includes('当前伴星'));
+});
+
+test('injectCompanionFieldsIntoYaml 就地迁移旧键 已完成伴星/当前伴星 并去重不残留重复键', () => {
+  // 1. 纯旧键（含多行块级子项与非空当前伴星） -> 就地替换为新键并清理旧子项
+  const legacyBlockYaml = [
+    '_storyState:',
+    '  majorVerIdx: 3',
+    '  partIdx: 2',
+    '剧情:',
+    '  剧情显示: v1.3 后日谈',
+    '  已完成伴星:',
+    '    旧条目A: true',
+    '    旧条目B: true',
+    '  当前伴星: 吟霖',
+    '  战斗状态: 非战斗',
+  ].join('\n');
+
+  const migrated = injectCompanionFieldsIntoYaml(legacyBlockYaml, {
+    completedMap: { 吟霖: true, 长离: true },
+    autoUnlock: true,
+  });
+  assert.ok(migrated.includes('  已完成支线:\n    吟霖: true\n    长离: true'));
+  assert.ok(migrated.includes('  当前支线: null'));
+  assert.ok(migrated.includes('  战斗状态: 非战斗'));
+  assert.ok(!migrated.includes('已完成伴星'), '迁移后不应残留 已完成伴星');
+  assert.ok(!migrated.includes('当前伴星'), '迁移后不应残留 当前伴星');
+  assert.ok(!migrated.includes('旧条目A'), '旧块级映射子项应被完整清理');
+  assert.ok(!migrated.includes('旧条目B'), '旧块级映射子项应被完整清理');
+
+  // 2. 新旧键并存的混合 YAML -> 去重仅保留一份新键且无旧键残留
+  const mixedDupYaml = [
+    '_storyState:',
+    '  majorVerIdx: 4',
+    '剧情:',
+    '  已完成伴星:',
+    '    折枝: true',
+    '  已完成支线: {}',
+    '  当前伴星: 椿',
+    '  当前支线: 吟霖',
+    '  战斗状态: 非战斗',
+  ].join('\r\n');
+
+  const deduped = injectCompanionFieldsIntoYaml(mixedDupYaml, {
+    completedMap: { 吟霖: true },
+    autoUnlock: true,
+  });
+  assert.equal((deduped.match(/^\s+已完成支线:/gm) || []).length, 1, '已完成支线 只能出现一次');
+  assert.equal((deduped.match(/^\s+当前支线:/gm) || []).length, 1, '当前支线 只能出现一次');
+  assert.ok(deduped.includes('  已完成支线:\r\n    吟霖: true'));
+  assert.ok(deduped.includes('  当前支线: null'));
+  assert.ok(!deduped.includes('已完成伴星'));
+  assert.ok(!deduped.includes('当前伴星'));
+  assert.ok(!deduped.includes('折枝: true'));
 });

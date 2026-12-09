@@ -97,12 +97,12 @@ test('manualAction 强校验：主线进行中禁止切换支线，且未解锁�
     storedMvu = {
       stat_data: {
         _storyState: { majorVerIdx: 3, partIdx: 1, isPostScript: false, _anchorVer: '1.3', _schemaVer: 4 },
-        剧情: { 已完成伴星: {}, 主线进度: {} },
+        剧情: { 已完成支线: {}, 主线进度: {} },
         角色: {},
         指令: {},
       },
     };
-    const resInMain = await manualAction({ 开启伴星: { character: '吟霖', stepIdx: 0 } });
+    const resInMain = await manualAction({ 开启支线: { character: '吟霖', stepIdx: 0 } });
     assert.equal(resInMain.ok, false);
     assert.match(resInMain.reason || '', /后日谈/);
 
@@ -110,12 +110,12 @@ test('manualAction 强校验：主线进行中禁止切换支线，且未解锁�
     storedMvu = {
       stat_data: {
         _storyState: { majorVerIdx: 0, partIdx: 2, isPostScript: true, _anchorVer: '1.0', _schemaVer: 4 },
-        剧情: { 已完成伴星: {}, 主线进度: {} },
+        剧情: { 已完成支线: {}, 主线进度: {} },
         角色: {},
         指令: {},
       },
     };
-    const resLocked = await manualAction({ 开启伴星: { character: '椿', stepIdx: 0 } });
+    const resLocked = await manualAction({ 开启支线: { character: '椿', stepIdx: 0 } });
     assert.equal(resLocked.ok, false);
     assert.match(resLocked.reason || '', /v1\.3/);
 
@@ -123,20 +123,20 @@ test('manualAction 强校验：主线进行中禁止切换支线，且未解锁�
     storedMvu = {
       stat_data: {
         _storyState: { majorVerIdx: 3, partIdx: 2, isPostScript: true, _anchorVer: '1.3', _schemaVer: 4 },
-        剧情: { 已完成伴星: {}, 主线进度: {} },
+        剧情: { 已完成支线: {}, 主线进度: {} },
         角色: {},
         指令: {},
       },
     };
-    const resOk = await manualAction({ 开启伴星: { character: '椿', stepIdx: 0 } });
+    const resOk = await manualAction({ 开启支线: { character: '椿', stepIdx: 0 } });
     assert.equal(resOk.ok, true);
-    assert.equal(resOk.statData?.剧情?.当前伴星, '椿');
+    assert.equal(resOk.statData?.剧情?.当前支线, '椿');
 
     // 场景 D：强制推进写入强制推进系统过渡提示词
     storedMvu = {
       stat_data: {
         _storyState: { majorVerIdx: 0, partIdx: 0, isPostScript: false, _anchorVer: '1.0', _schemaVer: 4 },
-        剧情: { 已完成伴星: {}, 主线进度: {} },
+        剧情: { 已完成支线: {}, 主线进度: {} },
         角色: {},
         指令: {},
       },

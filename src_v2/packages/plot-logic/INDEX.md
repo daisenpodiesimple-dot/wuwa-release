@@ -34,32 +34,32 @@
 ### JS 模块 (53)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/ai-offer-flow.js` (307L) | AI 自动跳转/推进建… | `buildAdvanceOfferSnapshot:84, resetAiOfferFlowState:62` (+2) | — |
-| `core/backup-context.js` (104L) | 手动剧情操作的一步撤销… | `applyDivergenceRecord:77, createBackupContext:39` (+3) | — |
-| `core/host-env.js` (230L) | 剧情控制台宿主环境与 … | `GLOBAL_DARK_MODE_KEY:19, cloneDeep:38` (+17) | sh:host(+3) |
+| `core/ai-offer-flow.js` (309L) | AI 自动跳转/推进建… | `buildAdvanceOfferSnapshot:85, resetAiOfferFlowState:63` (+2) | sh:companion |
+| `core/backup-context.js` (106L) | 手动剧情操作的一步撤销… | `applyDivergenceRecord:79, createBackupContext:40` (+3) | sh:companion |
+| `core/host-env.js` (233L) | 剧情控制台宿主环境与 … | `GLOBAL_DARK_MODE_KEY:19, cloneDeep:38` (+17) | sh:host(+3) |
 | `core/jump-handoff.js` (323L) | 跨版本/跨幕剧情跳转衔… | `activateSkippedSummaries:161, applyForceAdvanceTransition:304` (+8) | sh:registry·gk:WUWA_WB_CTRL |
 | `core/jump-plan.js` (269L) | 纯主线跳转区间分解引擎… | `EXCLUDED_MAINLINE_VERSIONS:11, computeJumpContextPlan:171` (+4) | sh:companion(+1) |
-| `core/manual-actions.js` (327L) | 剧情控制台运行态状态树… | `computeChatStamp:69, computeStoryRevision:80` (+6) | sh:companion |
-| `core/mvu-guards.js` (241L) | MVU 变量更新防篡改… | `protectMvuVariablesOnUpdate:113, stripUnauthorizedSideQuestCommands:90` | sh:registry(+1)·gk:FX_USER_NPC_EDIT(+2) |
+| `core/manual-actions.js` (335L) | 剧情控制台运行态状态树… | `computeChatStamp:73, computeStoryRevision:84` (+6) | sh:companion |
+| `core/mvu-guards.js` (248L) | MVU 变量更新防篡改… | `protectMvuVariablesOnUpdate:120, stripUnauthorizedSideQuestCommands:97` | sh:registry(+1)·gk:FX_USER_NPC_EDIT(+2) |
 | `core/prompt-injections.js` (151L) | 剧情过渡提示词（in_… | `clearStartupLegacyInjections:33, resetInjectionCache:26` (+1) | — |
 | `core/relation-rules.js` (144L) | 角色归属（牵绊/同伴）… | `INTIMATE_RELATION_RE:6, guardCharacterAffiliation:121` (+7) | — |
 | `core/runtime-events.js` (100L) | plot-logic … | `bumpStoryStateEpoch:22, emitRuntimeEvent:53` (+6) | — |
-| `core/runtime-flow.js` (203L) | 运行时自动逻辑流、1s… | `bumpStoryStateEpoch:36, getPendingAiAdvanceOffer:36` (+7) | sh:v1-to-v2(+1) |
-| `core/story-calculator.js` (373L) | 核心剧情与角色派生计算… | `calculateStoryLogic:67, exposeCalculateStoryLogic:370` | sh:story-shared(+2) |
-| `core/story-state-v3.js` (332L) | v3/v4 统一支线解… | `buildReturnMainSnapshot:96, ensureStoryDomains:13` (+6) | sh:companion(+1) |
+| `core/runtime-flow.js` (204L) | 运行时自动逻辑流、1s… | `bumpStoryStateEpoch:37, getPendingAiAdvanceOffer:37` (+7) | sh:v1-to-v2(+2) |
+| `core/story-calculator.js` (377L) | 核心剧情与角色派生计算… | `calculateStoryLogic:67, exposeCalculateStoryLogic:374` | sh:story-shared(+2) |
+| `core/story-state-v3.js` (344L) | v3/v4 统一支线解… | `buildReturnMainSnapshot:108, ensureStoryDomains:17` (+6) | sh:companion(+1) |
 | `core/story-step-engine.js` (332L) | 主线与 14 项支线章… | `buildMapsFromParsedItems:102, cleanRawChapterTitle:25` (+7) | sh:companion |
-| `core/v1-migration-flow.js` (111L) | 剧情控制台侧 V1 →… | `runV1AutoMigration:43` | sh:v1-to-v2 |
+| `core/v1-migration-flow.js` (140L) | 剧情控制台侧 V1 →… | `runV1AutoMigration:53` | sh:v1-to-v2(+1) |
 | `data/attitude-prompts.js` (227L) | 三轴关系复合态度派生、… | `TERM_COND_ADVANCE:84, TERM_COND_JUMP:87` (+14) | — |
 | `data/catalog.js` (1375L) `[DATA]` | 鸣潮全量章节静态百科目… | `COMPANION_CATALOG:1070, REGIONS:9` (+6) | sh:common |
 | `data/journey-assets.js` (238L) `[DATA]` | 漂泊行迹插画路径映射表… | `ACTOR_AVATAR_PATHS:100, JOURNEY_ART_PATHS:6` (+2) | — |
 | `data/story-db.js` (294L) | 鸣潮主线与伴星章节数据… | `LOCAL_COMPANION_MAP:152, LOCAL_STORY_MAP:151` (+13) | sh:host(+3)·gk:WUWA_SHARED |
 | `index.js` (257L) | `plot-logic… | `bootPlotLogicRuntime:53` | sh:host(+5)·ev:WORLDBOOK_SYNCED(+2) |
-| `ui/advance-actions.js` (194L) | 主线/支线推进、后日谈… | `executePlotCommand:36, promptAdvanceLive:81` (+4) | sh:companion |
-| `ui/atlas-region-view.js` (328L) | Atlas 地区总览声… | `buildMainlineRows:46, renderMapStage:181` (+1) | — |
+| `ui/advance-actions.js` (201L) | 主线/支线推进、后日谈… | `executePlotCommand:43, promptAdvanceLive:88` (+4) | sh:companion |
+| `ui/atlas-region-view.js` (329L) | Atlas 地区总览声… | `buildMainlineRows:47, renderMapStage:182` (+1) | sh:companion |
 | `ui/atlas-wave-svg.js` (211L) | Atlas 总览轻量矢… | `bindAtlasWaveConnectors:87, catmullRomToBezierPath:13` | — |
 | `ui/bg-stage-controller.js` (285L) | 双缓冲背景舞台控制器（… | `disposeBgStage:274, ensureBgState:20` (+6) | sh:cdn-image |
-| `ui/branch-tree-model.js` (308L) | 统一 14 项支线（9… | `buildRegionProgressStats:231, buildUnifiedSideQuestList:57` (+3) | sh:companion(+1) |
-| `ui/command-dock.js` (242L) | 底侧一级焦点指令舱（当… | `renderCommandDock:167, resolveCommandDockModel:15` | sh:companion |
+| `ui/branch-tree-model.js` (316L) | 统一 14 项支线（9… | `buildRegionProgressStats:239, buildUnifiedSideQuestList:62` (+3) | sh:companion(+1) |
+| `ui/command-dock.js` (246L) | 底侧一级焦点指令舱（当… | `renderCommandDock:171, resolveCommandDockModel:19` | sh:companion |
 | `ui/companions-view.js` (302L) | 统一支线目录视图（14… | `renderCompanionsView:212` | — |
 | `ui/confirm-dialog.js` (243L) | 嵌套确认弹窗（推进/后… | `createWbSyncBox:46, mountConfirmDialog:85` (+3) | sh:companion(+1) |
 | `ui/dom-kit.js` (123L) | 漂泊行迹通用 DOM/… | `SVG_NS:6, btn:16` (+15) | — |
@@ -82,7 +82,7 @@
 | `ui/trail-actions.js` (24L) | 漂泊行迹操作弹窗聚合入… | `executeClearTempSummaries:14, executeJumpWithHandoff:14` (+11) | — |
 | `ui/trail-chrome.js` (251L) | 漂泊行迹样式聚合（CS… | `COMBINED_CSS:25, buildActiveInfo:23` (+6) | act:nav-back:152(+8) |
 | `ui/trail-delegates.js` (339L) | 漂泊行迹全交互事件委托… | `bindShellDelegates:38, buildSkeletonDom:22` | sh:registry(+1)·gk:WUWA_STATUS_BAR_READY |
-| `ui/trail-snapshot.js` (145L) | 漂泊行迹快照派生、焦点… | `buildActiveInfo:16, computeUiFingerprint:106` (+2) | sh:companion(+1) |
+| `ui/trail-snapshot.js` (146L) | 漂泊行迹快照派生、焦点… | `buildActiveInfo:16, computeUiFingerprint:107` (+2) | sh:companion(+1) |
 | `ui/trail-stage-ops.js` (148L) | 漂泊行迹卷宗渲染/局部… | `applyLocatePulse:17, locateCurrentFocus:107` (+5) | sh:dom |
 | `ui/tree-svg-connectors.js` (319L) | Atlas 声波转发导… | `bindAtlasWaveConnectors:9, bindRouteTreeConnectors:217` (+5) | — |
 | `ui/ui-helpers.js` (9L) | 漂泊行迹 UI 工具聚… | — | — |
@@ -105,9 +105,10 @@
 - `src_v2/tests/catalog-synopses.test.mjs` (162L)
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)
 - `src_v2/tests/migration-v1-v2.test.mjs` (465L)
-- `src_v2/tests/opening-companion-init.test.mjs` (117L)
+- `src_v2/tests/opening-companion-init.test.mjs` (184L)
 - `src_v2/tests/oracle-sidequest-adapt.test.mjs` (942L)
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
 - `src_v2/tests/plot-trail-ux.test.mjs` (446L)
 - `src_v2/tests/side-gating-force-advance.test.mjs` (194L)
+- `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
 <!-- AUTO-GEN:END -->

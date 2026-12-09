@@ -3,7 +3,11 @@
  * @description 底侧一级焦点指令舱（当前章节坐标直达、地域与滑轨快捷导航、智能主 CTA 与窄屏更多弹层）
  */
 
-import { getCompanionsUnlockedAtVersion, getSideQuestDisplayName } from '../../../shared/contracts/companion.js';
+import {
+  getCompanionsUnlockedAtVersion,
+  getCompletedSideQuestsMap,
+  getSideQuestDisplayName,
+} from '../../../shared/contracts/companion.js';
 import { REGIONS } from '../data/catalog.js';
 import { getCurrentDepth } from '../core/host-env.js';
 import { btn, cleanChapterTitle, el } from './dom-kit.js';
@@ -26,7 +30,7 @@ export function resolveCommandDockModel(uiState, depth = getCurrentDepth()) {
   const isPostScript = Boolean(activeInfo?.isPostScript);
   const nextStep = activeInfo?.nextStep || null;
   const pendingOffer = activeInfo?.pendingOffer || null;
-  const completedMap = statData?.剧情?.已完成伴星 || {};
+  const completedMap = getCompletedSideQuestsMap(statData);
   const newlyUnlocked = getCompanionsUnlockedAtVersion(activeMainRow?.version || '', companionList, completedMap);
 
   let eyebrow = '当前章节';

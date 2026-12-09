@@ -6,6 +6,7 @@
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
 import {
   SIDE_QUEST_PART_KEYS,
+  getCurrentSideQuest,
   isCompanionCompleted,
   isSideQuestUnlocked,
   matchBuiltinSideQuestByVerPart,
@@ -17,10 +18,19 @@ import { resolveActiveCompanionMap, resolveCurrentChapterInfo } from './oracle-w
 const VALID_OPS = new Set(['replace', 'add', 'remove', 'move']);
 const OP_SYNONYMS = { set: 'replace', update: 'replace', insert: 'add', delete: 'remove', del: 'remove' };
 const PURE_SIDE_VERSIONS = new Set(['1.4', '2.1', '2.3']);
-const SIDE_CMD_KEY_BY_PATH = { '/指令/开启伴星': '开启伴星', '/指令/退出伴星': '退出伴星', '/指令/设置伴星完成': '设置伴星完成' };
+const SIDE_CMD_KEY_BY_PATH = {
+  '/指令/开启支线': '开启支线',
+  '/指令/退出支线': '退出支线',
+  '/指令/设置支线完成': '设置支线完成',
+};
+const LEGACY_CMD_PATH_ALIASES = {
+  '/指令/开启伴星': '/指令/开启支线',
+  '/指令/退出伴星': '/指令/退出支线',
+  '/指令/设置伴星完成': '/指令/设置支线完成',
+};
 const MAIN_FLOW_CMD_LABELS = {
-  '/指令/开启伴星': '开启伴星',
-  '/指令/退出伴星': '退出伴星',
+  '/指令/开启支线': '开启支线',
+  '/指令/退出支线': '退出支线',
   '/指令/跳转版本_选项': '跳转版本_选项',
   '/指令/跳转版本': '跳转版本',
   '/指令/修改后日谈模式为': '修改后日谈模式为',
@@ -28,8 +38,24 @@ const MAIN_FLOW_CMD_LABELS = {
 };
 const READONLY_EXACT_PATHS = new Set([
   '/', '/指令', '/剧情', '/玩家', '/世界', '/角色', '/_storyState', '/剧情权重',
-  '/剧情/剧情权重', '/剧情/剧情显示', '/剧情/是否为后日谈', '/剧情/已完成伴星', '/剧情/当前伴星', '/玩家/_贝币账本',
+  '/已完成支线', '/已完成伴星', '/当前支线', '/当前伴星',
+  '/剧情/剧情权重', '/剧情/剧情显示', '/剧情/是否为后日谈',
+  '/剧情/已完成支线', '/剧情/当前支线',
+  '/剧情/已完成伴星', '/剧情/当前伴星',
+  '/玩家/_贝币账本',
 ]);
+const READONLY_PREFIX_PATHS = [
+  '/已完成支线/', '/已完成伴星/', '/当前支线/', '/当前伴星/',
+  '/剧情/已完成支线/', '/剧情/已完成伴星/', '/剧情/当前支线/', '/剧情/当前伴星/',
+];
+
+function canonicalizeLegacyCmdPath(path) {
+  if (Object.hasOwn(LEGACY_CMD_PATH_ALIASES, path)) return LEGACY_CMD_PATH_ALIASES[path];
+  for (const [oldPath, newPath] of Object.entries(LEGACY_CMD_PATH_ALIASES)) {
+    if (path.startsWith(`${oldPath}/`)) return newPath + path.slice(oldPath.length);
+  }
+  return path;
+}
 
 export function decodePtrSegment(seg) {
   return String(seg || '').replace(/~1/g, '/').replace(/~0/g, '~');
@@ -56,7 +82,14 @@ export function normalizePatchPath(rawPath) {
 
 export function isReadonlyPatchPath(pathStr) {
   const p = normalizePatchPath(pathStr);
-  if (!p || !p.startsWith('/') || READONLY_EXACT_PATHS.has(p) || p.startsWith('/剧情/已完成伴星/')) return true;
+  if (
+    !p ||
+    !p.startsWith('/') ||
+    READONLY_EXACT_PATHS.has(p) ||
+    READONLY_PREFIX_PATHS.some((pre) => p.startsWith(pre))
+  ) {
+    return true;
+  }
   return p.slice(1).split('/').map(decodePtrSegment).some((seg) => seg.startsWith('_'));
 }
 
@@ -66,12 +99,12 @@ export function sanitizeRawPatchOp(rawOp) {
   if (OP_SYNONYMS[op]) op = OP_SYNONYMS[op];
   if (!VALID_OPS.has(op)) return { ok: false, reason: `不支持的操作 "${rawOp.op}"（${rawOp.path || ''}）` };
 
-  const path = normalizePatchPath(rawOp.path);
+  const path = canonicalizeLegacyCmdPath(normalizePatchPath(rawOp.path));
   if (isReadonlyPatchPath(path)) return { ok: false, reason: `已拦截只读字段 ${path || '/'}` };
 
   const clean = { op, path };
   if (op === 'move') {
-    const from = normalizePatchPath(rawOp.from);
+    const from = canonicalizeLegacyCmdPath(normalizePatchPath(rawOp.from));
     if (!from || isReadonlyPatchPath(from)) return { ok: false, reason: `move 来源非法：${from || '空'}` };
     if (path === '/指令' || path.startsWith('/指令/') || from === '/指令' || from.startsWith('/指令/')) {
       return { ok: false, reason: '指令字段不支持 move 操作' };
@@ -94,7 +127,7 @@ function getEffectiveMainState(statData) {
   const storyMap = resolveActiveStoryMap([]);
   const cur = resolveCurrentChapterInfo(statData, storyMap, []);
   const st = statData?._storyState || {};
-  const hasActiveSide = Boolean(String(st.activeCompanion?.character || statData?.剧情?.当前伴星 || '').trim());
+  const hasActiveSide = Boolean(String(st.activeCompanion?.character || getCurrentSideQuest(statData) || '').trim());
   const rawPS = st.activeCompanion ? st.activeCompanion.returnMain?.isPostScript : (st.isPostScript ?? statData?.剧情?.是否为后日谈);
   return { hasActiveSide, effectiveMainPS: toSmartBool(rawPS, false), curMainVer: cur.mainlineVersion || st._anchorVer || '1.0' };
 }
@@ -159,7 +192,7 @@ export function inspectStoryCommandOp(rawOp, statData, ctx = {}) {
       : { ok: false, reason: `指令「${key}」当前为空，无需移除` };
   }
 
-  if (path === '/指令/开启伴星') {
+  if (path === '/指令/开启支线') {
     if (cleanOp.value == null) return { ok: true, op: cleanOp };
     const rawVal = typeof cleanOp.value === 'string' ? { character: cleanOp.value } : cleanOp.value;
     const rawCh = String(rawVal?.character || '').trim();
@@ -176,7 +209,7 @@ export function inspectStoryCommandOp(rawOp, statData, ctx = {}) {
     };
   }
 
-  if (path === '/指令/退出伴星') {
+  if (path === '/指令/退出支线') {
     if (cleanOp.value == null) return { ok: true, op: cleanOp };
     if (typeof cleanOp.value !== 'object' && !toSmartBool(cleanOp.value, false)) {
       return { ok: true, op: { ...cleanOp, op: cleanOp.op === 'replace' ? 'add' : cleanOp.op, value: null } };
@@ -188,7 +221,7 @@ export function inspectStoryCommandOp(rawOp, statData, ctx = {}) {
     return { ok: true, op: { ...cleanOp, op: cleanOp.op === 'replace' ? 'add' : cleanOp.op, value: { markCompleted } } };
   }
 
-  if (path === '/指令/设置伴星完成') {
+  if (path === '/指令/设置支线完成') {
     if (cleanOp.value == null) return { ok: true, op: cleanOp };
     const rawCh = String(cleanOp.value?.character || '').trim();
     const comp = resolveSideQuestEntry(rawCh, companionMap);
@@ -208,7 +241,7 @@ export function inspectStoryCommandOp(rawOp, statData, ctx = {}) {
     if (sideHit) {
       const gateErr = checkSideQuestEntryGate(sideHit.comp, statData);
       if (gateErr) return { ok: false, reason: gateErr };
-      return { ok: true, op: { op: 'add', path: '/指令/开启伴星', value: { character: sideHit.comp.character, stepIdx: sideHit.stepIdx } } };
+      return { ok: true, op: { op: 'add', path: '/指令/开启支线', value: { character: sideHit.comp.character, stepIdx: sideHit.stepIdx } } };
     }
     const m = String(cleanOp.value).trim().match(/v?(\d+\.\d+)(?:\s*(?:Part|P)\s*(\d+))?/i);
     if (m) {
@@ -250,9 +283,11 @@ export function doesBatchLeaveSideQuest(ops) {
 }
 
 export function isActiveMainFlowOp(opObj) {
-  if (!opObj || opObj.op === 'remove' || !Object.hasOwn(MAIN_FLOW_CMD_LABELS, opObj.path)) return false;
-  if (opObj.path === '/指令/推进剧情') return toSmartBool(opObj.value, false) === true;
-  if (opObj.path === '/指令/跳转版本') return opObj.value != null && String(opObj.value).trim() !== '';
+  if (!opObj || opObj.op === 'remove') return false;
+  const path = canonicalizeLegacyCmdPath(normalizePatchPath(opObj.path));
+  if (!Object.hasOwn(MAIN_FLOW_CMD_LABELS, path)) return false;
+  if (path === '/指令/推进剧情') return toSmartBool(opObj.value, false) === true;
+  if (path === '/指令/跳转版本') return opObj.value != null && String(opObj.value).trim() !== '';
   return opObj.value !== null && opObj.value !== undefined;
 }
 

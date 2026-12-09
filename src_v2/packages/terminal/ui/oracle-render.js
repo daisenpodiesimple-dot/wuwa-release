@@ -5,7 +5,7 @@
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import { toSmartBool } from '../../../shared/utils/common.js';
-import { getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import { getCompanionStatusList, getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
 import { getOraclePersona } from '../data/oracle-prompts-data.js';
 import { getHostDoc, getHostWin, getPlayerName } from '../core/host-env.js';
@@ -28,7 +28,7 @@ function formatValPreview(v) {
 function formatPatchDiff(op) {
   if (op.op === 'remove') return `删除（原值：${escHtml(formatValPreview(op.oldVal))}）`;
   if (op.op === 'move') return `从 ${escHtml(op.from || '')} 移动`;
-  if (op.path === '/指令/开启伴星') {
+  if (op.path === '/指令/开启支线' || op.path === '/指令/开启伴星') {
     if (op.value === null) return '清空指令';
     if (typeof op.value === 'string') {
       const ch = op.value.trim() || '未指定';
@@ -42,14 +42,14 @@ function formatPatchDiff(op) {
       return `开启支线「${escHtml(ch)}」${escHtml(stepText)}`;
     }
   }
-  if (op.path === '/指令/退出伴星') {
+  if (op.path === '/指令/退出支线' || op.path === '/指令/退出伴星') {
     if (op.value === null) return '清空指令';
     if (op.value) {
       const done = typeof op.value === 'object' ? toSmartBool(op.value.markCompleted, false) : false;
       return done ? '退出当前支线并标记完成，返回主线' : '暂离当前支线并返回主线';
     }
   }
-  if (op.path === '/指令/设置伴星完成') {
+  if (op.path === '/指令/设置支线完成' || op.path === '/指令/设置伴星完成') {
     if (op.value === null) return '清空指令';
     if (op.value && typeof op.value === 'object') {
       const ch = String(op.value.character || '').trim() || '未指定';
@@ -330,7 +330,7 @@ export function buildChaptersSheetBodyHtml(list, manualKeys, statData = null) {
     const statusList = getCompanionStatusList(
       cur.mainlineVersion,
       resolveActiveCompanionMap(),
-      statData?.剧情?.已完成伴星 || {},
+      getCompletedSideQuestsMap(statData),
       { isPostScript: cur.mainlineIsPostScript }
     );
     for (const sq of statusList) {

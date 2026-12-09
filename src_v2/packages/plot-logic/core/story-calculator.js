@@ -108,16 +108,20 @@ export function calculateStoryLogic(stat_data) {
     }
   }
 
-  // 2. 支线完成状态手动覆写 / 开启支线 / 退出支线（保持 MVU 指令与 stat_data 字段名兼容）
-  if (cmd.设置伴星完成 && cmd.设置伴星完成.character) {
-    const rawCh = String(cmd.设置伴星完成.character).trim();
+  // 2. 支线完成状态手动覆写 / 开启支线 / 退出支线（以新键为主，兼容接住旧伴星指令名）
+  const setSideDoneCmd = cmd.设置支线完成 || cmd.设置伴星完成;
+  const startSideCmd = cmd.开启支线 || cmd.开启伴星;
+  const exitSideCmd = cmd.退出支线 || cmd.退出伴星;
+
+  if (setSideDoneCmd && setSideDoneCmd.character) {
+    const rawCh = String(setSideDoneCmd.character).trim();
     const resolved = findCompanionEntry(companionMap, rawCh);
     const ch = resolved?.character || rawCh;
-    if (ch) data.剧情.已完成伴星[ch] = toSmartBool(cmd.设置伴星完成.completed, false);
+    if (ch) data.剧情.已完成支线[ch] = toSmartBool(setSideDoneCmd.completed, false);
   }
 
-  if (cmd.开启伴星 && cmd.开启伴星.character) {
-    const rawCh = String(cmd.开启伴星.character).trim();
+  if (startSideCmd && startSideCmd.character) {
+    const rawCh = String(startSideCmd.character).trim();
     const comp = findCompanionEntry(companionMap, rawCh);
     if (comp) {
       const returnMain =
@@ -130,20 +134,20 @@ export function calculateStoryLogic(stat_data) {
           storyMap[majorVerIdx]?.version || anchorVer
         );
       const maxStep = Math.max(0, (comp.steps?.length || 1) - 1);
-      const reqStep = parseInt(cmd.开启伴星.stepIdx, 10);
+      const reqStep = parseInt(startSideCmd.stepIdx, 10);
       const stepIdx = Number.isFinite(reqStep) ? Math.max(0, Math.min(reqStep, maxStep)) : 0;
       activeCompanion = { character: comp.character, sourceVer: comp.sourceVer, stepIdx, returnMain };
       isPostScript = false;
       storyJumped = true;
-      if (typeof cmd.开启伴星.sceneLabel === 'string') {
-        jumpSceneLabel = cmd.开启伴星.sceneLabel.trim();
-        jumpNextSceneLabel = typeof cmd.开启伴星.nextSceneLabel === 'string' ? cmd.开启伴星.nextSceneLabel.trim() : '';
+      if (typeof startSideCmd.sceneLabel === 'string') {
+        jumpSceneLabel = startSideCmd.sceneLabel.trim();
+        jumpNextSceneLabel = typeof startSideCmd.nextSceneLabel === 'string' ? startSideCmd.nextSceneLabel.trim() : '';
       }
     }
-  } else if (cmd.退出伴星) {
+  } else if (exitSideCmd) {
     if (activeCompanion) {
-      if (cmd.退出伴星?.markCompleted === true) {
-        data.剧情.已完成伴星[activeCompanion.character] = true;
+      if (exitSideCmd?.markCompleted === true) {
+        data.剧情.已完成支线[activeCompanion.character] = true;
       }
       const prevReturnMain = activeCompanion.returnMain;
       ({ majorVerIdx, partIdx, isPostScript } = restoreMainlineFromReturnMain(
@@ -238,11 +242,11 @@ export function calculateStoryLogic(stat_data) {
       companionMap,
       {
         skipPostScript: Boolean(cmd.跳过后日谈),
-        completedCompanions: data.剧情.已完成伴星,
+        completedCompanions: data.剧情.已完成支线,
       }
     );
     if (step.companionCompleted) {
-      data.剧情.已完成伴星[step.companionCompleted] = true;
+      data.剧情.已完成支线[step.companionCompleted] = true;
     }
     if (step.returnedToMain) {
       ({ majorVerIdx, partIdx, isPostScript } = restoreMainlineFromReturnMain(
@@ -348,7 +352,7 @@ export function calculateStoryLogic(stat_data) {
   data.剧情.剧情显示 = displayString;
   data.剧情.剧情权重 = weightValue;
   data.剧情权重 = weightValue;
-  data.剧情.当前伴星 = activeCompanion ? activeCompanion.character : null;
+  data.剧情.当前支线 = activeCompanion ? activeCompanion.character : null;
 
   if (!Array.isArray(data.剧情.剧情触发器)) {
     data.剧情.剧情触发器 =

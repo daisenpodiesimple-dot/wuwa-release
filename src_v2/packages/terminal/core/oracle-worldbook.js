@@ -4,7 +4,7 @@
  */
 
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
-import { compareVersionStr, getCompanionStatusList } from '../../../shared/contracts/companion.js';
+import { compareVersionStr, getCompanionStatusList, getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxResolveTargetWb } from './worldbook-sync.js';
 import {
@@ -126,7 +126,7 @@ export async function loadStoryWorldbookCatalog() {
 
 function buildUnlockedSideBriefLines(statData, anchorVer, sideList) {
   const companionMap = resolveActiveCompanionMap();
-  const statusList = getCompanionStatusList(anchorVer, companionMap, statData?.剧情?.已完成伴星 || {}, {
+  const statusList = getCompanionStatusList(anchorVer, companionMap, getCompletedSideQuestsMap(statData), {
     isPostScript: true,
   });
   const pending = statusList

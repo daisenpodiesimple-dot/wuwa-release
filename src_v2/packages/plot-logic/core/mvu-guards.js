@@ -80,7 +80,14 @@ function mergeRelationUpdate(oldRel, newRel) {
   return base;
 }
 
-const UNAUTHORIZED_SIDE_CMD_KEYS = ['开启伴星', '退出伴星', '设置伴星完成'];
+const UNAUTHORIZED_SIDE_CMD_KEYS = [
+  '开启支线',
+  '退出支线',
+  '设置支线完成',
+  '开启伴星',
+  '退出伴星',
+  '设置伴星完成',
+];
 
 /**
  * 拦截并清空 AI 常规变量更新中夹带的未授权支线指令，防止绕过门禁或确认流直接执行
