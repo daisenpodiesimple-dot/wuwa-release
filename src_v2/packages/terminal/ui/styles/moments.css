@@ -154,18 +154,6 @@
 .fx-mom-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .fx-mom-meta-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
 .fx-mom-time { font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-time); }
-#fx-main-panel .fx-mom-sync-chip {
-  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin: 0;
-  border-radius: 999px; border: 1px solid transparent; background: rgba(74, 158, 255, 0.1);
-  color: #4a9eff; font-size: 10px; line-height: 1.45; cursor: pointer; font-family: inherit;
-  transition: opacity 0.16s ease, background 0.16s ease, color 0.16s ease;
-}
-#fx-main-panel .fx-mom-sync-chip.is-off {
-  background: rgba(128, 138, 152, 0.12); color: var(--fx-time); opacity: 0.72;
-}
-#fx-main-panel .fx-mom-sync-chip.is-unlinked {
-  background: rgba(128, 138, 152, 0.1); color: var(--fx-time); opacity: 0.52; cursor: default;
-}
 #fx-main-panel .fx-mom-del-link {
   padding: 0 3px; margin: 0; border: none; background: transparent;
   color: var(--fx-mom-link); opacity: 0.72; font-size: calc(11.5px * var(--fx-font-scale, 1));
