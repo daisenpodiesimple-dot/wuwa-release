@@ -173,16 +173,17 @@
 #fx-main-panel .waveform-bar {
   width: 2.2px; height: 13px; border-radius: 999px; background: rgb(var(--album-accent-rgb));
   transform-origin: center; transform: scaleY(0.18); opacity: 0.52;
+  --wave-dur: 0.76s; --wave-delay: 0s;
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
 }
+#fx-main-panel .waveform-bar:nth-child(2) { --wave-dur: 0.62s; --wave-delay: -0.24s; }
+#fx-main-panel .waveform-bar:nth-child(3) { --wave-dur: 0.88s; --wave-delay: -0.48s; }
+#fx-main-panel .waveform-bar:nth-child(4) { --wave-dur: 0.7s; --wave-delay: -0.15s; }
+#fx-main-panel .waveform-bar:nth-child(5) { --wave-dur: 0.82s; --wave-delay: -0.36s; }
 #fx-main-panel .dynamic-island.state-compact .island-compact-view .waveform:not(.paused) .waveform-bar,
 #fx-main-panel .dynamic-island.state-expanded .island-expanded-view .waveform:not(.paused) .waveform-bar {
-  opacity: 1; animation: islandWaveBar 0.76s ease-in-out infinite;
+  opacity: 1; animation: islandWaveBar var(--wave-dur, 0.76s) ease-in-out var(--wave-delay, 0s) infinite;
 }
-#fx-main-panel .waveform-bar:nth-child(2) { animation-duration: 0.62s; animation-delay: -0.24s; }
-#fx-main-panel .waveform-bar:nth-child(3) { animation-duration: 0.88s; animation-delay: -0.48s; }
-#fx-main-panel .waveform-bar:nth-child(4) { animation-duration: 0.7s; animation-delay: -0.15s; }
-#fx-main-panel .waveform-bar:nth-child(5) { animation-duration: 0.82s; animation-delay: -0.36s; }
 #fx-main-panel .waveform-lg { height: 20px; gap: 2.5px; padding: 0 2px; }
 #fx-main-panel .waveform-lg .waveform-bar { width: 2.5px; height: 18px; }
 #fx-main-panel .waveform.paused .waveform-bar,

@@ -23,7 +23,7 @@
 - **`ui/styles/payment-detail.css` (213L, 10.4 KB)**：区块 `微信拆红包大弹窗、红包…:1, 微信拆红包大弹窗（收编…:3`；@kf `fxRpSpin:52`；类 `.fx-rpd-*, .fx-wallet-*`
 - **`ui/styles/payment.css` (225L, 11.4 KB)**：区块 `微信风转账、红包、指纹…:1, 聊天流转账与红包气泡卡片:3`；类 `.fx-tx-*, .fx-fp-*`
 - **`ui/styles/radio-discovery.css` (232L, 14.1 KB)**：区块 `Home Quick …:6, Playlist Ca…:44`；类 `.np-tag-*, .rt-tag-*`
-- **`ui/styles/radio-island.css` (206L, 13.3 KB)**：区块 `紧凑胶囊态（独立纯合成…:31, 展开卡片态（纯 tra…:68`；@kf `islandAbsorbPop:32, islandSwipeNext:95`；类 `.dynamic-island-*, .island-expanded-*`
+- **`ui/styles/radio-island.css` (207L, 13.3 KB)**：区块 `紧凑胶囊态（独立纯合成…:31, 展开卡片态（纯 tra…:68`；@kf `islandAbsorbPop:32, islandSwipeNext:95`；类 `.dynamic-island-*, .island-expanded-*`
 - **`ui/styles/radio-library.css` (260L, 19.1 KB)** **[DENSE: 19.1 KB]**：区块 `Views:14, Native Term…:38`；@kf `miniEqBounce:161, radioDetailPushIn:197`；类 `.track-row-*, .apple-music-*`
 - **`ui/styles/radio-now-playing.css` (361L, 28.7 KB)** **[DENSE: 28.7 KB]**：区块 `Pre-Blurred…:23, Full-Bleed …:38`；@kf `fullcoverBreathe:49, npFadeSlideIn:74`；类 `.lyric-line-*, .np-lyrics-*`
 - **`ui/styles/radio-tokens.css` (247L, 10.2 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`

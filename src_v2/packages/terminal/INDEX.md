@@ -54,7 +54,7 @@
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4859L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 9 | 2335L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
 | `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 45 | 11278L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7053L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 27 | 7054L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (349L, 27.7 KB) `[DATA]`
@@ -78,7 +78,7 @@
 - `src_v2/tests/terminal-core-fixes.test.mjs` (714L)
 - `src_v2/tests/terminal-core-services.test.mjs` (379L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (396L)
-- `src_v2/tests/terminal-perf-motion.test.mjs` (557L)
+- `src_v2/tests/terminal-perf-motion.test.mjs` (559L)
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)
 - `src_v2/tests/terminal-r3-seams.test.mjs` (181L)
 - `src_v2/tests/terminal-r3-social.test.mjs` (181L)

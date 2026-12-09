@@ -516,6 +516,7 @@ test('实机反馈回归防线：入口图标核心样式、弹窗淡入、灵�
     assert.ok(meTabCss.includes(sel), `核心样式 me-tab.css 必须常驻入口图标样式: ${sel}`);
   }
   assert.match(meTabCss, /\.fx-discover-radio-pill\.is-paused\s+\.fx-mini-bars\s+span\s*\{[^}]*animation:\s*none/, '发现页电台暂停波形必须停动画并回落平铺');
+  assert.match(meTabCss, /#fx-view-discover\.active\s+\.fx-discover-radio-pill:not\(\.is-paused\)\s+\.fx-mini-bars\s+span\s*\{[^}]*animation:\s*fxMiniEq\s+var\(--eq-dur/, '发现页播放波形必须通过 CSS 变量保留各条独立周期与相位，防止 shorthand 覆写导致三柱等高齐跳');
 
   const motionCss = fs.readFileSync(path.join(STYLES_DIR, 'motion.css'), 'utf8');
   assert.match(motionCss, /@keyframes\s+fxModalMaskIn\b/, '动态弹窗必须具备首帧淡入 keyframes');
@@ -525,6 +526,7 @@ test('实机反馈回归防线：入口图标核心样式、弹窗淡入、灵�
   assert.equal(/\.dynamic-island\.has-lyric\s+\.island-lyric-row/.test(islandCss), false, '禁止未限定 state-expanded 的 .has-lyric .island-lyric-row 覆盖收起态点击');
   assert.match(islandCss, /\.dynamic-island\.state-expanded\.has-lyric\s+\.island-lyric-row/, '仅展开态允许歌词行可点');
   assert.match(islandCss, /\.waveform\.paused\s+\.waveform-bar[\s\S]*?animation:\s*none/, '灵动岛暂停波形必须关闭动画以横向平铺');
+  assert.match(islandCss, /\.waveform:not\(\.paused\)\s+\.waveform-bar\s*\{[^}]*animation:\s*islandWaveBar\s+var\(--wave-dur/, '灵动岛播放波形必须通过 CSS 变量保留各条独立周期与相位，防止 shorthand 覆写导致齐跳');
 
   const packagesDir = path.resolve(TERMINAL_DIR, '..');
   const phoneCss = fs.readFileSync(path.join(packagesDir, 'regex-feixun-phone', 'ui', 'styles', '03-chat-appearance.css'), 'utf8');
