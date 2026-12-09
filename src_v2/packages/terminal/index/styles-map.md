@@ -19,7 +19,7 @@
 - **`ui/styles/modals-settings.css` (313L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `抽离自 panel.h…:225, 刷新确认抽屉复用单次生…:271`；类 `.fx-set-*, .fx-modal-*`
 - **`ui/styles/moments.css` (265L, 18.8 KB)** **[DENSE: 18.8 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
 - **`ui/styles/motion.css` (337L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
-- **`ui/styles/oracle.css` (335L, 12.3 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-msg-*`
+- **`ui/styles/oracle.css` (336L, 12.4 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-msg-*`
 - **`ui/styles/payment-detail.css` (213L, 10.4 KB)**：区块 `微信拆红包大弹窗、红包…:1, 微信拆红包大弹窗（收编…:3`；@kf `fxRpSpin:52`；类 `.fx-rpd-*, .fx-wallet-*`
 - **`ui/styles/payment.css` (225L, 11.4 KB)**：区块 `微信风转账、红包、指纹…:1, 聊天流转账与红包气泡卡片:3`；类 `.fx-tx-*, .fx-fp-*`
 - **`ui/styles/radio-discovery.css` (232L, 14.1 KB)**：区块 `Home Quick …:6, Playlist Ca…:44`；类 `.np-tag-*, .rt-tag-*`

@@ -254,13 +254,14 @@
 
 .fx-ora-composer {
   display: flex; gap: 8px; padding: 8px 12px 10px; background: var(--fx-ora-card);
-  border-top: 1px solid var(--fx-ora-border); flex-shrink: 0;
+  border-top: 1px solid var(--fx-ora-border); flex-shrink: 0; min-width: 0; box-sizing: border-box;
 }
-.fx-ora-input {
-  flex: 1; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--fx-ora-border);
+#fx-main-panel .fx-ora-input {
+  flex: 1 1 0%; min-width: 0; width: 0; box-sizing: border-box; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--fx-ora-border);
   background: var(--fx-ora-sub); color: var(--fx-ora-text); font-size: calc(12.5px * var(--fx-font-scale, 1)); outline: none;
 }
 .fx-ora-send-btn {
+  flex: 0 0 auto; white-space: nowrap;
   padding: 0 14px; border-radius: 9px; border: none; background: var(--fx-ora-accent);
   color: #ffffff; font-weight: 600; font-size: calc(12.5px * var(--fx-font-scale, 1)); cursor: pointer;
 }
