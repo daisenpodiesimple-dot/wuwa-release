@@ -118,6 +118,10 @@
 .fx-ball-notify[data-kind="contact"] .fx-bn-ico { background: rgba(16, 185, 129, 0.14); color: #10b981; }
 .fx-ball-notify[data-kind="moments"] .fx-bn-ico { background: rgba(139, 92, 246, 0.14); color: #8b5cf6; }
 .fx-ball-notify[data-kind="bounty"] .fx-bn-ico { background: rgba(245, 158, 11, 0.15); color: #d97706; }
+.fx-ball-notify[data-kind="radio"] .fx-bn-ico { background: rgba(250, 45, 72, 0.14); color: #fa2d48; }
+.fx-ball-notify .fx-bn-ico.is-cover { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; padding: 0; background: rgba(15, 23, 42, 0.14); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.fx-ball-notify .fx-bn-cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fx-ball-notify[data-kind="radio"] .fx-bn-body { -webkit-line-clamp: 1; }
 .fx-bn-text { min-width: 0; flex: 1; line-height: 1.35; }
 .fx-bn-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-bn-body { font-size: 11px; color: #64748b; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }

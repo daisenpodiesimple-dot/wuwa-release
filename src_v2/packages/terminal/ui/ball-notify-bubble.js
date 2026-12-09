@@ -141,6 +141,7 @@ function getKindIconHtml(kind) {
   if (kind === 'moments') return '<i class="fa-solid fa-camera-retro"></i>';
   if (kind === 'forum') return '<i class="fa-solid fa-comments"></i>';
   if (kind === 'bounty') return '<i class="fa-solid fa-scroll"></i>';
+  if (kind === 'radio') return '<i class="fa-solid fa-music"></i>';
   return '<i class="fa-solid fa-comment-dots"></i>';
 }
 
@@ -196,6 +197,8 @@ function ensureBubbleEl($ball) {
       uiHooks.openForumSubView?.();
     } else if (cur.targetType === 'bounty') {
       uiHooks.openBountySubView?.();
+    } else if (cur.targetType === 'radio') {
+      uiHooks.openRadioSubView?.();
     } else {
       uiHooks.openTerminalPanel?.({ tab: 'feixun' });
     }
@@ -217,6 +220,7 @@ export function showBallNotify(opts = {}) {
     kind = 'message',
     title = '终端新消息',
     body = '',
+    imageUrl = '',
     targetType = 'list',
     targetKey = '',
     rpId = null,
@@ -231,12 +235,16 @@ export function showBallNotify(opts = {}) {
 
   const safeTitle = String(title || '终端新消息').trim().slice(0, 28);
   const safeBody = String(body || '').trim().slice(0, 64);
+  const safeImageUrl = String(imageUrl || '').trim();
 
-  activeState = { kind, title: safeTitle, body: safeBody, targetType, targetKey, rpId, durationMs };
+  activeState = { kind, title: safeTitle, body: safeBody, imageUrl: safeImageUrl, targetType, targetKey, rpId, durationMs };
   $bub
     .toggleClass('is-redpacket', kind === 'redpacket')
     .attr('data-kind', kind);
-  $bub.find('.fx-bn-ico').html(getKindIconHtml(kind));
+  const $ico = $bub.find('.fx-bn-ico');
+  $ico
+    .toggleClass('is-cover', Boolean(safeImageUrl))
+    .html(safeImageUrl ? `<img class="fx-bn-cover" src="${escHtml(safeImageUrl)}" alt="" decoding="async" />` : getKindIconHtml(kind));
   $bub.find('.fx-bn-title').html(escHtml(safeTitle));
   $bub.find('.fx-bn-body').html(escHtml(safeBody)).toggle(Boolean(safeBody));
   $bub.find('.fx-bn-pill').toggleClass('is-hidden', kind !== 'redpacket');

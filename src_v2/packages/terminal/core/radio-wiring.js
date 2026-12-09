@@ -4,7 +4,7 @@
  */
 
 import { getHostWin } from './host-env.js';
-import { uiState, registerTerminalUiHooks } from './state.js';
+import { uiState, uiHooks, registerTerminalUiHooks } from './state.js';
 import { cgState } from './cg-store.js';
 import * as radioConfigApi from './radio-config.js';
 import * as radioCatalogApi from './radio-catalog.js';
@@ -127,6 +127,16 @@ export function mountRadioIntegration({
     audioEngine.on('trackchange', (track, meta) => {
       if (!booted || disposed || !track) return;
       if ((meta?.origin || 'user') === 'user') autoBgm.markUserManualAction({ reason: 'track' });
+      if (meta?.fromEnded && !uiHooks.isPanelVisible?.()) {
+        uiHooks.showBallNotify?.({
+          kind: 'radio',
+          title: track.title || '先约电台',
+          body: track.artist || '鸣潮先约电台',
+          imageUrl: track.cover ? radioUtils.resolveAssetUrl(track.cover) : '',
+          targetType: 'radio',
+          durationMs: 5200,
+        });
+      }
     })
   );
 

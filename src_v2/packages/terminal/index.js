@@ -103,6 +103,7 @@ registerTerminalUiHooks({
   openMomentsSubView: () => { ensureApp('moments'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); openMomentsSubView().catch(() => {}); },
   openForumSubView: () => { ensureApp('forum'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); openForumSubView().catch(() => {}); },
   openBountySubView: () => { ensureApp('bounty'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); openBountySubView(); },
+  openRadioSubView: () => { ensureApp('radio'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); uiHooks.openRadioView?.('discover'); },
   handleMainlineBountyDones,
   refreshWalletBalanceUI: () => {
     if (!isPanelVisible()) { markTabsDirty('me', 'wallet', 'bounty'); return; }

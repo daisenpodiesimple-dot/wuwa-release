@@ -6,7 +6,7 @@
 ## JS 模块 (25)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/radio-audio-engine.js` (398L) | 先约电台音频引擎（同源 Web Audio 防跨域静音、缓冲同步、2 … | `createRadioAudioEngine:43` | — |
+| `core/radio-audio-engine.js` (437L) | 先约电台音频引擎（同源 Web Audio 防跨域静音、缓冲同步、2 … | `createRadioAudioEngine:42` | — |
 | `core/radio-auto-bgm-helpers.js` (175L) | 先约电台自动配乐辅助模块：上下文采集、曲库索引合并、提示词装配与 `f… | `MAX_RECENT_FLOORS:14, MAX_RECENT_TRACK_MEMORY:15, RADIO_AUTO_STATE_KEY:13, buildAutoBgmPromptPayloadHelper:143, buildMergedCatalogIndex:120, buildSuccessSelectionResult:160, collectRecentDialogueFloors:75, isPlaceholderMessage:60` (+7) | — |
 | `core/radio-auto-bgm.js` (356L) | 先约电台 AI 场景自动配乐引擎（统一 ai-client 管线、ta… | `createRadioAutoBgm:86, registerRadioBgmTaskHandler:52` | — |
 | `core/radio-catalog-normalize.js` (380L) | 先约电台曲库 Schema v2/v1 归一化、字段回填、指纹计算、可… | `buildTagFacets:309, buildTrackDisplayTags:276, compareVersionDesc:49, computeCatalogFingerprint:70, filterTracksInCatalog:348, normalizeAccentRgb:64, normalizeAndEnrichCatalog:233, normalizeRegionName:30` (+3) | — |
@@ -14,7 +14,7 @@
 | `core/radio-config.js` (165L) | 先约电台持久化配置与订阅中心（兼容 SillyTavern 隐藏 if… | `RADIO_AUTO_BGM_INTERVAL_MAX:12, RADIO_AUTO_BGM_INTERVAL_MIN:11, RADIO_CONFIG_DEFAULTS:15, RADIO_VOCAL_PREF_VALUES:13, getEffectiveRadioBaseUrl:107, getRadioConfig:115, normalizeRadioBaseUrl:28, resetRadioConfigCacheForTest:162` (+2) | — |
 | `core/radio-lyrics.js` (363L) | 先约电台 LRC 歌词解析器、演职员表识别、40 条 LRU 缓存、O… | `createLyricsManager:201, findActiveIndex:199, hasRealLyrics:68, isInstrumentalPlaceholder:63, parseLrc:72` | — |
 | `core/radio-utils.js` (370L) | 先约电台资源路径解析、离屏预模糊背景、主色调、时间格式化与触控手势工具 | `RADIO_DEFAULT_R2_BASE:369, bindHorizontalSwipe:309, bindScrubber:259, clearDynamicCoverMeta:41, escapeHtml:226, fetchWithTimeout:369, formatRemaining:225, formatTime:219` (+12) | shared:utils/dom |
-| `core/radio-wiring.js` (222L) | 先约电台运行时胶水层：后台音频/自动配乐与懒 UI 挂载分离、事件监听… | `mountRadioIntegration:19` | — |
+| `core/radio-wiring.js` (232L) | 先约电台运行时胶水层：后台音频/自动配乐与懒 UI 挂载分离、事件监听… | `mountRadioIntegration:19` | — |
 | `data/radio-auto-bgm-prompt.js` (284L) | 先约电台 AI 自动配乐精简提示词、对话去噪、场景提取、6 列紧凑索引… | `RADIO_AUTO_BGM_SYSTEM_PROMPT:8, buildAutoBgmUserPrompt:172, cleanDialogueFloorText:61, extractCompactSceneContext:84, formatCompactCatalogLines:150, parseAutoBgmSelection:208` | — |
 | `data/radio-curated-catalog.js` (482L) `[DATA]` | 先约电台精选曲库静态兜底数据（85 原专辑 / 165 曲目 / 21… | `RADIO_ALBUM_ACCENTS:10, RADIO_BLURRED_BGS:119, RADIO_CATALOG_VERSION:7, RADIO_CURATED_CATALOG:121` (+2) | — |
 | `ui/radio-controller-helpers.js` (250L) | 先约电台根控制器辅助：唯一顶栏状态同步、主题色计算与状态快照构造 | `applyRadioOpenMotion:57, applyTrackAccent:81, bindRadioAudioEvents:181, bindRadioKeyboardShortcuts:218, buildRadioStateSnapshot:93, detectRadioPanelVisible:43, getRadioHeaderActions:23, isTypingTarget:75` (+4) | — |
