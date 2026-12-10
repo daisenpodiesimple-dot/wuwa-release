@@ -238,7 +238,7 @@ export function bindSwipeBackViews(disposables) {
   bindSwipeGesture(panel, {
     win: hw,
     direction: 'right',
-    mouse: true,
+    mouse: false,
     onlyCanScrollLeft: true,
     threshold: 52,
     minFlickDistance: 28,

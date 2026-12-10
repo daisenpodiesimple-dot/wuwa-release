@@ -192,7 +192,7 @@ export function buildChatSliceHtml({
 export function buildChatAreaWithMeta(opts) {
   const { charKey, logs, startIdx, animateLast, animateCount, bm, fxHiddenFromIdx, userName, userAvatar, isGroup } = opts;
   const chunks = [];
-  if (logs.length === 0) chunks.push(`<div class="fx-chat-empty-tip">${isGroup ? '群聊创建成功，开始聊天吧！' : '我们已经是好友了，快来打个招呼吧！'}</div>`);
+  if (logs.length === 0) chunks.push(`<div class="fx-chat-empty-tip"><span class="fx-system-notice">${isGroup ? '群聊创建成功，开始聊天吧！' : '我们已经是好友了，快来打个招呼吧！'}</span></div>`);
   let lastUserIndex = -1;
   for (let i = logs.length - 1; i >= 0; i--) if (logs[i].isUser && logs[i].type !== 'poke') { lastUserIndex = i; break; }
   const safeAnimCnt = Math.max(1, parseInt(String(animateCount), 10) || 1);
