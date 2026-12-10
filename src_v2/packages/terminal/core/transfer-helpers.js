@@ -33,7 +33,7 @@ export function appendPaymentSystemNotice(logsArr, text, gameTime, extra = null)
   });
 }
 
-function parseAiTransferDirectives(aiText, curLogs) {
+function parseAiTransferDirectives(aiText) {
   const re = /<tx_act\b([^>]*?)(?:\/>|>\s*<\/tx_act>)/gi;
   const cleaned = String(aiText || '').replace(re, '').trim();
   if (/\[自动回复\]/.test(cleaned)) return { cleaned, acts: [] };
@@ -48,23 +48,11 @@ function parseAiTransferDirectives(aiText, curLogs) {
       acts.push({ txId: idM ? idM[1].trim() : '', action: rawAct === 'accept' ? 'accept' : 'refund' });
     }
   }
-  const pendingOut = (curLogs || []).filter(
-    (x) => x?.type === 'transfer' && x.transfer?.fromUser && x.transfer.status === 'pending'
-  );
-  if (acts.length === 0 && pendingOut.length > 0) {
-    const looksLikeRefuse =
-      /(?:退回|退还|还给你|不能收|我不能要|不收你的|不用转|别给我转|不需要这钱|还是你自己留着)/.test(cleaned) &&
-      !/(?:收下|谢谢|那我收|笑纳|就不客气)/.test(cleaned);
-    if (looksLikeRefuse) {
-      acts.push({ txId: pendingOut[pendingOut.length - 1].transfer.txId, action: 'refund' });
-    }
-  }
   return { cleaned, acts };
 }
 
 export async function applyAiTransferActions(charKey, aiText) {
-  const curLogs = getFeixunLogs()?.[charKey] || [];
-  const { cleaned, acts } = parseAiTransferDirectives(aiText, curLogs);
+  const { cleaned, acts } = parseAiTransferDirectives(aiText);
   if (acts.length === 0) return cleaned;
 
   const displayName = getDisplayName(charKey);

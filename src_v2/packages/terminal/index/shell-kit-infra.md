@@ -24,7 +24,7 @@
 | `core/task-queue.js` (192L) | 飞讯后台生成任务队列调度器（通过 … | `cancelGroupQueueTasks:21, enqueueTask:32` (+6) | — |
 | `core/task-runners.js` (140L) | 飞讯任务处理器兼容门面与第 3 轮… | `FX_MEDIA_RULE_TEXT:26, enqueueTask:26` (+8) | — |
 | `core/worldbook-sync.js` (354L) | 终端世界书统一同步引擎：飞讯聊天记… | `checkAndCleanDirtyWorldbook:303, dispatchFeixunSync:337` (+9) | — |
-| `data/ai-prompts-data.js` (349L) `[DATA]` | 飞讯 AI 生成破限提示词（浪潮原… | `FEIXUN_COT_BODY:62, FEIXUN_COT_REL_STEP:52` (+19) | — |
+| `data/ai-prompts-data.js` (354L) `[DATA]` | 飞讯 AI 生成破限提示词（浪潮原… | `FEIXUN_COT_BODY:62, FEIXUN_COT_REL_STEP:52` (+19) | — |
 | `index.js` (370L) | 「终端」（飞讯 v3.3.0 + … | `registerHostEvent:130, waitMvuReadyOptional:143` (+2) | sh:host(+3)·ev:MVU_UPDATED |
 | `ui/ball-notify-bubble.js` (274L) | 终端悬浮球侧边气泡通知（默认出左、… | `dismissBallNotify:101, dismissRedPacketToast:271` (+4) | sh:dom |
 | `ui/drag-tabs-helper.js` (57L) | 终端通用交互辅助：横向拖拽滚动委托… | `applyMemberSearchFilter:16, bindHorizontalDragScroll:8` (+4) | — |

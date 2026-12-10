@@ -114,7 +114,7 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
         msgCount: calcMsgCount(config, false),
         emojiListText: getEmojiListText(),
         batchIds: [entry.globalMsgId],
-        paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}。请按你的人设与关系自然回应；并在回复末尾附加 <tx_act id="${txId}" action="accept"/>（收下）或 <tx_act id="${txId}" action="refund"/>（退还）。`,
+        paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}（订单 ${txId}，待处理）。`,
       },
     });
     return { ok: true, balance: res.balance, txId };
