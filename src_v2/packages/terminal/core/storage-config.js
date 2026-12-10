@@ -10,8 +10,10 @@ import {
 } from '../data/terminal-icons.js';
 import {
   getPlayerName,
+  resolveApiFn,
   apiGetVariables,
   apiInsertOrAssignVariables,
+  apiUpdateVariablesWith,
 } from './host-env.js';
 import { sharedQueue, withStoreLock } from './state.js';
 import {
@@ -44,6 +46,28 @@ export function getFeixunLogs() {
 
 export async function saveFeixunLogs(logsDict) {
   await apiInsertOrAssignVariables({ feixun_logs: logsDict }, { type: 'chat' });
+}
+
+/**
+ * 原子持久化收缩后的飞讯日志与记忆摘要：优先走 updateVariablesWith / replaceVariables 整表替换，
+ * 避免旧版数组合并语义复活已撤回或已删除的消息；无整表接口时安全回退 insertOrAssignVariables。
+ */
+export async function persistShrunkFeixunState(logsDict, summariesDict = null) {
+  const hasAtomicUpdater = Boolean(
+    resolveApiFn('updateVariablesWith') || resolveApiFn('replaceVariables')
+  );
+  if (hasAtomicUpdater) {
+    await apiUpdateVariablesWith((v) => {
+      const next = v && typeof v === 'object' ? v : {};
+      next.feixun_logs = logsDict;
+      if (summariesDict) next.fx_summaries = summariesDict;
+      return next;
+    }, { type: 'chat' });
+    return;
+  }
+  const patch = { feixun_logs: logsDict };
+  if (summariesDict) patch.fx_summaries = summariesDict;
+  await apiInsertOrAssignVariables(patch, { type: 'chat' });
 }
 
 /**

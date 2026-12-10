@@ -3,12 +3,12 @@
 > 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## JS 模块 (42)
+## JS 模块 (43)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/availability-store.js` (356L) | 飞讯角色「当日无法发送飞讯」可用性… | `clearCharUnavailable:130, emitLocalAutoReply:167` (+11) | — |
 | `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务处理器（基于… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
-| `core/contact-ops.js` (236L) | 飞讯联系人/群聊公共操作：置顶、沉… | `deleteCustomContact:137, dissolveGroupChat:110` (+6) | — |
+| `core/contact-ops.js` (268L) | 飞讯联系人/群聊公共操作：置顶、沉… | `deleteCustomContact:169, dissolveGroupChat:112` (+6) | — |
 | `core/contact-unlock.js` (266L) | 飞讯联系人统一解锁判定（尊重 MV… | `getLogsSnapshot:263, inferRegionTagFromPlace:42` (+2) | sh:companion |
 | `core/emoji-loader.js` (296L) | 表情包多 CDN 镜像备源切换与 … | `disposeEmojiLoader:269, fxBuildEmojiMirrorUrls:20` (+8) | sh:github-assets(+1) |
 | `core/emoji-system.js` (365L) | 表情包远程热更新清单、最近使用与收… | `FX_EMOJI_FAV_KEY:42, FX_EMOJI_GV_KEY:39` (+23) | — |
@@ -17,13 +17,14 @@
 | `core/group-assets-bridge.js` (202L) | 群聊 @提及解析、九宫格拼图头像合… | `extractMentions:29, generateGroupAvatar:54` (+2) | sh:feixun-assets |
 | `core/mvu-role-resolver.js` (111L) | 飞讯角色键与 MVU `stat_… | `ROVER_KEY_FEMALE:9, ROVER_KEY_MALE:8` (+6) | — |
 | `core/physical-floor-merge.js` (285L) | 飞讯物理楼层记录提取、合并与相邻飞… | `extractFloorRecordsMap:24, findCreatedFeixunFloor:264` (+4) | — |
-| `core/physical-sync.js` (386L) | 物理楼层统合安全注入、批量楼层重写… | `cleanDirtyFeixunData:40, deletePhysicalFeixunMessage:303` (+9) | — |
+| `core/physical-log-prune.js` (418L) | 受损（元数据被 MVU 覆写抹除）… | `isStandaloneFeixunLogMessage:42, pruneDamagedFeixunLogText:349` | sh:feixun-log-format |
+| `core/physical-sync.js` (484L) | 物理楼层统合安全注入、批量楼层重写… | `cleanDirtyFeixunData:102, deletePhysicalFeixunMessage:337` (+9) | sh:common |
 | `core/poke-runner.js` (167L) | 飞讯双击头像「戳一戳」发起与 AI… | `handlePokeAction:128, processPokeTask:34` (+1) | — |
 | `core/proactive-candidates.js` (257L) | 飞讯主动消息配置读写、好感度读取、… | `buildProactiveCandidates:144, ensureMvuContactTrue:187` (+10) | — |
 | `core/proactive-engine.js` (272L) | 飞讯主动消息楼层触发器、手动触发器… | `buildProactiveCandidates:28, checkProactiveTrigger:46` (+12) | — |
-| `core/proactive-reroll.js` (191L) | 角色主动飞讯失败占位记录与一键重 … | `appendProactiveErrorEntry:65, buildProactiveRerollBarHtml:49` (+4) | sh:dom·act:reroll-proactive:51 |
+| `core/proactive-reroll.js` (209L) | 角色主动飞讯失败占位记录与一键重 … | `appendProactiveErrorEntry:66, buildProactiveRerollBarHtml:50` (+4) | sh:dom·act:reroll-proactive:52 |
 | `core/relation-sync.js` (374L) | 飞讯私聊/主动消息与 MVU 三轴… | `REL_DAILY_POS_CAP:20, REL_DELTA_MAX:19` (+12) | — |
-| `core/send-delete.js` (331L) | 飞讯撤回重编辑与批量勾选删除模式引… | `findAffectedSummaries:78, fxBatchDelete:157` (+12) | sh:economy-constants |
+| `core/send-delete.js` (395L) | 飞讯撤回重编辑与批量勾选删除模式引… | `findAffectedSummaries:77, fxBatchDelete:156` (+12) | sh:economy-constants |
 | `core/send-engine.js` (320L) | 飞讯消息发送拦截层（普通发送、换行… | `fxConsumeQuietPending:45, fxGetQuietPending:33` (+7) | — |
 | `data/char-regions-extra.js` (174L) | 全角色地区归属静态字典、刷新选区定… | `ALL_REGIONS_TAG:35, CHAR_REGION_MAP:85` (+5) | — |
 | `data/char-regions.js` (264L) | 全角色有序地区归属标签、剧情动态标… | `ALL_REGIONS_TAG:18, CHAR_REGION_MAP:18` (+14) | — |

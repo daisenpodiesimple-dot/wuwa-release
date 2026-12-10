@@ -6,6 +6,7 @@
 import {
   getMvuApi,
   applyHostStoryLogic,
+  replaceMvuDataSafely,
 } from '../../../../shared/contracts/mvu-keys.js';
 import {
   getHostWin,
@@ -109,7 +110,7 @@ async function persistMvuSnapshot(mvu, mvuData, options = {}) {
   let lastErr = null;
   if (mvu && typeof mvu.replaceMvuData === 'function') {
     try {
-      await mvu.replaceMvuData(mvuData, { type: 'message', message_id: messageId });
+      await replaceMvuDataSafely(mvu, mvuData, { type: 'message', message_id: messageId });
       if (emitUpdate) emitMvuUpdated(mvuData.stat_data, source);
       return { ok: true };
     } catch (err) {

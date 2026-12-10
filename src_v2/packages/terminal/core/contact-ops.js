@@ -6,15 +6,17 @@
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import {
   notify,
+  resolveApiFn,
   apiGetVariables,
   apiInsertOrAssignVariables,
   apiUpdateVariablesWith,
   apiDeleteVariable,
 } from './host-env.js';
-import { uiHooks } from './state.js';
+import { sharedQueue, uiHooks, withStoreLock } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
-import { deletePhysicalFeixunMessage } from './physical-sync.js';
+import { deletePhysicalFeixunMessages } from './physical-sync.js';
+import { dispatchFeixunSync } from './worldbook-sync.js';
 import {
   getMvuRoleEntry,
   normalizeCustomUnlockMode,
@@ -112,23 +114,53 @@ export async function dissolveGroupChat(groupId) {
   if (!(await confirmContactOp('解散群聊', `确定要解散群聊【${dName}】并删除所有记录吗？\n此操作将同步抹除正文中相关的通讯楼层！`))) {
     return false;
   }
-  const groupLogs = getFeixunLogs()[groupId] || [];
-  if (groupLogs.length > 0) {
+  let actualGroupLogs = [];
+  let groupName = dName;
+  await withStoreLock(async () => {
+    const chatVars = apiGetVariables({ type: 'chat' }) || {};
+    groupName = chatVars.fx_groups?.[groupId]?.name || dName;
+    actualGroupLogs = (getFeixunLogs()[groupId] || []).slice();
+    if (Array.isArray(sharedQueue.pendingLogs?.[groupId])) {
+      delete sharedQueue.pendingLogs[groupId];
+    }
+    if (sharedQueue.quietPending?.[groupId]) {
+      delete sharedQueue.quietPending[groupId];
+    }
+    try {
+      const updated = await apiUpdateVariablesWith((v) => {
+        if (v.feixun_logs && v.feixun_logs[groupId]) delete v.feixun_logs[groupId];
+        if (v.fx_summaries && v.fx_summaries[groupId]) delete v.fx_summaries[groupId];
+        if (v.fx_groups && v.fx_groups[groupId]) delete v.fx_groups[groupId];
+        if (Array.isArray(v.fx_pinned_chars)) v.fx_pinned_chars = v.fx_pinned_chars.filter((x) => x !== groupId);
+        if (Array.isArray(v.fx_bottom_chars)) v.fx_bottom_chars = v.fx_bottom_chars.filter((x) => x !== groupId);
+        return v;
+      }, { type: 'chat' });
+      if (!updated) {
+        if (resolveApiFn('deleteVariable')) {
+          await apiDeleteVariable(`feixun_logs.${groupId}`, { type: 'chat' });
+          await apiDeleteVariable(`fx_summaries.${groupId}`, { type: 'chat' });
+          await apiDeleteVariable(`fx_groups.${groupId}`, { type: 'chat' });
+        } else {
+          const nextLogs = { ...(chatVars.feixun_logs || {}) };
+          const nextSummaries = { ...(chatVars.fx_summaries || {}) };
+          const nextGroups = { ...(chatVars.fx_groups || {}) };
+          delete nextLogs[groupId];
+          delete nextSummaries[groupId];
+          delete nextGroups[groupId];
+          await apiInsertOrAssignVariables(
+            { feixun_logs: nextLogs, fx_summaries: nextSummaries, fx_groups: nextGroups },
+            { type: 'chat' }
+          );
+        }
+      }
+    } catch { /* ignore */ }
+  });
+  if (actualGroupLogs.length > 0) {
     notify('info', '正在清理物理通讯记录，请稍候...');
-    for (let i = 0; i < groupLogs.length; i++) await deletePhysicalFeixunMessage(groupId, groupLogs[i]);
+    await deletePhysicalFeixunMessages(groupId, actualGroupLogs, { groupName });
   }
   try {
-    const updated = await apiUpdateVariablesWith((v) => {
-      if (v.feixun_logs && v.feixun_logs[groupId]) delete v.feixun_logs[groupId];
-      if (v.fx_groups && v.fx_groups[groupId]) delete v.fx_groups[groupId];
-      if (Array.isArray(v.fx_pinned_chars)) v.fx_pinned_chars = v.fx_pinned_chars.filter((x) => x !== groupId);
-      if (Array.isArray(v.fx_bottom_chars)) v.fx_bottom_chars = v.fx_bottom_chars.filter((x) => x !== groupId);
-      return v;
-    }, { type: 'chat' });
-    if (!updated) {
-      await apiDeleteVariable(`feixun_logs.${groupId}`, { type: 'chat' });
-      await apiDeleteVariable(`fx_groups.${groupId}`, { type: 'chat' });
-    }
+    await dispatchFeixunSync();
   } catch { /* ignore */ }
   notify('success', `已解散群聊：${dName}`);
   return true;

@@ -36,7 +36,7 @@
 |---|---|---|---|
 | `core/ai-offer-flow.js` (309L) | AI 自动跳转/推进建… | `buildAdvanceOfferSnapshot:85, resetAiOfferFlowState:63` (+2) | sh:companion |
 | `core/backup-context.js` (106L) | 手动剧情操作的一步撤销… | `applyDivergenceRecord:79, createBackupContext:40` (+3) | sh:companion |
-| `core/host-env.js` (233L) | 剧情控制台宿主环境与 … | `GLOBAL_DARK_MODE_KEY:19, cloneDeep:38` (+17) | sh:host(+3) |
+| `core/host-env.js` (238L) | 剧情控制台宿主环境与 … | `GLOBAL_DARK_MODE_KEY:24, cloneDeep:43` (+17) | sh:host(+3) |
 | `core/jump-handoff.js` (323L) | 跨版本/跨幕剧情跳转衔… | `activateSkippedSummaries:161, applyForceAdvanceTransition:304` (+8) | sh:registry·gk:WUWA_WB_CTRL |
 | `core/jump-plan.js` (269L) | 纯主线跳转区间分解引擎… | `EXCLUDED_MAINLINE_VERSIONS:11, computeJumpContextPlan:171` (+4) | sh:companion(+1) |
 | `core/manual-actions.js` (335L) | 剧情控制台运行态状态树… | `computeChatStamp:73, computeStoryRevision:84` (+6) | sh:companion |
@@ -112,4 +112,5 @@
 - `src_v2/tests/plot-trail-ux.test.mjs` (446L)
 - `src_v2/tests/side-gating-force-advance.test.mjs` (194L)
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
+- `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 <!-- AUTO-GEN:END -->

@@ -8,7 +8,14 @@ import { formatShellCredits } from '../../../shared/contracts/economy-constants.
 import { generateUUID, getNextMsgId, getPlayerName, notify } from './host-env.js';
 import { uiHooks, uiState, withStoreLock } from './state.js';
 import {
-  calcMsgCount, getFeixunLogs, getFxGlobalConfig, getUnreadCounts, saveFeixunLogs, saveUnreadCounts,
+  calcMsgCount,
+  fxPurgePendingLogs,
+  getFeixunLogs,
+  getFxGlobalConfig,
+  getUnreadCounts,
+  persistShrunkFeixunState,
+  saveFeixunLogs,
+  saveUnreadCounts,
 } from './storage-config.js';
 import { fxResolveSignature, getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
@@ -269,8 +276,9 @@ export async function cancelOutgoingTransfer(charKey, msgId) {
     const hit = arr.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
     if (!hit || !hit.transfer.fromUser || hit.transfer.status !== 'pending') return;
     found = { ...hit, transfer: { ...hit.transfer } };
+    fxPurgePendingLogs(charKey, new Set([msgId]));
     allLogs[charKey] = arr.filter((m) => m && m.msgId !== msgId);
-    await saveFeixunLogs(allLogs);
+    await persistShrunkFeixunState(allLogs);
   });
   if (!found) {
     return { ok: false, reason: '该转账已处理' };

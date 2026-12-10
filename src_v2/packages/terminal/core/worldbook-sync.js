@@ -348,6 +348,6 @@ export async function dispatchFeixunSync() {
     console.error('[终端] 世界书派发同步失败:', e);
   }
   if (cfg.inject_mode !== 'worldbook') {
-    await syncAllPendingFeixunRecords();
+    await syncAllPendingFeixunRecords({ awaitInFlight: true });
   }
 }

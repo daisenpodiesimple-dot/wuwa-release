@@ -51,7 +51,7 @@
 | `core/mvu-editors-economy.js` (161L) | 状态栏经济与信物（贝币 / 债务 … | `addPlayerRecord:145, editUserCredits:40, managePlayerRecord:154` | sh:economy-constants |
 | `core/mvu-editors-plot.js` (307L) | 状态栏剧情页「重要事件 / 剧情分… | `addAppointment:193, addForeshadow:302, addPlotDivergence:152` (+19) | — |
 | `core/mvu-editors.js` (245L) | 世界 / 玩家 / 共鸣能力 / … | `addAbility:119, addAppointment:36, addForeshadow:36` (+33) | sh:mvu-keys |
-| `core/mvu-service.js` (165L) | MVU V2 统一读写桥接（复用 … | `applyMvuEdit:140, getData:55, getEditData:92` (+5) | sh:mvu-keys |
+| `core/mvu-service.js` (166L) | MVU V2 统一读写桥接（复用 … | `applyMvuEdit:141, getData:56, getEditData:93` (+5) | sh:mvu-keys |
 | `core/nav-chrome.js` (110L) | 状态栏主题同步、导航分段滑块与页签… | `activateTabPage:79, applyThemeClass:42, collapseCard:97` (+7) | sh:dom |
 | `core/options-parser.js` (130L) | 行动界面楼层原文读取与 <sele… | `cleanInputText:124, escapeRegex:53, getOptionsSourceText:64` (+1) | — |
 | `core/plot-entry.js` (171L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:160, getPlotTrailEntrySummary:89, resolveCompanionCatalog:47` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
@@ -101,5 +101,6 @@
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
 - `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
+- `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

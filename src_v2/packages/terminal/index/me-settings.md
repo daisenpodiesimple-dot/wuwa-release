@@ -7,7 +7,7 @@
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/font-loader.js` (94L) | 字体按需下载、解码校验与独立 IndexedDB 缓存。 | `FONT_CACHE_SPEC:9, createFontLoader:12` | — |
-| `core/storage-config.js` (381L) | 飞讯聊天记录、乐观待落盘队列、群聊、未读数、全局配置与记忆摘要存储读写 | `buildMsgCountLimit:303, buildMsgCountLine:299, calcMsgCount:290, createDefaultGlobalConfig:138, fxAppendLogsOptimistic:52, fxDecodeKey:134, fxEncodeKey:130, fxPurgePendingLogs:91` (+22) | — |
+| `core/storage-config.js` (405L) | 飞讯聊天记录、乐观待落盘队列、群聊、未读数、全局配置与记忆摘要存储读写 | `buildMsgCountLimit:327, buildMsgCountLine:323, calcMsgCount:314, createDefaultGlobalConfig:162, fxAppendLogsOptimistic:76, fxDecodeKey:158, fxEncodeKey:154, fxPurgePendingLogs:115` (+23) | — |
 | `core/summary-engine.js` (255L) | 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器 | `checkAndEnqueueSummaries:16, fxExecuteSummaryChunk:90, fxRunInlineSummariesIfNeeded:178, startSummaryProcessor:215` | — |
 | `data/terminal-fonts.js` (49L) | 终端可选字体清单与精确文件版本，字体文件存放于 GitHub Font… | `SYSTEM_FONT_STACK:6, TERMINAL_FONTS:8` | — |
 | `data/terminal-icons.js` (41L) | 终端悬浮球二维扁平图标清单（存储于 GitHub TerminalIc… | `DEFAULT_TERMINAL_ICON_ID:33, TERMINAL_ICONS:21, resolveTerminalIconItem:35` | — |

@@ -12,7 +12,12 @@ import {
   showHostToast,
   updateGlobalVars,
 } from '../../../shared/bridge/tavern-api.js';
-import { emitMvuUpdated, getMvuApi, readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
+import {
+  emitMvuUpdated,
+  getMvuApi,
+  readLatestMvuData,
+  replaceMvuDataSafely,
+} from '../../../shared/contracts/mvu-keys.js';
 import { cloneJsonSafe, setByPath as sharedSetByPath } from '../../../shared/utils/common.js';
 
 /** 全局变量存储键（严禁改名，保持旧存档 100% 兼容） */
@@ -167,7 +172,7 @@ export async function readMvuMessage(messageId = -1) {
 export async function replaceMvuMessage(mvuData, messageId = -1) {
   const mvu = getMvuApi();
   if (!mvu || typeof mvu.replaceMvuData !== 'function') return;
-  await mvu.replaceMvuData(mvuData, { type: 'message', message_id: messageId });
+  await replaceMvuDataSafely(mvu, mvuData, { type: 'message', message_id: messageId });
   if (mvuData?.stat_data && typeof mvuData.stat_data === 'object') {
     emitMvuUpdated(mvuData.stat_data, 'plot-logic');
   }

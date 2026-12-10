@@ -7,6 +7,7 @@ import {
   applyHostStoryLogic,
   emitMvuUpdated,
   getMvuApi,
+  replaceMvuDataSafely,
   withMvuDomainLock,
 } from '../../../shared/contracts/mvu-keys.js';
 import { resolveApiFn } from './dom-scope.js';
@@ -131,7 +132,7 @@ export function saveMvuAndRender(mutator) {
     const shouldSave = mutator(mvuData);
     if (shouldSave === false) return mvuData;
     mvuData.stat_data = tryApplyStoryLogic(mvuData.stat_data);
-    await mvu.replaceMvuData(mvuData, { type: 'message', message_id: messageId });
+    await replaceMvuDataSafely(mvu, mvuData, { type: 'message', message_id: messageId });
     emitMvuUpdated(mvuData.stat_data, 'status-bar');
     return mvuData;
   });

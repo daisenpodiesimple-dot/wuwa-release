@@ -10,7 +10,6 @@ import {
   generateUUID,
   getPlayerName,
   getNextMsgId,
-  apiInsertOrAssignVariables,
 } from './host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock } from './state.js';
 import {
@@ -19,6 +18,7 @@ import {
   saveFeixunLogs,
   fxPurgePendingLogs,
   getFxSummaries,
+  persistShrunkFeixunState,
   calcMsgCount,
 } from './storage-config.js';
 import { fxNormalizeEmojiName } from './image-cache.js';
@@ -34,6 +34,7 @@ import { findAffectedSummaries } from './send-delete.js';
 import { enqueueTask } from './task-queue.js';
 
 const API_ERROR_TEXT_RE = /^(\[API\s*错误\]|\[请求失败[:：]|\[Request\s*Failed)/i;
+const rerollingCharKeys = new Set();
 
 export function isProactiveErrorMsg(msg) {
   if (!msg || msg.isUser) return false;
@@ -91,100 +92,117 @@ export async function appendProactiveErrorEntry(charKey, displayName, reasonText
 }
 
 export async function fxRerollProactiveMessage(charKey, msgId) {
-  if (!charKey || charKey.startsWith('group_')) return;
+  if (!charKey || charKey.startsWith('group_') || rerollingCharKeys.has(charKey)) return;
   if (sharedQueue.generationQueue.some((t) => t && t.charKey === charKey)) {
     notify('info', '正在等待对方回复，请稍候');
     return;
   }
 
-  const logs = getFeixunLogs()[charKey] || [];
-  const targetIndex = msgId ? logs.findIndex((m) => m.msgId === msgId) : logs.length - 1;
-  if (targetIndex === -1) return;
+  rerollingCharKeys.add(charKey);
+  try {
+    const logs = getFeixunLogs()[charKey] || [];
+    const targetIndex = msgId ? logs.findIndex((m) => m.msgId === msgId) : logs.length - 1;
+    if (targetIndex === -1) return;
 
-  let runStart = targetIndex;
-  while (runStart > 0 && isProactiveRerollableMsg(logs[runStart - 1])) {
-    runStart--;
-  }
-  const removedMessages = logs.slice(runStart);
-  if (removedMessages.length === 0) return;
-
-  const allErrors = removedMessages.every((m) => isProactiveErrorMsg(m));
-  const nonErrorRemoved = removedMessages.filter((m) => m.type !== 'proactive_error');
-  const affectedSums = allErrors
-    ? []
-    : findAffectedSummaries(charKey, nonErrorRemoved.map((m) => m.msgId));
-  if (affectedSums.length > 0) {
-    const msg = `重 roll 本轮主动消息将同时作废 ${affectedSums.length} 条关联的记忆归档，确定继续吗？`;
-    const ok = typeof uiHooks.confirmDialog === 'function'
-      ? Boolean(await uiHooks.confirmDialog({ title: '重新生成主动消息', message: msg, danger: true }))
-      : false;
-    if (!ok) return;
-  }
-
-  let savedDirective = null;
-  for (const m of removedMessages) {
-    if (m && m.proactiveDirective) {
-      savedDirective = { ...m.proactiveDirective };
-      break;
+    let runStart = targetIndex;
+    while (runStart > 0 && isProactiveRerollableMsg(logs[runStart - 1])) {
+      runStart--;
     }
-  }
+    const removedMessages = logs.slice(runStart);
+    if (removedMessages.length === 0) return;
 
-  const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
-  fxPurgePendingLogs(charKey, removedIdSet);
-
-  if (uiState.currentChatChar === charKey) {
-    uiHooks.removeChatRowsFromDom?.(removedIdSet, { exitBatchMode: false });
-  }
-
-  await withStoreLock(async () => {
-    const freshLogs = getFeixunLogs();
-    freshLogs[charKey] = (freshLogs[charKey] || []).filter((m) => !removedIdSet.has(m.msgId));
-    const patch = { feixun_logs: freshLogs };
+    const allErrors = removedMessages.every((m) => isProactiveErrorMsg(m));
+    const nonErrorRemoved = removedMessages.filter((m) => m.type !== 'proactive_error');
+    const affectedSums = allErrors
+      ? []
+      : findAffectedSummaries(charKey, nonErrorRemoved.map((m) => m.msgId));
     if (affectedSums.length > 0) {
-      const freshSummaries = getFxSummaries();
-      const sumIds = new Set(affectedSums.map((s) => s.summaryId));
-      freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
-        (s) => !sumIds.has(s.summaryId)
-      );
-      patch.fx_summaries = freshSummaries;
+      const msg = `重 roll 本轮主动消息将同时作废 ${affectedSums.length} 条关联的记忆归档，确定继续吗？`;
+      const ok = typeof uiHooks.confirmDialog === 'function'
+        ? Boolean(await uiHooks.confirmDialog({ title: '重新生成主动消息', message: msg, danger: true }))
+        : false;
+      if (!ok) return;
     }
-    await apiInsertOrAssignVariables(patch, { type: 'chat' });
-  });
 
-  if (nonErrorRemoved.length > 0) {
-    (async () => {
+    let savedDirective = null;
+    for (const m of removedMessages) {
+      if (m && m.proactiveDirective) {
+        savedDirective = { ...m.proactiveDirective };
+        break;
+      }
+    }
+
+    const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
+    let actualRemoved = [];
+    await withStoreLock(async () => {
+      const freshLogs = getFeixunLogs();
+      const curArr = Array.isArray(freshLogs[charKey]) ? freshLogs[charKey] : [];
+      actualRemoved = curArr.filter((m) => m && removedIdSet.has(m.msgId));
+      const actualIdSet = new Set(actualRemoved.map((m) => m.msgId).filter(Boolean));
+      fxPurgePendingLogs(charKey, actualIdSet.size > 0 ? actualIdSet : removedIdSet);
+      if (actualRemoved.length === 0) return;
+
+      freshLogs[charKey] = curArr.filter((m) => m && !removedIdSet.has(m.msgId));
+      const actualAffectedSums = allErrors
+        ? []
+        : findAffectedSummaries(
+            charKey,
+            actualRemoved.filter((m) => m.type !== 'proactive_error').map((m) => m.msgId)
+          );
+      let freshSummariesPatch = null;
+      if (actualAffectedSums.length > 0) {
+        const freshSummaries = getFxSummaries();
+        const sumIds = new Set(actualAffectedSums.map((s) => s.summaryId));
+        freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
+          (s) => !sumIds.has(s.summaryId)
+        );
+        freshSummariesPatch = freshSummaries;
+      }
+      await persistShrunkFeixunState(freshLogs, freshSummariesPatch);
+    });
+
+    if (actualRemoved.length === 0) return;
+
+    if (uiState.currentChatChar === charKey) {
+      uiHooks.removeChatRowsFromDom?.(new Set(actualRemoved.map((m) => m.msgId)), { exitBatchMode: false });
+    }
+
+    const actualNonErrorRemoved = actualRemoved.filter((m) => m.type !== 'proactive_error');
+    if (actualNonErrorRemoved.length > 0) {
       try {
-        await deletePhysicalFeixunMessages(charKey, nonErrorRemoved);
-        const rolledDelta = await rollbackFeixunRelationDeltas(charKey, nonErrorRemoved);
+        await deletePhysicalFeixunMessages(charKey, actualNonErrorRemoved);
+        const rolledDelta = await rollbackFeixunRelationDeltas(charKey, actualNonErrorRemoved);
         if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
         await dispatchFeixunSync();
       } catch (err) {
-        console.warn('[终端] 主动消息重 roll 后台清理异常:', err);
+        console.warn('[终端] 主动消息重 roll 清理异常:', err);
       }
-    })();
-  }
+    }
 
-  const cfgGlobal = getFxGlobalConfig();
-  const displayName = getDisplayName(charKey);
-  await enqueueTask({
-    type: 'proactive',
-    charKey,
-    _priorityHead: true,
-    directive: savedDirective ? { ...savedDirective, manualTrigger: true } : null,
-    payload: {
+    const cfgGlobal = getFxGlobalConfig();
+    const displayName = getDisplayName(charKey);
+    await enqueueTask({
+      type: 'proactive',
       charKey,
-      userName: getPlayerName(),
-      gameTime: getCurrentGameTime(),
-      displayName,
-      charSignature: fxResolveSignature(charKey) || '无',
-      msgCount: calcMsgCount(cfgGlobal, false),
-      emojiListText: Object.keys(FEIXUN_DB.emojis)
-        .map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`)
-        .join('、'),
-    },
-  });
+      _priorityHead: true,
+      directive: savedDirective ? { ...savedDirective, manualTrigger: true } : null,
+      payload: {
+        charKey,
+        userName: getPlayerName(),
+        gameTime: getCurrentGameTime(),
+        displayName,
+        charSignature: fxResolveSignature(charKey) || '无',
+        msgCount: calcMsgCount(cfgGlobal, false),
+        emojiListText: Object.keys(FEIXUN_DB.emojis)
+          .map((k) => `[表情: ${fxNormalizeEmojiName(k)}]`)
+          .join('、'),
+      },
+    });
 
-  if (uiState.currentChatChar === charKey) {
-    uiHooks.renderChatMessages(charKey, true);
+    if (uiState.currentChatChar === charKey) {
+      uiHooks.renderChatMessages(charKey, true);
+    }
+  } finally {
+    rerollingCharKeys.delete(charKey);
   }
 }

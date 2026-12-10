@@ -4,15 +4,13 @@
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
-import {
-  notify,
-  apiInsertOrAssignVariables,
-} from './host-env.js';
+import { notify } from './host-env.js';
 import { uiState, uiHooks, withStoreLock } from './state.js';
 import {
   getFeixunLogs,
   fxPurgePendingLogs,
   getFxSummaries,
+  persistShrunkFeixunState,
 } from './storage-config.js';
 import { rollbackAndEraseLedgerEntries } from './economy-wallet.js';
 import { getDisplayName } from './time-quote.js';
@@ -48,6 +46,7 @@ export {
 };
 
 const editingCharKeys = new Set();
+let isBatchDeleting = false;
 
 async function requestConfirm(opts) {
   return typeof uiHooks.confirmDialog === 'function' ? Boolean(await uiHooks.confirmDialog(opts)) : false;
@@ -155,88 +154,109 @@ async function applyEconomyRollback(summary) {
 }
 
 export async function fxBatchDelete() {
+  if (isBatchDeleting) return;
   const charKey = uiState.batchCharKey;
   const sel = uiState.batchSelected;
   if (!charKey || !sel || sel.size === 0) {
     notify('warning', '请先选择要删除的消息');
     return;
   }
-  const ids = Array.from(sel);
-  const idSet = new Set(ids);
-  const targetMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
-  const affectedSums = findAffectedSummaries(charKey, ids);
-  const relSummary = summarizeMessagesRelDeltas(targetMsgs);
-  const econSummary = summarizeMessagesEconomy(targetMsgs, charKey);
-  const relHint = relSummary.hasChange
-    ? `\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`
-    : '';
-  const econHint = formatEconomyConfirmHint(econSummary);
-  if (affectedSums.length > 0) {
-    const okDel = await requestConfirm({
-      title: '删除消息',
-      message: `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`,
-      danger: true,
-    });
-    if (!okDel) return;
-  } else if (!(await requestConfirm({
-    title: '删除消息',
-    message: `确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`,
-    danger: true,
-  }))) {
-    return;
-  }
-
-  if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
-  fxPurgePendingLogs(charKey, idSet);
-  fxPurgeQuietPending(
-    charKey,
-    new Set(targetMsgs.map((m) => m?.globalMsgId).filter(Boolean))
-  );
-
-  const prevScroll = uiHooks.getChatScrollTop?.() ?? 0;
-  fxExitBatchMode();
-  uiHooks.removeChatRowsFromDom?.(idSet, { exitBatchMode: true });
-  uiHooks.setChatScrollTop?.(prevScroll);
-  uiHooks.updateSendButtonIcon();
-
-  notify(
-    affectedSums.length > 0 ? 'warning' : 'success',
-    affectedSums.length > 0
-      ? `已删除 ${targetMsgs.length} 条消息与 ${affectedSums.length} 条关联总结归档，请手动重新总结。`
-      : `已删除 ${targetMsgs.length} 条记录。`
-  );
-
-  (async () => {
-    try {
-      await withStoreLock(async () => {
-        const freshLogs = getFeixunLogs();
-        freshLogs[charKey] = (freshLogs[charKey] || []).filter((m) => !idSet.has(m.msgId));
-        const patch = { feixun_logs: freshLogs };
-        if (affectedSums.length > 0) {
-          const freshSummaries = getFxSummaries();
-          const sumIds = new Set(affectedSums.map((s) => s.summaryId));
-          freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
-            (s) => !sumIds.has(s.summaryId)
-          );
-          patch.fx_summaries = freshSummaries;
-        }
-        await apiInsertOrAssignVariables(patch, { type: 'chat' });
+  isBatchDeleting = true;
+  try {
+    const ids = Array.from(sel);
+    const idSet = new Set(ids);
+    const previewMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
+    const affectedSums = findAffectedSummaries(charKey, ids);
+    const relSummary = summarizeMessagesRelDeltas(previewMsgs);
+    const econSummary = summarizeMessagesEconomy(previewMsgs, charKey);
+    const relHint = relSummary.hasChange
+      ? `\n同时将回退关系变动：${formatRelDeltaText({ fav: -relSummary.fav, trust: -relSummary.trust, intimacy: -relSummary.intimacy })}`
+      : '';
+    const econHint = formatEconomyConfirmHint(econSummary);
+    if (affectedSums.length > 0) {
+      const okDel = await requestConfirm({
+        title: '删除消息',
+        message: `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`,
+        danger: true,
       });
-      if (uiState.currentChatChar === charKey && !uiState.batchMode) {
-        const curSt = uiHooks.getChatScrollTop?.();
-        uiHooks.renderChatMessages(charKey, false, 1, false);
-        if (curSt !== undefined) uiHooks.setChatScrollTop?.(curSt);
-      }
-      await deletePhysicalFeixunMessages(charKey, targetMsgs);
-      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, targetMsgs);
-      if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-      await applyEconomyRollback(econSummary);
-      await dispatchFeixunSync();
-    } catch (err) {
-      console.warn('[终端] 批量删除后台落盘或清理异常:', err);
-      notify('error', '批量删除后台同步异常：' + (err.message || err));
+      if (!okDel) return;
+    } else if (!(await requestConfirm({
+      title: '删除消息',
+      message: `确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`,
+      danger: true,
+    }))) {
+      return;
     }
-  })();
+
+    const prevScroll = uiHooks.getChatScrollTop?.() ?? 0;
+    fxExitBatchMode();
+
+    let actualRemoved = [];
+    let actualAffectedSums = [];
+    let actualIdSet = new Set();
+    await withStoreLock(async () => {
+      const freshLogs = getFeixunLogs();
+      const curArr = Array.isArray(freshLogs[charKey]) ? freshLogs[charKey] : [];
+      actualRemoved = curArr.filter((m) => m && idSet.has(m.msgId));
+      actualIdSet = new Set(actualRemoved.map((m) => m.msgId).filter(Boolean));
+      const actualGlobalIdSet = new Set(actualRemoved.map((m) => m.globalMsgId).filter(Boolean));
+      fxPurgePendingLogs(charKey, actualIdSet.size > 0 ? actualIdSet : idSet);
+      fxPurgeQuietPending(charKey, actualGlobalIdSet);
+      if (actualRemoved.length === 0) return;
+
+      freshLogs[charKey] = curArr.filter((m) => m && !idSet.has(m.msgId));
+      actualAffectedSums = findAffectedSummaries(
+        charKey,
+        actualRemoved.map((m) => m.msgId)
+      );
+      let freshSummariesPatch = null;
+      if (actualAffectedSums.length > 0) {
+        const freshSummaries = getFxSummaries();
+        const sumIds = new Set(actualAffectedSums.map((s) => s.summaryId));
+        freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
+          (s) => !sumIds.has(s.summaryId)
+        );
+        freshSummariesPatch = freshSummaries;
+      }
+      await persistShrunkFeixunState(freshLogs, freshSummariesPatch);
+    });
+
+    const actualEconSummary = summarizeMessagesEconomy(actualRemoved, charKey);
+
+    if (actualEconSummary.rpIds.length > 0) {
+      clearRedPacketTimersForGroup(charKey, actualEconSummary.rpIds);
+    }
+
+    uiHooks.removeChatRowsFromDom?.(actualIdSet.size > 0 ? actualIdSet : idSet, { exitBatchMode: true });
+    uiHooks.setChatScrollTop?.(prevScroll);
+    uiHooks.updateSendButtonIcon();
+
+    if (uiState.currentChatChar === charKey && !uiState.batchMode) {
+      const curSt = uiHooks.getChatScrollTop?.();
+      uiHooks.renderChatMessages(charKey, false, 1, false);
+      if (curSt !== undefined) uiHooks.setChatScrollTop?.(curSt);
+    }
+
+    if (actualRemoved.length === 0) return;
+
+    await deletePhysicalFeixunMessages(charKey, actualRemoved);
+    const rolledDelta = await rollbackFeixunRelationDeltas(charKey, actualRemoved);
+    if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
+    await applyEconomyRollback(actualEconSummary);
+    await dispatchFeixunSync();
+
+    notify(
+      actualAffectedSums.length > 0 ? 'warning' : 'success',
+      actualAffectedSums.length > 0
+        ? `已删除 ${actualRemoved.length} 条消息与 ${actualAffectedSums.length} 条关联总结归档，请手动重新总结。`
+        : `已删除 ${actualRemoved.length} 条记录。`
+    );
+  } catch (err) {
+    console.warn('[终端] 批量删除落盘或清理异常:', err);
+    notify('error', '批量删除同步异常：' + (err.message || err));
+  } finally {
+    isBatchDeleting = false;
+  }
 }
 
 export async function fxEditMessage(charKey, msgId) {
@@ -253,21 +273,14 @@ export async function fxEditMessage(charKey, msgId) {
       if (prev && prev.isUser && prev.type !== 'poke') runStart--;
       else break;
     }
-    const removedMessages = logs.slice(runStart);
-    const survivingMsgIdSet = new Set(logs.slice(0, runStart).map((m) => m?.msgId).filter(Boolean));
-    const userMessages = [];
-    for (let i = runStart; i < logs.length; i++) {
-      const item = logs[i];
-      if (item && item.isUser && item.type !== 'poke') {
-        userMessages.push(item);
-      } else break;
-    }
+    const anchorMsgId = logs[runStart]?.msgId || '';
+    const previewRemoved = logs.slice(runStart);
     const affectedSums = findAffectedSummaries(
       charKey,
-      removedMessages.map((m) => m.msgId)
+      previewRemoved.map((m) => m.msgId)
     );
-    const relSummary = summarizeMessagesRelDeltas(removedMessages);
-    const econSummary = summarizeMessagesEconomy(removedMessages, charKey);
+    const relSummary = summarizeMessagesRelDeltas(previewRemoved);
+    const econSummary = summarizeMessagesEconomy(previewRemoved, charKey);
     let confirmMsg =
       '确定要撤回此消息及其之后的所有回复吗？\n(这将会同步抹除正文中已经被注入的相关通讯楼层)';
     if (affectedSums.length > 0) confirmMsg += `\n\n此次撤回将同时作废 ${affectedSums.length} 条总结归档。`;
@@ -277,47 +290,98 @@ export async function fxEditMessage(charKey, msgId) {
     confirmMsg += formatEconomyConfirmHint(econSummary);
     if (!(await requestConfirm({ title: '撤回消息', message: confirmMsg, danger: true }))) return;
 
-    if (econSummary.rpIds.length > 0) clearRedPacketTimersForGroup(charKey, econSummary.rpIds);
-    const removedIdSet = new Set(removedMessages.map((m) => m.msgId));
-    const removedGlobalIdSet = new Set(removedMessages.map((m) => m?.globalMsgId).filter(Boolean));
-    fxPurgePendingLogs(charKey, removedIdSet);
-    fxPurgeQuietPending(charKey, removedGlobalIdSet);
-    const draftUserMessages = userMessages.filter((m) => m && m.type !== 'transfer' && m.type !== 'redpacket');
-    uiHooks.removeChatRowsFromDom?.(removedIdSet, { exitBatchMode: false });
-    if (draftUserMessages.length > 0) {
-      uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
-    }
-    uiHooks.updateSendButtonIcon();
-
     try {
+      let actualRemoved = [];
+      let survivingList = [];
+      let actualAffectedSums = [];
+
       await withStoreLock(async () => {
         const freshLogs = getFeixunLogs();
-        freshLogs[charKey] = (freshLogs[charKey] || []).slice(0, runStart);
-        const patch = { feixun_logs: freshLogs };
-        if (affectedSums.length > 0) {
+        const curArr = Array.isArray(freshLogs[charKey]) ? freshLogs[charKey] : [];
+        let effectiveStart = anchorMsgId ? curArr.findIndex((m) => m && m.msgId === anchorMsgId) : -1;
+        if (effectiveStart === -1 && msgId) {
+          const msgIdx = curArr.findIndex((m) => m && m.msgId === msgId);
+          if (msgIdx !== -1) {
+            effectiveStart = msgIdx;
+            while (
+              effectiveStart > 0 &&
+              curArr[effectiveStart - 1]?.isUser &&
+              curArr[effectiveStart - 1]?.type !== 'poke'
+            ) {
+              effectiveStart--;
+            }
+          }
+        }
+        if (effectiveStart === -1) {
+          actualRemoved = [];
+          survivingList = curArr;
+          return;
+        }
+        actualRemoved = curArr.slice(effectiveStart);
+        survivingList = curArr.slice(0, effectiveStart);
+        const removedIdSetInLock = new Set(actualRemoved.map((m) => m.msgId).filter(Boolean));
+        const removedGlobalIdSetInLock = new Set(
+          actualRemoved.map((m) => m?.globalMsgId).filter(Boolean)
+        );
+        fxPurgePendingLogs(charKey, removedIdSetInLock);
+        fxPurgeQuietPending(charKey, removedGlobalIdSetInLock);
+        if (actualRemoved.length === 0) return;
+
+        freshLogs[charKey] = survivingList;
+        actualAffectedSums = findAffectedSummaries(
+          charKey,
+          actualRemoved.map((m) => m.msgId)
+        );
+        let freshSummariesPatch = null;
+        if (actualAffectedSums.length > 0) {
           const freshSummaries = getFxSummaries();
-          const sumIds = new Set(affectedSums.map((s) => s.summaryId));
+          const sumIds = new Set(actualAffectedSums.map((s) => s.summaryId));
           freshSummaries[charKey] = (freshSummaries[charKey] || []).filter(
             (s) => !sumIds.has(s.summaryId)
           );
-          patch.fx_summaries = freshSummaries;
+          freshSummariesPatch = freshSummaries;
         }
-        await apiInsertOrAssignVariables(patch, { type: 'chat' });
+        await persistShrunkFeixunState(freshLogs, freshSummariesPatch);
       });
-      if (uiState.currentChatChar === charKey && (getFeixunLogs()[charKey] || []).length === runStart) {
+
+      if (actualRemoved.length === 0) return;
+
+      const actualEconSummary = summarizeMessagesEconomy(actualRemoved, charKey);
+      if (actualEconSummary.rpIds.length > 0) {
+        clearRedPacketTimersForGroup(charKey, actualEconSummary.rpIds);
+      }
+      const removedIdSet = new Set(actualRemoved.map((m) => m.msgId).filter(Boolean));
+      const survivingMsgIdSet = new Set(survivingList.map((m) => m?.msgId).filter(Boolean));
+
+      const leadingUserMessages = [];
+      for (const item of actualRemoved) {
+        if (item && item.isUser && item.type !== 'poke') leadingUserMessages.push(item);
+        else break;
+      }
+      const draftUserMessages = leadingUserMessages.filter(
+        (m) => m && m.type !== 'transfer' && m.type !== 'redpacket'
+      );
+
+      uiHooks.removeChatRowsFromDom?.(removedIdSet, { exitBatchMode: false });
+      if (draftUserMessages.length > 0) {
+        uiHooks.restoreDraftFromMessages(charKey, draftUserMessages, survivingMsgIdSet);
+      }
+      uiHooks.updateSendButtonIcon();
+
+      if (uiState.currentChatChar === charKey && (getFeixunLogs()[charKey] || []).length === survivingList.length) {
         uiHooks.renderChatMessages(charKey, false);
       }
-      await deletePhysicalFeixunMessages(charKey, removedMessages);
-      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, removedMessages);
+      await deletePhysicalFeixunMessages(charKey, actualRemoved);
+      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, actualRemoved);
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-      await applyEconomyRollback(econSummary);
+      await applyEconomyRollback(actualEconSummary);
       await dispatchFeixunSync();
       notify(
         'success',
-        `已撤回 ${removedMessages.length} 条记录${
-          affectedSums.length > 0 ? `（${affectedSums.length} 条总结归档已作废）` : ''
+        `已撤回 ${actualRemoved.length} 条记录${
+          actualAffectedSums.length > 0 ? `（${actualAffectedSums.length} 条总结归档已作废）` : ''
         }${draftUserMessages.length > 0 ? '，同时将消息返回输入框' : ''}${
-          econSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(econSummary.netRefund)} 贝币` : ''
+          actualEconSummary.netRefund > 0 ? `，已恢复 ${formatShellCredits(actualEconSummary.netRefund)} 贝币` : ''
         }`
       );
     } catch (e) {

@@ -11,6 +11,18 @@
 import { ALLOWED_GLOBAL_KEYS } from './registry.js';
 import { WUWA_EVENTS, dispatchHostEvent } from './events.js';
 import { getHostWindow, getPersistentBucket } from '../bridge/host.js';
+import { resolveTavernFn } from '../bridge/tavern-api.js';
+import { cloneJsonSafe } from '../utils/common.js';
+
+/** 物理飞讯楼层变量键（MVU 整份覆写目标楼层时必须按目标楼层实况保留） */
+export const FEIXUN_FLOOR_VAR_KEYS = Object.freeze([
+  'is_feixun_record',
+  'is_consolidated',
+  'fx_owner_floor_id',
+  'fx_records_map',
+  'fx_char',
+  'fx_records',
+]);
 
 /** 状态栏全局设置存储键（存于 getVariables({ type: 'global' }).statusBarSettings，严禁改名） */
 export const STATUS_BAR_GLOBAL_SETTINGS_KEY = 'statusBarSettings';
@@ -285,6 +297,90 @@ export function emitMvuUpdated(statData, source = '') {
   });
 }
 
+async function readTargetMessageFloorVars(messageId = -1) {
+  const msgId = messageId !== undefined && messageId !== null ? messageId : -1;
+  if (msgId === 0) return null;
+  const getChat = resolveTavernFn('getChatMessages');
+  if (getChat) {
+    try {
+      const msgs = await getChat(msgId, { role: 'all', hide_state: 'all', include_swipes: false });
+      if (Array.isArray(msgs) && msgs.length > 0) {
+        const targetFloor =
+          msgId === -1
+            ? msgs[msgs.length - 1]
+            : msgs.find((m) => m && m.message_id === msgId) ||
+              (msgs.length === 1 && msgs[0]?.message_id === undefined ? msgs[0] : null);
+        if (targetFloor) {
+          if (targetFloor.message_id === 0 || (targetFloor.role && targetFloor.role !== 'user')) {
+            return null;
+          }
+          if (targetFloor.data && typeof targetFloor.data === 'object') {
+            return targetFloor.data;
+          }
+        }
+      }
+    } catch {
+      // ignore and fall back to getVariables below
+    }
+  }
+  const getVars = resolveTavernFn('getVariables');
+  if (getVars) {
+    try {
+      const vars = await getVars({ type: 'message', message_id: msgId });
+      if (vars && typeof vars === 'object') return vars;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/**
+ * 若实际目标楼层本身是飞讯记录楼层，将目标楼层现有的飞讯元数据合并到待写回信封中，
+ * 绝不覆盖 stat_data / display_data / delta_data，也绝不从前序楼层继承。
+ * @param {Record<string, any>} envelope
+ * @param {Record<string, any> | null} targetVars
+ * @returns {Record<string, any>}
+ */
+export function mergeFeixunFloorVars(envelope, targetVars) {
+  if (!envelope || typeof envelope !== 'object') return envelope;
+  const next = { ...envelope };
+  for (const key of FEIXUN_FLOOR_VAR_KEYS) {
+    delete next[key];
+  }
+  if (!targetVars || typeof targetVars !== 'object' || !targetVars.is_feixun_record) {
+    return next;
+  }
+  for (const key of FEIXUN_FLOOR_VAR_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(targetVars, key) && targetVars[key] !== undefined) {
+      next[key] = cloneJsonSafe(targetVars[key]);
+    }
+  }
+  return next;
+}
+
+/**
+ * 安全调用 Mvu.replaceMvuData：写入 message 作用域前先读取实际目标楼层变量，
+ * 保留该楼层已有的飞讯字段，防止覆盖擦除 is_feixun_record 与 fx_records_map。
+ * @param {any} mvu
+ * @param {Record<string, any>} envelope
+ * @param {{ type?: string, message_id?: number }} [opts]
+ * @returns {Promise<any>}
+ */
+export async function replaceMvuDataSafely(mvu, envelope, opts = {}) {
+  if (!mvu || typeof mvu.replaceMvuData !== 'function' || !envelope || typeof envelope !== 'object') {
+    return false;
+  }
+  const targetType = opts?.type || 'message';
+  const messageId = opts?.message_id !== undefined ? opts.message_id : -1;
+  let safeEnvelope = envelope;
+  if (targetType === 'message') {
+    const targetVars = await readTargetMessageFloorVars(messageId);
+    safeEnvelope = mergeFeixunFloorVars(envelope, targetVars);
+  }
+  return await mvu.replaceMvuData(safeEnvelope, { ...opts, type: targetType, message_id: messageId });
+}
+
 /**
  * 统一通过 Mvu.replaceMvuData 写回整份信封（可选持锁、可选写回后派发 `wuwa:mvu-updated`）
  * @param {Record<string, any>} envelope
@@ -300,7 +396,7 @@ export async function writeMvuData(envelope, opts = {}) {
     const targetType = opts.type || 'message';
     const messageId = opts.messageId !== undefined ? opts.messageId : -1;
     try {
-      const res = await mvu.replaceMvuData(envelope, { type: targetType, message_id: messageId });
+      const res = await replaceMvuDataSafely(mvu, envelope, { type: targetType, message_id: messageId });
       if (res === false) return false;
       if (opts.emit) {
         emitMvuUpdated(envelope.stat_data ?? null, opts.source || '');
