@@ -54,7 +54,7 @@
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4877L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2610L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
 | `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 46 | 11563L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7130L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7132L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (354L, 28.6 KB) `[DATA]`
@@ -63,7 +63,7 @@
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
 - `ui/styles/forum-detail.css` (363L, 28.4 KB) `[DENSE]`
 - `ui/styles/kit-shared.css` (354L, 24.8 KB) `[DENSE]`
-- `ui/styles/modals-settings.css` (313L, 25.0 KB) `[DENSE]`
+- `ui/styles/modals-settings.css` (315L, 25.4 KB) `[DENSE]`
 - `ui/styles/moments.css` (265L, 18.8 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
 - `ui/styles/radio-now-playing.css` (363L, 29.1 KB) `[DENSE]`
