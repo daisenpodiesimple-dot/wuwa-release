@@ -4,7 +4,7 @@
  */
 
 import { getHostDoc } from '../core/host-env.js';
-import { fetchBlob } from '../core/services/http-cache.js';
+import { fetchCgImageBlob } from '../core/cg-image-download.js';
 import {
   cgState,
   cacheEpoch,
@@ -13,6 +13,8 @@ import {
   isSceneUnlocked,
 } from '../core/cg-store.js';
 
+let neighborTimer = null;
+let neighborAbort = null;
 export const CG_ZOOM_MAX = 4;
 export const viewerTransformState = {
   zoom: 1,
@@ -39,6 +41,10 @@ export function revokeViewerBlob() {
 }
 
 export function abortViewerFetch() {
+  clearTimeout(neighborTimer);
+  neighborTimer = null;
+  neighborAbort?.abort();
+  neighborAbort = null;
   clearZoomTimer();
   viewerTransformState.baseMetrics = null;
   if (viewerTransformState.abort) {
@@ -183,33 +189,41 @@ export function cgViewerPan(dx, dy) {
 export async function cgLoadImgWithProgress(url, reportProgress, reportDone, signal) {
   let blobUrl = null;
   try {
-    const cbUrl = `${url}${url.includes('?') ? '&' : '?'}cb=${cacheEpoch()}`;
-    const blob = await fetchBlob(cbUrl, {
-      timeoutMs: 15000,
-      cache: 'default',
+    const ep = cacheEpoch();
+    const cbUrl = ep > 0 ? `${url}${url.includes('?') ? '&' : '?'}cb=${ep}` : url;
+    const blob = await fetchCgImageBlob(cbUrl, {
       signal,
-      dedupe: false,
       onProgress: (loaded, total) => {
-        if (total > 0 && reportProgress) reportProgress(Math.min(loaded / total, 1));
+        if (!signal?.aborted && total > 0) reportProgress?.(Math.min(loaded / total, 0.99));
       },
     });
-    if (!blob || !blob.size) { reportDone(null, null); return; }
-    const typedBlob = /^image\//i.test(blob.type || '') ? blob : new Blob([blob], { type: 'image/webp' });
-    blobUrl = URL.createObjectURL(typedBlob);
-    if (reportProgress) reportProgress(1);
-    reportDone(blobUrl, typedBlob);
+    if (signal?.aborted) return;
+    blobUrl = URL.createObjectURL(blob);
+    reportProgress?.(1);
+    reportDone(blobUrl, blob);
   } catch {
     if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ } }
-    reportDone(null, null);
+    if (!signal?.aborted) reportDone(null, null);
   }
 }
 
 export function cgViewerPreloadNeighbors(list, curPos) {
+  clearTimeout(neighborTimer);
+  neighborAbort?.abort();
   const info = cgViewerCur();
-  if (!info || !list.length) return;
-  const len = list.length;
-  for (let i = 1; i <= 2; i++) {
-    const item = list[(curPos + i) % len];
-    if (item) preloadCgUrl(imgUrl(info.角色, info.形态, item.分类 || info.分类, item.场景, item.编号));
-  }
+  if (!info || list.length < 2) return;
+  const ctrl = new AbortController();
+  neighborAbort = ctrl;
+  const urls = [...new Set([1, 2].filter((offset) => offset < list.length).map((offset) => {
+    const item = list[(curPos + offset) % list.length];
+    return imgUrl(info.角色, info.形态, item.分类 || info.分类, item.场景, item.编号);
+  }))];
+  neighborTimer = setTimeout(async () => {
+    neighborTimer = null;
+    for (const url of urls) {
+      if (ctrl.signal.aborted) break;
+      await preloadCgUrl(url, { signal: ctrl.signal, timeoutMs: 30000 });
+    }
+    if (neighborAbort === ctrl) neighborAbort = null;
+  }, 600);
 }

@@ -61,6 +61,8 @@ test('reused image node retries its new source rather than an old image', () => 
     attachImageRetryGuard(root, store);
     image.src = 'Avatars/second.webp';
     observe([{ type: 'attributes', attributeName: 'src', target: image }]);
+    // 新来源实际失败时，原生图片已完成且宽度为零；旧图的宽度不能沿用。
+    image.naturalWidth = 0;
     handlers.get('error')({ target: image });
     const retry = [...timers.values()][0]; timers.clear(); retry();
     assert.match(image.src, /second\.webp/);

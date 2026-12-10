@@ -6,14 +6,15 @@
 import { getHostWindow } from '../bridge/host.js';
 import { ALLOWED_GLOBAL_KEYS } from '../contracts/registry.js';
 import { asElement, isImgElement } from './dom.js';
-import { GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl } from './github-assets.js';
+import { GITHUB_ASSET_PROVIDERS, getGithubAssetProviders, parseGithubAssetUrl, reportGithubAssetResult } from './github-assets.js';
+import { validateImageBlob, validateImageSource } from './image-validation.js';
 
 export const CDN_MIRRORS = GITHUB_ASSET_PROVIDERS.map(({ name, build }) => ({
   name,
   build: (path) => { const asset = parseGithubAssetUrl(path); return asset ? build(asset) + asset.suffix : path; },
 }));
 
-const DEFAULT_TIMEOUT_MS = 4000;
+const DEFAULT_TIMEOUT_MS = 12000;
 const DEFAULT_BACKOFF_BASE_MS = 350;
 const BROKEN_SIM_PREFIX = 'data:image/webp;base64,BROKEN';
 const bgUrlCache = new Map();
@@ -55,8 +56,9 @@ export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
   const norm = normalizeRelPath(relPath);
   if (!norm) return '';
   if (/^(?:data:|blob:)/i.test(norm) || (/^https?:\/\//i.test(norm) && !parseGithubAssetUrl(norm))) return appendCacheBust(norm, cacheBust);
-  const idx = Math.max(0, Math.min(CDN_MIRRORS.length - 1, Number(mirrorIdx) || 0));
-  if (isMirrorBroken(idx, CDN_MIRRORS[idx].name)) return `${BROKEN_SIM_PREFIX}#${idx}_${cacheBust || 0}`;
+  const mirrors = getGithubAssetProviders();
+  const idx = Math.max(0, Math.min(mirrors.length - 1, Number(mirrorIdx) || 0));
+  if (isMirrorBroken(idx, mirrors[idx].name)) return `${BROKEN_SIM_PREFIX}#${idx}_${cacheBust || 0}`;
   const overrideBase = readFlag(ALLOWED_GLOBAL_KEYS.WUWA_ASSET_BASE_OVERRIDE);
   if (typeof overrideBase === 'string' && overrideBase.trim()) {
     const base = overrideBase.trim().replace(/\/+$/, '');
@@ -64,7 +66,8 @@ export function resolveAssetUrl(relPath, mirrorIdx = 0, cacheBust = '') {
     const localPath = asset ? asset.path + asset.suffix : norm;
     return appendCacheBust(base === '.' ? `./${localPath}` : `${base}/${localPath}`, cacheBust);
   }
-  return appendCacheBust(CDN_MIRRORS[idx].build(norm), cacheBust);
+  const asset = parseGithubAssetUrl(norm);
+  return appendCacheBust(asset ? mirrors[idx].build(asset) + asset.suffix : norm, cacheBust);
 }
 /** 构建资源的完整镜像回退 URL 列表 */
 export function buildAssetFallbackChain(relPath) {
@@ -96,7 +99,7 @@ function clearImgTimers(imgEl) {
 }
 function ensureTracker(imgEl, guard = null) {
   let rec = imgTrackers.get(imgEl);
-  if (!rec) { rec = { guard, retryTimer: null, timeoutTimer: null, internalSrc: '' }; imgTrackers.set(imgEl, rec); }
+  if (!rec) { rec = { guard, retryTimer: null, timeoutTimer: null, internalSrc: '', chain: null, generation: 0 }; imgTrackers.set(imgEl, rec); }
   else if (guard && !rec.guard) rec.guard = guard;
   return rec;
 }
@@ -119,28 +122,44 @@ function startWatchdog(imgEl, guard) {
 function isLazyImg(imgEl) {
   return imgEl?.loading === 'lazy' || imgEl?.getAttribute?.('loading') === 'lazy';
 }
+function imageChain(imgEl, relPath, guard, reset = false) {
+  const rec = ensureTracker(imgEl, guard);
+  if (reset || !rec.chain) {
+    const chain = buildAssetFallbackChain(relPath);
+    const current = imgEl.getAttribute('src') || '';
+    // 已发出的请求不打断；以实际当前源开头，后续候选保持本轮快照。
+    rec.chain = !reset && chain.includes(current) ? [current, ...chain.filter((url) => url !== current)] : chain;
+    imgEl.dataset.imgMirror = '0';
+  }
+  return rec.chain;
+}
 function applyMirrorUrl(imgEl, relPath, idx, guard) {
   if (isLazyImg(imgEl)) imgEl.loading = 'eager';
   startWatchdog(imgEl, guard);
-  const nextUrl = resolveAssetUrl(relPath, idx, String(Date.now()));
+  const nextUrl = imageChain(imgEl, relPath, guard)[idx];
+  if (!nextUrl) { clearImgTimers(imgEl); setImgState(imgEl, 'broken', guard); return; }
   ensureTracker(imgEl, guard).internalSrc = nextUrl;
   imgEl.src = nextUrl;
 }
 
 function advanceImageMirror(imgEl, guard) {
+  const tracker = ensureTracker(imgEl, guard);
+  if (tracker.retryTimer) return;
+  reportGithubAssetResult(imgEl.getAttribute('src') || '', false);
   clearImgTimers(imgEl);
   const relPath = getImageRelPath(imgEl);
   if (!relPath) { setImgState(imgEl, 'broken', guard); return; }
-  if (!imgEl.dataset.assetPath && !/^(?:data:|blob:)/i.test(relPath)) imgEl.dataset.assetPath = relPath;
+  const chain = imageChain(imgEl, relPath, guard);
   const nextIdx = (parseInt(imgEl.dataset?.imgMirror || '0', 10) || 0) + 1;
-  if (nextIdx >= buildAssetFallbackChain(relPath).length) { setImgState(imgEl, 'broken', guard); return; }
+  if (nextIdx >= chain.length) { setImgState(imgEl, 'broken', guard); return; }
   imgEl.dataset.imgMirror = String(nextIdx);
   setImgState(imgEl, 'loading', guard);
   const delayMs = Math.min(3000, (guard?.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS) * nextIdx);
-  ensureTracker(imgEl, guard).retryTimer = setTimeout(() => {
+  const generation = tracker.generation;
+  tracker.retryTimer = setTimeout(() => {
     const rec = imgTrackers.get(imgEl);
     if (rec) rec.retryTimer = null;
-    if (!guard?.disposed && imgEl.isConnected) applyMirrorUrl(imgEl, relPath, nextIdx, guard);
+    if (!guard?.disposed && imgEl.isConnected && rec?.generation === generation) applyMirrorUrl(imgEl, relPath, nextIdx, guard);
   }, delayMs);
 }
 
@@ -151,8 +170,8 @@ export function retrySingleImage(imgEl) {
   if (!relPath) return false;
   const guard = imgTrackers.get(imgEl)?.guard || null;
   clearImgTimers(imgEl);
+  imageChain(imgEl, relPath, guard, true);
   imgEl.dataset.imgMirror = '0';
-  if (!imgEl.dataset.assetPath && !/^(?:data:|blob:)/i.test(relPath)) imgEl.dataset.assetPath = relPath;
   setImgState(imgEl, 'loading', guard);
   applyMirrorUrl(imgEl, relPath, 0, guard);
   return true;
@@ -189,13 +208,17 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
       lazyIo.unobserve(img);
       if (guard.disposed || !img.isConnected) continue;
       if (img.complete && img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); setImgState(img, 'loaded', guard); }
-      else if (img.dataset?.imgState === 'loading') startWatchdog(img, guard);
+      else if (img.dataset?.imgState === 'loading') {
+        if (img.complete && img.naturalWidth === 0) advanceImageMirror(img, guard);
+        else startWatchdog(img, guard);
+      }
     }
   }, { root: null, rootMargin: '160px 160px' }) : null;
   if (lazyIo) disposables.add(() => lazyIo.disconnect());
   const cleanupImg = (img) => {
     if (!isImgElement(img)) return;
     clearImgTimers(img);
+    const rec = imgTrackers.get(img); if (rec) { rec.generation++; rec.chain = null; }
     activeImgs.delete(img);
     lazyIo?.unobserve(img);
   };
@@ -215,22 +238,35 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
     const srcAttr = img.getAttribute('src') || '';
     if (!srcAttr && !img.getAttribute('data-asset-path')) return;
     if (!img.dataset.origSrc && srcAttr && !isBrokenSimUrl(srcAttr)) img.dataset.origSrc = srcAttr;
+    imageChain(img, getImageRelPath(img), guard);
+    if (!srcAttr && rec.chain[0]) {
+      rec.internalSrc = rec.chain[0];
+      setImgState(img, 'loading', guard);
+      img.src = rec.internalSrc;
+      if (isLazyImg(img) && lazyIo) lazyIo.observe(img); else startWatchdog(img, guard);
+      return;
+    }
     if (img.complete) {
       if (img.naturalWidth > 0 && !isBrokenSimUrl(img.src)) { clearImgTimers(img); lazyIo?.unobserve(img); setImgState(img, 'loaded', guard); }
       else if (!isLazyImg(img) && img.dataset?.imgState !== 'broken' && !rec.retryTimer) advanceImageMirror(img, guard);
     } else if (isLazyImg(img)) {
       if (img.dataset?.imgState !== 'loading') setImgState(img, 'loading', guard);
-      lazyIo?.observe(img);
+      if (lazyIo) lazyIo.observe(img); else startWatchdog(img, guard);
     } else if (img.dataset?.imgState !== 'loading' || (!rec.timeoutTimer && !rec.retryTimer)) {
       setImgState(img, 'loading', guard); startWatchdog(img, guard);
     }
   };
   disposables.listen(rootEl, 'load', (e) => {
     if (!isImgElement(e.target)) return;
+    if (e.target.complete === false || e.target.naturalWidth === 0) return;
+    reportGithubAssetResult(e.target.getAttribute('src') || '', true);
     activeImgs.add(e.target); clearImgTimers(e.target); lazyIo?.unobserve(e.target);
     isBrokenSimUrl(e.target.src) ? advanceImageMirror(e.target, guard) : setImgState(e.target, 'loaded', guard);
   }, true);
-  disposables.listen(rootEl, 'error', (e) => { if (isImgElement(e.target)) { activeImgs.add(e.target); lazyIo?.unobserve(e.target); advanceImageMirror(e.target, guard); } }, true);
+  disposables.listen(rootEl, 'error', (e) => {
+    if (!isImgElement(e.target) || e.target.complete === false || e.target.naturalWidth > 0) return;
+    activeImgs.add(e.target); lazyIo?.unobserve(e.target); advanceImageMirror(e.target, guard);
+  }, true);
   disposables.listen(rootEl, 'click', (e) => {
     const clicked = asElement(e.target);
     const trigger = clicked?.closest?.('[data-action="retry-img"]');
@@ -252,17 +288,22 @@ export function attachImageRetryGuard(rootEl, disposables, options = {}) {
       let sawChildList = false;
       for (const r of records) {
         if (r.type === 'attributes' && isImgElement(r.target)) {
-          if ((r.target.getAttribute('src') || '') === imgTrackers.get(r.target)?.internalSrc) continue;
+          if (r.attributeName === 'src' && (r.target.getAttribute('src') || '') === imgTrackers.get(r.target)?.internalSrc) continue;
           clearImgTimers(r.target);
           if (r.attributeName === 'src') {
             const source = r.target.getAttribute('src') || '';
             const rec = imgTrackers.get(r.target);
-            if (rec) rec.internalSrc = '';
+            if (rec) { rec.internalSrc = ''; rec.chain = null; rec.generation++; }
             // 业务复用图片节点时，以新资源开始一轮，不能沿用旧图地址。
             if (r.target.dataset) {
               r.target.dataset.origSrc = source;
               if (r.target.dataset.assetPath) r.target.dataset.assetPath = source;
             }
+          } else {
+            const rec = ensureTracker(r.target, guard);
+            rec.chain = null; rec.generation++;
+            const chain = imageChain(r.target, getImageRelPath(r.target), guard, true);
+            if (chain[0]) { rec.internalSrc = chain[0]; r.target.src = chain[0]; }
           }
           if (r.target.dataset) { r.target.dataset.imgMirror = '0'; delete r.target.dataset.imgState; }
           inspectImg(r.target);
@@ -297,6 +338,8 @@ function probeBgCandidate(url, timeoutMs, options) {
   if (isBrokenSimUrl(url)) return Promise.reject(new Error('simulated_broken'));
   const fetchImpl = typeof options.fetchFn === 'function' ? options.fetchFn : null;
   const ImgCtor = !fetchImpl ? (getHostWindow()?.Image || (typeof Image !== 'undefined' ? Image : null)) : null;
+  if (ImgCtor) return validateImageSource(url, { ImageCtor: ImgCtor, signal: options.signal, timeoutMs })
+    .then((valid) => { if (!valid) throw new Error('image_failed'); return url; });
   const ctrl = !ImgCtor && typeof AbortController !== 'undefined' ? new AbortController() : null;
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) { reject(new Error('Aborted')); return; }
@@ -309,17 +352,14 @@ function probeBgCandidate(url, timeoutMs, options) {
     const onAbort = () => { ctrl?.abort(); done(false, new Error('Aborted')); };
     const timer = setTimeout(() => { ctrl?.abort(); done(false, new Error('timeout')); }, timeoutMs);
     options.signal?.addEventListener?.('abort', onAbort, { once: true });
-    if (ImgCtor) {
-      const img = new ImgCtor();
-      img.addEventListener('load', () => done(img.naturalWidth > 0, new Error('empty_image')), { once: true });
-      img.addEventListener('error', () => done(false, new Error('img_error')), { once: true });
-      img.decoding = 'async'; img.src = url;
-      return;
-    }
     const f = fetchImpl || (typeof fetch === 'function' ? fetch : null);
-    if (!f) { done(true); return; }
+    if (!f) { done(false); return; }
     Promise.resolve(f(url, ctrl ? { signal: ctrl.signal } : {}))
-      .then((res) => done(Boolean(res && res.ok !== false), new Error(`http_${res?.status || 0}`)))
+      .then(async (res) => {
+        if (!res || res.ok === false) { done(false, new Error(`http_${res?.status || 0}`)); return; }
+        const valid = typeof res.blob === 'function' ? await validateImageBlob(await res.blob(), { signal: ctrl?.signal }) : true;
+        done(valid);
+      })
       .catch((err) => done(false, err));
   });
 }
@@ -344,9 +384,10 @@ export async function loadReliableBgUrl(relPath, options = {}) {
       if (!chain[i] || isBrokenSimUrl(chain[i])) continue;
       try {
         const working = await probeBgCandidate(chain[i], timeoutMs, options);
+        reportGithubAssetResult(chain[i], true);
         if (epoch === bgCacheEpoch && !hasSim && working) bgUrlCache.set(norm, working);
         return working;
-      } catch { /* try next mirror */ }
+      } catch { if (!options.signal?.aborted) reportGithubAssetResult(chain[i], false); }
     }
     return '';
   })();

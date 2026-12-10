@@ -6,7 +6,8 @@
 import { asElement, DisposableStore } from '../../../shared/utils/dom.js';
 import { getHostDoc, getHostWin, notify } from '../core/host-env.js';
 import { uiHooks } from '../core/state.js';
-import { cgState, getCgCached, fetchAndCacheCg, cacheCgBlobData, imgUrl, parseSrc, readCheatUnlock } from '../core/cg-store.js';
+import { cgState, getCgCached, cacheCgBlobData, imgUrl, parseSrc, readCheatUnlock } from '../core/cg-store.js';
+import { deleteCgCached } from '../core/cg-cache.js';
 import { getDefaultOverlayStack, pushOverlay, closeOverlay, bindOverlayStackEscape } from './kit/overlay-stack.js';
 import { showToast } from './kit/toast.js';
 import {
@@ -76,7 +77,7 @@ async function cgViewerShowPos() {
   viewerTransformState.abort = abort;
 
   const cached = await getCgCached(url);
-  if (seq !== overlay._cgSeq) return;
+  if (seq !== overlay._cgSeq || abort.signal.aborted) return;
   const loading = doc.getElementById('cg-v-loading');
   const spinner = /** @type {HTMLElement | null} */ (loading?.querySelector('.cg-v-spinner'));
   const loadText = loading?.querySelector('.cg-v-loading-text');
@@ -90,10 +91,13 @@ async function cgViewerShowPos() {
       imgOutcomeHooks.handleFail = () => {
         if (seq !== overlay._cgSeq) return;
         imgOutcomeHooks.handleFail = null;
-        img.src = url;
+        void deleteCgCached(url).then(() => {
+          if (seq === overlay._cgSeq && !abort.signal.aborted) void cgViewerShowPos();
+        });
       };
     }
     img.src = cached;
+    cgViewerPreloadNeighbors(cgViewerList, cgViewerPos);
   } else {
     if (loading) {
       try {
@@ -121,7 +125,7 @@ async function cgViewerShowPos() {
     };
     setPct(0);
     cgLoadImgWithProgress(url, setPct, (blobUrl, blob) => {
-      if (seq !== overlay._cgSeq) {
+      if (seq !== overlay._cgSeq || abort.signal.aborted) {
         if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ } }
         return;
       }
@@ -134,18 +138,19 @@ async function cgViewerShowPos() {
           if (seq !== overlay._cgSeq) return;
           if (viewerTransformState.blobUrl === blobUrl) viewerTransformState.blobUrl = null;
           try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ }
-          img.src = url;
-          fetchAndCacheCg(url);
+          void deleteCgCached(url);
+          loading?.classList.add('show');
+          if (spinner) spinner.style.background = '';
+          if (loadText) loadText.textContent = '加载失败，请重新打开';
         };
         img.src = blobUrl;
-        cacheCgBlobData(url, blob);
+        void cacheCgBlobData(url, blob);
+        cgViewerPreloadNeighbors(cgViewerList, cgViewerPos);
       } else {
         revokeViewerBlob();
-        const finish = () => { if (seq === overlay._cgSeq && loading) loading.classList.remove('show'); };
-        imgOutcomeHooks.handleDone = finish;
-        imgOutcomeHooks.handleFail = finish;
-        img.src = url;
-        fetchAndCacheCg(url);
+        if (loading) loading.classList.add('show');
+        if (spinner) spinner.style.background = '';
+        if (loadText) loadText.textContent = '加载失败，请重新打开';
       }
     }, abort.signal);
   }
@@ -154,8 +159,8 @@ async function cgViewerShowPos() {
   const idxEl = doc.getElementById('cg-v-idx');
   if (sceneEl) sceneEl.textContent = `${item.场景} · 图 ${item.编号}/${max}（${info.分类}）`;
   if (idxEl) idxEl.textContent = `${cgViewerPos + 1}/${cgViewerList.length}`;
-  cgViewerPreloadNeighbors(cgViewerList, cgViewerPos);
 }
+
 
 function cgViewerStep(dir) {
   if (!cgViewerList.length) return;

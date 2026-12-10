@@ -57,13 +57,15 @@ export function renderAvatarHtml({
   const fbBg = fallbackBg ? `background:${escHtml(fallbackBg)};` : '';
   const fbFont = size > 0 ? `font-size:${Math.max(11, Math.round(Number(size) * 0.44))}px;` : '';
   const fbStyle = dim || rad || fbBg || fbFont ? ` style="${dim}${rad}${fbBg}${fbFont}"` : '';
-  const origAttr = origSrc ? ` data-orig-src="${escHtml(origSrc)}"` : '';
+  const routedSrc = buildGithubAssetUrls(src)[0] || src;
+  const sourceKey = origSrc || (routedSrc !== src ? src : '');
+  const origAttr = sourceKey ? ` data-orig-src="${escHtml(sourceKey)}"` : '';
   const lazyAttr = lazy ? ' loading="lazy" decoding="async"' : '';
   const titleAttr = title ? ` title="${escHtml(title)}"` : '';
   const extraAttrs = serializeAttrs(attrs);
 
   const innerHtml = src
-    ? `<img class="${escHtml(imgClass)}" src="${escHtml(src)}"${origAttr} alt="${escHtml(alt || name || '')}" data-avatar-fallback="${escHtml(initial)}" data-avatar-fallback-class="${escHtml(fallbackClass)}"${lazyAttr}${imgStyle}>`
+    ? `<img class="${escHtml(imgClass)}" src="${escHtml(routedSrc)}"${origAttr} alt="${escHtml(alt || name || '')}" data-avatar-fallback="${escHtml(initial)}" data-avatar-fallback-class="${escHtml(fallbackClass)}"${lazyAttr}${imgStyle}>`
     : `<span class="${escHtml(fallbackClass)}"${fbStyle}>${escHtml(initial)}</span>`;
 
   if (wrapperClass) return `<div class="${escHtml(wrapperClass)}"${titleAttr}${extraAttrs}>${innerHtml}</div>`;
@@ -163,8 +165,10 @@ export function renderRichTextWithEmojis(rawText, opts = {}) {
         parts.push(renderEmoji(resolved, { fullMatch: m[0], index: matchIdx }));
       } else {
         const key = resolved.key || rawName;
-        const origAttr = resolved.origSrc ? ` data-orig-src="${escHtml(resolved.origSrc)}"` : '';
-        parts.push(`<img class="${escHtml(imgClass)}" src="${escHtml(resolved.src)}"${origAttr} alt="${escHtml(key)}" data-mom-emoji-name="${escHtml(key)}" loading="lazy" decoding="async">`);
+        const routedSrc = buildGithubAssetUrls(resolved.src)[0] || resolved.src;
+        const sourceKey = resolved.origSrc || (routedSrc !== resolved.src ? resolved.src : '');
+        const origAttr = sourceKey ? ` data-orig-src="${escHtml(sourceKey)}"` : '';
+        parts.push(`<img class="${escHtml(imgClass)}" src="${escHtml(routedSrc)}"${origAttr} alt="${escHtml(key)}" data-mom-emoji-name="${escHtml(key)}" loading="lazy" decoding="async">`);
       }
       matchIdx++;
     } else {

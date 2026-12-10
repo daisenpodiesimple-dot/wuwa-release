@@ -133,7 +133,9 @@ export async function resolveSkinAssetUrl(origUrl) {
     };
     try {
       const blob = await fetchBlob(origUrl, {
-        timeoutMs: 4000,
+        timeoutMs: 12000,
+        totalTimeoutMs: 30000,
+        preferAssetRouting: true,
         signal: controller?.signal,
         cache: 'default',
         minBytes: 80,

@@ -147,10 +147,10 @@ export function fetchAndCachePortrait(url, signal = null) {
 
     const chain = buildAssetFallbackChain(url);
     const candidates = chain.length ? chain : [url];
-    const deadline = Date.now() + 24000;
+    const deadline = Date.now() + 30000;
     for (let index = 0; index < candidates.length; index++) {
       const cand = candidates[index];
-      if (Date.now() >= deadline && index < candidates.length - 1) continue;
+      if (Date.now() >= deadline) break;
       if (signal?.aborted || myEpoch !== cachingEpoch) return '';
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let timer = null;
@@ -158,7 +158,7 @@ export function fetchAndCachePortrait(url, signal = null) {
       if (ctrl) {
         activeControllers.add(ctrl);
         signal?.addEventListener?.('abort', onExtAbort, { once: true });
-        timer = setTimeout(() => ctrl.abort(), Math.min(4000, Math.max(1000, (deadline - Date.now()) / Math.max(1, candidates.length - index))));
+        timer = setTimeout(() => ctrl.abort(), Math.min(12000, Math.max(1, deadline - Date.now())));
       }
       try {
         const resp = await fetch(cand, ctrl ? { signal: ctrl.signal } : undefined);
@@ -174,8 +174,9 @@ export function fetchAndCachePortrait(url, signal = null) {
             tx.objectStore(PORTRAIT_STORE).put(blob, url);
             tx.addEventListener('complete', () => resolve());
             tx.addEventListener('error', () => reject(tx.error));
-          });
+          }).catch(() => {}); // 持久缓存不可用时仍显示已验证的图片。
         }
+        if (signal?.aborted || myEpoch !== cachingEpoch) return '';
         return blob;
       } catch {
         if (signal?.aborted || myEpoch !== cachingEpoch) return '';

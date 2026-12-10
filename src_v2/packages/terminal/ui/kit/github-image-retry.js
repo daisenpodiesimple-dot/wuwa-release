@@ -3,11 +3,21 @@
  * @description 终端 GitHub 图片超时换源与裂图手动重试，卸载时清理观察器和计时器。
  */
 import { buildGithubAssetUrls } from '../../../../shared/utils/github-assets.js';
-import { fxEmojiImgErrorHandler, fxEmojiImgLoadHandler, fxEmojiManualRetry, syncEmojiImageSource } from '../../core/emoji-loader.js';
+import { fxEmojiImgErrorHandler, fxEmojiImgLoadHandler, fxEmojiManualRetry, syncEmojiImageSource, prepareGithubImageSource } from '../../core/emoji-loader.js';
 
 export function bindGithubImageRetry(panel) {
   let active = true;
   const timers = new Map();
+  const visibleLazy = new WeakSet();
+  const ImageObserver = panel.ownerDocument?.defaultView?.IntersectionObserver || globalThis.IntersectionObserver;
+  const lazyObserver = typeof ImageObserver === 'function' ? new ImageObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      visibleLazy.add(entry.target);
+      lazyObserver.unobserve(entry.target);
+      watch(entry.target);
+    }
+  }, { rootMargin: '160px' }) : null;
   const sourceOf = (img) => img?.dataset?.origSrc || img?.getAttribute?.('src') || '';
   const supported = (img) => img?.tagName === 'IMG' && buildGithubAssetUrls(sourceOf(img)).length > 1;
   const clear = (img) => { clearTimeout(timers.get(img)); timers.delete(img); };
@@ -21,13 +31,17 @@ export function bindGithubImageRetry(panel) {
       if (img.naturalWidth === 0) fxEmojiImgErrorHandler(img);
       return;
     }
+    prepareGithubImageSource(img);
     // 原生懒加载图进入视口前不会发起请求，不对其启动超时。
-    if (img.loading === 'lazy') return;
+    if (img.loading === 'lazy' && !visibleLazy.has(img)) {
+      lazyObserver?.observe(img);
+      return;
+    }
     const timer = setTimeout(() => {
       if (timers.get(img) !== timer) return;
       timers.delete(img);
       if (active && img.isConnected && !img.complete) fxEmojiImgErrorHandler(img, 'timeout');
-    }, 5000);
+    }, 12000);
     timers.set(img, timer);
   };
   const scan = (root) => {
@@ -66,13 +80,14 @@ export function bindGithubImageRetry(panel) {
       if (record.type === 'attributes') watch(record.target);
       else record.addedNodes.forEach(scan);
     }
-    for (const img of timers.keys()) if (!img.isConnected) clear(img);
+    for (const img of timers.keys()) if (!img.isConnected) { clear(img); lazyObserver?.unobserve(img); }
   }) : null;
   observer?.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
   scan(panel);
   return () => {
     active = false;
     observer?.disconnect();
+    lazyObserver?.disconnect();
     for (const img of timers.keys()) clear(img);
     panel.removeEventListener('error', handleError, true);
     panel.removeEventListener('load', handleLoad, true);

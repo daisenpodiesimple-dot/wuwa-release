@@ -4,7 +4,7 @@
  */
 
 import { getHostWin } from '../host-env.js';
-import { buildGithubAssetUrls } from '../../../../shared/utils/github-assets.js';
+import { buildGithubAssetUrls, parseGithubAssetUrl, reportGithubAssetResult } from '../../../../shared/utils/github-assets.js';
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 12000;
 
@@ -116,6 +116,8 @@ export async function fetchWithTimeout(url, opts = {}, onResponse = null) {
     minBytes: _minBytes,
     withMeta: _withMeta,
     validateBlob: _validateBlob,
+    preferAssetRouting: _preferAssetRouting,
+    totalTimeoutMs: _totalTimeoutMs,
     ...restInit
   } = opts || {};
 
@@ -158,9 +160,10 @@ export async function fetchWithTimeout(url, opts = {}, onResponse = null) {
   }
 }
 
-function resolveCandidateUrls(url, mirrors) {
+function resolveCandidateUrls(url, mirrors, preferAssetRouting = false) {
   const extra = typeof mirrors === 'function' ? mirrors(url) : Array.isArray(mirrors) ? mirrors : [];
-  return Array.from(new Set([url, ...extra].filter((u) => typeof u === 'string' && u.length > 0)));
+  const primary = preferAssetRouting && parseGithubAssetUrl(url) ? buildGithubAssetUrls(url) : [url];
+  return Array.from(new Set([...primary, ...extra].filter((u) => typeof u === 'string' && u.length > 0)));
 }
 
 async function runWithMirrorsAndDedupe(kind, url, opts, handler) {
@@ -182,21 +185,29 @@ async function runWithMirrorsAndDedupe(kind, url, opts, handler) {
   }
 
   const task = (async () => {
-    const candidates = resolveCandidateUrls(url, o.mirrors);
+    const candidates = resolveCandidateUrls(url, o.mirrors, kind === 'blob' && o.preferAssetRouting);
     if (candidates.length === 0) throw new Error('empty_url');
+    const deadline = Number.isFinite(o.totalTimeoutMs) && o.totalTimeoutMs > 0 ? Date.now() + o.totalTimeoutMs : Infinity;
     let lastError = null;
     for (const candidateUrl of candidates) {
       if (o.signal?.aborted) {
         throw o.signal.reason || createAbortError('Aborted');
       }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const attemptOptions = Number.isFinite(remaining)
+        ? { ...o, timeoutMs: Math.min(o.timeoutMs || DEFAULT_FETCH_TIMEOUT_MS, remaining) } : o;
       try {
-        return await fetchWithTimeout(candidateUrl, o, async (res, activeSignal) => {
+        return await fetchWithTimeout(candidateUrl, attemptOptions, async (res, activeSignal) => {
           if (res.status !== 304 && !res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
-          return await handler(res, activeSignal);
+          const value = await handler(res, activeSignal);
+          if (kind === 'blob' && o.preferAssetRouting) reportGithubAssetResult(candidateUrl, true);
+          return value;
         });
       } catch (err) {
+        if (kind === 'blob' && o.preferAssetRouting && !o.signal?.aborted) reportGithubAssetResult(candidateUrl, false);
         lastError = err;
         if (o.signal?.aborted) throw err;
       }
@@ -303,7 +314,7 @@ export function fetchBlob(url, opts = {}) {
     if (Number.isFinite(opts.minBytes) && (!blob || blob.size < opts.minBytes)) {
       throw new Error(`blob_too_small_${blob?.size || 0}`);
     }
-    if (typeof opts.validateBlob === 'function') await opts.validateBlob(blob);
+    if (typeof opts.validateBlob === 'function') await opts.validateBlob(blob, activeSignal);
     return blob;
   });
 }

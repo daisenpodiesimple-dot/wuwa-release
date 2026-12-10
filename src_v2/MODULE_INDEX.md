@@ -17,7 +17,7 @@
 | `regex-feixun-phone` | regex | `[美化]飞讯记录小手机.txt` | `<feixun_log>` 解析与折叠小手机 |
 | `regex-status-bar` | regex | `[状态栏]MVU浪潮状态栏.txt` | 空模板剥离 `<StatusPlaceHolderImpl/>` |
 
-## 2. `src_v2/shared/` 公共底座（21 文件）
+## 2. `src_v2/shared/` 公共底座（23 文件）
 
 | 文件 | 核心导出 |
 |---|---|
@@ -26,7 +26,9 @@
 | `shared/bridge/tavern-api.js` | `getHostDoc, resolveTavernFn, showHostToast, callHostPopup, getCurrentCharIdentity, isSameCharIdentity, enqueueWorldbookWrite` (+7) |
 | `shared/utils/dom.js` `🔒` | `escHtml, asElement, isImgElement, DisposableStore` |
 | `shared/utils/cdn-image.js` | `CDN_MIRRORS, resolveAssetUrl, buildAssetFallbackChain, attachImageRetryGuard` (+4) |
-| `shared/utils/github-assets.js` | `GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl, buildGithubAssetUrls` |
+| `shared/utils/github-assets.js` | `GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl, buildGithubAssetUrls, getGithubAssetProviders, ensureGithubAssetRouting, reportGithubAssetResult` |
+| `shared/utils/github-asset-routing.js` | `createGithubAssetRouter`（后台测速、短期共享缓存与失败反馈） |
+| `shared/utils/image-validation.js` | `validateImageSource, validateImageBlob`（原生解码与取消清理） |
 | `shared/utils/common.js` | `cloneJsonSafe, getByPath, setByPath, unsetByPath, debounce, toSmartBool, normalizeVersion` (+1) |
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |
 | `shared/contracts/events.js` | `WUWA_EVENTS, dispatchHostEvent, listenHostEvent` |
@@ -73,6 +75,7 @@
 
 | 域 | 键名 / 路径 / 库名 | 归属 / 红线 |
 |---|---|---|
+| LS 图片选路 | `wuwa.asset.routes.v1`, `wuwa.asset.routes.probing.v1` | `shared/utils/github-asset-routing.js`；6 小时结果与 60 秒测速租约 |
 | LS 共享 `🔒` | `wuwa_v2_auto_update_disabled`, `wuwa_v2_silent_auto_changelog`, `wuwa_v2_cached_*`, `fx_phone_card_prefs`, `ww_agreement_accepted_v1` | 热更偏好与日志；小手机；封面+开场 |
 | LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa_radio_*`） |
 | IDB `🔒` | `wuwaHotUpdateV2BetaDB`, `wuwaOpeningHallV2DB`, `portraitCacheDB`; `terminal` 独占：`feixunImgCacheDB`, `wuwa_cg_cache`, `feixunMomentsMediaDB`, `wuwa_radio_catalog_db` | 禁占 `terminal` 独占 4 库 |

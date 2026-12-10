@@ -3,6 +3,8 @@
  * @description GitHub 静态素材统一代理地址清单；保持仓库、版本及路径，官方 Raw 最后兜底。
  */
 
+import { createGithubAssetRouter } from './github-asset-routing.js';
+
 const OWN_REPO = 'daisenpodiesimple-dot/wuwa-release';
 const PROXY_HOSTS = new Set(['gh-proxy.com', 'hk.gh-proxy.com', 'gh-proxy.org', 'ghfast.top', 'api.gitproxy.dev']);
 const CDN_HOSTS = new Set(['testingcf.jsdelivr.net', 'fastly.jsdelivr.net', 'cdn.jsdelivr.net', 'gcore.jsdelivr.net', 'cdn.jsdmirror.cn', 'cdn.jsdmirror.com']);
@@ -17,6 +19,25 @@ export const GITHUB_ASSET_PROVIDERS = Object.freeze([
   { name: 'jsdmirror', build: (asset) => `https://cdn.jsdmirror.cn/gh/${asset.repo}@${asset.ref}/${asset.path}` },
   { name: 'raw', build: rawUrl },
 ]);
+
+const assetRouter = createGithubAssetRouter(GITHUB_ASSET_PROVIDERS);
+
+/** 当前可用的优选顺序；测速在后台运行，不延迟业务请求。 */
+export function getGithubAssetProviders() {
+  void assetRouter.ensure().catch(() => {});
+  return assetRouter.ordered();
+}
+
+export function ensureGithubAssetRouting(options = {}) { return assetRouter.ensure(options); }
+
+/** 只在当前主线路的三张不同素材短期失败时重测，同图重复失败不会放大。 */
+export function reportGithubAssetResult(url, ok) {
+  const asset = parseGithubAssetUrl(url);
+  if (!asset) return;
+  const bare = String(url).split(/[?#]/, 1)[0];
+  const provider = GITHUB_ASSET_PROVIDERS.find(({ build }) => build(asset) === bare);
+  if (provider) assetRouter.report(provider.name, `${asset.repo}@${asset.ref}/${asset.path}`, Boolean(ok));
+}
 
 /** 解析已知 GitHub CDN/Raw/代理地址；外链、上传图片保持原样。 */
 export function parseGithubAssetUrl(input) {
@@ -54,5 +75,5 @@ export function buildGithubAssetUrls(input) {
   if (!original) return [];
   const asset = parseGithubAssetUrl(original);
   if (!asset) return [original];
-  return [...new Set(GITHUB_ASSET_PROVIDERS.map(({ build }) => build(asset) + asset.suffix))];
+  return [...new Set(getGithubAssetProviders().map(({ build }) => build(asset) + asset.suffix))];
 }

@@ -5,6 +5,7 @@
 
 import { FEIXUN_DB, FX_YY_NEW_AVATAR } from '../data/feixun-db.js';
 import { TERMINAL_ICONS } from '../data/terminal-icons.js';
+import { validateImageBlob, validateImageSource } from '../../../shared/utils/image-validation.js';
 import { getHostWin } from './host-env.js';
 import { uiState, uiHooks } from './state.js';
 import { openIdbStore, TERMINAL_IDB_STORES } from './services/idb-kit.js';
@@ -26,6 +27,7 @@ let fxImgCacheReady = false;
 let fxImgPreloading = null;
 let fxImgPreloadTail = Promise.resolve();
 let cacheGeneration = 0;
+const activeImageDownloads = new Set();
 let normEmojiKeyMap = null;
 
 export const fxImgMemCache = new Map();
@@ -124,7 +126,7 @@ async function resolveBlobCacheUrl(url, blob, gen = cacheGeneration) {
   return gen === cacheGeneration ? dataUrl : '';
 }
 
-export async function fxGetCachedImage(url) {
+async function readCachedImage(url) {
   const gen = cacheGeneration;
   try {
     if (fxBlobPool.has(url)) return fxBlobPool.get(url);
@@ -150,6 +152,15 @@ export async function fxGetCachedImage(url) {
   } catch { return null; }
 }
 
+export async function fxGetCachedImage(url) {
+  const gen = cacheGeneration;
+  const source = await readCachedImage(url);
+  if (!source || gen !== cacheGeneration) return null;
+  if (await validateImageSource(source)) return gen === cacheGeneration ? source : null;
+  if (gen === cacheGeneration) await fxDeleteCachedImage(url);
+  return null;
+}
+
 export function readBlobAsDataUrl(blob) {
   if (typeof FileReader === 'undefined' && typeof Buffer !== 'undefined' && typeof blob?.arrayBuffer === 'function') {
     return blob.arrayBuffer().then((ab) => `data:${blob.type || 'application/octet-stream'};base64,${Buffer.from(ab).toString('base64')}`);
@@ -162,13 +173,14 @@ export function readBlobAsDataUrl(blob) {
   });
 }
 
-export async function fxPutCachedDataUrl(url, dataUrlOrBlob) {
-  const gen = cacheGeneration;
+export async function fxPutCachedDataUrl(url, dataUrlOrBlob, gen = cacheGeneration) {
+  if (gen !== cacheGeneration) return;
   let storeVal = dataUrlOrBlob;
   if (typeof dataUrlOrBlob === 'string' && dataUrlOrBlob.startsWith('data:')) {
     const blob = await dataUrlToBlob(dataUrlOrBlob);
     if (blob) storeVal = blob;
   }
+  if (gen !== cacheGeneration) return;
   await fxImgStore.put(url, storeVal);
   if (gen !== cacheGeneration) return;
   if (isBlob(storeVal)) {
@@ -208,14 +220,23 @@ export async function fxFetchAndCacheImage(url) {
   const cached = await fxGetCachedImage(url);
   if (gen !== cacheGeneration) return url;
   if (cached) return applyCachedBlobUrl(url, cached) || url;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  if (controller) activeImageDownloads.add(controller);
   try {
-    const blob = await fetchBlob(url, { timeoutMs: 12000, cache: 'default', mirrors: buildJsDelivrMirrors(url) });
+    const blob = await fetchBlob(url, {
+      signal: controller?.signal,
+      timeoutMs: 12000, totalTimeoutMs: 30000, preferAssetRouting: true,
+      cache: 'default', mirrors: buildJsDelivrMirrors(url),
+      validateBlob: async (value, signal) => {
+        if (!(await validateImageBlob(value, { signal }))) throw new Error('image_decode');
+      },
+    });
     if (gen !== cacheGeneration || !blob) return url;
     await fxImgStore.put(url, blob);
     return (await resolveBlobCacheUrl(url, blob, gen)) || url;
   } catch {
     return url;
-  }
+  } finally { activeImageDownloads.delete(controller); }
 }
 
 function restoreOrigDbUrls() {
@@ -261,17 +282,15 @@ async function fxBatchReadKeys() {
 }
 
 async function hydrateHitImages(hits, gen) {
+  const invalid = [];
   await runPool(hits, FX_PRELOAD_CONCURRENCY, async (url) => {
-    if (gen !== cacheGeneration || fxBlobPool.has(url)) return;
-    const v = await fxImgStore.get(url);
-    if (gen !== cacheGeneration || !v) return;
-    if (isBlob(v)) await resolveBlobCacheUrl(url, v, gen);
-    else if (typeof v === 'string' && v.startsWith('data:')) {
-      const blob = await dataUrlToBlob(v);
-      if (gen !== cacheGeneration) return;
-      if (!blob || !storeBlobInCache(url, blob, gen)) fxMemSet(url, v);
-    } else if (typeof v === 'string') fxMemSet(url, v);
+    if (gen !== cacheGeneration) return;
+    const cached = await fxGetCachedImage(url);
+    if (gen !== cacheGeneration) return;
+    if (cached) applyCachedBlobUrl(url, cached);
+    else invalid.push(url);
   });
+  return invalid;
 }
 
 async function fxCacheAllImages(onProgress, preBatch) {
@@ -284,14 +303,15 @@ async function fxCacheAllImages(onProgress, preBatch) {
     return;
   }
   const { hits, missed } = preBatch || (await fxBatchReadKeys());
-  await hydrateHitImages(hits, gen);
+  const invalidHits = await hydrateHitImages(hits, gen);
   if (gen !== cacheGeneration) return;
+  const pending = [...new Set([...missed, ...invalidHits])];
   let done = 0;
-  await runPool(missed, FX_PRELOAD_CONCURRENCY, async (url) => {
+  await runPool(pending, FX_PRELOAD_CONCURRENCY, async (url) => {
     if (gen !== cacheGeneration) return;
     await fxFetchAndCacheImage(url);
     done++;
-    if (onProgress && gen === cacheGeneration) onProgress(done, missed.length);
+    if (onProgress && gen === cacheGeneration) onProgress(done, pending.length);
   });
   if (gen !== cacheGeneration) return;
   fxApplyCacheToDB();
@@ -307,6 +327,8 @@ export async function fxDeleteCachedImage(url) {
 
 export async function fxClearImageCache() {
   cacheGeneration++;
+  for (const controller of activeImageDownloads) controller.abort();
+  activeImageDownloads.clear();
   try { await fxImgStore.clear(); } catch { /* ignore */ }
   fxImgMemCache.clear();
   fxBlobPool.revokeAll();
@@ -316,6 +338,8 @@ export async function fxClearImageCache() {
 
 export function disposeImageCache() {
   cacheGeneration++;
+  for (const controller of activeImageDownloads) controller.abort();
+  activeImageDownloads.clear();
   fxBlobPool.revokeAll();
   fxImgMemCache.clear();
   fxImgCacheReady = false;

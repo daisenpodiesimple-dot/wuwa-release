@@ -18,13 +18,15 @@ import {
 } from './host-env.js';
 import { uiHooks } from './state.js';
 import { openIdbStore } from './services/idb-kit.js';
-import { createManagedBlobUrlPool, fetchBlob } from './services/http-cache.js';
+import { createManagedBlobUrlPool } from './services/http-cache.js';
+import { fetchCgImageBlob, isValidCgBlob } from './cg-image-download.js';
 import { registerRuntimeResettable } from './services/store-kit.js';
 
 const CG_IMG_MEM_LIMIT = 48;
 const cgImgStore = openIdbStore({ dbName: CG_DB_NAME, version: 1, storeName: CG_DB_STORE });
 const cgBlobPool = createManagedBlobUrlPool();
 const cgInflight = new Map();
+const cgControllers = new Set();
 let cgCacheGen = 0;
 let unregCgReset = null;
 
@@ -57,6 +59,8 @@ function unregisterCgReset() {
 
 export function disposeCgCache() {
   cgCacheGen++;
+  for (const ctrl of cgControllers) ctrl.abort();
+  cgControllers.clear();
   cgInflight.clear();
   cgBlobPool.revokeAll();
   unregisterCgReset();
@@ -121,45 +125,49 @@ export function openCgImgDB() {
   return cgImgStore.open();
 }
 
+export async function deleteCgCached(url) {
+  const key = `${cacheEpoch()}:${url}`;
+  cgBlobPool.revoke(key);
+  try { await cgImgStore.delete(key); } catch { /* unavailable IDB */ }
+}
+
 export async function getCgCached(url) {
   try {
     const gen = cgCacheGen;
     const key = `${cacheEpoch()}:${url}`;
     if (cgBlobPool.has(key)) return touchPoolLru(key);
-    const v = await cgImgStore.get(key);
-    if (gen !== cgCacheGen) return null;
-    if (typeof Blob !== 'undefined' && v instanceof Blob) {
-      return cgPoolSet(key, v, gen) || null;
+    const value = await cgImgStore.get(key);
+    if (gen !== cgCacheGen || !value) return null;
+    const blob = typeof value === 'string' ? await dataUrlToBlob(value) : value;
+    if (!(await isValidCgBlob(blob))) {
+      if (gen === cgCacheGen) await deleteCgCached(url);
+      return null;
     }
-    if (typeof v === 'string' && v) {
-      if (v.startsWith('data:')) {
-        const blob = await dataUrlToBlob(v);
-        if (gen !== cgCacheGen) return null;
-        if (blob) return cgPoolSet(key, blob, gen) || v;
-      }
-      return v;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+    return cgPoolSet(key, blob, gen) || null;
+  } catch { return null; }
 }
 
 async function downloadAndStoreCg(url, key, opts = {}) {
   const gen = cgCacheGen;
+  if (opts.signal?.aborted) return null;
   const cached = await getCgCached(url);
+  if (gen !== cgCacheGen || opts.signal?.aborted) return null;
   if (cached) return cached;
-  const ep = cacheEpoch();
-  const fetchUrl = ep > 0 ? `${url}${url.includes('?') ? '&' : '?'}cb=${ep}` : url;
-  const blob = await fetchBlob(fetchUrl, {
-    timeoutMs: opts.timeoutMs ?? 15000,
-    cache: 'default',
-    signal: opts.signal,
-    onProgress: opts.onProgress,
-  });
-  if (gen !== cgCacheGen || !(blob instanceof Blob) || blob.size === 0) return null;
-  await cgImgStore.put(key, blob);
-  return cgPoolSet(key, blob, gen) || null;
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  opts.signal?.addEventListener('abort', onAbort, { once: true });
+  cgControllers.add(ctrl);
+  try {
+    const ep = cacheEpoch();
+    const fetchUrl = ep > 0 ? `${url}${url.includes('?') ? '&' : '?'}cb=${ep}` : url;
+    const blob = await fetchCgImageBlob(fetchUrl, { ...opts, signal: ctrl.signal });
+    if (gen !== cgCacheGen || ctrl.signal.aborted) return null;
+    await cgImgStore.put(key, blob);
+    return cgPoolSet(key, blob, gen) || null;
+  } finally {
+    cgControllers.delete(ctrl);
+    opts.signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 function runSharedCgFetch(url, opts = {}) {
@@ -190,11 +198,13 @@ export async function preloadCgUrl(url, opts = {}) {
   }
 }
 
-export function cacheCgBlobData(url, blob) {
+export async function cacheCgBlobData(url, blob) {
   if (!url || !blob) return;
+  const gen = cgCacheGen;
   const key = `${cacheEpoch()}:${url}`;
-  cgPoolSet(key, blob);
-  void cgImgStore.put(key, blob).catch(() => {});
+  if (!(await isValidCgBlob(blob)) || gen !== cgCacheGen) return;
+  cgPoolSet(key, blob, gen);
+  try { await cgImgStore.put(key, blob); } catch { /* unavailable IDB */ }
 }
 
 export async function clearCgImgCache() {

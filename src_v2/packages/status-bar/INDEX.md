@@ -56,7 +56,7 @@
 | `core/options-parser.js` (130L) | 行动界面楼层原文读取与 <sele… | `cleanInputText:124, escapeRegex:53, getOptionsSourceText:64` (+1) | — |
 | `core/plot-entry.js` (171L) | 状态栏全链路「漂泊行迹」入口状态摘… | `dispatchOpenPlotTrail:160, getPlotTrailEntrySummary:89, resolveCompanionCatalog:47` (+1) | sh:companion(+3)·ev:PLOT_OPEN·gk:WUWA_SHARED |
 | `core/portrait-custom-db.js` (140L) | IndexedDB 自定义立绘（c… | `deleteCustomPortraitWithDb:93, getCustomPortraitArrayWithDb:29, loadAllCustomPortraitsWithDb:109` (+2) | — |
-| `core/portrait-db.js` (279L) | 立绘 IndexedDB (por… | `abortAllPortraitCaching:80, cacheAllPortraits:249, clearPortraitCache:198` (+10) | sh:host(+1) |
+| `core/portrait-db.js` (280L) | 立绘 IndexedDB (por… | `abortAllPortraitCaching:80, cacheAllPortraits:250, clearPortraitCache:199` (+10) | sh:host(+1) |
 | `core/portrait-image-validation.js` (45L) | 立绘图片解码验证，拦截损坏图片并回… | `validatePortraitImage:7` | sh:host |
 | `core/portrait-pool-edges.js` (286L) | 立绘候选池匹配/轮切与 Blob … | `bindPortraitResize:285, calcPortraitEdges:20, clearLayerFadeVars:20` (+17) | sh:host |
 | `core/portrait-stage-edges.js` (184L) | 立绘舞台边缘羽化渐变计算、可取消尺… | `calcPortraitEdges:95, cancelPendingEdgeLoader:25, clearLayerFadeVars:70` (+5) | sh:host |
@@ -96,6 +96,7 @@
 - **`ui/styles/05-floating-hud.css` (131L, 12.0 KB)**：区块 `迷你胶囊态（40px …:108`；类 `.ww-float-*, .ww-trace-*`
 
 ### 关联单测
+- `src_v2/tests/asset-portrait-budget.test.mjs` (52L)
 - `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
 - `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
