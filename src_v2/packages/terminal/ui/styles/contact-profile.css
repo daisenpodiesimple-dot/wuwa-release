@@ -268,7 +268,7 @@
 .fx-chat-empty-tip { text-align: center; font-size: 11px; color: var(--fx-time); margin-top: 20px; }
 .fx-msg-time { cursor: pointer; }
 .fx-time-fix { color: var(--fx-danger, #e53e3e); cursor: pointer; }
-.fx-typing-bubble { display: flex; align-items: center; gap: 4px; padding: 12px 14px; min-height: 18px; }
+#fx-view-chat .fx-msg-bubble.fx-typing-bubble { display: flex; align-items: center; justify-content: center; padding: 8px 14px; min-height: 0; border-radius: 21px; }
 .fx-time-edit-input { width: 100%; box-sizing: border-box; font-family: monospace; }
 #fx-cp-file { display: none; }
 #fx-main-panel .fx-cp-preview-box.is-hidden,

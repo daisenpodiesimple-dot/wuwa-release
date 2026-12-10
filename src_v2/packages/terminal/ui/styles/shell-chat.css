@@ -227,7 +227,7 @@
 #fx-main-panel .fx-emoji-fav-btn.is-fav { color: #f5b82e; border-color: rgba(245, 184, 46, 0.6); }
 .fx-emoji-inline-unit { display: inline-flex; align-items: center; vertical-align: middle; }
 .fx-typing-indicator { display: flex; align-items: center; gap: 4px; padding: 4px 8px; height: 24px; }
-.fx-typing-bubble > .fx-typing-indicator { padding: 0; height: 20px; }
+.fx-typing-bubble > .fx-typing-indicator { padding: 0 8px; height: 24px; }
 .fx-dot { width: 6px; height: 6px; background-color: var(--fx-time); border-radius: 50%; animation: fxTypingBounce 1.4s infinite ease-in-out both; }
 .fx-dot:nth-child(1) { animation-delay: -0.32s; }
 .fx-dot:nth-child(2) { animation-delay: -0.16s; }
