@@ -13,5 +13,5 @@
 | `data/cg-embedded-map.js` (79L) `[DATA]` | CG 图鉴常量、存储键名与内嵌离线 cg_map 字典 | `AFF_THRESHOLD:14, CG_BASE:7, CG_DB_NAME:12, CG_DB_STORE:13` (+6) | — |
 | `ui/cg-tab-ui.js` (376L) | 终端内置「CG图鉴」页签 UI：三级解锁、科乐美秘籍、好感度降序、角色… | `bindCgTabEvents:262, openCGGallery:257, renderCgTab:208` | shared:utils/dom |
 | `ui/cg-viewer-loader.js` (230L) | 全屏高清 CG 查看器缩放/平移算法与流式字节进度加载辅助 | `CG_ZOOM_MAX:18, abortViewerFetch:43, cgLoadImgWithProgress:189, cgViewerApplyTransform:75, cgViewerBuildList:56, cgViewerCur:69, cgViewerPan:176, cgViewerPreloadNeighbors:210` (+5) | — |
-| `ui/cg-viewer-ui.js` (384L) | 全屏高清 CG 查看器 DOM 构建、overlay-stack 统一… | `destroyCgViewer:378, showCgViewer:315` | shared:utils/dom · act:scene-prev:300,zoom-out:301,prev:302(+5) |
+| `ui/cg-viewer-ui.js` (385L) | 全屏高清 CG 查看器 DOM 构建、overlay-stack 统一… | `destroyCgViewer:379, showCgViewer:316` | shared:utils/dom,utils/panel-keyboard · act:scene-prev:301,zoom-out:302,prev:303(+5) |
 <!-- AUTO-GEN:END -->

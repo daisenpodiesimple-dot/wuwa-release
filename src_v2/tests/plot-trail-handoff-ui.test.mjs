@@ -751,6 +751,39 @@ test('跳转闭环全链路：0楼拦截不开灯 / 跳转激活临时梗概 / �
   });
 });
 
+test('剧情控制台 ESC 与触屏右滑按详情、路线、总览逐级返回', async () => {
+  const env = setupUiEnv();
+  await withGlobals({ window: env.hostWin, document: env.doc, localStorage: env.storage,
+    Option: class { constructor(text = '', value = '') { this.text = text; this.value = value; } },
+    Event: env.hostWin.Event, CustomEvent: env.hostWin.CustomEvent, getLastMessageId: () => 1,
+    Mvu: { getMvuData: async () => ({ stat_data: { 玩家: { 性别: '女' }, 世界: {}, 角色: {}, 剧情: {}, 指令: {},
+      _storyState: { _schemaVer: 3, _companionMigrated: true, majorVerIdx: 0, partIdx: 0, activeCompanion: null } } }) },
+  }, async () => {
+    const { openPlotTrail, closePlotTrail } = await import('../packages/plot-logic/ui/plot-trail-shell.js');
+    try {
+      await openPlotTrail({ view: 'region', skipTour: true });
+      const shell = env.doc.querySelector('.wuwa-plot-trail-dialog');
+      const root = env.doc.querySelector('.wuwa-plot-trail-dialog > div').shadowRoot;
+      const card = root.querySelector('.trail-dock [data-action="open-current-folio"]');
+      assert.ok(card);
+      card.dispatchEvent({ type: 'click', bubbles: true });
+      assert.equal(root.querySelector('.folio-back').textContent, '‹ 返回路线');
+      root.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      assert.equal(root.querySelector('.scene').dataset.page, 'map');
+      assert.equal(root.querySelector('.scene').dataset.view, 'region');
+      const t = (x) => ({ identifier: 1, clientX: x, clientY: 0 });
+      root.dispatchEvent({ type: 'touchstart', touches: [t(0)] });
+      root.dispatchEvent({ type: 'touchmove', touches: [t(100)], cancelable: true });
+      root.dispatchEvent({ type: 'touchend', changedTouches: [t(100)] });
+      assert.equal(root.querySelector('.scene').dataset.view, 'atlas');
+      root.dispatchEvent({ type: 'keydown', key: 'Escape', repeat: true, bubbles: true });
+      assert.equal(shell.isConnected, true);
+      root.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      assert.equal(shell.isConnected, false);
+    } finally { closePlotTrail(); }
+  });
+});
+
 test('壳状态隔离：引导、简洁模式持久化、搜索输入框保活不被心跳重建冲刷', async () => {
   const env = setupUiEnv();
   let mockMvu = {

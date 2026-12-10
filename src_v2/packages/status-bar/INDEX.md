@@ -98,7 +98,7 @@
 ### 关联单测
 - `src_v2/tests/asset-portrait-budget.test.mjs` (52L)
 - `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
-- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
+- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1667L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `剧情控制台 ESC 与触屏右滑按详情、路线、总…:754`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:787`, `独立预览器 Mock 世界书梗概与宿主面板结构…:860`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:879` (+5)）
 - `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)

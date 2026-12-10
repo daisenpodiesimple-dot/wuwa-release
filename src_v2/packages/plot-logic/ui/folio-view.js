@@ -68,6 +68,7 @@ export function renderFolioView({
   folioDisposables,
   handlers,
   displayMode = 'full',
+  returnView = null,
 }) {
   const panel = shadowRoot?.querySelector('.detail.folio');
   if (!panel) return;
@@ -97,7 +98,8 @@ export function renderFolioView({
   }
 
   const top = el(doc, 'header', 'folio-top');
-  const backBtn = btn(doc, model.backLabel, 'folio-back', 'folio-back');
+  const backLabel = ({ atlas: '‹ 返回总览', region: '‹ 返回路线', companions: '‹ 返回支线' })[returnView] || model.backLabel;
+  const backBtn = btn(doc, backLabel, 'folio-back', 'folio-back');
   const exitBtn = btn(doc, '×', 'folio-exit', 'close-trail');
   exitBtn.setAttribute('aria-label', '关闭漂泊行迹');
   const topActions = el(doc, 'div', 'folio-top-actions');

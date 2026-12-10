@@ -31,7 +31,7 @@
 <!-- AUTO-GEN:START -->
 ## 源码符号与行号速查（自动生成，勿手改）
 
-### JS 模块 (53)
+### JS 模块 (54)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/ai-offer-flow.js` (309L) | AI 自动跳转/推进建… | `buildAdvanceOfferSnapshot:85, resetAiOfferFlowState:63` (+2) | sh:companion |
@@ -66,7 +66,7 @@
 | `ui/folio-dock.js` (188L) | 卷宗底部固定操作栏 `… | `buildChapterDock:87` | — |
 | `ui/folio-ledger.js` (188L) | 卷宗右栏剧情账本（5 … | `appendChoiceHints:9, buildJournalSection:127` (+1) | sh:registry·gk:WUWA_STATUS_BAR_READY |
 | `ui/folio-model.js` (121L) | 卷宗详情数据模型归一化… | `resolveAdjacentFolioTarget:103, resolveFolioModel:12` | sh:companion |
-| `ui/folio-view.js` (266L) | 全屏卷宗阅读态（题图裂… | `renderFolioView:55, resolveAdjacentFolioTarget:14` | sh:cdn-image |
+| `ui/folio-view.js` (268L) | 全屏卷宗阅读态（题图裂… | `renderFolioView:55, resolveAdjacentFolioTarget:14` | sh:cdn-image |
 | `ui/interaction-utils.js` (211L) | 桌面鼠标惯性横滑、滚轮… | `applyDialogSwipeShield:22, wireHorizontalDrag:49` | — |
 | `ui/jump-companion-actions.js` (254L) | 跨版本/跨幕跳转衔接闭… | `executeClearTempSummaries:23, executeJumpWithHandoff:50` (+6) | sh:companion |
 | `ui/jump-handoff-dialog.js` (237L) | 跨版本跳转过渡衔接弹窗… | `openJumpHandoffDialog:102` | sh:dom |
@@ -81,9 +81,10 @@
 | `ui/tour-search-ui.js` (343L) | 章节/角色快速搜索纯算… | `applySearchActiveHit:143, getActiveSearchHit:171` (+5) | sh:companion·act:clear-search:244 |
 | `ui/trail-actions.js` (24L) | 漂泊行迹操作弹窗聚合入… | `executeClearTempSummaries:14, executeJumpWithHandoff:14` (+11) | — |
 | `ui/trail-chrome.js` (251L) | 漂泊行迹样式聚合（CS… | `COMBINED_CSS:25, buildActiveInfo:23` (+6) | act:nav-back:152(+8) |
-| `ui/trail-delegates.js` (339L) | 漂泊行迹全交互事件委托… | `bindShellDelegates:38, buildSkeletonDom:22` | sh:registry(+1)·gk:WUWA_STATUS_BAR_READY |
+| `ui/trail-delegates.js` (348L) | 漂泊行迹全交互事件委托… | `bindShellDelegates:39, buildSkeletonDom:23` | sh:registry(+1)·gk:WUWA_STATUS_BAR_READY |
 | `ui/trail-snapshot.js` (146L) | 漂泊行迹快照派生、焦点… | `buildActiveInfo:16, computeUiFingerprint:107` (+2) | sh:companion(+1) |
 | `ui/trail-stage-ops.js` (148L) | 漂泊行迹卷宗渲染/局部… | `applyLocatePulse:17, locateCurrentFocus:107` (+5) | sh:dom |
+| `ui/trail-swipe-back.js` (39L) | 剧情页触屏右滑返回，避… | `bindTrailSwipeBack:5` | — |
 | `ui/tree-svg-connectors.js` (319L) | Atlas 声波转发导… | `bindAtlasWaveConnectors:9, bindRouteTreeConnectors:217` (+5) | — |
 | `ui/ui-helpers.js` (9L) | 漂泊行迹 UI 工具聚… | — | — |
 | `ui/version-stack-view.js` (351L) | 主线相册叠卡、原位展开… | `buildVersionGroups:33, formatStackCountLabel:86` (+1) | — |
@@ -108,7 +109,8 @@
 - `src_v2/tests/migration-v1-v2.test.mjs` (465L)
 - `src_v2/tests/opening-companion-init.test.mjs` (184L)
 - `src_v2/tests/oracle-sidequest-adapt.test.mjs` (942L)
-- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1634L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:754`, `独立预览器 Mock 世界书梗概与宿主面板结构…:827`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:846`, `Round 6 双缓冲背景控制器：Over-F…:995` (+4)）
+- `src_v2/tests/panel-navigation.test.mjs` (48L)
+- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1667L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `剧情控制台 ESC 与触屏右滑按详情、路线、总…:754`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:787`, `独立预览器 Mock 世界书梗概与宿主面板结构…:860`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:879` (+5)）
 - `src_v2/tests/plot-trail-ux.test.mjs` (446L)
 - `src_v2/tests/side-gating-force-advance.test.mjs` (194L)
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)

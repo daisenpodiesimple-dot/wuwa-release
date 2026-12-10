@@ -3,6 +3,7 @@
  * @description 漂泊行迹全交互事件委托、搜索抽屉键盘流与面板快捷键处理
  */
 
+import { bindTrailSwipeBack } from './trail-swipe-back.js';
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
 import { clearBgUrlCache } from '../../../shared/utils/cdn-image.js';
 import { getStoryMap } from '../data/story-db.js';
@@ -113,6 +114,18 @@ export function bindShellDelegates(root, store, uiState, ops) {
     if (regionId) uiState.regionId = regionId;
     renderActiveStageAndPage({ animateStage: true, ...extraOpts });
   };
+  const navigateBack = () => {
+    if (uiState.searchOpen) closeSearchDrawer();
+    else if (uiState.helpOpen || uiState.tourOpen) closeGuideOverlays();
+    else if (uiState.dockMoreOpen) { uiState.dockMoreOpen = false; renderChrome(); }
+    else if (uiState.page === 'chapter') leaveFolio();
+    else if (uiState.view !== 'atlas') switchMapView('atlas');
+    else closePlotTrail();
+  };
+  bindTrailSwipeBack(root, store, {
+    canStart: () => uiState.shell?.isConnected && !hasOpenModalDialog(root) && !uiState.searchOpen && !uiState.helpOpen && !uiState.tourOpen && !uiState.dockMoreOpen && (uiState.page === 'chapter' || uiState.view !== 'atlas'),
+    onBack: navigateBack,
+  });
   const stepFolio = (dir) => {
     const t = resolveAdjacentFolioTarget(uiState.focusTarget, uiState.rows, uiState.companionList, dir);
     if (t) { uiState.focusTarget = t; renderActiveStageAndPage(); }
@@ -317,10 +330,9 @@ export function bindShellDelegates(root, store, uiState, ops) {
       stepFolio(e.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
-    if (e.key !== 'Escape') return;
-    if (uiState.searchOpen) { e.preventDefault(); e.stopPropagation(); closeSearchDrawer(); }
-    else if (uiState.helpOpen || uiState.tourOpen) { e.preventDefault(); e.stopPropagation(); closeGuideOverlays(); }
-    else if (uiState.dockMoreOpen) { e.preventDefault(); e.stopPropagation(); uiState.dockMoreOpen = false; renderChrome(); }
+    if (e.key !== 'Escape' || e.isComposing || hasOpenModalDialog(root)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) navigateBack();
   };
   store.listen(uiState.shell, 'keydown', handleKeydown);
   store.listen(root, 'keydown', handleKeydown);
@@ -329,10 +341,7 @@ export function bindShellDelegates(root, store, uiState, ops) {
 
   store.listen(uiState.shell, 'cancel', (e) => {
     e.preventDefault();
-    if (uiState.searchOpen) closeSearchDrawer();
-    else if (uiState.helpOpen || uiState.tourOpen) closeGuideOverlays();
-    else if (uiState.dockMoreOpen) { uiState.dockMoreOpen = false; renderChrome(); }
-    else if (uiState.page === 'chapter') leaveFolio();
-    else closePlotTrail();
+    if (e.target !== uiState.shell || hasOpenModalDialog(root)) return;
+    navigateBack();
   });
 }

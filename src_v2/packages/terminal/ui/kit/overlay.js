@@ -3,6 +3,7 @@
  * @description 终端浮层兼容门面：顶栏 Popover、向后兼容 Modal/Sheet 委托至 overlay-stack/dialog 与顶部搜索条绑定
  */
 
+import { canHandlePanelKeyboard } from '../../../../shared/utils/panel-keyboard.js';
 import { getHostDoc, getJQ } from '../../core/host-env.js';
 import { getDefaultOverlayStack, bindOverlayStackEscape } from './overlay-stack.js';
 import { CLOSE_X_SVG, openModal, closeModal, openSheet, closeSheet } from './dialog.js';
@@ -122,7 +123,7 @@ export function closeTopOverlay({ includeTransient = false } = {}) {
   return false;
 }
 
-export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null, closeMentionPanel = null } = {}) {
+export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null, closeMentionPanel = null, navigateBack = null } = {}) {
   const [p$, doc] = [getJQ(), getHostDoc()];
   if (!p$) return;
   [registeredCloseEmoji, registeredCloseMention] = [closeEmojiPanel, closeMentionPanel];
@@ -145,8 +146,9 @@ export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null,
     closeAllHdrPopovers(false); ev.preventDefault(); ev.stopPropagation();
   }, true);
   bindOverlayStackEscape(disposables, {
-    doc, isActive: () => p$('#fx-main-panel').is(':visible') && !p$('#cg-viewer').hasClass('open'),
-    onBeforeEscape: () => closeUnmigratedLightbox(p$), onFallbackEscape: () => closeTopOverlay({ includeTransient: true }),
+    doc, isActive: () => p$('#fx-main-panel').is(':visible') && !p$('#cg-viewer').hasClass('open') && canHandlePanelKeyboard(p$('#fx-main-panel')[0]),
+    onBeforeEscape: () => closeUnmigratedLightbox(p$),
+    onFallbackEscape: () => closeTopOverlay({ includeTransient: true }) || Boolean(navigateBack?.()),
   });
 }
 

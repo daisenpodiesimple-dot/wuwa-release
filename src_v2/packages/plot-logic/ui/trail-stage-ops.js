@@ -40,7 +40,7 @@ export function renderActiveFolio(uiState, { root, hostWin, depth, isStale, hand
   folioEl.hidden = uiState.page !== 'chapter' || !uiState.focusTarget;
   if (folioEl.hidden) { folioEl.replaceChildren(); delete folioEl.dataset.folioKey; return; }
   renderFolioView({
-    shadowRoot: root, hostWin, focusTarget: uiState.focusTarget, activeInfo: uiState.activeInfo,
+    shadowRoot: root, hostWin, focusTarget: uiState.focusTarget, activeInfo: uiState.activeInfo, returnView: uiState.view,
     rows: uiState.rows, companionList: uiState.companionList, statData: uiState.statData, depth,
     ledgerTab: uiState.ledgerTab, brokenImageCount: (uiState.brokenImageCount || 0) + uiState.brokenBgPaths.size,
     roverVariant: uiState.activeRoverVariant, displayMode: uiState.displayMode, isStale, folioDisposables: uiState.folioDisposables,

@@ -47,7 +47,7 @@ import { mountRadioIntegration } from './core/radio-wiring.js';
 import {
   isPanelVisible, openTerminalPanel, updateFloatingBallBadge, applyUnifiedTheme,
   fxApplyAppearanceConfig, updateGlobalBannerUI, updateCurrentTimeBarUI,
-  syncHeaderAndViews, openTerminalToChat, executeCloseTerminal, bindShellDragAndBall,
+  syncHeaderAndViews, openTerminalToChat, executeCloseTerminal, handleTerminalEscape, bindShellDragAndBall,
   markTabsDirty, clearDirtyTabs,
 } from './ui/shell-layout.js';
 import { createLazyMountController } from './ui/shell/lazy-mount.js';
@@ -240,7 +240,7 @@ async function bootTerminalRuntime() {
   });
 
   activeLazyMount = createLazyMountController({ disposables, radioWiring, syncHeaderAndViews });
-  bindGlobalOverlayHandlers(disposables, { closeEmojiPanel: fxCloseEmojiPanel, closeMentionPanel: closeMentionPopup });
+  bindGlobalOverlayHandlers(disposables, { closeEmojiPanel: fxCloseEmojiPanel, closeMentionPanel: closeMentionPopup, navigateBack: handleTerminalEscape });
   bindEmojiPanelOutsideClick(disposables);
   bindGlobalEmojiPreview(disposables);
   bindGlobalInlineEmojiRetry(disposables);

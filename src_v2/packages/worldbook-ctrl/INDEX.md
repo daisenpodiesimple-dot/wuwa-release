@@ -61,7 +61,7 @@
 | `ui/other-entries-tab.js` (179L) | 📖「条目」标签页顶栏与分类折叠双列树批量渲染 | `renderOtherEntriesList:27, renderOtherEntriesView:150` | shared:utils/dom · act:other-item-toggle:20,other-search-clear:48,other-detect:50(+6) |
 | `ui/panel-tab-chars.js` (254L) | 主控制面板「👥 角色」标签页批量渲染与委托交互：全员 Pro/Lit… | `getCharsTabActions:189, renderGlobalButtonsChars:125, renderListChars:140` | shared:utils/common,utils/dom · act:chars-all-pro:130,chars-all-lite:131,chars-all-virgin:135(+5) |
 | `ui/panel-tab-stories.js` (164L) | 主控制面板「✍️ 剧情」与「🎬 梗概」标签页批量渲染与委托策略/开关… | `getStoriesTabActions:118, renderGlobalButtonsStories:149, renderGlobalButtonsSummaries:153, renderListStories:157, renderListSummaries:161` | shared:utils/common,utils/dom · act:stories-all-on:40,stories-all-off:41,story-strategy:90(+1) |
-| `ui/switcher-panel.js` (317L) | 世界书控制主面板 (#wb-switcher-panel)：标签页路由… | `createSwitcherPanel:223, destroySwitcherPanel:306, loadDataAndRender:98, refreshUIIfOpen:116, switchTab:56` | shared:bridge/host,utils/dom · act:panel-simp-trad:240,panel-close:241,tab-chars:245(+9) |
+| `ui/switcher-panel.js` (323L) | 世界书控制主面板 (#wb-switcher-panel)：标签页路由… | `createSwitcherPanel:224, destroySwitcherPanel:312, loadDataAndRender:99, refreshUIIfOpen:117, switchTab:57` | shared:utils/panel-keyboard,bridge/host,utils/dom · act:panel-simp-trad:241,panel-close:242,tab-chars:246(+9) |
 
 ### 关联单测
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)

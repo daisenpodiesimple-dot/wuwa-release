@@ -3,6 +3,7 @@
  * @description 世界书控制主面板 (#wb-switcher-panel)：标签页路由、简繁切换、自动开关、Pro 上限设置与委托绑定
  */
 
+import { canHandlePanelKeyboard } from '../../../shared/utils/panel-keyboard.js';
 import { readStorageString, writeStorageString } from '../../../shared/bridge/host.js';
 import { asElement, DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import {
@@ -270,6 +271,11 @@ export function createSwitcherPanel() {
   $('body').append(html);
   const panelEl = $('#wb-switcher-panel')[0];
   panelStore = new DisposableStore();
+  panelStore.listen(panelEl.ownerDocument, 'keydown', (ev) => {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || ev.isComposing || !canHandlePanelKeyboard(panelEl)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (!ev.repeat) destroySwitcherPanel();
+  });
 
   panelStore.delegateActions(panelEl, 'click', {
     ...getMainPanelActions(),

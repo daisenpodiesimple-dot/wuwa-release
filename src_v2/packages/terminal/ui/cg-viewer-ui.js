@@ -8,6 +8,7 @@ import { getHostDoc, getHostWin, notify } from '../core/host-env.js';
 import { uiHooks } from '../core/state.js';
 import { cgState, getCgCached, cacheCgBlobData, imgUrl, parseSrc, readCheatUnlock } from '../core/cg-store.js';
 import { deleteCgCached } from '../core/cg-cache.js';
+import { canHandlePanelKeyboard } from '../../../shared/utils/panel-keyboard.js';
 import { getDefaultOverlayStack, pushOverlay, closeOverlay, bindOverlayStackEscape } from './kit/overlay-stack.js';
 import { showToast } from './kit/toast.js';
 import {
@@ -358,7 +359,7 @@ export function showCgViewer(src) {
   });
   bindOverlayStackEscape(sessionStore, {
     doc,
-    isActive: () => overlay.classList.contains('open') && getDefaultOverlayStack().getTop()?.id === 'cg-viewer',
+    isActive: () => overlay.classList.contains('open') && canHandlePanelKeyboard(overlay) && getDefaultOverlayStack().getTop()?.id === 'cg-viewer',
   });
 
   pushOverlay({

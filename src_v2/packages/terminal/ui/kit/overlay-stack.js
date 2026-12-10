@@ -194,6 +194,8 @@ export function createOverlayStack({ getDoc, getPanel, getWin } = {}) {
   function handleEscape(ev, { isActive = null, onBeforeEscape = null, onFallbackEscape = null } = {}) {
     if (!ev || ev.key !== 'Escape' || ev.defaultPrevented) return false;
     if (typeof isActive === 'function' && !isActive(ev)) return false;
+    if (ev.isComposing) return false;
+    if (ev.repeat) { ev.preventDefault?.(); ev.stopPropagation?.(); return true; }
     if (typeof onBeforeEscape === 'function' && onBeforeEscape(ev)) {
       ev.preventDefault?.(); ev.stopPropagation?.(); return true;
     }

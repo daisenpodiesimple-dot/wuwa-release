@@ -17,7 +17,7 @@ import { updateGlobalBannerUI, updateCurrentTimeBarUI, fxInitBatteryStatus, fxEd
 import { closeAllHdrPopovers, hasBlockingOverlay, closeTopOverlay } from './kit/overlay.js';
 import { OVERLAY_VIEW_MAP, ALL_CTX_HDR_BTNS_SEL, ensureTerminalRoutesRegistered } from './kit/view-routes.js';
 import { bindShellHeader, invokeHeaderBackOverride, setHeaderState } from './shell/shell-header.js';
-import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
+import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, getNavStack, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 
 export { fxApplyTerminalIcon, updateFloatingBallBadge, fxSyncResetPill, fxApplyPanelPosition, fxResetPanelPosition, updateGlobalBannerUI, updateCurrentTimeBarUI };
@@ -161,6 +161,13 @@ export function openOverlayView(viewKey, { beforeSync = null, afterSync = null }
   if (scrollEl) scrollEl.scrollTop = 0;
   syncHeaderAndViews();
   if (typeof afterSync === 'function') afterSync();
+}
+
+export function handleTerminalEscape() {
+  ensureRouterWired();
+  if (getNavStack().length > 1) handleHeaderBack();
+  else executeCloseTerminal();
+  return true;
 }
 
 export function handleHeaderBack() {
