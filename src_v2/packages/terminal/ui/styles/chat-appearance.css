@@ -63,7 +63,8 @@
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
 #fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
-#fx-main-panel .fx-has-wallpaper .fx-load-more {
+#fx-main-panel .fx-has-wallpaper .fx-load-more,
+#fx-main-panel .fx-has-wallpaper .fx-system-notice {
   background: rgba(255, 255, 255, 0.76);
   color: #1e293b;
   border: 1px solid rgba(255, 255, 255, 0.68);
@@ -78,7 +79,8 @@
   align-items: center;
   padding: 1px 7px;
 }
-#fx-main-panel .fx-has-wallpaper .fx-load-more {
+#fx-main-panel .fx-has-wallpaper .fx-load-more,
+#fx-main-panel .fx-has-wallpaper .fx-system-notice {
   margin: 4px auto;
 }
 #fx-main-panel .fx-has-wallpaper .fx-msg-reply {
@@ -105,7 +107,8 @@
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
-#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more {
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more,
+#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-system-notice {
   background: rgba(15, 20, 30, 0.66);
   color: #f1f5f9;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -306,6 +309,7 @@
   #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
   #fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
   #fx-main-panel .fx-has-wallpaper .fx-load-more,
+  #fx-main-panel .fx-has-wallpaper .fx-system-notice,
   #fx-main-panel .fx-has-wallpaper .fx-msg-quote {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -323,6 +327,7 @@
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more,
+  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-system-notice,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-quote {
     background: rgba(20, 26, 38, 0.88);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
@@ -334,3 +339,6 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
   }
 }
+
+#fx-main-panel .fx-system-notice { min-width: 0; max-width: calc(100% - 32px); overflow-wrap: anywhere; text-align: center; }
+#fx-main-panel [aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }

@@ -4,6 +4,7 @@
  */
 
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
+import { checkChatMutationAllowed, tryBeginChatMutation } from './chat-mutation-guard.js';
 import { notify } from './host-env.js';
 import { uiState, uiHooks, withStoreLock } from './state.js';
 import {
@@ -55,9 +56,11 @@ async function requestConfirm(opts) {
 export function updateBatchBarUI() {
   const n = uiState.batchSelected ? uiState.batchSelected.size : 0;
   uiHooks.updateBatchBarUI?.(n);
+  uiHooks.updateGlobalBannerUI();
 }
 
 export function fxEnterBatchMode(charKey, msgId) {
+  if (!checkChatMutationAllowed(charKey)) return;
   uiState.batchMode = true;
   uiState.batchCharKey = charKey;
   uiState.batchSelected.clear();
@@ -161,6 +164,8 @@ export async function fxBatchDelete() {
     notify('warning', '请先选择要删除的消息');
     return;
   }
+  if (!checkChatMutationAllowed(charKey)) return;
+  let releaseMutation;
   isBatchDeleting = true;
   try {
     const ids = Array.from(sel);
@@ -188,6 +193,8 @@ export async function fxBatchDelete() {
       return;
     }
 
+    releaseMutation = tryBeginChatMutation(charKey);
+    if (!releaseMutation) return;
     const prevScroll = uiHooks.getChatScrollTop?.() ?? 0;
     fxExitBatchMode();
 
@@ -255,12 +262,15 @@ export async function fxBatchDelete() {
     console.warn('[终端] 批量删除落盘或清理异常:', err);
     notify('error', '批量删除同步异常：' + (err.message || err));
   } finally {
+    releaseMutation?.();
     isBatchDeleting = false;
   }
 }
 
 export async function fxEditMessage(charKey, msgId) {
   if (!charKey || editingCharKeys.has(charKey)) return;
+  if (!checkChatMutationAllowed(charKey)) return;
+  let releaseMutation;
   editingCharKeys.add(charKey);
   try {
     const logs = getFeixunLogs()[charKey] || [];
@@ -289,6 +299,8 @@ export async function fxEditMessage(charKey, msgId) {
     }
     confirmMsg += formatEconomyConfirmHint(econSummary);
     if (!(await requestConfirm({ title: '撤回消息', message: confirmMsg, danger: true }))) return;
+    releaseMutation = tryBeginChatMutation(charKey);
+    if (!releaseMutation) return;
 
     try {
       let actualRemoved = [];
@@ -389,6 +401,7 @@ export async function fxEditMessage(charKey, msgId) {
       notify('error', '撤回落盘失败，请稍后重试');
     }
   } finally {
+    releaseMutation?.();
     editingCharKeys.delete(charKey);
   }
 }

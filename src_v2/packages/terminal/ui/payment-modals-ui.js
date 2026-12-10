@@ -3,6 +3,7 @@
  * @description 转账收退弹窗、拆红包弹窗、红包领取详情页与贝币钱包页（接入 kit/dialog / list-widgets / toast / shell-header）
  */
 
+import { refreshChatMutationControls } from './chat-mutation-ui.js';
 import { escHtml, DisposableStore } from '../../../shared/utils/dom.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { SHELL_CREDIT_ICON_URL, renderShellCreditIconImg, renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
@@ -53,12 +54,13 @@ export function openTransferActionModal(charKey, msgId) {
         <div class="fx-tx-act-amt">${renderShellCreditMonoSvg(22)}<span>${escHtml(formatShellCredits(tx.amount))}</span></div>
         <div class="fx-fp-amount${tx.note ? ' has-note' : ''}">${escHtml(stMap[tx.status] || '')}</div>
         ${tx.note ? `<div class="fx-tx-act-note">备注：${escHtml(tx.note)}</div>` : ''}
-        ${canAct ? `<div class="fx-tx-act-btns"><button type="button" class="fx-tx-act-btn" id="fx-tx-refund-btn" data-action="refund">退还</button><button type="button" class="fx-tx-submit-btn fx-tx-act-accept" id="fx-tx-accept-btn" data-action="accept">确认收款</button></div>` : ''}
-        ${canCancelOut ? '<div class="fx-tx-act-btns"><button type="button" class="fx-tx-act-btn" id="fx-tx-cancel-out-btn" data-action="cancel">撤回转账</button></div>' : ''}
+        ${canAct ? `<div class="fx-tx-act-btns"><button type="button" class="fx-tx-act-btn" id="fx-tx-refund-btn" data-chat-mutation="${escHtml(charKey)}" data-action="refund">退还</button><button type="button" class="fx-tx-submit-btn fx-tx-act-accept" id="fx-tx-accept-btn" data-chat-mutation="${escHtml(charKey)}" data-action="accept">确认收款</button></div>` : ''}
+        ${canCancelOut ? `<div class="fx-tx-act-btns"><button type="button" class="fx-tx-act-btn" id="fx-tx-cancel-out-btn" data-chat-mutation="${escHtml(charKey)}" data-action="cancel">撤回转账</button></div>` : ''}
       </div>`,
   });
   const sheetEl = handle?.el;
   if (!sheetEl) { store.dispose(); return; }
+  refreshChatMutationControls();
 
   let [acting, closed] = [false, false];
   store.add(() => { closed = true; });
@@ -111,7 +113,7 @@ export async function openRedPacketModal(groupId, msgId) {
             <div class="fx-rp-open-sender">${senderAvHtml}<span>${escHtml(rp.senderName)} 的红包</span></div>
             <div class="fx-rp-open-note">${escHtml(rp.note || '恭喜发财，大吉大利')}</div>
           </div>
-          ${isEmpty ? '<div class="fx-rp-open-empty-tip">手慢了，红包派完了</div>' : '<button type="button" class="fx-rp-open-btn" id="fx-rp-kai-btn" data-action="kai">開</button>'}
+          ${isEmpty ? '<div class="fx-rp-open-empty-tip">手慢了，红包派完了</div>' : `<button type="button" class="fx-rp-open-btn" id="fx-rp-kai-btn" data-chat-mutation="${escHtml(groupId)}" data-action="kai">開</button>`}
           <button type="button" class="fx-rp-open-detail-link" id="fx-rp-goto-detail" data-action="goto-detail">查看领取详情 &gt;</button>
         </div>
         <button type="button" class="fx-rp-open-close-circle" data-dialog-close="1" aria-label="关闭">${CLOSE_X_SVG}</button>
@@ -119,6 +121,7 @@ export async function openRedPacketModal(groupId, msgId) {
   });
   const modalEl = handle?.el;
   if (!modalEl) { store.dispose(); return; }
+  refreshChatMutationControls();
   bindAvatarFallback(modalEl, { disposables: store });
 
   store.delegateActions(modalEl, 'click', {
@@ -191,11 +194,12 @@ export function openRedPacketDetailView(groupId, msgId) {
       ${alertHtml}
       <div class="fx-rpd-stat">
         <span>已领取 ${claims.length}/${rp.count} 个，共 ${escHtml(formatShellCredits(claimedSum))}/${escHtml(formatShellCredits(rp.total))} 贝币</span>
-        ${canRefundRem && remAmt > 0 ? `<button type="button" class="fx-rpd-refund-btn" id="fx-rpd-refund-btn" data-action="refund-rem">退回余款 (${escHtml(formatShellCredits(remAmt))})</button>` : ''}
+        ${canRefundRem && remAmt > 0 ? `<button type="button" class="fx-rpd-refund-btn" id="fx-rpd-refund-btn" data-chat-mutation="${escHtml(groupId)}" data-action="refund-rem">退回余款 (${escHtml(formatShellCredits(remAmt))})</button>` : ''}
       </div>
       <div>${rowsHtml}</div>
     </div>`);
 
+  refreshChatMutationControls();
   bindAvatarFallback(viewEl, { disposables: store });
   store.delegateActions(viewEl, 'click', {
     'goto-wallet': () => openWalletView(),

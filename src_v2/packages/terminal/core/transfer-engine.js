@@ -3,6 +3,7 @@
  * @description 飞讯私聊双向转账（玩家转出、正文/AI 转入待玩家自收、角色 AI 收款/自动退款）
  */
 
+import { withChatMutation } from './chat-mutation-guard.js';
 import { formatFeixunTransferTag } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { generateUUID, getNextMsgId, getPlayerName, notify } from './host-env.js';
@@ -187,6 +188,10 @@ export async function createIncomingTransfer(charKey, amount, note = '', meta = 
 }
 
 export async function settleIncomingTransfer(charKey, msgId, action = 'accept') {
+  return withChatMutation(charKey, () => settleIncomingTransferImpl(charKey, msgId, action));
+}
+
+async function settleIncomingTransferImpl(charKey, msgId, action = 'accept') {
   if (!charKey || !msgId) return { ok: false, reason: '转账参数无效' };
   const lockKey = `${charKey}::${msgId}`;
   if (settlingTransferKeys.has(lockKey)) {
@@ -269,6 +274,10 @@ export async function settleIncomingTransfer(charKey, msgId, action = 'accept') 
 }
 
 export async function cancelOutgoingTransfer(charKey, msgId) {
+  return withChatMutation(charKey, () => cancelOutgoingTransferImpl(charKey, msgId));
+}
+
+async function cancelOutgoingTransferImpl(charKey, msgId) {
   let found = null;
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();

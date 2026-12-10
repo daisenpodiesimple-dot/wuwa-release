@@ -199,6 +199,7 @@ export function clearTaskRuntimeState(reasonOrOpts = 'manual') {
   rt.generationQueue = [];
   rt.summaryQueue = [];
   rt.isQueueRunning = false;
+  rt.queueProcessorToken = null;
   rt.isSummaryRunning = false;
   rt.activeTaskId = null;
   rt.maskedCharKey = null;

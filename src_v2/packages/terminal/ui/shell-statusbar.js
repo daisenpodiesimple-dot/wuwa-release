@@ -3,6 +3,7 @@
  * @description 终端顶部状态栏（当前游戏时间显示/编辑、实时电量）与全局后台生成/归档横幅
  */
 
+import { refreshChatMutationControls } from './chat-mutation-ui.js';
 import { escHtml } from '../../../shared/utils/dom.js';
 import { getHostWin, getJQ, notify } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
@@ -15,6 +16,7 @@ import { closeModal } from './kit/dialog.js';
 import { syncPanelHeaderHeight } from './kit/media.js';
 
 export function updateGlobalBannerUI() {
+  refreshChatMutationControls();
   const p$ = getJQ();
   if (!p$) return;
   const $bar = p$('#fx-global-status');

@@ -17,6 +17,7 @@ import {
   getDisplayName,
   fxResolveAvatar,
 } from '../core/time-quote.js';
+import { chatMutationAttrs } from './chat-mutation-ui.js';
 import { fxGetFavoriteEmojis, fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
 import { isProactiveErrorMsg, buildProactiveRerollBarHtml } from '../core/proactive-reroll.js';
 import { renderRichTextWithEmojis } from './kit/avatar-media.js';
@@ -103,8 +104,8 @@ export function buildChatMsgRowHtml({
     const pHiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
     const tail = bm
       ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>`
-      : `<i class="fa-solid fa-trash-can fx-poke-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
-    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span>${escHtml(msg.content)}${pHiddenIcon}</span>${tail}</div>`;
+      : `<i class="fa-solid fa-trash-can fx-poke-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
+    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span class="fx-system-notice">${escHtml(msg.content)}${pHiddenIcon}</span>${tail}</div>`;
   }
 
   const isMine = msg.isUser;
@@ -138,9 +139,9 @@ export function buildChatMsgRowHtml({
     : `<img src="${escHtml(targetAvatar || getDefaultAvatarBase64())}" class="fx-msg-avatar" title="单击查看资料 · 双击戳一戳" data-sender="${escHtml(msg.senderName)}" loading="lazy" decoding="async" alt="">`;
 
   const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
-  const editBtnHtml = !bm && index === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit" data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑'}"></i>` : '';
+  const editBtnHtml = !bm && index === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit"${chatMutationAttrs(charKey)} data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑'}"></i>` : '';
   const replyBtnHtml = !bm && !isErrorMsg ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
-  const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete" data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
+  const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
   const hiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
   const fixIcon = !isTimeValid ? ` <i class="fa-solid fa-triangle-exclamation fx-time-fix" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i>` : '';
   const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${escHtml(msg.gameTime || '未知时间')}${hiddenIcon}${fixIcon}</span>`;

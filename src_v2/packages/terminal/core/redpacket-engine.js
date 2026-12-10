@@ -3,6 +3,7 @@
  * @description 飞讯群聊红包分发、队列化可用性前置筛查与失败重试、延迟慢抢时间戳调度及手气王群聊回应联动
  */
 
+import { withChatMutation } from './chat-mutation-guard.js';
 import { formatFeixunRedPacketTag } from '../../../shared/contracts/feixun-log-format.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { getPlayerName, notify } from './host-env.js';
@@ -178,6 +179,10 @@ export async function createIncomingGroupRedPacket(
 }
 
 export async function refundRedPacketRemainder(groupId, rpId) {
+  return withChatMutation(groupId, () => refundRedPacketRemainderImpl(groupId, rpId), false);
+}
+
+async function refundRedPacketRemainderImpl(groupId, rpId) {
   const opKey = `${groupId}::${rpId}`;
   if (!groupId || !rpId || inFlightRedPacketOps.has(opKey)) return false;
   inFlightRedPacketOps.add(opKey);
@@ -226,6 +231,10 @@ export async function refundRedPacketRemainder(groupId, rpId) {
 }
 
 export async function claimIncomingRedPacket(groupId, msgId) {
+  return withChatMutation(groupId, () => claimIncomingRedPacketImpl(groupId, msgId));
+}
+
+async function claimIncomingRedPacketImpl(groupId, msgId) {
   const preHit = (getFeixunLogs()?.[groupId] || []).find((m) => m && m.msgId === msgId && m.redpacket);
   const opKey = `${groupId}::${preHit?.redpacket?.rpId || msgId}`;
   if (!groupId || !msgId || inFlightRedPacketOps.has(opKey)) {

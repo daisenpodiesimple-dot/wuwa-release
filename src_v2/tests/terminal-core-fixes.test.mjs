@@ -423,6 +423,14 @@ test('redpacket-engine: rolls back on wallet write fail or throw, recalculates s
   assert.equal(oks[0].amount, 200);
   assert.equal(mockEnv.mvuData.stat_data['玩家']['贝币'], 10200);
 
+  // Successful claiming starts group replies: refund waits until those replies finish.
+  const { isChatMutationBlocked } = await import('../packages/terminal/core/chat-mutation-guard.js');
+
+  assert.equal(await refundRedPacketRemainder(groupId, 'rp_1'), false);
+  const { stopAllFeixunQueueTasks } = await import('../packages/terminal/core/task-queue.js');
+  await stopAllFeixunQueueTasks();
+  for (let i = 0; i < 200 && isChatMutationBlocked(groupId); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(isChatMutationBlocked(groupId), false);
   const [rf1, rf2] = await Promise.all([refundRedPacketRemainder(groupId, 'rp_1'), refundRedPacketRemainder(groupId, 'rp_1')]);
   assert.equal([rf1, rf2].filter(Boolean).length, 1);
   assert.equal(mockEnv.mvuData.stat_data['玩家']['贝币'], 10500);
