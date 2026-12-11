@@ -187,6 +187,7 @@
 #fx-main-panel[data-theme="dark"] .fx-set-scope .fx-toggle input:checked + .fx-slider,
 .fx-set-scope .fx-toggle input:checked + .fx-slider { background-color: var(--s-acc); }
 .fx-set-scope .fx-seg { display: inline-flex; gap: 3px; padding: 3px; background: var(--s-seg-bg); border: 1px solid var(--s-line); border-radius: 9px; }
+.fx-set-scope #fx-seg-promode > input[hidden] { display: none !important; }
 .fx-set-scope .fx-seg button { border: none; cursor: pointer; user-select: none; white-space: nowrap; padding: 5px 13px; border-radius: 6px; font-family: inherit; font-size: calc(12px * var(--fx-font-scale, 1)); letter-spacing: 0.06em; color: var(--s-sub); background: transparent; transition: color 0.18s ease, background 0.18s ease; }
 .fx-set-scope .fx-seg button:hover { color: var(--s-text); }
 .fx-set-scope .fx-seg button.on { background: var(--s-acc); color: #fff; }
