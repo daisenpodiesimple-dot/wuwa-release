@@ -37,7 +37,7 @@ test('四种模式的实际聊天请求只包含一组新身份与 B1，业务�
     assert.ok(ms.indexOf('chat_history') < ms.indexOf('user_input'));
     assert.ok(ms.indexOf('user_input') < ms.findIndex((m) => m?.content === prompts.KONATA_B1_USER_PROMPT));
     assert.match(JSON.stringify(ms), /tx_act/);
-    assert.doesNotMatch(JSON.stringify(ms), /我即浪潮|wave_identity|Absolute zero|native_thinking_guidance/);
+    assert.doesNotMatch(JSON.stringify(ms), /我即浪潮|wave_identity|native_thinking_guidance/);
     assert.equal(ms.at(-1).role, mode === 'gemini' ? 'assistant' : 'user');
     const tail = gen.fxThinkingMessages();
     assert.deepEqual(tail.slice(0, 2).map((m) => m.role), ['user', 'assistant']);
@@ -55,15 +55,18 @@ test('四种模式的实际聊天请求只包含一组新身份与 B1，业务�
   }
 });
 
-test('Q0 的条件问题、关系开关与问题11分支保留，思考加强只追加适用问题提醒', () => {
+test('Q0 的条件问题、关系开关与问题11分支保留，加强思考仅控制原有1000 token英文', () => {
   for (const mode of ['auto', 'skip']) {
     env.global.fx_global_config.think_enhance = false;
-    assert.equal(gen.buildFeixunCotPrompt(mode), FEIXUN_COT_BODY + (mode === 'auto' ? FEIXUN_COT_TAIL_AUTO : FEIXUN_COT_TAIL_SKIP));
+    assert.equal(gen.buildFeixunCotPrompt(mode), (FEIXUN_COT_BODY + (mode === 'auto' ? FEIXUN_COT_TAIL_AUTO : FEIXUN_COT_TAIL_SKIP)).replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, ''));
     const normal = gen.buildFeixunCotPrompt(mode, true);
     assert.match(normal, /关系变动判定/);
     assert.match(normal, /仅当有待处理转账/);
     env.global.fx_global_config.think_enhance = true;
-    assert.equal(gen.buildFeixunCotPrompt(mode, true), normal + '\n' + prompts.KONATA_PLANNING_COVERAGE);
+    const enhanced = gen.buildFeixunCotPrompt(mode, true);
+    assert.equal(enhanced.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, ''), normal);
+    assert.match(enhanced, /at least 1000 tokens/);
+    assert.ok(enhanced.indexOf('[Absolute zero') < enhanced.indexOf('【问题1】'));
   }
 });
 

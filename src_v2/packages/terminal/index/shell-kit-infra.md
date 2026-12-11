@@ -6,7 +6,7 @@
 ## JS 模块 (48)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/ai-generate.js` (332L) | 飞讯四模式思维链识别、… | `buildCustomApiOption:187, buildFeixunChatConfig:206` (+18) | — |
+| `core/ai-generate.js` (335L) | 飞讯四模式思维链识别、… | `buildCustomApiOption:190, buildFeixunChatConfig:209` (+18) | — |
 | `core/feed-time-pager.js` (134L) | 动态与论坛共享的 0~… | `FEED_PAGE_SIZE:11, MAX_FEED_MINUTES_AGO:12` (+16) | — |
 | `core/host-env.js` (201L) | 终端宿主环境安全封装（… | `apiCreateChatMessages:171, apiDeleteChatMessages:177` (+19) | sh:host |
 | `core/image-cache.js` (422L) | 飞讯头像与表情包 In… | `FX_IMG_DB_NAME:18, FX_IMG_STORE:19` (+22) | sh:image-validation |
@@ -26,8 +26,8 @@
 | `core/task-queue.js` (208L) | 飞讯后台生成任务队列调… | `cancelGroupQueueTasks:22, enqueueTask:33` (+6) | — |
 | `core/task-runners.js` (140L) | 飞讯任务处理器兼容门面… | `FX_MEDIA_RULE_TEXT:26, enqueueTask:26` (+8) | — |
 | `core/worldbook-sync.js` (354L) | 终端世界书统一同步引擎… | `checkAndCleanDirtyWorldbook:303, dispatchFeixunSync:337` (+9) | — |
-| `data/ai-prompts-data.js` (306L) `[DATA]` | 飞讯业务问题、输出格式… | `FEIXUN_COT_BODY:30, FEIXUN_COT_REL_STEP:20` (+10) | — |
-| `data/konata-prompts-data.js` (26L) | 泉此方最小身份、B1 … | `KONATA_ACCEPT_PROMPT:5, KONATA_B1_ASSISTANT_PROMPT:9` (+10) | — |
+| `data/ai-prompts-data.js` (307L) `[DATA]` | 飞讯业务问题、输出格式… | `FEIXUN_COT_BODY:30, FEIXUN_COT_REL_STEP:20` (+10) | — |
+| `data/konata-prompts-data.js` (27L) | 泉此方最小身份、B1 … | `KONATA_ACCEPT_PROMPT:5, KONATA_B1_ASSISTANT_PROMPT:9` (+10) | — |
 | `data/prompt-shield-dict.js` (89L) | 终端加强破限静态词表：… | `SANITIZER_ZERO_WIDTH_CHAR:6, SENSITIVE_WORDS:85` (+7) | — |
 | `index.js` (370L) | 「终端」（飞讯 v3.… | `registerHostEvent:130, waitMvuReadyOptional:143` (+2) | sh:host(+3)·ev:MVU_UPDATED |
 | `ui/ball-notify-bubble.js` (274L) | 终端悬浮球侧边气泡通知… | `dismissBallNotify:101, dismissRedPacketToast:271` (+4) | sh:dom |

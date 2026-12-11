@@ -11,7 +11,7 @@ import {
 import {
   KONATA_IDENTITY_PROMPT, KONATA_ACCEPT_PROMPT, KONATA_B1_USER_PROMPT, KONATA_B1_ASSISTANT_PROMPT,
   KONATA_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
-  KONATA_PLANNING_COVERAGE, KONATA_GLM_FORMAT,
+  KONATA_GLM_FORMAT,
 } from '../data/konata-prompts-data.js';
 
 import { buildShieldCommentBlock, isJbSubFeatureEnabled } from './prompt-shield.js';
@@ -89,9 +89,12 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
     ? FEIXUN_COT_BODY.replace('【问题10】综合调节:', `${FEIXUN_COT_REL_STEP}\n【问题10】综合调节:`)
     : FEIXUN_COT_BODY;
   const full = mode === 'skip' ? body + FEIXUN_COT_TAIL_SKIP : body + FEIXUN_COT_TAIL_AUTO;
-  let enhanced = true;
-  try { enhanced = getFxGlobalConfig().think_enhance !== false; } catch { /* use default */ }
-  return enhanced ? `${full}\n${KONATA_PLANNING_COVERAGE}` : full;
+  try {
+    if (getFxGlobalConfig().think_enhance !== false) return full;
+    return full.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, '');
+  } catch {
+    return full;
+  }
 }
 
 export function fxTailNoise() {

@@ -16,7 +16,8 @@ export const KONATA_PLANNING_FORMAT = "<planning_output>\n按前文 <cot> 的适
 
 export const KONATA_PLANNING_PREFILL = "<konatan_planning~>\n小此的创作思考开始啦！\n";
 
-export const KONATA_PLANNING_COVERAGE = "按本轮情境覆盖前文 <cot> 中所有适用问题；不适用的问题按其条件跳过，保留作出本轮判断所需的依据。";
+// 保留导出兼容既有保护清单，不再提供或注入替代句。
+export const KONATA_PLANNING_COVERAGE = "";
 
 export const KONATA_GLM_FORMAT = "<思考要求>\n泉此方，按前文 <cot> 中的适用问题完成检查，随后按本轮要求输出结果。\n</思考要求>";
 
