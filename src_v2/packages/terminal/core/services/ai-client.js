@@ -160,7 +160,7 @@ export async function invokeGenerateRaw(generateConfig, options = {}) {
   sharedQueue.inFlightGenIds.add(genId);
 
   const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
-  const { config: shieldedCfg, release } = shieldGenerateConfig(cfg, shieldOpts);
+  const { config: shieldedCfg, flags: shieldFlags, release } = shieldGenerateConfig(cfg, shieldOpts);
   let abortListener = null;
 
   try {
@@ -180,7 +180,7 @@ export async function invokeGenerateRaw(generateConfig, options = {}) {
       : await callPromise;
 
     if (signal?.aborted || isGenerationCancelled(genId)) throw createCancelledError();
-    return typeof result === 'string' ? unmaskShieldedOutput(result) : result;
+    return typeof result === 'string' ? unmaskShieldedOutput(result, shieldFlags) : result;
   } finally {
     if (signal && abortListener) { try { signal.removeEventListener('abort', abortListener); } catch { /* ignore */ } }
     release();

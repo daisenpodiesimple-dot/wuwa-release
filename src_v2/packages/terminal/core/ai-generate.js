@@ -14,7 +14,7 @@ import {
   KONATA_PLANNING_COVERAGE, KONATA_GLM_FORMAT,
 } from '../data/konata-prompts-data.js';
 
-import { buildShieldCommentBlock, isJbEnhanceEnabled } from './prompt-shield.js';
+import { buildShieldCommentBlock, isJbSubFeatureEnabled } from './prompt-shield.js';
 import { getHostWin, notify, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
@@ -95,7 +95,7 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
 }
 
 export function fxTailNoise() {
-  return isJbEnhanceEnabled() ? buildShieldCommentBlock(3, 6, false) : '';
+  return isJbSubFeatureEnabled('random_comment') ? buildShieldCommentBlock(3, 6, false) : '';
 }
 
 export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE } = {}) {

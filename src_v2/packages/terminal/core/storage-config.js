@@ -17,6 +17,10 @@ import {
 } from './host-env.js';
 import { sharedQueue, withStoreLock } from './state.js';
 import {
+  DEFAULT_JB_ENHANCE_OPTIONS,
+  normalizeJbEnhanceOptions,
+} from './prompt-shield-config.js';
+import {
   STORE_LOCK_DOMAINS,
   withDomainLock,
   patchGlobalConfig,
@@ -188,6 +192,7 @@ export function createDefaultGlobalConfig() {
     auto_fix_time: false,
     think_enhance: true,
     jb_enhance: true,
+    jb_enhance_options: { ...DEFAULT_JB_ENHANCE_OPTIONS },
     allow_rel_change: true,
     proactive: {},
     moments: {
@@ -258,6 +263,7 @@ export function normalizeFxGlobalConfig(config) {
   ]) {
     if (typeof config[k] !== 'boolean') config[k] = def;
   }
+  config.jb_enhance_options = normalizeJbEnhanceOptions(config.jb_enhance_options);
   if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
   if (typeof config.moments !== 'object' || config.moments === null) {
     config.moments = createDefaultGlobalConfig().moments;

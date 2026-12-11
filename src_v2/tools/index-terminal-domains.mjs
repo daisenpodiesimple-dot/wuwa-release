@@ -141,6 +141,8 @@ export function classifyTerminalFile(relPath) {
 
   if (
     INFRA_EXACT_FILES.has(rel) ||
+    rel.startsWith('core/prompt-shield') ||
+    rel.startsWith('data/prompt-shield') ||
     rel.startsWith('core/task-') ||
     rel.startsWith('core/services/') ||
     rel.startsWith('ui/shell/') ||

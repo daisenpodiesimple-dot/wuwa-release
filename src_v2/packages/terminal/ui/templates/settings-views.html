@@ -319,6 +319,17 @@
         </div>
       </div>
       <div class="fx-set-row fx-set-row-top-line"><div class="lbl"><b>加强破限</b><small>降低严格审查渠道下的空回与拦截概率，直连无审查渠道可按需关闭</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jbenhance" checked><span class="fx-slider"></span></label></div></div>
+      <div class="fx-fold-shell" id="fx-jb-options">
+        <div class="fx-fold-inner">
+          <div class="fx-fold-content fx-jb-subpanel">
+            <div class="fx-set-row"><div class="lbl"><b>随机注释</b><small>在提示词与空白行插入随机注释片段</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-random-comment" checked><span class="fx-slider"></span></label></div></div>
+            <div class="fx-set-row"><div class="lbl"><b>关键词拆分</b><small>将常见指示短语用注释符拆开</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-keyword-split" checked><span class="fx-slider"></span></label></div></div>
+            <div class="fx-set-row"><div class="lbl"><b>空白扰动</b><small>微调列表缩进与行尾空格</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-whitespace-jitter" checked><span class="fx-slider"></span></label></div></div>
+            <div class="fx-set-row"><div class="lbl"><b>采样微扰</b><small>对 temperature 与 top_p 做微小随机浮动</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-sampling-jitter" checked><span class="fx-slider"></span></label></div></div>
+            <div class="fx-set-row"><div class="lbl"><b>关键词替换</b><small>发送前转换以下词条，收到回复后自动还原</small><details class="fx-jb-wordlist" id="fx-jb-wordlist"></details></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-keyword-replace" checked><span class="fx-slider"></span></label></div></div>
+          </div>
+        </div>
+      </div>
       <div class="fx-set-row"><div class="lbl"><b>自动识别思维链模式</b></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-think-auto" checked><span class="fx-slider"></span></label></div></div>
       <div id="fx-api-think-auto-info" class="fx-set-cap">当前自动模式为：Gemini 2.5/3.0/3.1 Pro 预填充</div>
       <div class="fx-fold-shell" id="fx-api-think-manual">

@@ -7,6 +7,7 @@ import { DisposableStore } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
 import { uiState, uiHooks, registerTerminalUiHooks } from '../core/state.js';
 import { createDefaultGlobalConfig, getFxGlobalConfig, saveFxGlobalConfig } from '../core/storage-config.js';
+import { normalizeJbEnhanceOptions } from '../core/prompt-shield-config.js';
 import { fxClearImageCache, fxPreloadImages } from '../core/image-cache.js';
 import { clearCgImgCache } from '../core/cg-store.js';
 import { syncAllPendingFeixunRecords, toggleHideInjectedText } from '../core/physical-sync.js';
@@ -321,7 +322,9 @@ export function bindSettingsModalsEvents(disposables = null) {
     };
     await saveFxGlobalConfig({
       ...def,
-      panel_height_vh: cur.panel_height_vh, hide_backdrop: cur.hide_backdrop, jb_enhance: cur.jb_enhance !== false,
+      panel_height_vh: cur.panel_height_vh, hide_backdrop: cur.hide_backdrop,
+      jb_enhance: cur.jb_enhance !== false,
+      jb_enhance_options: normalizeJbEnhanceOptions(cur.jb_enhance_options),
       panel_opacity: cur.panel_opacity, ui_font_size: cur.ui_font_size, terminal_icon: cur.terminal_icon,
       terminal_icon_angle: cur.terminal_icon_angle, terminal_ball_size: cur.terminal_ball_size, terminal_ball_no_bg: cur.terminal_ball_no_bg,
       fx_custom_api: cur.fx_custom_api || def.fx_custom_api, fx_custom_api_presets: cur.fx_custom_api_presets || {}, proactive: defProactive,

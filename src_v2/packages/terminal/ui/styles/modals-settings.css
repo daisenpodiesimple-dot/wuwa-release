@@ -312,3 +312,9 @@
 #fx-main-panel .fx-font-download progress { width: 100%; height: 6px; accent-color: var(--fx-accent, #4a9eff); }
 #fx-main-panel .fx-font-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #fx-main-panel .fx-font-download [hidden] { display: none !important; }
+.fx-set-scope .fx-jb-subpanel { padding: 2px 0 4px 12px; margin-left: 4px; border-left: 2px solid var(--s-line-soft); }
+.fx-set-scope .fx-jb-subpanel .fx-set-row { padding: 8px 0; }
+.fx-set-scope .fx-jb-wordlist { margin-top: 5px; font-size: calc(10.5px * var(--fx-font-scale, 1)); color: var(--s-muted); line-height: 1.55; }
+.fx-set-scope .fx-jb-wordlist summary { cursor: pointer; user-select: none; color: var(--s-sub); }
+.fx-set-scope .fx-jb-wordlist-body { margin-top: 5px; padding: 6px 8px; max-height: 112px; overflow-y: auto; border-radius: 6px; background: var(--s-input-bg); border: 1px solid var(--s-line-soft); display: flex; flex-direction: column; gap: 4px; word-break: break-all; }
+.fx-set-scope .fx-jb-wordlist-body b { font-size: inherit; font-weight: 600; color: var(--s-sub); display: inline; }
