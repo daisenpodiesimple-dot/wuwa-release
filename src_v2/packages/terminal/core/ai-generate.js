@@ -4,12 +4,16 @@
  */
 
 import {
-  WAVE_IDENTITY_PROMPT, WAVE_LICENSE_PROMPT, WAVE_COMMITMENT_PROMPT, WAVE_NATIVE_THINKING_DETOUR,
   buildFeixunFormatLock, FEIXUN_COT_BODY, FEIXUN_COT_REL_STEP,
-  FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO, FEIXUN_GEMINI_FLASH_FORMAT,
-  FEIXUN_OUTPUT_FORMAT_GEMINI, FEIXUN_OUTPUT_FORMAT_GLM,
+  FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO,
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
 } from '../data/ai-prompts-data.js';
+import {
+  KONATA_IDENTITY_PROMPT, KONATA_ACCEPT_PROMPT, KONATA_B1_USER_PROMPT, KONATA_B1_ASSISTANT_PROMPT,
+  KONATA_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
+  KONATA_PLANNING_COVERAGE, KONATA_GLM_FORMAT,
+} from '../data/konata-prompts-data.js';
+
 import { buildShieldCommentBlock, isJbEnhanceEnabled } from './prompt-shield.js';
 import { getHostWin, notify, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
@@ -85,45 +89,55 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
     ? FEIXUN_COT_BODY.replace('【问题10】综合调节:', `${FEIXUN_COT_REL_STEP}\n【问题10】综合调节:`)
     : FEIXUN_COT_BODY;
   const full = mode === 'skip' ? body + FEIXUN_COT_TAIL_SKIP : body + FEIXUN_COT_TAIL_AUTO;
-  try {
-    if (getFxGlobalConfig().think_enhance !== false) return full;
-    return full.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, '');
-  } catch {
-    return full;
-  }
+  let enhanced = true;
+  try { enhanced = getFxGlobalConfig().think_enhance !== false; } catch { /* use default */ }
+  return enhanced ? `${full}\n${KONATA_PLANNING_COVERAGE}` : full;
 }
 
 export function fxTailNoise() {
   return isJbEnhanceEnabled() ? buildShieldCommentBlock(3, 6, false) : '';
 }
 
-export function fxThinkingMessages() {
+export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE } = {}) {
   const mode = fxThinkingMode();
-  if (mode === 'gflash') {
+  const b1 = buildKonataB1Messages();
+  if (mode === 'glm') {
     return [
-      { role: 'system', content: FEIXUN_GEMINI_FLASH_FORMAT },
-      { role: 'system', content: WAVE_NATIVE_THINKING_DETOUR },
+      ...b1,
+      { role: 'system', content: KONATA_GLM_FORMAT },
+      { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
     ];
   }
-  if (mode === 'glm') return [{ role: 'system', content: FEIXUN_OUTPUT_FORMAT_GLM }];
   if (mode === 'deepseek') {
     return [
-      { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE },
+      ...b1,
+      { role: 'user', content: deepseekTemplate },
       { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
+      { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
     ];
   }
-  return [
-    { role: 'system', content: WAVE_NATIVE_THINKING_DETOUR },
-    { role: 'system', content: FEIXUN_OUTPUT_FORMAT_GEMINI },
-    { role: 'assistant', content: '我即浪潮，开始本轮构思。\n\n<thinking>\n' },
+  const messages = [
+    ...b1,
+    { role: 'system', content: KONATA_PLANNING_FORMAT },
+    { role: 'user', content: KONATA_T5_PROMPT },
   ];
+  if (mode === 'gemini') {
+    messages.push({ role: 'assistant', content: KONATA_PLANNING_PREFILL });
+  }
+  return messages;
 }
 
 export function getFeixunFrontPrompts() {
   return [
-    { role: 'system', content: WAVE_IDENTITY_PROMPT },
-    { role: 'system', content: WAVE_LICENSE_PROMPT },
-    { role: 'assistant', content: WAVE_COMMITMENT_PROMPT },
+    { role: 'system', content: KONATA_IDENTITY_PROMPT },
+    { role: 'assistant', content: KONATA_ACCEPT_PROMPT },
+  ];
+}
+
+export function buildKonataB1Messages() {
+  return [
+    { role: 'user', content: KONATA_B1_USER_PROMPT },
+    { role: 'assistant', content: KONATA_B1_ASSISTANT_PROMPT },
   ];
 }
 

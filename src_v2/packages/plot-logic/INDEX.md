@@ -50,9 +50,9 @@
 | `core/story-step-engine.js` (332L) | 主线与 14 项支线章… | `buildMapsFromParsedItems:102, cleanRawChapterTitle:25` (+7) | sh:companion |
 | `core/v1-migration-flow.js` (140L) | 剧情控制台侧 V1 →… | `runV1AutoMigration:53` | sh:v1-to-v2(+1) |
 | `data/attitude-prompts.js` (227L) | 三轴关系复合态度派生、… | `TERM_COND_ADVANCE:84, TERM_COND_JUMP:87` (+14) | — |
-| `data/catalog.js` (1375L) `[DATA]` | 鸣潮全量章节静态百科目… | `COMPANION_CATALOG:1070, REGIONS:9` (+6) | sh:common |
+| `data/catalog.js` (1409L) `[DATA]` | 鸣潮全量章节静态百科目… | `COMPANION_CATALOG:1104, REGIONS:9` (+6) | sh:common |
 | `data/journey-assets.js` (238L) `[DATA]` | 漂泊行迹插画路径映射表… | `ACTOR_AVATAR_PATHS:100, JOURNEY_ART_PATHS:6` (+2) | — |
-| `data/story-db.js` (294L) | 鸣潮主线与伴星章节数据… | `LOCAL_COMPANION_MAP:152, LOCAL_STORY_MAP:151` (+13) | sh:host(+3)·gk:WUWA_SHARED |
+| `data/story-db.js` (297L) | 鸣潮主线与伴星章节数据… | `LOCAL_COMPANION_MAP:155, LOCAL_STORY_MAP:154` (+13) | sh:host(+3)·gk:WUWA_SHARED |
 | `index.js` (257L) | `plot-logic… | `bootPlotLogicRuntime:53` | sh:host(+5)·ev:WORLDBOOK_SYNCED(+2) |
 | `ui/advance-actions.js` (201L) | 主线/支线推进、后日谈… | `executePlotCommand:43, promptAdvanceLive:88` (+4) | sh:companion |
 | `ui/atlas-region-view.js` (329L) | Atlas 地区总览声… | `buildMainlineRows:47, renderMapStage:182` (+1) | sh:companion |

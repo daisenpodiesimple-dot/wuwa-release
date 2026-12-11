@@ -6,7 +6,7 @@
 ## JS 模块 (45)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/availability-store.js` (356L) | 飞讯角色「当日无法发送飞讯」可用性… | `clearCharUnavailable:130, emitLocalAutoReply:167` (+11) | — |
+| `core/availability-store.js` (336L) | 飞讯角色「当日无法发送飞讯」可用性… | `clearCharUnavailable:110, emitLocalAutoReply:147` (+11) | — |
 | `core/chat-mutation-guard.js` (77L) | 同会话回复与消息/支付修改互斥，覆… | `CHAT_BUSY_MESSAGE:9, checkChatMutationAllowed:34` (+6) | — |
 | `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务处理器（基于… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
 | `core/contact-ops.js` (268L) | 飞讯联系人/群聊公共操作：置顶、沉… | `deleteCustomContact:169, dissolveGroupChat:112` (+6) | — |

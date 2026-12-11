@@ -101,6 +101,7 @@ const INFRA_EXACT_FILES = new Set([
   'core/feed-time-pager.js',
   'core/ai-generate.js',
   'data/ai-prompts-data.js',
+  'data/konata-prompts-data.js',
   'ui/styles-bundle.js',
   'ui/shell-drag-ball.js',
   'ui/shell-layout.js',

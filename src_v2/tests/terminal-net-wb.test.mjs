@@ -349,7 +349,7 @@ test('worldbook-ejs: 单次扫库批量加载 Pro 词条、缓存失效及 avail
     return opts?.type === 'global' ? { fx_global_config: {} } : { stat_data: { 世界: { 当前时间: '新历624年 3月12日 周三 14:30' }, 角色: {} } };
   };
   globalThis.insertOrAssignVariables = async () => {};
-  globalThis.generateRaw = async (cfg) => { capturedOrderedPrompts = cfg.ordered_prompts; return 'ALL_AVAILABLE'; };
+  globalThis.generateRaw = async (cfg) => { capturedOrderedPrompts = cfg.ordered_prompts; return '核对完成。</konatan_planning~>ALL_AVAILABLE'; };
   const { sharedQueue } = await import('../packages/terminal/core/state.js');
   const { processAvailabilityTask } = await import('../packages/terminal/core/availability-store.js');
   const [prevRunning, prevActiveId] = [sharedQueue.isQueueRunning, sharedQueue.activeTaskId];

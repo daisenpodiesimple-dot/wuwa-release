@@ -3,7 +3,6 @@
  * @description 索拉论坛 AI 生成引擎（世界书论坛设定主动注入、地区随机关键词+角色触发、四模式破限思维链与队列调度）
  */
 
-import { FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
 import {
   FORUM_FORMAT_LOCK, FORUM_RULE_PROMPT, FORUM_COT_PROMPT, buildForumUserInput, parseForumAiResponse,
 } from '../data/forum-prompts.js';
@@ -12,7 +11,7 @@ import { notify, getPlayerName } from './host-env.js';
 import { sharedQueue, uiState, uiHooks } from './state.js';
 import { isCancelledError } from './generation-stop.js';
 import {
-  getFeixunFrontPrompts, buildFeixunScanInject, fxThinkingMode, fxThinkingMessages,
+  getFeixunFrontPrompts, buildFeixunScanInject, fxThinkingMessages,
   buildFeixunUserIdentityBlock, getAntiMechPrompt,
 } from './ai-generate.js';
 import { requestAiJson } from './services/ai-client.js';
@@ -29,13 +28,7 @@ import { applyAiForumFeed, applyAiForumReplies } from './forum-mutations.js';
 import { buildForumPlan, sampleForumRefChars, sampleForumWorldKeywords } from './forum-planner.js';
 
 function buildForumThinkingMessages() {
-  if (fxThinkingMode() === 'deepseek') {
-    return [
-      { role: 'user', content: FORUM_DEEPSEEK_TEMPLATE },
-      { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
-    ];
-  }
-  return fxThinkingMessages();
+  return fxThinkingMessages({ deepseekTemplate: FORUM_DEEPSEEK_TEMPLATE });
 }
 
 function isViewingForumPage() {

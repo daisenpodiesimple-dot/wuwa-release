@@ -47,11 +47,11 @@ function collectAllSummaries() {
   return list;
 }
 
-test('STORY_CATALOG (62 幕主线) 与 COMPANION_CATALOG (14 项支线) 数量完整、非空且长度在 32~90 字符内', () => {
+test('STORY_CATALOG (65 幕主线) 与 COMPANION_CATALOG (14 项支线) 数量完整、非空且长度在 32~90 字符内', () => {
   const storyEntries = Object.entries(STORY_CATALOG);
   const compEntries = Object.entries(COMPANION_CATALOG);
 
-  assert.equal(storyEntries.length, 62, `期望 62 幕主线剧情目录，实际为 ${storyEntries.length}`);
+  assert.equal(storyEntries.length, 65, `期望 65 幕主线剧情目录，实际为 ${storyEntries.length}`);
   assert.equal(compEntries.length, 14, `期望 14 项支线目录，实际为 ${compEntries.length}`);
   assert.equal(LOCAL_STORY_MAP.length, 20, `期望 20 个主线大版本，实际为 ${LOCAL_STORY_MAP.length}`);
   assert.equal(LOCAL_COMPANION_MAP.length, 14, `期望 14 项支线，实际为 ${LOCAL_COMPANION_MAP.length}`);
@@ -86,7 +86,7 @@ test('STORY_CATALOG (62 幕主线) 与 COMPANION_CATALOG (14 项支线) 数量�
   }
 });
 
-test('全量 62 幕主线与 14 项支线梗概零剧透禁用词与破折号', () => {
+test('全量 65 幕主线与 14 项支线梗概零剧透禁用词与破折号', () => {
   const all = collectAllSummaries();
   const violations = [];
 
@@ -111,7 +111,7 @@ test('全部 id 唯一、全部 cast 有效映射至角色头像表、全部 ver
   const storyBlockMatch = raw.match(/export const STORY_CATALOG = Object\.freeze\(\{([\s\S]*?)\n\}\);/);
   assert.ok(storyBlockMatch, '未能定位 STORY_CATALOG 定义块');
   const rawStoryIds = [...storyBlockMatch[1].matchAll(/^\s*'(\d+\.\d+\/\d+)':\s*\{/gm)].map((m) => m[1]);
-  assert.equal(rawStoryIds.length, 62, '源码中 STORY_CATALOG 键数应为 62');
+  assert.equal(rawStoryIds.length, 65, '源码中 STORY_CATALOG 键数应为 65');
   assert.equal(new Set(rawStoryIds).size, rawStoryIds.length, '源码中 STORY_CATALOG 存在重复 id');
 
   const compBlockMatch = raw.match(/export const COMPANION_CATALOG = Object\.freeze\(\{([\s\S]*?)\n\}\);/);

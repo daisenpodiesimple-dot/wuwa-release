@@ -45,19 +45,19 @@
 
 | 子域 | 索引文档 | 文件数 | 总行数 | 职责范围 |
 |---|---|---:|---:|---|
-| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 45 | 12176L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
+| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 45 | 12156L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
-| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4883L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
-| `moments` | [./index/moments.md](./index/moments.md) | 12 | 3618L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
-| `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5504L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
+| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4876L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
+| `moments` | [./index/moments.md](./index/moments.md) | 12 | 3610L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
+| `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5497L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2117L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4877L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
-| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2610L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 46 | 11563L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2618L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 47 | 11565L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
 | `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7133L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
-- `data/ai-prompts-data.js` (354L, 28.6 KB) `[DATA]`
+- `data/ai-prompts-data.js` (306L, 21.9 KB) `[DATA]`
 - `data/cg-embedded-map.js` (79L, 5.4 KB) `[DATA]`
 - `data/feixun-db.js` (161L, 14.1 KB) `[DATA]`
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
@@ -79,13 +79,14 @@
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
 - `src_v2/tests/radio-shuffle-and-cover.test.mjs` (301L)
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
-- `src_v2/tests/terminal-ai-task.test.mjs` (376L)
+- `src_v2/tests/terminal-ai-task.test.mjs` (377L)
 - `src_v2/tests/terminal-chat-mutation.test.mjs` (182L)
 - `src_v2/tests/terminal-core-fixes.test.mjs` (722L)
 - `src_v2/tests/terminal-core-services.test.mjs` (379L)
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 - `src_v2/tests/terminal-font-settings.test.mjs` (73L)
 - `src_v2/tests/terminal-fonts.test.mjs` (104L)
+- `src_v2/tests/terminal-konata-prompts.test.mjs` (142L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (397L)
 - `src_v2/tests/terminal-perf-motion.test.mjs` (559L)
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)

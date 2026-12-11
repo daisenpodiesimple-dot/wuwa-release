@@ -6,7 +6,7 @@
 ## JS 模块 (17)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/forum-engine.js` (365L) | 索拉论坛 AI 生成引擎（世界书论坛设定主动注入、地区随机关键词+角色… | `cancelQueuedForumPostTasks:164, checkAutoForumTrigger:347, hasPendingForumTask:158, processForumTask:198, registerForumTaskHandler:175, requestForumFeed:277, requestForumPostReplies:314` | — |
+| `core/forum-engine.js` (358L) | 索拉论坛 AI 生成引擎（世界书论坛设定主动注入、地区随机关键词+角色… | `cancelQueuedForumPostTasks:157, checkAutoForumTrigger:340, hasPendingForumTask:151, processForumTask:191, registerForumTaskHandler:168, requestForumFeed:270, requestForumPostReplies:307` | — |
 | `core/forum-helpers.js` (350L) | 索拉论坛纯辅助函数：配置校验、存档自愈、AI 帖文条目构造与世界书设定… | `DEFAULT_PERSONA:23, FORUM_DEEPSEEK_TEMPLATE:20, applyForumReplyLikesAndTiming:320, buildAiForumFeedEntries:163, buildForumGuguEmojiBlock:287, collectPostHiddenRoleKeys:306, emptyForumStore:37, emptyHotWords:29` (+4) | — |
 | `core/forum-mutations.js` (349L) | 索拉论坛写入操作层：玩家发帖/回帖/点赞/删帖删评、AI 生成落盘与正… | `addPlayerForumPost:22, addPlayerForumReply:61, applyAiForumFeed:172, applyAiForumReplies:213, deleteForumPost:147, deleteForumReply:158, dismissForumSeed:327, enqueueForumSeeds:304` (+3) | — |
 | `core/forum-planner.js` (321L) | 索拉论坛地区好友 ≥3 解锁门禁、随机参考角色与真实世界书关键词抽样、… | `buildForumMainlineDigest:287, buildForumPlan:190, charMatchesForumRegion:41, getForumUnlockStatus:51, getForumWorldContext:172, getMainlineSyncedForumPostIds:283, getMainlineSyncedForumPosts:264, getUnlockedContactSet:36` (+4) | — |

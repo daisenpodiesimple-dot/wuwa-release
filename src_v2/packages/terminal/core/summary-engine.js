@@ -3,15 +3,16 @@
  * @description 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器
  */
 
-import { FEIXUN_GEMINI_FLASH_STALL_SUMMARY, FEIXUN_SUMMARY_THINK_RULES } from '../data/ai-prompts-data.js';
+import { FEIXUN_SUMMARY_THINK_RULES } from '../data/ai-prompts-data.js';
+import { KONATA_SUMMARY_GFLASH_TAIL, KONATA_SUMMARY_PREFILL } from '../data/konata-prompts-data.js';
 import { notify, generateUUID, getPlayerName } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
 import {
   getFxGlobalConfig, getFeixunLogs, saveFeixunLogs, getFxSummaries, saveFxSummaries,
 } from './storage-config.js';
 import { getDisplayName, fxFormatQuoteForPrompt, fxWashEmojiTags } from './time-quote.js';
-import { requestAi } from './services/ai-client.js';
-import { getFeixunFrontPrompts, fxThinkingMode } from './ai-generate.js';
+import { requestAi, stripThinkTags } from './services/ai-client.js';
+import { getFeixunFrontPrompts, buildKonataB1Messages, fxThinkingMode } from './ai-generate.js';
 
 export async function checkAndEnqueueSummaries() {
   let healed = 0;
@@ -71,17 +72,23 @@ export async function checkAndEnqueueSummaries() {
 }
 
 function cleanAndValidateSummaryText(rawText) {
-  let text = String(rawText || '').trim();
-  text = text.replace(/<\/?content[^>]*>/gi, '').trim();
+  let text = stripThinkTags(rawText).trim();
+  const wrapped = text.match(/^<content\s*>([\s\S]*?)<\/content\s*>$/i);
+  if (wrapped) {
+    text = wrapped[1].trim();
+  } else if (/^<content\s*>/i.test(text)) {
+    return { ok: false, error: '摘要 content 标签未闭合' };
+  } else if (/<\/content\s*>$/i.test(text)) {
+    text = text.replace(/<\/content\s*>$/i, '').trim();
+  } else if (text.includes('<') || text.includes('>')) {
+    return { ok: false, error: '摘要格式无效' };
+  }
   text = text.replace(/无欲无求[，,、]?约定第一[。.!！]?/g, '').trim();
-  text = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').trim();
-  text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  text = text.replace(/<[^>]+>/gi, '').trim();
   text = text.replace(/Responding budget exceeded\./gi, '').trim();
   text = text.replace(/^(摘要[：:]|总结[：:]|概括[：:])/i, '').trim();
   text = text.replace(/^["「『]|["」』]$/g, '').trim();
   text = text.replace(/^\d+\.\s*/g, '').trim();
-  if (!text || text.includes('\\"') || text.includes('*') || text.length > 200) {
+  if (!text || text.includes(String.fromCharCode(92, 34)) || text.includes('*') || text.includes('<') || text.includes('>') || text.length > 200) {
     return { ok: false, error: '摘要内容格式无效或超出长度限制' };
   }
   return { ok: true, parsed: text };
@@ -100,14 +107,15 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
   const userName = getPlayerName();
   const messages = [
     ...getFeixunFrontPrompts(),
+    ...buildKonataB1Messages(),
     {
       role: 'user',
-      content: `现在请按照我的要求立刻开始你的工作 \n========================\n[系统任务：总结聊天记录，不要角色扮演]\n\n以下是群聊/私聊的新增聊天内容：\n${chunkText}\n\n请用1~2句简短的话（总共不超过50字）概括这段聊天的主要事件与内容，概括时尽可能引用原文的表达与词汇，不要过于笼统。在摘要中用“${userName}”指代用户。只输出纯文本摘要，禁止角色扮演，禁止输出对话，禁止输出XML标签。`,
+      content: `现在请按照我的要求立刻开始你的工作 \n========================\n[系统任务：总结聊天记录，不要角色扮演]\n\n以下是群聊/私聊的新增聊天内容：\n${chunkText}\n\n请用1~2句简短的话（总共不超过50字）概括这段聊天的主要事件与内容，概括时尽可能引用原文的表达与词汇，不要过于笼统。在摘要中用“${userName}”指代用户。只输出一个 <content>摘要正文</content>，摘要正文为纯文本，不含角色扮演、对话或其他XML标签。`,
     },
     { role: 'system', content: FEIXUN_SUMMARY_THINK_RULES },
     fxThinkingMode() === 'gflash'
-      ? { role: 'system', content: FEIXUN_GEMINI_FLASH_STALL_SUMMARY }
-      : { role: 'assistant', content: '<think>\n我即浪潮，即将直接输出<content>部分\n</think>\n<content>' },
+      ? { role: 'user', content: KONATA_SUMMARY_GFLASH_TAIL }
+      : { role: 'assistant', content: KONATA_SUMMARY_PREFILL },
   ];
 
   const cancelledFn = typeof isCancelled === 'function' ? isCancelled : () => false;

@@ -187,7 +187,7 @@ test('radio-auto-bgm: fx_radio_auto_state 持久化、去重与零 PVP 文案', 
     getConfig: () => ({ autoBgmEnabled: true, autoBgmInterval: 2, autoBgmVocalPref: 'instrumental' }),
     getCatalog: () => ({ tracks, trackById: new Map(tracks.map((t) => [t.id, t])) }),
     getCompactCatalog: () => tracks,
-    generateRawFn: async (cfg) => { capturedPrompt = JSON.stringify(cfg); return JSON.stringify({ trackIds: ['trk_1', 'trk_2'], reason: '茶馆夜话纯音' }); },
+    generateRawFn: async (cfg) => { capturedPrompt = JSON.stringify(cfg); return '选曲完成。</konatan_planning~>' + JSON.stringify({ trackIds: ['trk_1', 'trk_2'], reason: '茶馆夜话纯音' }); },
   });
   const bgm1 = mkBgm();
   const r1 = await bgm1.onFloorFinished({ floorId: 1, role: 'assistant', message: '夜风微凉，茶烟袅袅。' });

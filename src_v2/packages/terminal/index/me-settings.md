@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `core/font-loader.js` (94L) | 字体按需下载、解码校验与独立 IndexedDB 缓存。 | `FONT_CACHE_SPEC:9, createFontLoader:12` | — |
 | `core/storage-config.js` (405L) | 飞讯聊天记录、乐观待落盘队列、群聊、未读数、全局配置与记忆摘要存储读写 | `buildMsgCountLimit:327, buildMsgCountLine:323, calcMsgCount:314, createDefaultGlobalConfig:162, fxAppendLogsOptimistic:76, fxDecodeKey:158, fxEncodeKey:154, fxPurgePendingLogs:115` (+23) | — |
-| `core/summary-engine.js` (255L) | 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器 | `checkAndEnqueueSummaries:16, fxExecuteSummaryChunk:90, fxRunInlineSummariesIfNeeded:178, startSummaryProcessor:215` | — |
+| `core/summary-engine.js` (263L) | 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器 | `checkAndEnqueueSummaries:17, fxExecuteSummaryChunk:97, fxRunInlineSummariesIfNeeded:186, startSummaryProcessor:223` | — |
 | `data/terminal-fonts.js` (49L) | 终端可选字体清单与精确文件版本，字体文件存放于 GitHub Font… | `SYSTEM_FONT_STACK:6, TERMINAL_FONTS:8` | — |
 | `data/terminal-icons.js` (41L) | 终端悬浮球二维扁平图标清单（存储于 GitHub TerminalIc… | `DEFAULT_TERMINAL_ICON_ID:33, TERMINAL_ICONS:21, resolveTerminalIconItem:35` | — |
 | `ui/api-summary-modals-ui.js` (285L) | 飞讯独立自定义 API 设置视图与预设管理（记忆归档弹窗已拆至 sum… | `bindApiAndSummaryModalsEvents:67, bindSummaryModalEvents:38, clearThinkPolling:38, openApiSettingsView:45, openSummaryModal:38, renderSummaryList:38` | shared:utils/dom |

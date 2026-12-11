@@ -67,7 +67,7 @@ globalThis.stopGenerationById = async (id) => { mockEnv.stopByIdCalls.push(id); 
 globalThis.stopAllGeneration = async () => { mockEnv.stopAllCalls++; return true; };
 globalThis.generateRaw = async (cfg) => {
   mockEnv.generateCalls.push(cfg);
-  return '<sms>收到</sms><elapsed>1</elapsed>';
+  return '核对完成。</konatan_planning~><sms>收到</sms><elapsed>1</elapsed>';
 };
 
 // Isolate stdout console methods from Node --test child-v8 IPC framing on process.stdout
@@ -92,7 +92,7 @@ beforeEach(() => {
   taskRunner.clearTaskRuntimeState({ clearHandlers: false });
   globalThis.generateRaw = async (cfg) => {
     mockEnv.generateCalls.push(cfg);
-    return '<sms>收到</sms><elapsed>1</elapsed>';
+    return '核对完成。</konatan_planning~><sms>收到</sms><elapsed>1</elapsed>';
   };
   uiState.currentChatChar = null;
   uiState.activeRootTab = 'feixun';
@@ -298,7 +298,7 @@ test('task-runner & task-queue: 声明式注册、防重入队、sharedQueue 状
 
 test('migrated runners: 私聊/群聊/戳一戳/主动消息/记忆归档走通 ai-client 与 task-runner', async () => {
   // 1. 私聊回复 + <rel> + <elapsed>
-  globalThis.generateRaw = async () => '<think>thinking</think><sms>早安呀</sms><elapsed>2</elapsed><rel fav="1" trust="1" intimacy="0"/>';
+  globalThis.generateRaw = async () => '核对完成。</konatan_planning~><think>thinking</think><sms>早安呀</sms><elapsed>2</elapsed><rel fav="1" trust="1" intimacy="0"/>';
   sharedQueue.isQueueRunning = true;
   sharedQueue.activeTaskId = 't_priv';
   await processPrivateTask({
@@ -310,7 +310,7 @@ test('migrated runners: 私聊/群聊/戳一戳/主动消息/记忆归档走通 
   assert.equal(mockEnv.mvuData.stat_data['角色']['秧秧']['对主角关系']['好感度'], 51);
 
   // 2. 戳一戳含 {{poke}}
-  globalThis.generateRaw = async () => '<sms>{{poke}}别戳啦</sms><elapsed>1</elapsed>';
+  globalThis.generateRaw = async () => '核对完成。</konatan_planning~><sms>{{poke}}别戳啦</sms><elapsed>1</elapsed>';
   sharedQueue.activeTaskId = 't_poke';
   await processPokeTask({
     taskId: 't_poke', type: 'poke', charKey: '秧秧',
@@ -320,7 +320,7 @@ test('migrated runners: 私聊/群聊/戳一戳/主动消息/记忆归档走通 
   assert.equal(mockEnv.chatVars.feixun_logs['秧秧'].some((m) => m.content === '别戳啦'), true);
 
   // 3. 主动消息 <fx_skip>
-  globalThis.generateRaw = async () => '<fx_skip></fx_skip>';
+  globalThis.generateRaw = async () => '核对完成。</konatan_planning~><fx_skip></fx_skip>';
   sharedQueue.activeTaskId = 't_pro';
   await processProactiveTask({
     taskId: 't_pro', type: 'proactive', charKey: '炽霞',
@@ -329,7 +329,7 @@ test('migrated runners: 私聊/群聊/戳一戳/主动消息/记忆归档走通 
   assert.equal(Boolean(mockEnv.chatVars.fx_unavailable_chars['炽霞']), true);
 
   // 4. 群聊回复
-  globalThis.generateRaw = async () => '<sms>群里真热闹</sms><elapsed>1</elapsed>';
+  globalThis.generateRaw = async () => '核对完成。</konatan_planning~><sms>群里真热闹</sms><elapsed>1</elapsed>';
   sharedQueue.activeTaskId = 't_grp';
   await processGroupTask({
     taskId: 't_grp', type: 'group', charKey: 'group_1',
@@ -364,12 +364,13 @@ test('migrated runners: 私聊/群聊/戳一戳/主动消息/记忆归档走通 
   // 7. ai-generate 兼容门面 safeGenerate / fxDetectThinkingMode
   globalThis.generateRaw = async (cfg) => {
     mockEnv.generateCalls.push(cfg);
-    return '<sms>收到</sms><elapsed>1</elapsed>';
+    return '核对完成。</konatan_planning~><sms>收到</sms><elapsed>1</elapsed>';
   };
   assert.equal(aiGen.fxDetectThinkingMode('gemini-2.5-pro'), 'gemini');
   assert.equal(aiGen.fxDetectThinkingMode('deepseek-r1'), 'deepseek');
   sharedQueue.isQueueRunning = true;
   sharedQueue.activeTaskId = 't_safe';
   const safeOut = await aiGen.safeGenerate('hi', '秧秧', 't_safe', '秧秧');
-  assert.equal(safeOut, '<sms>收到</sms><elapsed>1</elapsed>');
+  assert.equal(safeOut, '核对完成。</konatan_planning~><sms>收到</sms><elapsed>1</elapsed>');
+  assert.equal(aiGen.stripThinkTags(safeOut), '<sms>收到</sms><elapsed>1</elapsed>');
 });

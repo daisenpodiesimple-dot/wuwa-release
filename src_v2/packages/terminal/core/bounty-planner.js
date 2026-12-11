@@ -4,7 +4,6 @@
  */
 
 import { FEIXUN_DB } from '../data/feixun-db.js';
-import { FEIXUN_OUTPUT_DEEPSEEK_REASONING } from '../data/ai-prompts-data.js';
 import {
   BOUNTY_ARCHETYPES,
   BOUNTY_DEEPSEEK_TEMPLATE,
@@ -16,16 +15,10 @@ import { clampInt, shuffleArray } from './services/text-id-kit.js';
 import { getFeixunLogs } from './storage-config.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace, getDisplayName } from './time-quote.js';
 import { getUnlockedMomentFriends } from './moments-planner.js';
-import { fxThinkingMessages, fxThinkingMode } from './ai-generate.js';
+import { fxThinkingMessages } from './ai-generate.js';
 
 export function buildBountyThinkingMessages() {
-  if (fxThinkingMode() === 'deepseek') {
-    return [
-      { role: 'user', content: BOUNTY_DEEPSEEK_TEMPLATE },
-      { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
-    ];
-  }
-  return fxThinkingMessages();
+  return fxThinkingMessages({ deepseekTemplate: BOUNTY_DEEPSEEK_TEMPLATE });
 }
 
 export function sampleRegionKeywords(pool, maxCount = 12) {

@@ -11,10 +11,8 @@ import { getFeixunGroups, getFeixunLogs, saveFeixunLogs } from './storage-config
 import { isTaskCancelled } from './generation-stop.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { resolveGameDayKey } from './relation-sync.js';
-import {
-  FEIXUN_GEMINI_FLASH_FORMAT, FEIXUN_GEMINI_FLASH_ANTI_ROUTE, FEIXUN_OUTPUT_DEEPSEEK_REASONING,
-} from '../data/ai-prompts-data.js';
-import { buildFeixunScanInject, fxThinkingMode, getFeixunFrontPrompts } from './ai-generate.js';
+import { buildFeixunScanInject, fxThinkingMessages, getFeixunFrontPrompts } from './ai-generate.js';
+
 import { requestAi, stripThinkTags } from './services/ai-client.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
 import { enqueueTask } from './task-queue.js';
@@ -44,26 +42,8 @@ const AVAILABILITY_DEEPSEEK_TEMPLATE = `
 在 <｜end▁of▁thinking｜> 之后的 final answer 中，只输出单行 ALL_AVAILABLE 或 UNAVAILABLE: 角色名1, 角色名2。
 </思考要求>`;
 
-const AVAILABILITY_GEMINI_FORMAT =
-  '\ncore_rules:\n  输出格式: |\n    <thinking>\n    我即浪潮，这就来看看。\n    ${对于<cot>内3步问题的简短核对}\n    </thinking>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
-
-const AVAILABILITY_GLM_FORMAT =
-  '\ncore_rules:\n  *必须按此输出格式输出*: |\n    <think>\n    我即浪潮，这就来看看。${对于<cot>内3步问题的简短核对}\n    </think>\n    ### 正文\n    ${ALL_AVAILABLE 或 UNAVAILABLE: ...}';
-
 function buildAvailabilityThinkingMessages() {
-  const mode = fxThinkingMode();
-  if (mode === 'gflash') {
-    return [{ role: 'system', content: FEIXUN_GEMINI_FLASH_FORMAT }, { role: 'system', content: FEIXUN_GEMINI_FLASH_ANTI_ROUTE }];
-  }
-  if (mode === 'glm') return [{ role: 'system', content: AVAILABILITY_GLM_FORMAT }];
-  if (mode === 'deepseek') {
-    return [{ role: 'user', content: AVAILABILITY_DEEPSEEK_TEMPLATE }, { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING }];
-  }
-  return [
-    { role: 'system', content: FEIXUN_GEMINI_FLASH_ANTI_ROUTE },
-    { role: 'system', content: AVAILABILITY_GEMINI_FORMAT },
-    { role: 'assistant', content: '我即浪潮，开始简短核对。\n\n<thinking>\n' },
-  ];
+  return fxThinkingMessages({ deepseekTemplate: AVAILABILITY_DEEPSEEK_TEMPLATE });
 }
 
 const UNAVAIL_VAR_KEY = 'fx_unavailable_chars';

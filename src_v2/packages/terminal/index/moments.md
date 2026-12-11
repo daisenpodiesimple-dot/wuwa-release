@@ -6,7 +6,7 @@
 ## JS 模块 (11)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/moments-engine.js` (361L) | 好友动态 AI 生成引擎（2:2:3 透明选人、入选角色批量 [Pro… | `cancelQueuedMomentPostTasks:165, checkAutoMomentsTrigger:343, hasPendingMomentsTask:159, loadBatchProEntries:62, processMomentsTask:198, registerMomentsTaskHandler:176, requestMomentReactions:324, requestMomentsFeed:292` | — |
+| `core/moments-engine.js` (353L) | 好友动态 AI 生成引擎（2:2:3 透明选人、入选角色批量 [Pro… | `cancelQueuedMomentPostTasks:157, checkAutoMomentsTrigger:335, hasPendingMomentsTask:151, loadBatchProEntries:54, processMomentsTask:190, registerMomentsTaskHandler:168, requestMomentReactions:316, requestMomentsFeed:284` | — |
 | `core/moments-helpers.js` (349L) | 好友动态纯辅助函数：配置校验、存档规范化与撞 ID 自愈、2:2:3 … | `DEFAULT_MOMENTS_CONFIG:25, MOMENTS_DEEPSEEK_TEMPLATE:22, MOMENTS_PLAYER_TOKEN:20, buildAiMomentsPostEntries:138, buildMomentNotification:184, emptyMomentsStore:67, healMomentsStoreIds:81, normalizeMomentsConfig:45` (+5) | — |
 | `core/moments-media.js` (139L) | 好友动态本机图片与封面图 IndexedDB 存储、Canvas 压缩… | `clearMomentsCover:136, compressLocalImageFile:45, deleteMomentMedia:108, loadMomentMediaUrl:92, loadMomentsCoverUrl:132, revokeAllMomentBlobs:122, revokeMomentBlobUrl:118, saveMomentMediaBlob:87` (+1) | — |
 | `core/moments-planner.js` (324L) | 好友动态可见好友池、2:2:3 透明选人机制、相对时间格式化、Tick… | `buildMomentsMainlineDigest:288, buildMomentsPlan:251, buildParticipantRelationSummary:183, filterMomentPostAuthors:175, formatRelativeMomentTime:110, getMainlineSyncedPostIds:247, getMainlineSyncedPosts:234, getMomentsWorldContext:209` (+3) | — |

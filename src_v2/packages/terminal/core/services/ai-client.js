@@ -21,9 +21,11 @@ export const AI_SOFT_FAIL_PATTERNS = Object.freeze([
 const STRIP_BOILERPLATE_RX =
   /###\s*正文|我即浪潮，(?:这就来看看|开始本轮构思|开始简短核对)。|浪潮推理中：|守护者(?:收到，这就来看看。|推理中：)|好的，我将进行符合需求的创作：|Responding budget exceeded\./gi;
 
-/** 剥离模型思维链、前置寒暄与预算提示，提取用户可见正文 */
 export function stripThinkTags(text) {
   return String(text || '')
+    .replace(/<konatan_planning~>[\s\S]*?<\/konatan_planning~>/gi, '')
+    .replace(/^[\s\S]*?<\/konatan_planning~>/i, '')
+    .replace(/<konatan_planning~>[\s\S]*$/gi, '')
     .replace(/<[a-zA-Z]*think[a-zA-Z]*>[\s\S]*?<\/[a-zA-Z]*think[a-zA-Z]*>/gi, '')
     .replace(/[\s\S]*<\/[a-zA-Z]*think[a-zA-Z]*>/gi, '')
     .replace(/<\/?[a-zA-Z]*think[a-zA-Z]*>/gi, '')
@@ -287,7 +289,15 @@ export async function requestAi(options = {}) {
       if (isAborted()) return failRes(true, attempt);
 
       const rawText = typeof rawResp === 'string' ? rawResp : '';
+      const tail = cfg.ordered_prompts?.at(-1);
+      const hasPlanningPrefill = tail?.role === 'assistant'
+        && /<konatan_planning~>[\s\S]*$/i.test(String(tail.content || ''))
+        && !/<\/konatan_planning~>/i.test(String(tail.content || ''));
+      if (hasPlanningPrefill && !/<\/konatan_planning~>/i.test(rawText)) {
+        throw new Error('规划输出未闭合');
+      }
       const visibleText = stripThinkTags(rawText).trim();
+      if (/^小此的创作思考开始啦！/.test(visibleText)) throw new Error('规划起始句出现在正文中');
       if (!options.allowSoftFailure && isAiSoftFailure(rawText, visibleText, options)) throw buildSoftFailError(rawText, visibleText);
 
       let parsedData = null;
