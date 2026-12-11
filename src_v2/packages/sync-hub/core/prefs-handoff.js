@@ -13,6 +13,7 @@ import {
 import { buildChangelogPopupContent, MUTE_CHECKBOX_ID } from '../ui/popup-html.js';
 import { fetchJsonWithTimeout, fetchTextWithTimeout, resolveRemoteUrl } from './codec-verify.js';
 import {
+  computeFastDigest,
   dispatchSyncPrefsChangedEvent,
   getCurrentCharIdentity,
   isSameCharIdentity,
@@ -69,6 +70,13 @@ export async function confirmManualWhenAutoDisabled() {
     okText: '继续更新',
     cancelText: '取消',
   });
+}
+
+export function computeChangelogSig(manifest, changelogText = '') {
+  const remoteHash = String(manifest?.changelogHash || '').trim();
+  if (remoteHash) return remoteHash;
+  const cleanText = String(changelogText || '').trim();
+  return cleanText ? `txt:${computeFastDigest(cleanText)}` : '';
 }
 
 export function createPrefsHandoffManager() {
@@ -199,6 +207,11 @@ export function createPrefsHandoffManager() {
     if (uniqueUpdated.length > 0) {
       if (!manual && !isAutoChangelogEnabled()) return;
       const fullChangelog = await resolveChangelogText(manifest);
+      const changelogSig = computeChangelogSig(manifest, fullChangelog);
+      if (!manual && changelogSig && readSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG) === changelogSig) {
+        toast('info', `已自动更新：${uniqueUpdated.join('、')}`);
+        return;
+      }
       const { html, plainText } = buildChangelogPopupContent({
         title: manual ? '已更新至最新版本' : '已自动更新',
         summaryText: `本次更新：${uniqueUpdated.join('、')}`,
@@ -210,6 +223,9 @@ export function createPrefsHandoffManager() {
         muteCheckboxId: !manual ? MUTE_CHECKBOX_ID : '',
         onMuteChange: !manual ? (muted) => setAutoChangelogEnabled(!muted) : null,
       });
+      if (changelogSig) {
+        writeSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG, changelogSig);
+      }
       return;
     }
     if (!manual) return;
@@ -225,8 +241,10 @@ export function createPrefsHandoffManager() {
   async function openChangelogViewer(isDisposed) {
     if (isDisposed()) return;
     let text = getLatestVersionInfo().hasChangelog ? await resolveChangelogText(null) : '';
+    let latestManifest = null;
     try {
-      text = await resolveChangelogText(await fetchReleaseManifest());
+      latestManifest = await fetchReleaseManifest();
+      text = await resolveChangelogText(latestManifest);
     } catch {
       // 网络失败时静默回退本地缓存日志
     }
@@ -236,6 +254,10 @@ export function createPrefsHandoffManager() {
       showMuteCheckbox: false,
     });
     await showChangelogPopup(html, plainText, { okText: '关闭' });
+    const seenSig = computeChangelogSig(latestManifest, text);
+    if (seenSig) {
+      writeSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG, seenSig);
+    }
   }
 
   return {
