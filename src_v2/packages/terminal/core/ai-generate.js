@@ -5,7 +5,7 @@
 
 import {
   buildFeixunFormatLock, FEIXUN_COT_BODY, FEIXUN_COT_REL_STEP,
-  FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO,
+  FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO, FEIXUN_THINK_ENHANCE_PROMPT,
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
 } from '../data/ai-prompts-data.js';
 import {
@@ -88,40 +88,43 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
   const body = enableRel
     ? FEIXUN_COT_BODY.replace('【问题10】综合调节:', `${FEIXUN_COT_REL_STEP}\n【问题10】综合调节:`)
     : FEIXUN_COT_BODY;
-  const full = mode === 'skip' ? body + FEIXUN_COT_TAIL_SKIP : body + FEIXUN_COT_TAIL_AUTO;
-  try {
-    if (getFxGlobalConfig().think_enhance !== false) return full;
-    return full.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, '');
-  } catch {
-    return full;
-  }
+  return mode === 'skip' ? body + FEIXUN_COT_TAIL_SKIP : body + FEIXUN_COT_TAIL_AUTO;
 }
 
 export function fxTailNoise() {
   return isJbSubFeatureEnabled('random_comment') ? buildShieldCommentBlock(3, 6, false) : '';
 }
 
-export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE } = {}) {
+export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, enhanceThinking = false } = {}) {
   const mode = fxThinkingMode();
   const b1 = buildKonataB1Messages();
+  let enhanced = enhanceThinking;
+  try { enhanced = enhanced && getFxGlobalConfig().think_enhance !== false; } catch { /* use default */ }
+  const withLength = (text) => {
+    if (!enhanced) return text;
+    const [open, close] = mode === 'glm' ? ['<think>', '</think>']
+      : mode === 'deepseek' ? ['<｜begin▁of▁thinking｜>', '<｜end▁of▁thinking｜>']
+        : ['<konatan_planning~>', '</konatan_planning~>'];
+    return `${text}\n${FEIXUN_THINK_ENHANCE_PROMPT.replace('<think>', open).replace('</think>', close)}`;
+  };
   if (mode === 'glm') {
     return [
       ...b1,
-      { role: 'system', content: KONATA_GLM_FORMAT },
+      { role: 'system', content: withLength(KONATA_GLM_FORMAT) },
       { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
     ];
   }
   if (mode === 'deepseek') {
     return [
       ...b1,
-      { role: 'user', content: deepseekTemplate },
+      { role: 'user', content: withLength(deepseekTemplate) },
       { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
       { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
     ];
   }
   const messages = [
     ...b1,
-    { role: 'system', content: KONATA_PLANNING_FORMAT },
+    { role: 'system', content: withLength(KONATA_PLANNING_FORMAT) },
     { role: 'user', content: KONATA_T5_PROMPT },
   ];
   if (mode === 'gemini') {
@@ -240,7 +243,7 @@ export async function buildFeixunChatConfig({
       ...(emojiBlockText ? [{ role: 'system', content: emojiBlockText }] : []),
       { role: 'system', content: buildFeixunCotPrompt(cotMode, enableRel) },
       'user_input',
-      ...fxThinkingMessages(),
+      ...fxThinkingMessages({ enhanceThinking: true }),
     ],
   };
 }

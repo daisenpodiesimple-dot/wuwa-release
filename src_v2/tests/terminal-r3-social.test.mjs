@@ -111,6 +111,10 @@ test('forum-tab-helpers: 热议芯片与展开点击生效且 wireHotChipsBar �
   const { doc, mk, mkIds } = createMiniEnv();
   const bar = mk('div', { id: 'fx-frm-hot-chip-bar', class: 'fx-chip-bar' });
   const scroll = mk('div', { class: 'fx-chip-scroll' }, bar); scroll.scrollLeft = 42;
+  Object.defineProperties(scroll, {
+    clientWidth: { get: () => 260 },
+    scrollWidth: { get: () => bar.classList.contains('is-expanded') ? 260 : 620 },
+  });
   const chipSpan = mk('span', {}, mk('button', { class: 'fx-chip', 'data-action': 'pick-hotword', 'data-word': '潮汐任务' }, scroll));
   const expBtn = mk('button', { class: 'fx-chip-expand', 'data-action': 'toggle-hot-expand' }, bar);
   mk('div', { id: 'fx-frm-refresh-sheet', class: 'fx-sheet-mask' }); mk('input', { id: 'fx-frm-refresh-topic' });
@@ -129,6 +133,13 @@ test('forum-tab-helpers: 热议芯片与展开点击生效且 wireHotChipsBar �
   scroll.scrollLeft = 0;
   await handleForumViewClick({ target: expBtn, stopPropagation() {} }, ctx);
   assert.equal(forumState.hotExpanded, false); assert.equal(scroll.scrollLeft, 42);
+  assert.equal(expBtn.style.display, 'inline-flex');
+  for (let i = 0; i < 3; i++) {
+    await handleForumViewClick({ target: expBtn, stopPropagation() {} }, ctx);
+    await handleForumViewClick({ target: expBtn, stopPropagation() {} }, ctx);
+    assert.equal(expBtn.style.display, 'inline-flex');
+    assert.equal(expBtn.getAttribute('aria-expanded'), 'false');
+  }
   await handleForumViewClick({ target: chipSpan, stopPropagation() {} }, ctx);
   assert.equal(doc.getElementById('fx-frm-refresh-topic').value, '潮汐任务');
   assert.equal(doc.getElementById('fx-frm-refresh-sheet').classList.contains('is-open'), true);

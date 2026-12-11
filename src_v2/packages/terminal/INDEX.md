@@ -53,11 +53,11 @@
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2117L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4877L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2672L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 50 | 12173L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 50 | 12177L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
 | `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7140L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
-- `data/ai-prompts-data.js` (307L, 22.4 KB) `[DATA]`
+- `data/ai-prompts-data.js` (308L, 22.4 KB) `[DATA]`
 - `data/cg-embedded-map.js` (79L, 5.4 KB) `[DATA]`
 - `data/feixun-db.js` (161L, 14.1 KB) `[DATA]`
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
@@ -86,13 +86,13 @@
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 - `src_v2/tests/terminal-font-settings.test.mjs` (73L)
 - `src_v2/tests/terminal-fonts.test.mjs` (104L)
-- `src_v2/tests/terminal-konata-prompts.test.mjs` (145L)
+- `src_v2/tests/terminal-konata-prompts.test.mjs` (159L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (397L)
 - `src_v2/tests/terminal-perf-motion.test.mjs` (559L)
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)
 - `src_v2/tests/terminal-prompt-shield.test.mjs` (419L)
 - `src_v2/tests/terminal-r3-seams.test.mjs` (181L)
-- `src_v2/tests/terminal-r3-social.test.mjs` (181L)
+- `src_v2/tests/terminal-r3-social.test.mjs` (192L)
 - `src_v2/tests/terminal-radio-unification.test.mjs` (263L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
 - `src_v2/tests/terminal-regression.test.mjs` (325L)

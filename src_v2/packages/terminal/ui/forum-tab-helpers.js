@@ -237,8 +237,8 @@ export async function handleForumViewClick(ev, ctx) {
     const chipsEl = doc.querySelector('#fx-frm-hot-chip-bar .fx-chip-scroll');
     if (chipsEl && !forumState.hotExpanded) forumState.hotScrollLeft = chipsEl.scrollLeft;
     forumState.hotExpanded = !forumState.hotExpanded;
-    syncHotChipsFn?.();
     doc.getElementById('fx-frm-hot-chip-bar')?.classList?.toggle?.('is-expanded', forumState.hotExpanded);
+    syncHotChipsFn?.();
     actEl.setAttribute('title', forumState.hotExpanded ? '收起热议' : '展开全部热议');
     actEl.setAttribute('aria-expanded', forumState.hotExpanded ? 'true' : 'false');
     if (chipsEl && !forumState.hotExpanded) chipsEl.scrollLeft = forumState.hotScrollLeft;

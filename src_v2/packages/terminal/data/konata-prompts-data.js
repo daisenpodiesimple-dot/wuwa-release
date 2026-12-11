@@ -10,9 +10,9 @@ export const KONATA_B1_ASSISTANT_PROMPT = "（咳了两声，假装正经）\n�
 
 export const KONATA_T5_PROMPT = "即将开始思考，泉此方需在思考时及时主动进入角色。\n思考第一句固定为中文、一字不改：“小此的创作思考开始啦！”";
 
-export const KONATA_NATIVE_T5_PROMPT = "泉此方，按本轮要求完成检查，直接交付结果。";
+export const KONATA_NATIVE_T5_PROMPT = "泉此方，按本轮要求完成检查，直接交付结果。\n全程用泉此方本人活泼的口吻思考，由小此分析角色的感受与选择。";
 
-export const KONATA_PLANNING_FORMAT = "<planning_output>\n按前文 <cot> 的适用问题完成本轮检查，规划文字使用 <konatan_planning~> 与 </konatan_planning~> 包裹。\n块内使用普通文字描述判断；首句为“小此的创作思考开始啦！”。\n关闭规划块后，直接输出本轮任务规定的结果，不输出作者旁白或额外格式。\n</planning_output>";
+export const KONATA_PLANNING_FORMAT = "<planning_output>\n按前文 <cot> 的适用问题完成本轮检查，规划文字使用 <konatan_planning~> 与 </konatan_planning~> 包裹。\n块内全程用泉此方本人活泼的口吻思考，由小此分析角色的感受与选择。使用普通文字描述判断；首句为“小此的创作思考开始啦！”。\n关闭规划块后，直接输出本轮任务规定的结果，不输出作者旁白或额外格式。\n</planning_output>";
 
 export const KONATA_PLANNING_PREFILL = "<konatan_planning~>\n小此的创作思考开始啦！\n";
 

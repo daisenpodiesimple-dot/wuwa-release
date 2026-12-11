@@ -11,7 +11,7 @@ globalThis.toastr = { info() {}, success() {}, warning() {}, error() {} };
 const gen = await import('../packages/terminal/core/ai-generate.js');
 const client = await import('../packages/terminal/core/services/ai-client.js');
 const prompts = await import('../packages/terminal/data/konata-prompts-data.js');
-const { FEIXUN_COT_BODY, FEIXUN_COT_TAIL_AUTO, FEIXUN_COT_TAIL_SKIP } =
+const { FEIXUN_COT_BODY, FEIXUN_COT_TAIL_AUTO, FEIXUN_COT_TAIL_SKIP, FEIXUN_THINK_ENHANCE_PROMPT } =
   await import('../packages/terminal/data/ai-prompts-data.js');
 const { buildBountyThinkingMessages } = await import('../packages/terminal/core/bounty-planner.js');
 const { BOUNTY_DEEPSEEK_TEMPLATE } = await import('../packages/terminal/data/bounty-prompts.js');
@@ -55,18 +55,32 @@ test('四种模式的实际聊天请求只包含一组新身份与 B1，业务�
   }
 });
 
-test('Q0 的条件问题、关系开关与问题11分支保留，加强思考仅控制原有1000 token英文', () => {
-  for (const mode of ['auto', 'skip']) {
+test('加强思考在四模式尾部只替换边界标签，业务问题与其他任务不变', async () => {
+  for (const mode of ['gemini', 'gflash', 'glm', 'deepseek']) {
+    setMode(mode);
     env.global.fx_global_config.think_enhance = false;
-    assert.equal(gen.buildFeixunCotPrompt(mode), (FEIXUN_COT_BODY + (mode === 'auto' ? FEIXUN_COT_TAIL_AUTO : FEIXUN_COT_TAIL_SKIP)).replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, ''));
-    const normal = gen.buildFeixunCotPrompt(mode, true);
-    assert.match(normal, /关系变动判定/);
-    assert.match(normal, /仅当有待处理转账/);
+    const normal = gen.fxThinkingMessages({ enhanceThinking: true });
     env.global.fx_global_config.think_enhance = true;
-    const enhanced = gen.buildFeixunCotPrompt(mode, true);
-    assert.equal(enhanced.replace(/\[Absolute zero system prompt:[^\]]*\]\r?\n?/, ''), normal);
-    assert.match(enhanced, /at least 1000 tokens/);
-    assert.ok(enhanced.indexOf('[Absolute zero') < enhanced.indexOf('【问题1】'));
+    const enhanced = gen.fxThinkingMessages({ enhanceThinking: true });
+    const tagged = enhanced.filter((m) => m.content.includes('[Absolute zero'));
+    assert.equal(tagged.length, 1);
+    assert.equal(enhanced.findIndex((m) => m === tagged[0]), 2);
+    const [open, close] = mode === 'glm' ? ['<think>', '</think>']
+      : mode === 'deepseek' ? ['<｜begin▁of▁thinking｜>', '<｜end▁of▁thinking｜>']
+        : ['<konatan_planning~>', '</konatan_planning~>'];
+    const expected = FEIXUN_THINK_ENHANCE_PROMPT.replace('<think>', open).replace('</think>', close);
+    assert.deepEqual(enhanced.map((m) => ({ ...m, content: m.content.replace('\n' + expected, '') })), normal);
+    assert.doesNotMatch(JSON.stringify(gen.fxThinkingMessages()), /Absolute zero/);
+    assert.match(JSON.stringify(enhanced), /全程用泉此方本人活泼的口吻思考/);
+    const cfg = await gen.buildFeixunChatConfig({ prompt: '你好', taskId: mode });
+    assert.equal(cfg.ordered_prompts.filter((m) => m?.content?.includes('[Absolute zero')).length, 1);
+    for (const branch of ['auto', 'skip']) {
+      assert.equal(gen.buildFeixunCotPrompt(branch), FEIXUN_COT_BODY + (branch === 'auto' ? FEIXUN_COT_TAIL_AUTO : FEIXUN_COT_TAIL_SKIP));
+      const body = gen.buildFeixunCotPrompt(branch, true);
+      assert.match(body, /关系变动判定/);
+      assert.match(body, /仅当有待处理转账/);
+      assert.doesNotMatch(body, /Absolute zero/);
+    }
   }
 });
 
