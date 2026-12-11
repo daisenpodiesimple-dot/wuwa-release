@@ -45,7 +45,7 @@
 
 | 子域 | 索引文档 | 文件数 | 总行数 | 职责范围 |
 |---|---|---:|---:|---|
-| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 45 | 12156L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
+| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 47 | 12318L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
 | `forum` | [./index/forum.md](./index/forum.md) | 18 | 4876L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
 | `moments` | [./index/moments.md](./index/moments.md) | 12 | 3610L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
@@ -79,6 +79,7 @@
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
 - `src_v2/tests/radio-shuffle-and-cover.test.mjs` (301L)
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
+- `src_v2/tests/terminal-advice-physical.test.mjs` (105L)
 - `src_v2/tests/terminal-ai-task.test.mjs` (377L)
 - `src_v2/tests/terminal-chat-mutation.test.mjs` (182L)
 - `src_v2/tests/terminal-core-fixes.test.mjs` (722L)

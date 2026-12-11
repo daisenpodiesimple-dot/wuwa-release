@@ -56,6 +56,7 @@ test('四种模式的实际聊天请求只包含一组新身份与 B1，业务�
 });
 
 test('加强思考在四模式尾部只替换边界标签，业务问题与其他任务不变', async () => {
+  assert.match(FEIXUN_THINK_ENHANCE_PROMPT, /at least 800 tokens/);
   for (const mode of ['gemini', 'gflash', 'glm', 'deepseek']) {
     setMode(mode);
     env.global.fx_global_config.think_enhance = false;

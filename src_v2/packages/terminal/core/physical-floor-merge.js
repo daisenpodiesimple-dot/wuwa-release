@@ -5,10 +5,10 @@
 
 import {
   apiGetChatMessages,
-  apiSetChatMessages,
   apiDeleteChatMessages,
 } from './host-env.js';
 import { withStoreLock } from './state.js';
+import { setFeixunChatMessages as apiSetChatMessages, clearAdviceFloorCopies } from './physical-advice-compat.js';
 import {
   getFeixunLogs,
   saveFeixunLogs,
@@ -141,6 +141,7 @@ export async function mergeAdjacentFeixunFloors(
       let deleted = false;
       if (olderIds.length > 0) {
         try {
+          await clearAdviceFloorCopies(olders);
           const delRes = await apiDeleteChatMessages(olderIds, { refresh: 'affected' });
           deleted = delRes !== false && delRes !== null && (!delRes || delRes.ok !== false);
         } catch {
@@ -162,7 +163,7 @@ export async function mergeAdjacentFeixunFloors(
       if (msg.data.fx_owner_floor_id !== msg.message_id) {
         const nextOwnerData = { ...msg.data, fx_owner_floor_id: msg.message_id };
         msg.data.fx_owner_floor_id = msg.message_id;
-        ownerFix.push({ message_id: msg.message_id, data: nextOwnerData, message: msg.message ?? '' });
+        ownerFix.push({ message_id: msg.message_id, data: nextOwnerData });
       }
       const map = extractFloorRecordsMap(msg);
       Object.values(map).forEach((arr) => {

@@ -4,7 +4,9 @@
  */
 
 import { cloneJsonSafe } from '../../../shared/utils/common.js';
-import { notify, getPlayerName, apiGetChatMessages, apiSetChatMessages, apiCreateChatMessages } from './host-env.js';
+import { readFeixunFloorText, setFeixunChatMessages as apiSetChatMessages } from './physical-advice-compat.js';
+import { recoverRecentFeixunFloors } from './physical-floor-recovery.js';
+import { notify, getPlayerName, apiGetChatMessages, apiCreateChatMessages } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
 import { getFeixunLogs, saveFeixunLogs, getFeixunGroups, getFxGlobalConfig } from './storage-config.js';
 import { fxWashEmojiTags, getDisplayName, fxFormatQuoteForPrompt } from './time-quote.js';
@@ -38,7 +40,15 @@ let physicalOpQueue = Promise.resolve();
 let activeSyncPromise = null;
 
 function runSerializedPhysicalOp(task) {
-  const next = physicalOpQueue.then(task, task);
+  const version = sharedQueue.proactiveVer;
+  const guarded = async () => {
+    while (sharedQueue.isMainGenerating && sharedQueue.proactiveVer === version) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (sharedQueue.proactiveVer !== version) return;
+    return task();
+  };
+  const next = physicalOpQueue.then(guarded, guarded);
   physicalOpQueue = next.catch(() => {});
   return next;
 }
@@ -53,6 +63,7 @@ async function cleanDirtyFeixunDataCore(fromSync = false) {
   try {
     if (sharedQueue.maskedCharKey || (!fromSync && sharedQueue.isSyncing)) return;
     const allOpts = ALL_CHAT_MSG_OPTS;
+    await recoverRecentFeixunFloors(allOpts);
     const lastMsg = apiGetChatMessages(-1, allOpts)?.[0];
     if (!lastMsg || lastMsg.message_id === 0) return;
 
@@ -65,7 +76,7 @@ async function cleanDirtyFeixunDataCore(fromSync = false) {
       if (msg.role === 'system') continue;
 
       if (msg.role === 'user') {
-        const txt = String(msg.message || '').trim();
+        const txt = readFeixunFloorText(msg).trim();
         const hasFeixunTag = txt.includes('<feixun_log') || txt.includes('飞讯通讯记录');
         const isEmptyText = txt === '';
 
@@ -190,7 +201,7 @@ async function repairRecentFeixunDisplayText(allOpts) {
     (apiGetChatMessages(`${startId}-${lastId}`, allOpts) || []).forEach((msg) => {
       if (!fxIsOwnedFeixunFloor(msg) || !msg.data.is_consolidated) return;
       const expectedText = isHide ? '' : formatConsolidatedRecordsText(msg.data.fx_records_map || {});
-      if ((msg.message || '') !== expectedText) {
+      if (readFeixunFloorText(msg) !== expectedText) {
         needsUpdate.push({ message_id: msg.message_id, data: msg.data, message: expectedText });
       }
     });
@@ -348,6 +359,7 @@ export async function deletePhysicalFeixunMessages(charKey, msgs, options = {}) 
       targetMsgs.map((m) => m.globalMsgId).filter((id) => typeof id === 'string' && id.length > 0)
     );
     try {
+      await recoverRecentFeixunFloors(ALL_CHAT_MSG_OPTS, { [charKey]: targetMsgs });
       const candidateFloors = new Map();
       for (const m of targetMsgs) {
         if (typeof m.injectedFloorId === 'number' && m.injectedFloorId > 0 && !candidateFloors.has(m.injectedFloorId)) {
