@@ -18,7 +18,7 @@
 <!-- AUTO-GEN:START -->
 ## 源码符号与行号速查（自动生成，勿手改）
 
-### JS 模块 (12)
+### JS 模块 (13)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/codec-verify.js` (277L) | 带重试的超时网络请求、SHA-256 校验（string/Uint8A… | `computeSha256Hex:88, decodeAndVerifyWorldbookPayload:190, extractLocalWorldbookBuild:239, fetchBytesWithTimeout:79, fetchJsonWithTimeout:74, fetchTextWithTimeout:70, resolveRemoteUrl:15` | — |
@@ -29,10 +29,11 @@
 | `core/script-hot-sync.js` (212L) | 清理旧版残留重复脚本按钮（含切卡锁）+ 并发联动 V2 R2 Load… | `cleanupLegacyScriptButtons:37, fetchScriptsManifestShared:117, syncAllHotUpdateScripts:148` | shared:contracts/registry · gk:WUWA_V2_MANIFEST_FETCH,WUWA_HOT_UPDATE_CHECKERS |
 | `core/script-tree-sync.js` (335L) | 角色卡官方酒馆助手脚本树自动同步器（支持安全新增、增量更新、按废弃名单… | `buildScriptTreeSnapshotSig:91, isSameScriptCore:82, syncManagedScriptTrees:170` | shared:contracts/registry · gk:WUWA_V2_RUNTIME |
 | `core/tavern-api.js` (204L) | 酒馆助手正则 / 脚本树 / 世界书 API 与原生确认/日志弹窗封装 | `getAllWorldbookNames:85, getAllWorldbookNamesStrict:69, getBoundWorldbooks:64, getBoundWorldbooksStrict:44, isCharRegexEnabled:10, readCharRegexes:20, readCharScriptTrees:32, readWorldbookEntries:89` (+6) | shared:bridge/host,bridge/tavern-api |
-| `core/worldbook-sync.js` (258L) | 世界书内嵌版本号比对、更新公告弹窗、防切卡双锁与 `createOrR… | `checkAndSyncWorldbook:125` | — |
-| `data/constants.js` (39L) | `sync-hub` 云端同步中枢常量、隔离前缀地址与存储键配置 | `ASSET_TIMEOUT_MS:35, CODEC_SCHEME_V1:18, CODEC_SCHEME_V2:19, CODEC_XOR_KEY:20, DEFAULT_WORLDBOOK_NAME:13, FETCH_RETRY_DELAY_MS:36, HANDOFF_TTL_MS:38, MANIFEST_TIMEOUT_MS:34` (+9) | — |
+| `core/worldbook-merge.js` (332L) | 世界书云端升级三方智能合并（3-way baseline，基于官方云端… | `BASELINE_SCHEMA_VERSION:13, allocateUniqueWorldbookName:140, buildOfficialEntryHashes:85, getEntryName:57, hasValidBaselineForBuild:131, hashEntryContent:38, hashEntrySnapshot:43, isBackupEntry:67` (+5) | — |
+| `core/worldbook-sync.js` (334L) | 世界书内嵌版本号比对、更新公告弹窗、防切卡双锁与 `createOrR… | `checkAndSyncWorldbook:197` | — |
+| `data/constants.js` (40L) | `sync-hub` 云端同步中枢常量、隔离前缀地址与存储键配置 | `ASSET_TIMEOUT_MS:36, CODEC_SCHEME_V1:18, CODEC_SCHEME_V2:19, CODEC_XOR_KEY:20, DEFAULT_WORLDBOOK_NAME:13, FETCH_RETRY_DELAY_MS:37, HANDOFF_TTL_MS:39, MANIFEST_TIMEOUT_MS:35` (+9) | — |
 | `index.js` (246L) | `sync-hub`（云端同步）主入口：统一调度脚本热更感知、正则同步… | `bootSyncHub:34` | shared:contracts/registry,bridge/host,bridge/lifecycle,utils/dom · gk:WUWA_V2_SYNC_HUB |
-| `ui/popup-html.js` (191L) | 更新日志与世界书整本替换确认弹窗 HTML 模板生成（零内联事件、严格… | `MUTE_CHECKBOX_ID:8, buildChangelogPopupContent:93, buildWorldbookSyncPopupContent:146, renderChangelogMarkdown:15` | shared:utils/dom |
+| `ui/popup-html.js` (201L) | 更新日志与世界书整本替换确认弹窗 HTML 模板生成（零内联事件、严格… | `MUTE_CHECKBOX_ID:8, buildChangelogPopupContent:93, buildWorldbookSyncPopupContent:146, renderChangelogMarkdown:15` | shared:utils/dom |
 
 ### 关联单测
 - `src_v2/tests/migration-v1-v2.test.mjs` (465L)
@@ -41,4 +42,5 @@
 - `src_v2/tests/sync-hub-popup-contrast.test.mjs` (31L)
 - `src_v2/tests/sync-hub-repeat-popup.test.mjs` (62L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
+- `src_v2/tests/worldbook-merge.test.mjs` (438L)
 <!-- AUTO-GEN:END -->
