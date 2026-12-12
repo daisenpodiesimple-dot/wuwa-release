@@ -113,7 +113,7 @@ function createRegressionDom() {
   const jq = (arg) => {
     const arr = !arg ? [] : typeof arg === 'string' ? (arg.trim().startsWith('<') ? (() => { const d = new El('div'); d.innerHTML = arg; return d.children; })() : doc.querySelectorAll(arg)) : arg.nodeType ? [arg] : Array.isArray(arg) ? arg : arg[0] ? [arg[0]] : [];
     const o = Object.assign([...new Set(Array.from(arr).filter(Boolean))], {
-      first: () => jq(o.slice(0, 1)), last: () => jq(o.length ? [o.at(-1)] : []), find: (s) => jq(o.flatMap((e) => e.querySelectorAll(s))),
+      first: () => jq(o.slice(0, 1)), last: () => jq(o.length ? [o.at(-1)] : []), not: (s) => jq(Array.prototype.filter.call(o, (e) => !e.matches(s))), find: (s) => jq(o.flatMap((e) => e.querySelectorAll(s))),
       closest: (s) => jq(o.map((e) => e.closest(s))), parent: () => jq(o.map((e) => e.parentNode)),
       filter: (fn) => jq(Array.prototype.filter.call(o, (e, i) => (typeof fn === 'function' ? fn.call(e, i, e) : e.matches(fn)))),
       each: (fn) => (o.forEach((e, i) => fn.call(e, i, e)), o), empty: () => (o.forEach((e) => { e.children = []; e._text = ''; e._rawHtml = null; }), o),
@@ -320,5 +320,70 @@ test('[P2-6] registerRuntimeResettable 区分 scope: teardown vs both，切聊�
     assert.deepEqual(defaultCalls, ['chat_changed', 'teardown']);
   } finally {
     unregTd(); unregBoth(); unregDef();
+  }
+});
+
+test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，进会话稳态贴底且上滚即刻解除贴底锁', async () => {
+  const shellChatCss = stripComments(fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8'), false);
+  const msgRowRule = shellChatCss.match(/\.fx-msg-row\s*\{[^}]*\}/)?.[0] || '';
+  assert.ok(msgRowRule.length > 0, 'shell-chat.css 应包含 .fx-msg-row 规则');
+  assert.equal(/content-visibility\s*:\s*auto/i.test(msgRowRule), false, '.fx-msg-row 禁止启用 content-visibility: auto 以免破坏滚底高度计算');
+
+  const { doc, win, jq, El } = createRegressionDom();
+  Object.assign(globalThis, { window: win, document: doc, $: jq });
+  const panel = new El('div', { id: 'fx-main-panel' }, doc.body);
+  const chatView = new El('div', { id: 'fx-view-chat', class: 'fx-view active' }, panel);
+  const mk = (tag, id, p = chatView) => new El(tag, { id }, p);
+  const areaEl = mk('div', 'fx-chat-area');
+  const scrollBtnEl = mk('div', 'fx-scroll-bottom-btn');
+  ['fx-batch-bar', 'fx-batch-count', 'fx-batch-selectall', 'fx-batch-delete', 'fx-batch-cancel',
+    'fx-reply-bar', 'fx-reply-bar-text', 'fx-reply-bar-close', 'fx-attach-bar', 'fx-emoji-panel', 'fx-mention-panel', 'fx-input-mirror',
+    'fx-newline-btn', 'fx-send-btn', 'fx-send-icon', 'fx-quiet-badge', 'fx-plus-drawer', 'fx-plus-toggle', 'fx-plus-photo-btn', 'fx-plus-loc-btn', 'fx-plus-pay-btn',
+  ].forEach((id) => mk('div', id));
+  mk('textarea', 'fx-input');
+
+  areaEl.clientHeight = 300;
+  areaEl.scrollHeight = 520;
+  areaEl.scrollTop = 0;
+
+  const totalMsgs = (uiState.pageSize || 30) + 10;
+  env.chatVars.feixun_logs['秧秧'] = Array.from({ length: totalMsgs }, (_, idx) => ({
+    msgId: `m-${idx + 1}`,
+    isUser: idx % 2 === 0,
+    senderName: idx % 2 === 0 ? '漂泊者' : '秧秧',
+    content: `测试消息 ${idx + 1}`,
+    gameTime: '新历624年 3月12日 周三 12:00',
+    type: 'text',
+  }));
+
+  const store = new DisposableStore();
+  chatViewUi.bindChatViewEvents(store);
+  try {
+    await chatViewUi.openChat('秧秧');
+    assert.equal(areaEl.scrollTop, 520, 'openChat 同步阶段应滚至当前底部');
+    assert.equal(scrollBtnEl.classList.contains('is-show'), false);
+
+    // 模拟开场过渡/异步内容撑高容器，且中间态意外落在顶部阈值内
+    areaEl.scrollHeight = 980;
+    areaEl.scrollTop = 12;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(areaEl.scrollTop, 980, '稳态贴底窗口内撑高后应自动补齐贴底');
+    assert.equal(uiState.loadedCount['秧秧'], uiState.pageSize, '刚进入会话时的中间滚动态不应误触历史记录分页');
+    assert.equal(scrollBtnEl.classList.contains('is-show'), false);
+
+    // 再次进入会话后用户主动上滚（wheel deltaY < 0），贴底锁与图片 load 补滚应立即让位
+    areaEl.scrollHeight = 1200;
+    await chatViewUi.openChat('秧秧');
+    assert.equal(areaEl.scrollTop, 1200);
+    areaEl.scrollTop = 320;
+    areaEl.dispatchEvent({ type: 'wheel', deltaY: -120 });
+    for (const h of [...areaEl._l]) {
+      if (h.t === 'load' && h.cap) h.fn.call(areaEl, { type: 'load', target: areaEl });
+    }
+    await new Promise((r) => setTimeout(r, 95));
+    assert.equal(areaEl.scrollTop, 320, '用户主动上滚后不应被后续定时器或图片 load 拉回底部');
+  } finally {
+    store.dispose();
   }
 });

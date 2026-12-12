@@ -251,6 +251,13 @@ export function bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, onNe
   disposables.add(cancelRaf);
   const flushScroll = () => {
     rafId = 0; cancelFn = null;
+    if (scrollPagState.suppressUntil && Date.now() < scrollPagState.suppressUntil) {
+      if (areaEl.scrollHeight > areaEl.clientHeight) areaEl.scrollTop = areaEl.scrollHeight;
+      onBottomState(true);
+      if (scrollBtnEl) scrollBtnEl.classList.remove('is-show');
+      else p$('#fx-scroll-bottom-btn').removeClass('is-show');
+      return;
+    }
     if (areaEl.scrollTop < 50 && scrollPagState.startIdx > 0 && !scrollPagState.loading && scrollPagState.charKey) {
       scrollPagState.loading = true;
       const targetChar = scrollPagState.charKey;
