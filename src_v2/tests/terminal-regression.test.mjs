@@ -346,6 +346,12 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
   areaEl.scrollHeight = 520;
   areaEl.scrollTop = 0;
 
+  let onAreaResize, observerDisconnected = false;
+  win.ResizeObserver = class {
+    constructor(callback) { onAreaResize = callback; }
+    observe(target) { assert.equal(target, areaEl); }
+    disconnect() { observerDisconnected = true; }
+  };
   const totalMsgs = (uiState.pageSize || 30) + 10;
   env.chatVars.feixun_logs['秧秧'] = Array.from({ length: totalMsgs }, (_, idx) => ({
     msgId: `m-${idx + 1}`,
@@ -434,6 +440,35 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
       assert.equal(areaEl.scrollTop, areaEl.scrollHeight, `${key} 在底部不应关闭图片跟随`);
     }
 
+    // 键盘挤小聊天区时，先发生的 scroll 不能丢掉点输入框前的底部状态。
+    await chatViewUi.openChat('秧秧');
+    await new Promise((r) => setTimeout(r, 250));
+    const composer = doc.getElementById('fx-input');
+    areaEl.dispatchEvent({ type: 'touchmove' });
+    areaEl.scrollTop = areaEl.scrollHeight - areaEl.clientHeight - 80;
+    composer.dispatchEvent({ type: 'touchstart' });
+    composer.focus(); composer.dispatchEvent({ type: 'focus' });
+    areaEl.scrollTop = areaEl.scrollHeight - areaEl.clientHeight;
+    areaEl.clientHeight = 120;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 30));
+    onAreaResize();
+    assert.equal(areaEl.scrollTop, areaEl.scrollHeight, '键盘缩小区域后仍应跟随底部');
+    areaEl.scrollTop = areaEl.scrollHeight - 120; areaEl.clientHeight = 90;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 30));
+    onAreaResize();
+    assert.equal(areaEl.scrollTop, areaEl.scrollHeight, '键盘连续动画应继续贴底');
+    areaEl.dispatchEvent({ type: 'touchmove' }); areaEl.scrollTop = 200;
+    onAreaResize();
+    await new Promise((r) => setTimeout(r, 350));
+    assert.equal(areaEl.scrollTop, 200, '键盘展开期间主动上翻应立即取消跟随');
+    composer.dispatchEvent({ type: 'blur' }); composer.dispatchEvent({ type: 'touchstart' });
+    composer.dispatchEvent({ type: 'focus' }); onAreaResize();
+    await new Promise((r) => setTimeout(r, 350));
+    assert.equal(areaEl.scrollTop, 200, '查看历史时点输入框不应跳到底部');
+    areaEl.clientHeight = 300;
+
     // 主动翻到顶部仍能分页，开场贴底限制不能吞掉此次滚动。
     await chatViewUi.openChat('秧秧');
     areaEl.dispatchEvent({ type: 'pointerdown', clientX: 350, pointerType: 'mouse' });
@@ -454,6 +489,7 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
 
     await chatViewUi.openChat('秧秧');
     store.dispose();
+    assert.ok(observerDisconnected, '销毁界面应解除聊天区域尺寸监听');
     areaEl.scrollTop = 200;
     await new Promise((r) => setTimeout(r, 250));
     assert.equal(areaEl.scrollTop, 200, '销毁界面后不得残留贴底定时器');

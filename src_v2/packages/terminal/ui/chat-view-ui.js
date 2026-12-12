@@ -106,7 +106,7 @@ function syncTypingRowInArea($area, charKey, animateLast) {
 }
 
 const hydrateNodesPhotos = (p$, nodes) => { if (p$ && nodes?.length) hydrateChatPhotos(p$(nodes)); };
-const snapshotNearBottom = (doc) => { const a = doc?.getElementById('fx-chat-area'); if (a) fxWasNearBottom = !userScrollOverride && a.scrollHeight - a.scrollTop - a.clientHeight <= 100; };
+const snapshotNearBottom = (doc) => { const a = doc?.getElementById('fx-chat-area'); if (a) { fxWasNearBottom = a.scrollHeight - a.scrollTop - a.clientHeight <= 100; if (fxWasNearBottom) userScrollOverride = false; } };
 
 export function fxSyncTypingBubbleUI(charKey, animateLast = true) {
   if (uiState.currentChatChar !== charKey) return;
@@ -267,6 +267,7 @@ export function bindChatViewEvents(disposables) {
   const $area = p$('#fx-chat-area'), areaEl = $area[0];
   const focusTimers = new Set();
   let resizeTimer = null;
+  let followInputResize = false;
   disposables.add(registerRuntimeResettable('terminal:chat-scroll-pin', clearPinBottomSchedule, { scope: 'chat_changed' }));
 
   disposables.add(() => {
@@ -280,6 +281,7 @@ export function bindChatViewEvents(disposables) {
 
   if (areaEl) {
     const stopFollowingBottom = () => {
+      followInputResize = false;
       userScrollOverride = true;
       fxWasNearBottom = false;
       clearPinBottomSchedule();
@@ -317,7 +319,7 @@ export function bindChatViewEvents(disposables) {
     }, (nearBottom) => {
       // 主动翻阅后，接近底部不等于同意补滚；回到实际底部才恢复跟随。
       if (userScrollOverride && areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight <= 2) userScrollOverride = false;
-      fxWasNearBottom = nearBottom && !userScrollOverride;
+      fxWasNearBottom = (nearBottom || (followInputResize && doc.activeElement === inputEl)) && !userScrollOverride;
     });
     render.bindChatAreaClicks(areaEl, p$, disposables, {
       onAction: (act, ck, mid) => {
@@ -353,9 +355,12 @@ export function bindChatViewEvents(disposables) {
 
   const inputEl = doc.getElementById('fx-input');
   if (inputEl) {
-    disposables.listen(inputEl, 'touchstart', () => snapshotNearBottom(doc), { passive: true });
-    disposables.listen(inputEl, 'mousedown', () => snapshotNearBottom(doc));
+    const snapshotInputScroll = () => { snapshotNearBottom(doc); followInputResize = fxWasNearBottom; };
+    disposables.listen(inputEl, 'touchstart', snapshotInputScroll, { passive: true });
+    disposables.listen(inputEl, 'mousedown', snapshotInputScroll);
     disposables.listen(inputEl, 'focus', () => {
+      followInputResize = followInputResize || fxWasNearBottom;
+      if (followInputResize) fxWasNearBottom = true;
       closePlusDrawer();
       if (!fxWasNearBottom || uiState.batchMode) return;
       doForceScroll();
@@ -364,6 +369,7 @@ export function bindChatViewEvents(disposables) {
         focusTimers.add(tid);
       });
     });
+    disposables.listen(inputEl, 'blur', () => { followInputResize = false; });
     disposables.listen(inputEl, 'input', () => {
       inputEl.style.height = 'auto';
       const sh = inputEl.scrollHeight;
@@ -401,4 +407,9 @@ export function bindChatViewEvents(disposables) {
   };
   if (hw?.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleViewportResize);
   if (hw) disposables.listen(hw, 'resize', handleViewportResize);
+  if (areaEl && typeof hw?.ResizeObserver === 'function') {
+    const observer = new hw.ResizeObserver(handleViewportResize);
+    observer.observe(areaEl);
+    disposables.add(() => observer.disconnect());
+  }
 }
