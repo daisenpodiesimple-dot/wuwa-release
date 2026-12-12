@@ -45,7 +45,7 @@
 
 | 子域 | 索引文档 | 文件数 | 总行数 | 职责范围 |
 |---|---|---:|---:|---|
-| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 49 | 12541L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
+| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 49 | 12598L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
 | `forum` | [./index/forum.md](./index/forum.md) | 18 | 4876L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
 | `moments` | [./index/moments.md](./index/moments.md) | 12 | 3610L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
@@ -67,7 +67,7 @@
 - `ui/styles/moments.css` (265L, 18.8 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
 - `ui/styles/radio-now-playing.css` (363L, 29.1 KB) `[DENSE]`
-- `ui/styles/shell-chat.css` (366L, 47.4 KB) `[DENSE]`
+- `ui/styles/shell-chat.css` (366L, 47.3 KB) `[DENSE]`
 
 ### 关联单测
 - `src_v2/tests/asset-cg-reliability.test.mjs` (108L)
@@ -97,7 +97,7 @@
 - `src_v2/tests/terminal-r3-social.test.mjs` (192L)
 - `src_v2/tests/terminal-radio-unification.test.mjs` (263L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
-- `src_v2/tests/terminal-regression.test.mjs` (325L)
+- `src_v2/tests/terminal-regression.test.mjs` (390L)
 - `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (304L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
 - `src_v2/tests/terminal-transfer-actions.test.mjs` (64L)

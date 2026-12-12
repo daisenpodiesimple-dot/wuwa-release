@@ -5,6 +5,7 @@
 
 import { getHostWin, getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { sharedQueue, uiState } from '../core/state.js';
+import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { getFeixunLogs, getUnreadCounts, saveUnreadCounts, getFxGlobalConfig, getFxUserProfile } from '../core/storage-config.js';
 import { fxResolveSignature, fxParseGameTime, getCurrentGameTime } from '../core/time-quote.js';
 import { fxEmojiImgLoadHandler, fxEmojiImgErrorHandler, fxEmojiManualRetry, fxGetFavoriteEmojis } from '../core/emoji-system.js';
@@ -34,9 +35,44 @@ import * as render from './chat-view-render.js';
 export { doForceScroll, triggerPokeShake, updateSendButtonIcon, fxRestoreDraftFromMessages };
 
 let fxWasNearBottom = true;
-const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null };
+const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null, suppressUntil: 0 };
 const activeTimeHideTimers = new Set();
+const pinBottomTimers = new Set();
+let pinBottomRaf = 0;
+let cancelPinBottomRaf = null;
 const renderedChat = { charKey: '', bm: false, startIdx: 0, msgIds: [], sigs: new Map(), lastDividerState: null };
+
+function clearPinBottomSchedule() {
+  scrollPagState.suppressUntil = 0;
+  if (pinBottomRaf) {
+    try { (cancelPinBottomRaf || clearTimeout)(pinBottomRaf); } catch { /* ignore */ }
+    pinBottomRaf = 0;
+    cancelPinBottomRaf = null;
+  }
+  for (const tid of pinBottomTimers) clearTimeout(tid);
+  pinBottomTimers.clear();
+}
+
+function schedulePinChatToBottom(charKey) {
+  clearPinBottomSchedule();
+  fxWasNearBottom = true;
+  scrollPagState.suppressUntil = Date.now() + 240;
+  doForceScroll();
+  const hw = getHostWin();
+  const raf = hw?.requestAnimationFrame || globalThis.requestAnimationFrame;
+  const runPin = () => {
+    if (uiState.currentChatChar !== charKey || uiState.batchMode || !fxWasNearBottom) return;
+    doForceScroll();
+  };
+  if (typeof raf === 'function') {
+    cancelPinBottomRaf = hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame;
+    pinBottomRaf = raf(() => { pinBottomRaf = 0; cancelPinBottomRaf = null; runPin(); });
+  }
+  [70, 220].forEach((ms) => {
+    const tid = setTimeout(() => { pinBottomTimers.delete(tid); runPin(); }, ms);
+    pinBottomTimers.add(tid);
+  });
+}
 
 function resetRenderedChat() {
   renderedChat.charKey = ''; renderedChat.bm = false; renderedChat.startIdx = 0;
@@ -93,7 +129,9 @@ export async function openChat(charKey) {
   p$('#fx-emoji-panel').empty().hide();
   closePlusDrawer(); clearPendingAttachment(); fxClearPendingReply(); resetComposerTokens(); resetMentionState();
   p$('#fx-input').val('').css('height', 'auto');
-  updateChatRelBarUI(charKey); updateSendButtonIcon(); renderChatMessages(charKey, false);
+  fxWasNearBottom = true;
+  updateChatRelBarUI(charKey); updateSendButtonIcon(); renderChatMessages(charKey, false, 1, true);
+  schedulePinChatToBottom(charKey);
   if (isGroup) advancePendingRedPackets(charKey).catch(() => {});
 }
 
@@ -227,8 +265,10 @@ export function bindChatViewEvents(disposables) {
   const $area = p$('#fx-chat-area'), areaEl = $area[0];
   const focusTimers = new Set();
   let resizeTimer = null;
+  registerRuntimeResettable('terminal:chat-scroll-pin', clearPinBottomSchedule, { scope: 'chat_changed' });
 
   disposables.add(() => {
+    clearPinBottomSchedule();
     for (const tid of focusTimers) clearTimeout(tid);
     focusTimers.clear();
     if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = null; }
@@ -237,6 +277,16 @@ export function bindChatViewEvents(disposables) {
   });
 
   if (areaEl) {
+    disposables.listen(areaEl, 'wheel', (ev) => {
+      if (ev.deltaY < 0) {
+        if (areaEl.scrollHeight > areaEl.clientHeight) fxWasNearBottom = false;
+        clearPinBottomSchedule();
+      }
+    }, { passive: true });
+    disposables.listen(areaEl, 'touchmove', () => clearPinBottomSchedule(), { passive: true });
+    disposables.listen(areaEl, 'load', () => {
+      if (fxWasNearBottom && !uiState.batchMode && uiState.currentChatChar) doForceScroll();
+    }, true);
     bindImageRetryHandler(areaEl, { selector: 'img.feixun-emoji', onRetry: (img) => fxEmojiManualRetry(img), disposables });
     render.bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimers);
     render.bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, (targetChar) => {

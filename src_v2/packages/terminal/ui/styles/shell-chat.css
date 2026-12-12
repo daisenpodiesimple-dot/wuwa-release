@@ -139,7 +139,7 @@
 .fx-ball-notify.is-redpacket .fx-bn-close:hover { background: rgba(0, 0, 0, 0.34); color: #fff; }
 
 #fx-chat-area { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; contain: layout style; padding: 14px 15px 22px; display: flex; flex-direction: column; gap: 18px; }
-.fx-msg-row { display: flex; width: 100%; gap: 10px; opacity: 1; position: relative; content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.fx-msg-row { display: flex; width: 100%; gap: 10px; opacity: 1; position: relative; }
 .fx-msg-row:hover, .fx-msg-row.fx-time-revealed { z-index: 8; }
 .fx-msg-row.mine { flex-direction: row-reverse; }
 .fx-msg-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; cursor: pointer; }
