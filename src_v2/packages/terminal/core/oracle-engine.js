@@ -161,11 +161,13 @@ async function buildOracleRequestSpec(task, { mode, userText, cfg, statData, int
   const refPrefix = refParts.join('\n\n');
 
   const isDiagnose = mode === 'diagnose';
+  const statusBlock = isDiagnose ? await renderCurrentStatusVariableBlock(statData) : '';
+  if (isDiagnose && isTaskCancelled(task)) return null;
   const fallbackRules = isDiagnose ? await readFallbackMvuRulesIfDisabled(statData) : '';
   if (isDiagnose && isTaskCancelled(task)) return null;
 
   const userInput = isDiagnose
-    ? `${refPrefix}\n\n=== 最新一楼的更新区块（供对照，以当前状态为准）===\n${extractLatestUpdateBlock() || '（最新一条 AI 回复中未找到 <UpdateVariable> 区块）'}\n\n【本次核查要求】\n${userText || '请逐项核对当前变量状态、最新更新区块与最近剧情，找出确凿的错漏并给出最小化的纠正补丁；若无问题请直接说明并输出 []。'}`
+    ? `${refPrefix}\n\n${statusBlock}\n\n=== 最新一楼的更新区块（供对照，以当前状态为准）===\n${extractLatestUpdateBlock() || '（最新一条 AI 回复中未找到 <UpdateVariable> 区块）'}\n\n【本次核查要求】\n${userText || '请按前文 <cot> 完成本轮变量核查，并按变量诊断格式交付结果。'}`
     : `${refPrefix}\n\n【用户提问】\n${userText || '请帮我分析一下当前剧情和状态。'}`;
 
   return {
