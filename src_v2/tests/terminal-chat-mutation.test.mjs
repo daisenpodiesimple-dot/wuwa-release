@@ -535,3 +535,14 @@ test('群聊静音发送后再发单条消息时，立即消耗 quietPending 并
   assert.equal(enqueued.length, 1);
   assert.deepEqual([...enqueued[0].payload.batchIds], ['gid_1', 'gid_2'], '静默消息与新消息应合并进入同一批次');
 });
+
+test('chat-appearance.css 生成禁用态不会把默认隐藏的 .fx-poke-delete 强行显出', () => {
+  const css = fs.readFileSync(new URL('../packages/terminal/ui/styles/chat-appearance.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(
+    css,
+    /#fx-main-panel\s+\[aria-disabled="true"\]\s*\{/,
+    '通用 aria-disabled 规则不得直接覆盖未悬浮的 .fx-poke-delete opacity:0'
+  );
+  assert.match(css, /#fx-main-panel\s+\[aria-disabled="true"\]:not\(\.fx-poke-delete\)\s*\{[^}]*opacity:\s*0\.4/);
+  assert.match(css, /#fx-main-panel\s+\.fx-msg-poke-wrapper:hover\s+\.fx-poke-delete\[aria-disabled="true"\]\s*\{[^}]*opacity:\s*0\.4/);
+});

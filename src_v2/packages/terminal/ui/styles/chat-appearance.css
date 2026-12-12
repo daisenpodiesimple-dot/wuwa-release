@@ -341,4 +341,6 @@
 }
 
 #fx-main-panel .fx-system-notice { display: inline-block; min-width: 0; max-width: calc(100% - 32px); overflow-wrap: anywhere; text-align: center; }
-#fx-main-panel [aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+#fx-main-panel [aria-disabled="true"]:not(.fx-poke-delete) { opacity: 0.4; cursor: not-allowed; }
+#fx-main-panel .fx-poke-delete[aria-disabled="true"] { cursor: not-allowed; }
+#fx-main-panel .fx-msg-poke-wrapper:hover .fx-poke-delete[aria-disabled="true"] { opacity: 0.4; }
