@@ -12,7 +12,7 @@ import { getCurrentGameTime, fxResolveAiExtractedTime, getDisplayName, fxParseAi
 import { extractMentions } from './group-assets-bridge.js';
 import { requestAi, stripThinkTags } from './services/ai-client.js';
 import { registerTaskHandler } from './services/task-runner.js';
-import { buildFeixunChatConfig, buildFeixunUserIdentityBlock, buildFeixunContext, getAntiMechPrompt } from './ai-generate.js';
+import { buildFeixunChatConfig, buildFeixunUserIdentityBlock, buildFeixunContext, resolveFeixunContextLogs, getAntiMechPrompt } from './ai-generate.js';
 import { buildFeixunRelationContext, shouldEnableRelSyncForChar, extractAndStripRelTag, applyFeixunRelationDelta } from './relation-sync.js';
 import { enqueueTask } from './task-queue.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
@@ -60,13 +60,13 @@ export function parseAiSmsItems(aiResponse, aiVisibleLogs = []) {
   return messagesToPop;
 }
 
-function resolveVisibleLogs(charKey, batchIds) {
-  const cfg = getFxGlobalConfig();
+function resolveVisibleLogs(charKey, batchIds, promptLogs) {
   const curAll = getFeixunLogs()[charKey] || [];
-  const batchSet = new Set(batchIds || []);
-  return batchSet.size > 0
-    ? curAll.filter((m) => !batchSet.has(m.globalMsgId)).slice(-cfg.retain_raw_count).concat(curAll.filter((m) => batchSet.has(m.globalMsgId)))
-    : curAll.slice(-cfg.retain_raw_count);
+  if (Array.isArray(promptLogs) && promptLogs.length > 0) {
+    const liveByGid = new Map(curAll.filter((m) => m?.globalMsgId).map((m) => [m.globalMsgId, m]));
+    return promptLogs.map((m) => (m?.globalMsgId ? liveByGid.get(m.globalMsgId) : m)).filter(Boolean);
+  }
+  return resolveFeixunContextLogs(curAll, batchIds);
 }
 
 const hasRemainingProse = (text) => Boolean(
@@ -128,7 +128,9 @@ export async function processPrivateTask(task) {
   uiHooks.syncTypingBubbleUI(charKey, true);
 
   const identityText = buildFeixunUserIdentityBlock(userName);
-  const historyText = buildFeixunContext(charKey, getFeixunLogs()[charKey] || [], batchIds);
+  const preLogs = getFeixunLogs()[charKey] || [];
+  const promptVisibleLogs = resolveFeixunContextLogs(preLogs, batchIds);
+  const historyText = buildFeixunContext(charKey, preLogs, batchIds);
   const enableRel = shouldEnableRelSyncForChar(charKey);
   const affinityText = buildFeixunRelationContext(charKey, displayName, userName);
   const relTailHint = enableRel
@@ -161,7 +163,7 @@ ${FX_MEDIA_RULE_TEXT}
 5. 字数限制：日常消息单条控制在10字左右，可根据当下语境及上下文中对方和其他人的消息长度适当加长，最长不超过50字。
 ${buildMsgCountLimit(msgCount, 6)}
 7. 如果你当前状态无法回复消息（比如死亡、身处异世界或者单纯很忙），仅输出一条 <sms>[自动回复] {自动回复内容}</sms>：前文已有该角色的自动回复时必须原句照抄，没有才自己编写。
-8. 【引用回复（可选）】：仅当需要精准回应较早某条可见消息时，可在 <sms> 开头加 [引用:#编号] （例如 <sms>[引用:#5] 原来是这样</sms>），只能引用【近期通讯记录】中看得到的编号；普通顺承回复无需引用。
+8. 【引用回复（可选）】：仅当需要精准回应较早某条可见消息时，可在 <sms> 开头加 [引用:编号]（例如 <sms>[引用:No.005] 原来是这样</sms>），只能引用【近期通讯记录】中看得到的编号；普通顺承回复无需引用。
 9. 【主动转账（可选，极低频）】：仅当语境极自然地需要由${displayName}转钱给对方（如还钱、报销、垫付或约定打款）时，才可在正文末尾附加一行 <tx_send amount="整数金额" note="简短说明"/>，平常禁止滥发。
 
 【时间流逝】
@@ -180,7 +182,7 @@ ${buildMsgCountLimit(msgCount, 6)}
     aiResponse = relExtracted.cleaned;
 
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);
-    const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds);
+    const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds, promptVisibleLogs);
     const messagesToPop = pendingTransfers.length > 0 && !hasRemainingProse(aiResponse) ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     const isAutoReply = messagesToPop.length === 1 && /^\s*\[自动回复\]/.test(String(messagesToPop[0]?.content || ''));
     const relResult = enableRel && !isAutoReply && relExtracted.rawDelta
@@ -210,7 +212,9 @@ export async function processGroupTask(task) {
   uiHooks.updateGlobalBannerUI();
   uiHooks.syncTypingBubbleUI(charKey, true);
 
-  const historyText = buildFeixunContext(charKey, getFeixunLogs()[charKey] || [], batchIds);
+  const preLogs = getFeixunLogs()[charKey] || [];
+  const promptVisibleLogs = resolveFeixunContextLogs(preLogs, batchIds);
+  const historyText = buildFeixunContext(charKey, preLogs, batchIds);
   const userName = getPlayerName();
   const identityText = buildFeixunUserIdentityBlock(userName);
   const directiveBlock = directiveIntent ? `\n【本次群聊发言事由】\n${directiveIntent}\n请围绕上述事由在群内自然发起或接续话题，如有需要可 @ 其他群成员或 @${userName}。\n` : '';
@@ -241,7 +245,7 @@ ${FX_MEDIA_RULE_TEXT}
 7. 角色不可全知，涉及角色认知部分，要遵守<perspective_limited>内的要求。
 ${buildMsgCountLimit(msgCount, 8)}
 9. 【状态判定】：如果你当前状态无法回复（比如死亡、身处异世界，或者单纯很忙），只输出 <fx_skip></fx_skip>，不输出任何 <sms> 或其它内容。
-10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:#编号]（例如 <sms>[引用:#8] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
+10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:编号]（例如 <sms>[引用:No.008] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
 11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数(不超过本群总人数)" note="祝福语"/>，平常禁止每轮乱发。若上下文中最近有群红包，请结合领取金额、手气以及是否有群友因无法使用飞讯而留出未领空额自然互动。
 
 【时间流逝】
@@ -266,7 +270,7 @@ ${buildMsgCountLimit(msgCount, 8)}
     }
 
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);
-    const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds);
+    const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds, promptVisibleLogs);
     const messagesToPop = pendingRedPackets.length > 0 && !hasRemainingProse(aiResponse) ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
 
     await appendAiChatEntries({ task, charKey, senderName: currentSpeaker, msgGameTime, items: messagesToPop });

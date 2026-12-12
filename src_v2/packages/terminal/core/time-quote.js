@@ -189,17 +189,32 @@ export function fxFormatQuoteForPrompt(replyTo) {
   return ` (回复 ${idTag}${who}「${fxWashEmojiTags(replyTo.content)}」)`;
 }
 
+function normalizeQuoteMsgNum(raw) {
+  const s = String(raw || '').trim().replace(/^#/, '').replace(/^no\.?\s*/i, '');
+  return /^\d+$/.test(s) ? String(parseInt(s, 10)) : '';
+}
+
 export function fxParseAiQuotePrefix(rawText, visibleLogs) {
   const text = String(rawText || '').trim();
   const m = text.match(/^\[引用[：:]\s*#?([^\]]+)\]\s*/);
   if (!m) return { content: text, replyTo: null };
   const idClean = m[1].trim().replace(/^#/, '');
+  const idLower = idClean.toLowerCase();
+  const idNum = normalizeQuoteMsgNum(idClean);
   const stripped = text.slice(m[0].length).trim() || text;
-  const target = (visibleLogs || []).find((item) => {
-    if (!item || item.type === 'poke') return false;
+  const list = (visibleLogs || []).filter((item) => item && item.type !== 'poke');
+  let target = list.find((item) => {
     const itemId = String(item.msgId || '').trim().replace(/^#/, '');
-    return itemId && itemId === idClean;
+    return itemId && itemId.toLowerCase() === idLower;
   });
+  if (!target && idNum) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (normalizeQuoteMsgNum(list[i].msgId) === idNum) {
+        target = list[i];
+        break;
+      }
+    }
+  }
   if (!target) return { content: stripped, replyTo: null };
   return {
     content: stripped,

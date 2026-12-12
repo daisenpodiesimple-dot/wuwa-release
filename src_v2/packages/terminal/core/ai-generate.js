@@ -284,8 +284,19 @@ export async function safeGenerate(
   return res.cancelled ? '' : res.rawText;
 }
 
+export function resolveFeixunContextLogs(logs, batchIds) {
+  const retainCount = getFxGlobalConfig().retain_raw_count;
+  const batchSet = new Set(batchIds || []);
+  const visibleLogs = (logs || []).filter((m) => m && m.type !== 'proactive_error' && !isRedPacketClaimNotice(m));
+  return batchSet.size > 0
+    ? visibleLogs
+        .filter((m) => !batchSet.has(m.globalMsgId))
+        .slice(-retainCount)
+        .concat(visibleLogs.filter((m) => batchSet.has(m.globalMsgId)))
+    : visibleLogs.slice(-retainCount);
+}
+
 export function buildFeixunContext(charKey, logs, batchIds) {
-  const cfg = getFxGlobalConfig();
   const summaries = getFxSummaries()[charKey] || [];
   let contextStr = '';
 
@@ -297,16 +308,7 @@ export function buildFeixunContext(charKey, logs, batchIds) {
     contextStr += '\n';
   }
 
-  const retainCount = cfg.retain_raw_count;
-  const batchSet = new Set(batchIds || []);
-  const visibleLogs = (logs || []).filter((m) => m && m.type !== 'proactive_error' && !isRedPacketClaimNotice(m));
-  const recentLogs =
-    batchSet.size > 0
-      ? visibleLogs
-          .filter((m) => !batchSet.has(m.globalMsgId))
-          .slice(-retainCount)
-          .concat(visibleLogs.filter((m) => batchSet.has(m.globalMsgId)))
-      : visibleLogs.slice(-retainCount);
+  const recentLogs = resolveFeixunContextLogs(logs, batchIds);
 
   if (recentLogs.length > 0) {
     contextStr += '【近期通讯记录】\n';

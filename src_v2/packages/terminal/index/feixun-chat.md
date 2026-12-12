@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `core/availability-store.js` (336L) | 飞讯角色「当日无法发送… | `clearCharUnavailable:110, emitLocalAutoReply:147` (+11) | — |
 | `core/chat-mutation-guard.js` (117L) | 同会话回复与消息/支付… | `CHAT_BUSY_MESSAGE:9, CHAT_SEND_BLOCKED_MESSAGE:10` (+10) | — |
-| `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
+| `core/chat-reply-runner.js` (325L) | 飞讯私聊与群聊接续任务… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
 | `core/contact-ops.js` (277L) | 飞讯联系人/群聊公共操… | `deleteCustomContact:178, dissolveGroupChat:121` (+6) | — |
 | `core/contact-unlock.js` (265L) | 飞讯联系人统一解锁判定… | `getLogsSnapshot:262, inferRegionTagFromPlace:44` (+2) | sh:companion |
 | `core/emoji-loader.js` (296L) | 表情包多 CDN 镜像… | `disposeEmojiLoader:269, fxBuildEmojiMirrorUrls:20` (+8) | sh:github-assets(+1) |

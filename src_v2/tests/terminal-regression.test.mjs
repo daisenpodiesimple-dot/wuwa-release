@@ -498,10 +498,11 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
   }
 });
 
-test('飞讯分页防连环加载与被隐藏消息小眼睛防裁切可见性回归', async () => {
+test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见性回归', async () => {
   const shellCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
-  assert.match(shellCss, /#fx-main-panel\s+\.fx-msg-hidden-tag\s*\{[^}]*color:\s*currentColor;/, '隐藏小眼睛应继承发送人文字色避免壁纸/暗色模式发灰不可见');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯小眼睛默认必须隐藏，仅悬浮消息时显示');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-row:hover\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag/, '悬浮消息行时应显现独立的小眼睛');
 
   const { buildChatMsgRowHtml } = await import('../packages/terminal/ui/chat-view-render.js');
   const html = buildChatMsgRowHtml({
@@ -521,8 +522,8 @@ test('飞讯分页防连环加载与被隐藏消息小眼睛防裁切可见性�
   });
   assert.match(
     html,
-    /<span>秧秧<i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><\/span>/,
-    '隐藏小眼睛应位于不收缩的发送人名称标签内，避免被 .fx-msg-time 的 overflow:hidden 裁切'
+    /<span>秧秧<\/span><div class="fx-msg-actions">[\s\S]*?<\/div><i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><span class="fx-msg-time/,
+    '隐藏小眼睛应独立置于操作区与时间之间，既不混入发送人名称，也不被 .fx-msg-time 裁切'
   );
   assert.doesNotMatch(
     html,
@@ -568,4 +569,33 @@ test('飞讯分页防连环加载与被隐藏消息小眼睛防裁切可见性�
   } finally {
     store.dispose();
   }
+});
+
+test('AI 引用前缀兼容 #83 / No.083 / 083 等多种编号格式，且上下文窗口排除红包领取提示', async () => {
+  const { fxParseAiQuotePrefix } = await import('../packages/terminal/core/time-quote.js');
+  const { resolveFeixunContextLogs } = await import('../packages/terminal/core/ai-generate.js');
+  const logs = [
+    { msgId: 'No.082', globalMsgId: 'g-82', isUser: true, senderName: '钟楚天', content: '上一条', type: 'text' },
+    { msgId: 'No.083', globalMsgId: 'g-83', isUser: false, senderName: '钟楚天', content: '好啦，那打算什么时候开始我们的团建活动呢？', type: 'text' },
+    { msgId: 'No.084', globalMsgId: 'g-84', isUser: false, senderName: '千咲', content: '我今天下午刚好没有工学部的值班', type: 'text' },
+  ];
+  for (const prefix of ['[引用:#83]', '[引用:#083]', '[引用:No.083]', '[引用:#No.083]', '[引用：83]', '[引用:no.83]']) {
+    const res = fxParseAiQuotePrefix(`${prefix} @钟楚天 现在就去集合呀？`, logs);
+    assert.equal(res.content, '@钟楚天 现在就去集合呀？', `${prefix} 应正确剥离引用前缀`);
+    assert.ok(res.replyTo, `${prefix} 应命中 No.083`);
+    assert.equal(res.replyTo.msgId, 'No.083');
+    assert.equal(res.replyTo.senderName, '钟楚天');
+  }
+  const chatRunnerSrc = fs.readFileSync(path.join(TERMINAL_DIR, 'core/chat-reply-runner.js'), 'utf8');
+  assert.match(chatRunnerSrc, /\[引用:No\.005\]/, '私聊引用提示词示例应与 No.XXX 编号一致');
+  assert.match(chatRunnerSrc, /\[引用:No\.008\]/, '群聊引用提示词示例应与 No.XXX 编号一致');
+
+  env.globalVars.fx_global_config = { retain_raw_count: 3 };
+  const mixed = [
+    ...logs,
+    { msgId: 'No.085', globalMsgId: 'g-85', type: 'poke', content: '琳奈 领取了 西格莉卡 的红包' },
+    { msgId: 'No.086', globalMsgId: 'g-86', type: 'poke', content: '爱弥斯 领取了 西格莉卡 的红包' },
+  ];
+  const visible = resolveFeixunContextLogs(mixed, []);
+  assert.deepEqual(visible.map((m) => m.msgId), ['No.082', 'No.083', 'No.084'], '红包领取提示不得把可见消息挤出上下文引用窗口');
 });
