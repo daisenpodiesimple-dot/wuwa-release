@@ -27,7 +27,7 @@
 | `core/task-runners.js` (140L) | 飞讯任务处理器兼容门面… | `FX_MEDIA_RULE_TEXT:26, enqueueTask:26` (+8) | — |
 | `core/worldbook-sync.js` (354L) | 终端世界书统一同步引擎… | `checkAndCleanDirtyWorldbook:303, dispatchFeixunSync:337` (+9) | — |
 | `data/ai-prompts-data.js` (308L) `[DATA]` | 飞讯业务问题、输出格式… | `FEIXUN_COT_BODY:32, FEIXUN_COT_REL_STEP:20` (+11) | — |
-| `data/konata-prompts-data.js` (27L) | 泉此方最小身份、B1 … | `KONATA_ACCEPT_PROMPT:5, KONATA_B1_ASSISTANT_PROMPT:9` (+10) | — |
+| `data/konata-prompts-data.js` (29L) | 泉此方最小身份、B1 … | `KONATA_ACCEPT_PROMPT:5, KONATA_B1_ASSISTANT_PROMPT:9` (+11) | — |
 | `data/prompt-shield-dict.js` (89L) | 终端加强破限静态词表：… | `SANITIZER_ZERO_WIDTH_CHAR:6, SENSITIVE_WORDS:85` (+7) | — |
 | `index.js` (370L) | 「终端」（飞讯 v3.… | `registerHostEvent:130, waitMvuReadyOptional:143` (+2) | sh:host(+3)·ev:MVU_UPDATED |
 | `ui/ball-notify-bubble.js` (274L) | 终端悬浮球侧边气泡通知… | `dismissBallNotify:101, dismissRedPacketToast:271` (+4) | sh:dom |

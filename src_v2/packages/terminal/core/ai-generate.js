@@ -10,7 +10,7 @@ import {
 } from '../data/ai-prompts-data.js';
 import {
   KONATA_IDENTITY_PROMPT, KONATA_ACCEPT_PROMPT, KONATA_B1_USER_PROMPT, KONATA_B1_ASSISTANT_PROMPT,
-  KONATA_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
+  KONATA_T5_PROMPT, KONATA_GFLASH_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
   KONATA_GLM_FORMAT,
 } from '../data/konata-prompts-data.js';
 
@@ -125,7 +125,7 @@ export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_T
   const messages = [
     ...b1,
     { role: 'system', content: withLength(KONATA_PLANNING_FORMAT) },
-    { role: 'user', content: KONATA_T5_PROMPT },
+    { role: 'user', content: mode === 'gflash' ? KONATA_GFLASH_T5_PROMPT : KONATA_T5_PROMPT },
   ];
   if (mode === 'gemini') {
     messages.push({ role: 'assistant', content: KONATA_PLANNING_PREFILL });

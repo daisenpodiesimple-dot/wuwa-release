@@ -42,7 +42,7 @@ test('四种模式的实际聊天请求只包含一组新身份与 B1，业务�
     const tail = gen.fxThinkingMessages();
     assert.deepEqual(tail.slice(0, 2).map((m) => m.role), ['user', 'assistant']);
     if (mode === 'gemini') assert.equal(ms.at(-1).content, prompts.KONATA_PLANNING_PREFILL);
-    if (mode === 'gflash') assert.equal(ms.at(-1).content, prompts.KONATA_T5_PROMPT);
+    if (mode === 'gflash') assert.equal(ms.at(-1).content, prompts.KONATA_GFLASH_T5_PROMPT);
     if (mode === 'glm' || mode === 'deepseek') {
       assert.doesNotMatch(JSON.stringify(tail), /konatan_planning/);
       assert.equal(ms.at(-1).content, prompts.KONATA_NATIVE_T5_PROMPT);
