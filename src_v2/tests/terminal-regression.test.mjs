@@ -501,9 +501,12 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
 test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见性回归', async () => {
   const shellCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
+  const appearCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/chat-appearance.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag,\s*[\r\n]+\s*#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯普通消息与系统消息小眼睛默认必须隐藏，仅悬浮时显示');
-  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-row:hover\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag/, '悬浮消息行时应显现独立的小眼睛');
-  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper:hover\s*>\s*\.fx-msg-hidden-tag/, '悬浮系统消息时应显现独立的小眼睛');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*position:\s*absolute;/, '系统消息小眼睛应绝对定位悬浮在右侧，不得把居中系统消息挤偏');
+  assert.match(shellCss, /\.fx-poke-delete\s*\{[^}]*position:\s*absolute;/, '系统消息删除按钮应绝对定位在右侧，保持系统消息严格居中');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper:hover\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0\.45;/, '小眼睛作为非按钮提示标识，悬浮时应保持半透明克制');
+  assert.doesNotMatch(appearCss, /\.fx-msg-hidden-tag/, '小眼睛不得套用壁纸胶囊按钮底框');
 
   const { buildChatMsgRowHtml } = await import('../packages/terminal/ui/chat-view-render.js');
   const html = buildChatMsgRowHtml({

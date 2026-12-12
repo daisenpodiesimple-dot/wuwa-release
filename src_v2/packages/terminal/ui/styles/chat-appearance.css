@@ -62,8 +62,6 @@
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
-#fx-main-panel .fx-has-wallpaper .fx-msg-sender > .fx-msg-hidden-tag,
-#fx-main-panel .fx-has-wallpaper .fx-msg-poke-wrapper > .fx-msg-hidden-tag,
 #fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
 #fx-main-panel .fx-has-wallpaper .fx-load-more,
 #fx-main-panel .fx-has-wallpaper .fx-system-notice {
@@ -80,11 +78,6 @@
 #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions {
   align-items: center;
   padding: 1px 7px;
-}
-#fx-main-panel .fx-has-wallpaper .fx-msg-sender > .fx-msg-hidden-tag,
-#fx-main-panel .fx-has-wallpaper .fx-msg-poke-wrapper > .fx-msg-hidden-tag {
-  line-height: 1.3;
-  padding: 2px 6px;
 }
 #fx-main-panel .fx-has-wallpaper .fx-load-more,
 #fx-main-panel .fx-has-wallpaper .fx-system-notice {
@@ -116,8 +109,6 @@
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
-#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > .fx-msg-hidden-tag,
-#fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-poke-wrapper > .fx-msg-hidden-tag,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more,
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-system-notice {
@@ -319,8 +310,6 @@
   #fx-main-panel .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
   #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
   #fx-main-panel .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
-  #fx-main-panel .fx-has-wallpaper .fx-msg-sender > .fx-msg-hidden-tag,
-  #fx-main-panel .fx-has-wallpaper .fx-msg-poke-wrapper > .fx-msg-hidden-tag,
   #fx-main-panel .fx-has-wallpaper .fx-time-divider-pill,
   #fx-main-panel .fx-has-wallpaper .fx-load-more,
   #fx-main-panel .fx-has-wallpaper .fx-system-notice,
@@ -339,8 +328,6 @@
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > span:not(.fx-msg-time):not(.fx-msg-actions),
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-time,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender .fx-msg-actions,
-  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-sender > .fx-msg-hidden-tag,
-  #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-msg-poke-wrapper > .fx-msg-hidden-tag,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-time-divider-pill,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-load-more,
   #fx-main-panel[data-theme="dark"] .fx-has-wallpaper .fx-system-notice,
@@ -356,7 +343,7 @@
   }
 }
 
-#fx-main-panel .fx-system-notice { display: inline-block; min-width: 0; max-width: calc(100% - 32px); overflow-wrap: anywhere; text-align: center; }
+#fx-main-panel .fx-system-notice { display: inline-block; min-width: 0; max-width: calc(100% - 76px); overflow-wrap: anywhere; text-align: center; }
 #fx-main-panel [aria-disabled="true"]:not(.fx-poke-delete) { opacity: 0.4; cursor: not-allowed; }
 #fx-main-panel .fx-poke-delete[aria-disabled="true"] { cursor: not-allowed; }
 #fx-main-panel .fx-msg-poke-wrapper:hover .fx-poke-delete[aria-disabled="true"] { opacity: 0.4; }
