@@ -47,8 +47,10 @@ const RADIO_DISCOVER_CELL_HTML =
 
 const RADIO_FEATURES_ENTRY_HTML =
   '<button type="button" class="fx-me-cell" id="fx-me-open-radio" data-lazy-placeholder="1">' +
-  '<span class="fx-me-ico is-rose" aria-hidden="true"><i class="fa-solid fa-headphones"></i></span>' +
-  '<span class="fx-me-label">先约电台</span>' +
+  '<span class="fx-me-ico is-rose" aria-hidden="true">' +
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>' +
+  '</span>' +
+  '<span class="fx-me-label">电台设置</span>' +
   '<svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>' +
   '</button>';
 

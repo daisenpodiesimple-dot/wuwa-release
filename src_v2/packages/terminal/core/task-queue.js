@@ -13,7 +13,12 @@ import {
   getTaskHandler, findDuplicateInFlightTask, resolveTaskStatusText, registerTaskRuntimeReset,
   shouldTaskYieldToMainChat, executeRegisteredTask, notifyTaskCompleteHandler, notifyQueueIdleHandlers,
 } from './services/task-runner.js';
-import { waitForChatMutation, trackChatTask } from './chat-mutation-guard.js';
+import {
+  waitForChatMutation,
+  trackChatTask,
+  isChatMutationInProgress,
+  getTaskChatKey,
+} from './chat-mutation-guard.js';
 import { ensureBuiltinTaskHandlers } from './task-runners.js';
 import {
   stopGroupTasks, stopSummaryTasks, stopAllQueueTasks, stopTaskById, stopTasksByType, generationStop,
@@ -70,7 +75,7 @@ async function waitWhileMainGenerating(currentTask) {
   while (sharedQueue.isMainGenerating && sharedQueue.isQueueRunning && !currentTask._cancelled && Date.now() - waitStart < 60000) {
     await new Promise((r) => setTimeout(r, 300));
   }
-  return sharedQueue.isQueueRunning;
+  return Boolean(sharedQueue.isQueueRunning && !currentTask?._cancelled);
 }
 
 async function finalizeChatTaskOutput(task, ownsProcessor) {
@@ -125,11 +130,25 @@ export async function startQueueProcessor() {
         uiHooks.updateGlobalBannerUI();
         continue;
       }
-      if (!(await waitForChatMutation(currentTask)) || !ownsProcessor()) break;
+      const mutKey = getTaskChatKey(currentTask);
+      if (isChatMutationInProgress(mutKey)) {
+        sharedQueue.currentTaskDesc = '等待当前操作完成...';
+        uiHooks.updateGlobalBannerUI();
+      }
+      const mutationReady = await waitForChatMutation(currentTask);
+      if (!ownsProcessor() || !sharedQueue.isQueueRunning) break;
+      if (!mutationReady || currentTask._cancelled) {
+        const idx = sharedQueue.generationQueue.indexOf(currentTask);
+        if (idx !== -1) sharedQueue.generationQueue.splice(idx, 1);
+        syncSharedQueueLength();
+        uiHooks.updateGlobalBannerUI();
+        continue;
+      }
       const releaseChatTask = trackChatTask(currentTask);
       try {
-        if (!(await waitWhileMainGenerating(currentTask)) || !ownsProcessor()) break;
-        if (currentTask._cancelled) {
+        const mainReady = await waitWhileMainGenerating(currentTask);
+        if (!ownsProcessor() || !sharedQueue.isQueueRunning) break;
+        if (!mainReady || currentTask._cancelled) {
           const idx = sharedQueue.generationQueue.indexOf(currentTask);
           if (idx !== -1) sharedQueue.generationQueue.splice(idx, 1);
           syncSharedQueueLength();

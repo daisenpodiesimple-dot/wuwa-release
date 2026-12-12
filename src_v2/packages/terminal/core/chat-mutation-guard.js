@@ -7,22 +7,46 @@ import { notify } from './host-env.js';
 import { registerRuntimeResettable } from './services/store-kit.js';
 
 export const CHAT_BUSY_MESSAGE = '当前聊天正在处理，请稍后操作。';
+export const CHAT_SEND_BLOCKED_MESSAGE = '正在完成撤回或删除同步，请稍候再发送。';
 const chatTypes = new Set(['private', 'group', 'proactive', 'poke', 'availability', 'redpacket_claim']);
 let processing = new Set();
 let mutations = new Map();
+let mutationWaiters = new Set();
 let resetRegistered = false;
+
+export function wakeChatMutationWaiters() {
+  if (mutationWaiters.size === 0) return;
+  const waiters = Array.from(mutationWaiters);
+  mutationWaiters.clear();
+  for (const resolve of waiters) {
+    try { resolve(); } catch { /* ignore */ }
+  }
+}
+
 function ensureResetRegistered() {
   if (resetRegistered) return;
   resetRegistered = true;
   registerRuntimeResettable('terminal:chat-mutation', () => {
-  processing = new Set();
-  const previous = mutations;
-  mutations = new Map();
-  for (const entry of previous.values()) entry.done();
+    processing = new Set();
+    const previous = mutations;
+    mutations = new Map();
+    for (const entry of previous.values()) entry.done();
+    wakeChatMutationWaiters();
   });
 }
 export const getTaskChatKey = (task) => chatTypes.has(task?.type)
   ? task.charKey || task.payload?.groupId || task.payload?.charKey || '' : '';
+
+export function isChatMutationInProgress(charKey) {
+  ensureResetRegistered();
+  return Boolean(charKey && mutations.has(charKey));
+}
+
+export function checkChatSendAllowed(charKey) {
+  if (!isChatMutationInProgress(charKey)) return true;
+  notify('warning', CHAT_SEND_BLOCKED_MESSAGE);
+  return false;
+}
 
 export function isChatMutationBlocked(charKey) {
   ensureResetRegistered();
@@ -61,10 +85,26 @@ export async function withChatMutation(charKey, fn, blockedResult = { ok: false,
 }
 
 export async function waitForChatMutation(task) {
+  ensureResetRegistered();
+  if (!task || task._cancelled) return false;
   const key = getTaskChatKey(task);
+  if (!key) return true;
   const owner = mutations;
-  while (owner === mutations && owner.has(key)) await owner.get(key).pending;
-  return owner === mutations;
+  while (owner === mutations && owner.has(key) && !task._cancelled) {
+    const entry = owner.get(key);
+    if (!entry) break;
+    let wakeResolve;
+    const wakePromise = new Promise((resolve) => {
+      wakeResolve = resolve;
+      mutationWaiters.add(resolve);
+    });
+    try {
+      await Promise.race([entry.pending, wakePromise]);
+    } finally {
+      mutationWaiters.delete(wakeResolve);
+    }
+  }
+  return owner === mutations && !task._cancelled;
 }
 
 export function trackChatTask(task) {

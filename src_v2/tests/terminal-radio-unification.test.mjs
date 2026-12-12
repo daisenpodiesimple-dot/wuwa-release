@@ -151,6 +151,11 @@ test('先约电台模板、tab-swipe 与 CSS tokens 完成外壳融合且零冲�
   assert.match(baseTokCss, /--fx-z-island-backdrop:\s*64;/); assert.match(baseTokCss, /--fx-z-island:\s*66;/);
   assert.doesNotMatch(setJs, /addEventListener\([^)]*keydown[^)]*true|listen\([^)]*keydown[^)]*true|\bEscape\b/);
   assert.match(setJs, /from '\.\/shell\/shell-router\.js'/);
+  assert.match(setJs, /id="fx-me-open-radio"[\s\S]*?<path d="M9 18V5l11-2v13"\/>[\s\S]*?<span class="fx-me-label">电台设置<\/span>/);
+  assert.doesNotMatch(setJs, /fa-headphones/);
+  const tplIdxJs = readTerm('ui/templates/index.js');
+  assert.match(tplIdxJs, /id="fx-me-open-radio"[\s\S]*?<path d="M9 18V5l11-2v13"\/>[\s\S]*?<span class="fx-me-label">电台设置<\/span>/);
+  assert.doesNotMatch(tplIdxJs, /fa-headphones/);
 });
 
 test('radio-config: 配置归一、1..20 区间夹紧与 autoBgmVocalPref 往返保真', () => {

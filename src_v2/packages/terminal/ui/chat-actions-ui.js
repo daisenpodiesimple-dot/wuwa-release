@@ -20,6 +20,8 @@ import {
   fxExitBatchMode,
   fxBatchDelete,
 } from '../core/send-delete.js';
+import { checkChatSendAllowed } from '../core/chat-mutation-guard.js';
+import { refreshChatMutationControls } from './chat-mutation-ui.js';
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
 import { formatChatMediaSummary } from './chat-media-render.js';
@@ -101,11 +103,18 @@ export function updateSendButtonIcon() {
   else $badge.hide();
 
   const $sendBtn = p$('#fx-send-btn');
-  if (hasQuiet && draftCount > 0) $sendBtn.attr('title', `发送 ${draftCount} 条并与已发出的 ${quietCount} 条一并触发回复`);
-  else if (hasQuiet) $sendBtn.attr('title', `触发已发出 ${quietCount} 条消息的回复`);
-  else if (draftCount >= 2) $sendBtn.attr('title', `连续发送 ${draftCount} 条并触发回复`);
-  else if (isGroup && draftCount === 0 && !hasQuiet) $sendBtn.attr('title', '随机触发群成员回复');
-  else $sendBtn.attr('title', '发送并触发回复');
+  let nextTitle = '发送并触发回复';
+  if (hasQuiet && draftCount > 0) nextTitle = `发送 ${draftCount} 条并与已发出的 ${quietCount} 条一并触发回复`;
+  else if (hasQuiet) nextTitle = `触发已发出 ${quietCount} 条消息的回复`;
+  else if (draftCount >= 2) nextTitle = `连续发送 ${draftCount} 条并触发回复`;
+  else if (isGroup && draftCount === 0 && !hasQuiet) nextTitle = '随机触发群成员回复';
+  const sendBtnEl = $sendBtn[0];
+  const hasBusyTitle = typeof sendBtnEl?.hasAttribute === 'function'
+    ? sendBtnEl.hasAttribute('data-chat-busy-title')
+    : sendBtnEl?.getAttribute?.('data-chat-busy-title') != null;
+  if (hasBusyTitle) sendBtnEl.setAttribute('data-chat-busy-title', nextTitle);
+  else $sendBtn.attr('title', nextTitle);
+  refreshChatMutationControls();
 }
 
 export function fxClearPendingReply() {
@@ -314,7 +323,7 @@ export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
 
   listenId('fx-send-btn', 'click', async () => {
     const ck = uiState.currentChatChar;
-    if (!ck) return;
+    if (!ck || !checkChatSendAllowed(ck)) return;
     closePlusDrawer();
     const isGroup = Boolean(ck.startsWith('group_'));
     const sendParts = await collectAndClearDraft(ck);
@@ -334,7 +343,7 @@ export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
 
   listenId('fx-newline-btn', 'click', async () => {
     const ck = uiState.currentChatChar;
-    if (!ck) return;
+    if (!ck || !checkChatSendAllowed(ck)) return;
     closePlusDrawer();
     const $input = p$('#fx-input');
     const sendParts = await collectAndClearDraft(ck);

@@ -14,6 +14,7 @@ import {
 } from './services/task-runner.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
 import { wakeAllRedPacketClaimTasks } from './redpacket-claim-task.js';
+import { wakeChatMutationWaiters } from './chat-mutation-guard.js';
 
 const FALLBACK_GROUP_INTERRUPT_TYPES = new Set(['group', 'poke', 'proactive']);
 const MAX_CANCELLED_IDS = 120;
@@ -190,6 +191,7 @@ export function stopTaskById(taskId, { allowStopAllFallback = false } = {}) {
   }
   if (matched) {
     sharedQueue.generationQueue = kept;
+    wakeChatMutationWaiters();
     syncSharedQueueLength();
     uiHooks.updateGlobalBannerUI();
     dispatchStopHandlers({
@@ -224,6 +226,7 @@ export function stopTasksByType(type, { allowStopAllFallback = false } = {}) {
   }
   if (count > 0) {
     sharedQueue.generationQueue = kept;
+    wakeChatMutationWaiters();
     if (stopIds.length > 0) abortGenerationByIds(stopIds, { allowStopAllFallback });
     syncSharedQueueLength();
     uiHooks.updateGlobalBannerUI();
@@ -261,6 +264,7 @@ export function stopGroupTasks(groupId, { exceptTaskId = null } = {}) {
   }
   if (cancelledCount > 0) {
     sharedQueue.generationQueue = kept;
+    wakeChatMutationWaiters();
     syncSharedQueueLength();
     uiHooks.updateGlobalBannerUI();
     notifyTaskCancelHandlers({
@@ -293,9 +297,12 @@ export async function stopAllQueueTasks({ silent = false, onAfterSync = null } =
   cancelledTasks.forEach((t) => { t._cancelled = true; });
   sharedQueue.generationQueue = [];
   sharedQueue.isQueueRunning = false;
+  sharedQueue.queueProcessorToken = null;
   sharedQueue.activeTaskId = null;
   sharedQueue.maskedCharKey = null;
   sharedQueue.currentTaskDesc = '';
+  if (uiState.floatingBall) uiState.floatingBall.find('.fx-ball-inner').removeClass('fx-generating');
+  wakeChatMutationWaiters();
   wakeAllRedPacketClaimTasks();
 
   abortGenerationByIds(stopIds, { allowStopAllFallback: true });

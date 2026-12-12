@@ -179,3 +179,308 @@ test('旧队列等修改期间切换聊天，旧处理器不会重复执行或�
   await newProcessor;
   assert.equal(queue.isQueueRunning, false);
 });
+
+test('正常生成排队允许发送，撤回删除锁进行中精准拦截并保留草稿且温和禁用发送按钮', async () => {
+  const { context: c, queue, notices } = setup();
+  // 1. 正常排队/处理中：isChatMutationInProgress 为 false，checkChatSendAllowed 放行
+  queue.generationQueue = [{ type: 'private', charKey: 'A' }];
+  const releaseTask = c.trackChatTask({ type: 'private', charKey: 'A' });
+  assert.equal(c.isChatMutationBlocked('A'), true);
+  assert.equal(c.isChatMutationInProgress('A'), false);
+  assert.equal(c.checkChatSendAllowed('A'), true);
+  releaseTask();
+  queue.generationQueue = [];
+
+  // 2. 修改锁进行中：仅锁定对应会话发送，其他会话不受影响
+  const releaseMut = c.tryBeginChatMutation('A');
+  assert.equal(c.isChatMutationInProgress('A'), true);
+  assert.equal(c.isChatMutationInProgress('B'), false);
+  assert.equal(c.checkChatSendAllowed('B'), true);
+  assert.equal(c.checkChatSendAllowed('A'), false);
+  assert.equal(notices.at(-1)[0], 'warning');
+
+  // 3. UI 按钮温和禁用：仅设 aria-disabled 与提示 title，不写死 disabled，解锁后恢复原标题与 disabled 状态
+  const mkBtn = (id, title, disabled = false) => {
+    const attrs = new Map([['title', title]]);
+    return {
+      id, dataset: {}, disabled,
+      hasAttribute: (k) => attrs.has(k), getAttribute: (k) => attrs.get(k) ?? null,
+      setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k),
+    };
+  };
+  const sendBtn = mkBtn('fx-send-btn', '发送并触发回复', false);
+  const newlineBtn = mkBtn('fx-newline-btn', '仅发出（暂不触发回复）', true);
+  c.uiState.currentChatChar = 'A';
+  c.getHostDoc = () => ({ querySelectorAll: () => [sendBtn, newlineBtn] });
+  load(c, 'ui/chat-mutation-ui.js');
+
+  c.refreshChatMutationControls();
+  assert.equal(sendBtn.getAttribute('aria-disabled'), 'true');
+  assert.equal(sendBtn.getAttribute('title'), '正在完成撤回或删除同步，请稍候再发送。');
+  assert.equal(sendBtn.disabled, false, '发送按钮不应设置 disabled 以便点击提示且保留原有状态');
+  assert.equal(newlineBtn.getAttribute('aria-disabled'), 'true');
+  assert.equal(newlineBtn.disabled, true, '原有 disabled 状态必须保留');
+
+  // 正常排队时不应禁用发送按钮
+  releaseMut();
+  queue.generationQueue = [{ type: 'private', charKey: 'A' }];
+  c.refreshChatMutationControls();
+  assert.equal(sendBtn.hasAttribute('aria-disabled'), false);
+  assert.equal(sendBtn.getAttribute('title'), '发送并触发回复');
+  assert.equal(newlineBtn.hasAttribute('aria-disabled'), false);
+  assert.equal(newlineBtn.disabled, true);
+});
+
+test('send-engine 入口在修改锁进行中拦截发送且不消耗 quietPending', async () => {
+  const { context: c, notices } = setup();
+  let appended = 0;
+  let enqueued = 0;
+  c.sharedQueue.quietPending = { A: [{ globalMsgId: 'g1', content: '未发出的静音消息' }] };
+  Object.assign(c, {
+    FEIXUN_DB: { emojis: [] },
+    generateUUID: () => 'u1',
+    getPlayerName: () => '漂泊者',
+    getNextMsgId: () => '2',
+    getFeixunLogs: () => ({ A: [{ msgId: '1', globalMsgId: 'g1', content: '未发出的静音消息' }] }),
+    fxAppendLogsOptimistic: () => { appended++; },
+    sanitizeGroup: async () => ({ members: [] }),
+    getFxGlobalConfig: () => ({ group_responder_max: 1 }),
+    calcMsgCount: () => 1,
+    fxNormalizeEmojiName: (x) => x,
+    getCurrentGameTime: () => '新历624年 1月1日 周一 12:00',
+    getDisplayName: (x) => x,
+    fxResolveSignature: () => '',
+    buildEmojiPromptLine: () => '',
+    shuffleArray: (a) => a,
+    extractMentions: () => [],
+    enqueueTask: () => { enqueued++; },
+    ensureMvuContactTrue: async () => {},
+    isCharUnavailableToday: () => false,
+    emitLocalAutoReply: async () => {},
+  });
+  load(c, 'core/send-engine.js');
+  const releaseMut = c.tryBeginChatMutation('A');
+  c.handleQuietSendMessage('A', [{ type: 'text', content: '草稿' }]);
+  await c.handleTriggerQuietReplies('A');
+  await c.handlePrivateMessage('A', '你好');
+  await c.handleGroupSendMessage('A', '群消息');
+  await c.handleSendMessage('A', '你好');
+  await c.handleSendMessageBatch('A', [{ type: 'text', content: '批发送' }]);
+  assert.equal(appended, 0);
+  assert.equal(enqueued, 0);
+  assert.equal(c.sharedQueue.quietPending.A.length, 1, '被拦截时不得消耗 quietPending');
+  assert.equal(notices.length, 6);
+  releaseMut();
+});
+
+test('chat-actions-ui 点击发送与换行发送在修改锁期间拦截且 100% 保留草稿、附件与引用', async () => {
+  const { context: c, notices } = setup();
+  const listeners = new Map();
+  const inputState = { val: '撤回回到输入框的草稿' };
+  let sendCalls = 0;
+  let quietSendCalls = 0;
+  let clearedAttachment = 0;
+  let clearedReply = 0;
+  const makeEl = (id) => ({
+    id, nodeType: 1, dataset: {}, _attrs: new Map([['title', '发送并触发回复']]),
+    hasAttribute(k) { return this._attrs.has(k); },
+    getAttribute(k) { return this._attrs.get(k) ?? null; },
+    setAttribute(k, v) { this._attrs.set(k, String(v)); },
+    removeAttribute(k) { this._attrs.delete(k); },
+    addEventListener(t, fn) { if (!listeners.has(id)) listeners.set(id, []); listeners.get(id).push({ t, fn }); },
+    removeEventListener() {},
+  });
+  const elements = {
+    'fx-send-btn': makeEl('fx-send-btn'),
+    'fx-newline-btn': makeEl('fx-newline-btn'),
+    'fx-reply-bar-close': makeEl('fx-reply-bar-close'),
+  };
+  const doc = {
+    activeElement: null,
+    getElementById: (id) => elements[id] || null,
+    querySelectorAll: () => [elements['fx-send-btn'], elements['fx-newline-btn']],
+  };
+  const jq = (sel) => {
+    if (sel === '#fx-input') {
+      return {
+        length: 1, 0: { value: inputState.val },
+        val: (v) => (v === undefined ? inputState.val : ((inputState.val = v), jq(sel))),
+        css: () => jq(sel),
+      };
+    }
+    if (sel === '#fx-send-btn') return Object.assign([elements['fx-send-btn']], { attr: () => {} });
+    if (sel === '#fx-newline-btn') return { toggleClass: () => {} };
+    if (sel === '#fx-quiet-badge') return { text: () => ({ show: () => {} }), hide: () => {} };
+    if (sel === '#fx-send-icon') return { removeClass: () => ({ addClass: () => {} }) };
+    if (sel === '#fx-reply-bar' || sel === '#fx-reply-bar-text' || sel === '#fx-plus-drawer') {
+      return { hide: () => { clearedReply++; }, text: () => {}, removeClass: () => {}, css: () => {} };
+    }
+    return { length: 0, each: () => {}, addClass: () => {}, removeClass: () => {}, attr: () => {} };
+  };
+  class MockDisposableStore {
+    add() {}
+    listen(el, t, fn) { el?.addEventListener?.(t, fn); }
+    dispose() {}
+  }
+  Object.assign(c, {
+    DisposableStore: MockDisposableStore,
+    escHtml: (s) => String(s ?? ''),
+    getHostDoc: () => doc,
+    getJQ: () => jq,
+    getPlayerName: () => '漂泊者',
+    withStoreLock: async (fn) => fn(),
+    getFeixunLogs: () => ({ A: [] }),
+    saveFeixunLogs: async () => {},
+    fxFindLastValidTime: () => '',
+    fxWashEmojiTags: (s) => s,
+    getDisplayName: (s) => s,
+    fxGetQuietPending: () => [],
+    handleQuietSendMessage: () => { quietSendCalls++; },
+    handleTriggerQuietReplies: () => {},
+    handleGroupSendMessage: () => {},
+    handleSendMessage: () => { sendCalls++; },
+    handleSendMessageBatch: () => { sendCalls++; },
+    updateBatchBarUI() {},
+    fxExitBatchMode() {},
+    fxBatchDelete: async () => {},
+    openModal: () => null,
+    closeModal() {},
+    showToast() {},
+    formatChatMediaSummary: (s) => s,
+    insertMentionToken() {},
+    resetMentionState() {},
+    restoreMentionsFromText() {},
+    clearPendingAttachment: () => { clearedAttachment++; },
+    setPendingAttachment() {},
+    demoteTopBarsIntoInput() {},
+    closePlusDrawer() {},
+    resetComposerTokens() {},
+    registerReplyToken: () => ({ text: '' }),
+    hasRegisteredInlineTokens: () => false,
+    parseComposerDraft: (v) => (v ? [{ type: 'text', content: v }] : []),
+    materializeComposerParts: async (p) => p,
+    insertReplyTokenOnCaretLine() {},
+    buildRestoredDraftFromMessages: () => ({}),
+    setTimeout,
+    clearTimeout,
+  });
+  c.uiState.currentChatChar = 'A';
+  c.uiState.pendingAttachment = { charKey: 'A', type: 'photo', photo: { url: 'x.png' } };
+  c.uiState.pendingReply = { charKey: 'A', msgId: 'm1', senderName: '秧秧', content: '在吗' };
+  load(c, 'ui/chat-mutation-ui.js');
+  load(c, 'ui/chat-actions-ui.js');
+
+  c.bindChatSendAndBatchBar(doc, jq);
+  const releaseMut = c.tryBeginChatMutation('A');
+  assert.equal(c.isChatMutationInProgress('A'), true);
+
+  for (const btnId of ['fx-send-btn', 'fx-newline-btn']) {
+    const clickFn = listeners.get(btnId)?.find((x) => x.t === 'click')?.fn;
+    assert.ok(clickFn, `${btnId} 应已绑定 click`);
+    await clickFn();
+    assert.equal(inputState.val, '撤回回到输入框的草稿', `${btnId} 被拦截后不得清空输入框草稿`);
+    assert.ok(c.uiState.pendingAttachment, `${btnId} 被拦截后不得清空附件`);
+    assert.ok(c.uiState.pendingReply, `${btnId} 被拦截后不得清空引用`);
+  }
+  assert.equal(sendCalls, 0);
+  assert.equal(quietSendCalls, 0);
+  assert.equal(clearedAttachment, 0);
+  assert.equal(clearedReply, 0);
+  assert.equal(notices.length, 2);
+
+  releaseMut();
+  const sendClick = listeners.get('fx-send-btn')?.find((x) => x.t === 'click')?.fn;
+  await sendClick();
+  assert.equal(sendCalls, 1, '修改锁释放后点击发送应正常发送');
+});
+
+test('等待修改锁期间停止队列或取消任务可立刻唤醒 waitForChatMutation 并避免任务执行与悬浮球残留', async () => {
+  const { context: c, queue } = setup();
+  const executed = [];
+  const ballClasses = new Set();
+  c.uiState.floatingBall = {
+    find: () => ({
+      addClass: (cls) => ballClasses.add(cls),
+      removeClass: (cls) => ballClasses.delete(cls),
+    }),
+  };
+  Object.assign(c, {
+    getHostWin: () => ({}), resolveApiFn: () => null, syncSharedQueueLength() {},
+    getTaskHandler: () => ({ isChatTask: false }), isChatTaskType: () => false,
+    isGroupInterruptibleTaskType: () => false, notifyTaskCancelHandlers() {},
+    wakeAllRedPacketClaimTasks() {}, ensureBuiltinTaskHandlers() {},
+    registerTaskRuntimeReset() {}, getFxGlobalConfig: () => ({}),
+    shouldTaskYieldToMainChat: () => false, resolveTaskStatusText: () => '生成中...',
+    dispatchFeixunSync: async () => {}, notifyTaskCompleteHandler: async () => {},
+    notifyQueueIdleHandlers: async () => {}, checkAndEnqueueSummaries() {},
+    executeRegisteredTask: async (task) => { executed.push(task.taskId); },
+    setTimeout, clearTimeout,
+  });
+  load(c, 'core/generation-stop.js');
+  load(c, 'core/task-queue.js');
+
+  const releaseMut = c.tryBeginChatMutation('A');
+  const task1 = { type: 'private', charKey: 'A', taskId: 't1' };
+  const task2 = { type: 'private', charKey: 'B', taskId: 't2' };
+  queue.generationQueue = [task1, task2];
+  const proc = c.startQueueProcessor();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(queue.currentTaskDesc, '等待当前操作完成...');
+  assert.equal(ballClasses.has('fx-generating'), true);
+
+  // stopTaskById 真实取消队头任务并唤醒 waitForChatMutation：t1 跳过，t2 正常执行
+  assert.equal(c.stopTaskById('t1'), true);
+  await proc;
+  assert.deepEqual(executed, ['t2']);
+  assert.equal(queue.generationQueue.length, 0);
+  assert.equal(ballClasses.has('fx-generating'), false);
+
+  // stopAllQueueTasks 真实作废整队列：立即唤醒退出、置空 queueProcessorToken 并清理悬浮球 .fx-generating
+  const task3 = { type: 'private', charKey: 'A', taskId: 't3' };
+  queue.generationQueue = [task3];
+  const proc2 = c.startQueueProcessor();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(ballClasses.has('fx-generating'), true);
+  await c.stopAllQueueTasks({ silent: true });
+  assert.equal(queue.queueProcessorToken, null);
+  assert.equal(ballClasses.has('fx-generating'), false, 'stopAllQueueTasks 置空 token 后必须同步清除 .fx-generating');
+  await proc2;
+  assert.deepEqual(executed, ['t2']);
+  releaseMut();
+});
+
+test('send-delete 单步清理超时兜底不会锁死 releaseMutation', async () => {
+  const { context: c } = setup();
+  const logs = { A: [{ msgId: '1', isUser: true, content: '你好' }] };
+  let syncCalls = 0;
+  const warns = [];
+  c.console = { warn: (...args) => warns.push(args.join(' ')), log() {}, error() {} };
+  Object.assign(c, {
+    getFeixunLogs: () => logs,
+    getFxSummaries: () => ({}),
+    getDisplayName: (k) => k,
+    summarizeMessagesRelDeltas: () => ({ hasChange: false }),
+    withStoreLock: async (fn) => fn(),
+    persistShrunkFeixunState: async () => {},
+    fxPurgePendingLogs() {},
+    fxPurgeQuietPending() {},
+    deletePhysicalFeixunMessages: () => new Promise(() => {}), // 故意永不 resolve 模拟卡死
+    rollbackFeixunRelationDeltas: async () => null,
+    rollbackAndEraseLedgerEntries: async () => {},
+    dispatchFeixunSync: async () => { syncCalls++; },
+    setTimeout,
+    clearTimeout,
+  });
+  c.uiHooks._cleanupStepTimeoutMs = 20;
+  c.uiHooks.confirmDialog = async () => true;
+  c.uiHooks.restoreDraftFromMessages = () => {};
+  c.uiHooks.updateSendButtonIcon = () => {};
+  c.uiHooks.renderChatMessages = () => {};
+  c.uiHooks.updateChatRelBarUI = () => {};
+  load(c, 'core/send-delete.js');
+
+  await c.fxEditMessage('A', '1');
+  assert.equal(c.isChatMutationInProgress('A'), false, '超时后 finally 必须释放修改锁');
+  assert.equal(syncCalls, 1, '超时跳过卡死步骤后应继续后续同步收尾');
+  assert.ok(warns.some((w) => w.includes('超时')), '应打印超时告警');
+});

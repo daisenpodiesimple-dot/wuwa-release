@@ -29,6 +29,7 @@ import { extractMentions } from './group-assets-bridge.js';
 import { enqueueTask } from './task-queue.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
 import { isCharUnavailableToday, emitLocalAutoReply } from './availability-store.js';
+import { checkChatSendAllowed } from './chat-mutation-guard.js';
 
 export function fxGetQuietPending(charKey) {
   if (!charKey) return [];
@@ -98,6 +99,7 @@ function enqueuePrivateReplyTask({ charKey, userName, gameTime, config, batchIds
 
 export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
   if (!chatKey || !Array.isArray(parts) || parts.length === 0) return;
+  if (!checkChatSendAllowed(chatKey)) return;
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
   const curLogs = (getFeixunLogs()[chatKey] || []).slice();
@@ -166,6 +168,7 @@ function dispatchGroupTasks(groupId, group, replyQueue, gameTime, config, batchI
 }
 
 export async function handleTriggerQuietReplies(chatKey) {
+  if (!chatKey || !checkChatSendAllowed(chatKey)) return;
   const quietItems = fxConsumeQuietPending(chatKey);
   if (quietItems.length === 0) return;
   const batchIds = quietItems.map((item) => item.globalMsgId);
@@ -193,6 +196,7 @@ export async function handleTriggerQuietReplies(chatKey) {
 }
 
 export async function handlePrivateMessage(charKey, text, replyTo = null) {
+  if (!charKey || !checkChatSendAllowed(charKey)) return;
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
   const quietBatchIds = fxConsumeQuietPending(charKey).map((item) => item.globalMsgId);
@@ -228,6 +232,7 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
 }
 
 export async function handleGroupSendMessage(groupId, text, isDice = false, replyTo = null) {
+  if (!groupId || !checkChatSendAllowed(groupId)) return;
   const group = await sanitizeGroup(groupId);
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
@@ -267,12 +272,15 @@ export async function handleGroupSendMessage(groupId, text, isDice = false, repl
 }
 
 export async function handleSendMessage(chatKey, text, replyTo = null) {
-  if (!text.trim()) return;
+  if (!chatKey || !text.trim()) return;
+  if (!checkChatSendAllowed(chatKey)) return;
   if (chatKey.startsWith('group_')) await handleGroupSendMessage(chatKey, text, false, replyTo);
   else await handlePrivateMessage(chatKey, text, replyTo);
 }
 
 export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
+  if (!chatKey || !Array.isArray(parts) || parts.length === 0) return;
+  if (!checkChatSendAllowed(chatKey)) return;
   const quietItems = fxConsumeQuietPending(chatKey);
   const quietBatchIds = quietItems.map((item) => item.globalMsgId);
   const quietText = quietItems.map((item) => item.content).join('\n');

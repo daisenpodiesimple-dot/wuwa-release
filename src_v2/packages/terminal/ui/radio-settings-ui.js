@@ -26,7 +26,7 @@ let activeStore = null;
 let isApplyingSave = false;
 
 const CATALOG_SOURCE_MAP = { remote: '云端曲库', remote_synced: '云端曲库', r2: '云端曲库', cache: '本地缓存', builtin: '内置曲库', fallback: '内置曲库', curated: '内置曲库' };
-const FEATURES_ENTRY_HTML = '<button type="button" class="fx-me-cell" id="fx-me-open-radio"><span class="fx-me-ico is-rose" aria-hidden="true"><i class="fa-solid fa-headphones"></i></span><span class="fx-me-label">先约电台</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+const FEATURES_ENTRY_HTML = '<button type="button" class="fx-me-cell" id="fx-me-open-radio"><span class="fx-me-ico is-rose" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></span><span class="fx-me-label">电台设置</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
 
 export function mountRadioSettingsEntry() {
   const p$ = getJQ();

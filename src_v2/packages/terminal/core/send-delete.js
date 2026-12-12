@@ -46,8 +46,41 @@ export {
   handleSendMessageBatch,
 };
 
+const CLEANUP_STEP_TIMEOUT_MS = 15000;
 const editingCharKeys = new Set();
 let isBatchDeleting = false;
+
+async function runCleanupStep(label, fn, { fallback = undefined } = {}) {
+  const configuredMs = Number(uiHooks?._cleanupStepTimeoutMs);
+  const timeoutMs = configuredMs > 0 ? configuredMs : CLEANUP_STEP_TIMEOUT_MS;
+  let tid = null;
+  let timedOut = false;
+  const timeoutSentinel = Symbol('cleanup_timeout');
+  const stepPromise = Promise.resolve().then(fn).catch((err) => {
+    if (timedOut) {
+      console.warn(`[终端] ${label}超时后异步异常:`, err);
+      return fallback;
+    }
+    throw err;
+  });
+  try {
+    const timeoutPromise = new Promise((resolve) => {
+      tid = setTimeout(() => {
+        timedOut = true;
+        resolve(timeoutSentinel);
+      }, timeoutMs);
+      tid?.unref?.();
+    });
+    const res = await Promise.race([stepPromise, timeoutPromise]);
+    if (res === timeoutSentinel) {
+      console.warn(`[终端] ${label}超时（>${timeoutMs}ms），已跳过继续收尾`);
+      return fallback;
+    }
+    return res;
+  } finally {
+    if (tid) clearTimeout(tid);
+  }
+}
 
 async function requestConfirm(opts) {
   return typeof uiHooks.confirmDialog === 'function' ? Boolean(await uiHooks.confirmDialog(opts)) : false;
@@ -246,11 +279,11 @@ export async function fxBatchDelete() {
 
     if (actualRemoved.length === 0) return;
 
-    await deletePhysicalFeixunMessages(charKey, actualRemoved);
-    const rolledDelta = await rollbackFeixunRelationDeltas(charKey, actualRemoved);
+    await runCleanupStep('删除物理楼层', () => deletePhysicalFeixunMessages(charKey, actualRemoved));
+    const rolledDelta = await runCleanupStep('回退关系变动', () => rollbackFeixunRelationDeltas(charKey, actualRemoved), { fallback: null });
     if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-    await applyEconomyRollback(actualEconSummary);
-    await dispatchFeixunSync();
+    await runCleanupStep('回退贝币流水', () => applyEconomyRollback(actualEconSummary));
+    await runCleanupStep('同步世界书状态', () => dispatchFeixunSync());
 
     notify(
       actualAffectedSums.length > 0 ? 'warning' : 'success',
@@ -383,11 +416,11 @@ export async function fxEditMessage(charKey, msgId) {
       if (uiState.currentChatChar === charKey && (getFeixunLogs()[charKey] || []).length === survivingList.length) {
         uiHooks.renderChatMessages(charKey, false);
       }
-      await deletePhysicalFeixunMessages(charKey, actualRemoved);
-      const rolledDelta = await rollbackFeixunRelationDeltas(charKey, actualRemoved);
+      await runCleanupStep('删除物理楼层', () => deletePhysicalFeixunMessages(charKey, actualRemoved));
+      const rolledDelta = await runCleanupStep('回退关系变动', () => rollbackFeixunRelationDeltas(charKey, actualRemoved), { fallback: null });
       if (rolledDelta) uiHooks.updateChatRelBarUI(charKey, rolledDelta, true);
-      await applyEconomyRollback(actualEconSummary);
-      await dispatchFeixunSync();
+      await runCleanupStep('回退贝币流水', () => applyEconomyRollback(actualEconSummary));
+      await runCleanupStep('同步世界书状态', () => dispatchFeixunSync());
       notify(
         'success',
         `已撤回 ${actualRemoved.length} 条记录${

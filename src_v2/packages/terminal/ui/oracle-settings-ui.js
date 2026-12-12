@@ -173,4 +173,22 @@ export function bindOracleSettingsEvents(disposables = null) {
       showToast('已清空当前聊天的神鱼记录', { type: 'success' });
     });
   }
+
+  const resetBtn = rootEl.querySelector('#fx-reset-oracle-defaults');
+  if (resetBtn) {
+    store.listen(resetBtn, 'click', async () => {
+      const ok = await confirmDialog({
+        title: '恢复默认设置',
+        message: '确定将神鱼设置恢复为默认值吗？不会清空当前聊天的神鱼记录。',
+        confirmText: '恢复默认',
+        danger: true,
+      });
+      if (!ok) return;
+      await saveOracleConfig({ ...DEFAULT_ORACLE_CONFIG });
+      settingsBinder?.sync();
+      settingsBinder?.paintSliders();
+      uiHooks.renderOracleView?.();
+      showToast('已恢复默认设置', { type: 'success' });
+    });
+  }
 }
