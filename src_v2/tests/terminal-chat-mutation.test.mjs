@@ -484,3 +484,54 @@ test('send-delete 单步清理超时兜底不会锁死 releaseMutation', async (
   assert.equal(syncCalls, 1, '超时跳过卡死步骤后应继续后续同步收尾');
   assert.ok(warns.some((w) => w.includes('超时')), '应打印超时告警');
 });
+
+test('群聊静音发送后再发单条消息时，立即消耗 quietPending 并恢复骰子且隐藏角标', async () => {
+  const { context: c } = setup();
+  const groupId = 'group_test_1';
+  const logs = { [groupId]: [] };
+  const enqueued = [];
+  let uuidSeq = 0;
+  let resolveSanitize = null;
+  let iconUpdateCalls = 0;
+  c.uiState.currentChatChar = groupId;
+  c.sharedQueue.quietPending = {};
+  Object.assign(c, {
+    FEIXUN_DB: { emojis: [] },
+    generateUUID: () => `gid_${++uuidSeq}`,
+    getPlayerName: () => '漂泊者',
+    getNextMsgId: (arr) => String((arr?.length || 0) + 1),
+    getFeixunLogs: () => logs,
+    fxAppendLogsOptimistic: (ck, entries) => { logs[ck] = (logs[ck] || []).concat(entries); },
+    sanitizeGroup: () => new Promise((resolve) => { resolveSanitize = resolve; }),
+    getFxGlobalConfig: () => ({ group_responder_max: 2 }),
+    calcMsgCount: () => 1,
+    fxNormalizeEmojiName: (x) => x,
+    getCurrentGameTime: () => '新历624年 1月1日 周一 12:00',
+    getDisplayName: (x) => x,
+    fxResolveSignature: () => '',
+    buildEmojiPromptLine: () => '',
+    shuffleArray: (a) => a,
+    extractMentions: () => [],
+    enqueueTask: (t) => enqueued.push(t),
+    ensureMvuContactTrue: async () => {},
+    isCharUnavailableToday: () => false,
+    emitLocalAutoReply: async () => {},
+  });
+  c.uiHooks.renderChatMessages = () => {};
+  c.uiHooks.updateSendButtonIcon = () => { iconUpdateCalls++; };
+  load(c, 'core/send-engine.js');
+
+  c.handleQuietSendMessage(groupId, [{ type: 'text', content: '先静默发一条' }]);
+  assert.equal(c.fxGetQuietPending(groupId).length, 1);
+  assert.equal(iconUpdateCalls, 1, '静默发送后应同步刷新发送按钮');
+
+  // 触发单条普通发送：sanitizeGroup 尚未 resolve 时 quietPending 必须已同步消耗完毕
+  const sendPromise = c.handleSendMessage(groupId, '再发一条触发群聊');
+  assert.equal(c.fxGetQuietPending(groupId).length, 0, 'await sanitizeGroup 前必须先同步消耗 quietPending');
+  assert.equal(iconUpdateCalls, 2, '消耗 quietPending 时应同步触发按钮状态更新');
+
+  resolveSanitize({ members: ['漂泊者', '莉莉'] });
+  await sendPromise;
+  assert.equal(enqueued.length, 1);
+  assert.deepEqual([...enqueued[0].payload.batchIds], ['gid_1', 'gid_2'], '静默消息与新消息应合并进入同一批次');
+});

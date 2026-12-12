@@ -293,6 +293,8 @@ export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
   registerRuntimeResettable('terminal:chat-actions:session', () => {
     clearChatActionTimers();
     fxClearPendingReply();
+    sharedQueue.quietPending = {};
+    updateSendButtonIcon();
     getJQ()?.('#fx-main-panel')?.removeClass('fx-poke-shake');
   }, { scope: 'chat_changed' });
   registerRuntimeResettable('terminal:chat-actions', () => {
@@ -328,16 +330,31 @@ export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
     const isGroup = Boolean(ck.startsWith('group_'));
     const sendParts = await collectAndClearDraft(ck);
     if (sendParts.length > 0) {
-      if (sendParts.length === 1 && sendParts[0].type === 'text') handleSendMessage(ck, sendParts[0].content, sendParts[0].replyTo || null);
-      else handleSendMessageBatch(ck, sendParts);
+      const sendPromise = sendParts.length === 1 && sendParts[0].type === 'text'
+        ? handleSendMessage(ck, sendParts[0].content, sendParts[0].replyTo || null)
+        : handleSendMessageBatch(ck, sendParts);
       updateSendButtonIcon();
+      try {
+        await sendPromise;
+      } finally {
+        updateSendButtonIcon();
+      }
     } else if (fxGetQuietPending(ck).length > 0) {
       fxClearPendingReply();
-      handleTriggerQuietReplies(ck);
+      const triggerPromise = handleTriggerQuietReplies(ck);
       updateSendButtonIcon();
+      try {
+        await triggerPromise;
+      } finally {
+        updateSendButtonIcon();
+      }
     } else if (isGroup) {
       fxClearPendingReply();
-      handleGroupSendMessage(ck, '', true);
+      try {
+        await handleGroupSendMessage(ck, '', true);
+      } finally {
+        updateSendButtonIcon();
+      }
     }
   });
 

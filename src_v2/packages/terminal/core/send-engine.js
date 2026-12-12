@@ -45,7 +45,11 @@ export function fxGetQuietPending(charKey) {
 
 export function fxConsumeQuietPending(charKey) {
   const alive = fxGetQuietPending(charKey);
-  if (charKey && sharedQueue.quietPending) sharedQueue.quietPending[charKey] = [];
+  if (charKey && sharedQueue.quietPending) {
+    const hadAny = Array.isArray(sharedQueue.quietPending[charKey]) && sharedQueue.quietPending[charKey].length > 0;
+    sharedQueue.quietPending[charKey] = [];
+    if (hadAny) uiHooks.updateSendButtonIcon?.();
+  }
   return alive;
 }
 
@@ -53,9 +57,11 @@ export function fxPurgeQuietPending(charKey, removedGlobalIds) {
   if (!charKey || !removedGlobalIds || removedGlobalIds.size === 0) return;
   const list = sharedQueue.quietPending?.[charKey];
   if (!Array.isArray(list) || list.length === 0) return;
-  sharedQueue.quietPending[charKey] = list.filter(
+  const next = list.filter(
     (item) => item && item.globalMsgId && !removedGlobalIds.has(item.globalMsgId)
   );
+  sharedQueue.quietPending[charKey] = next;
+  if (next.length !== list.length) uiHooks.updateSendButtonIcon?.();
 }
 
 function buildUserLogEntry(part, curLogs, userName, gameTime) {
@@ -118,6 +124,7 @@ export function handleQuietSendMessage(chatKey, parts, replyTo = null) {
   sharedQueue.quietPending[chatKey].push(...quietRecords);
   fxAppendLogsOptimistic(chatKey, entries);
   uiHooks.renderChatMessages(chatKey, true, entries.length);
+  uiHooks.updateSendButtonIcon?.();
   if (!chatKey.startsWith('group_')) ensureMvuContactTrue(chatKey).catch(() => {});
 }
 
@@ -233,6 +240,7 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
 
 export async function handleGroupSendMessage(groupId, text, isDice = false, replyTo = null) {
   if (!groupId || !checkChatSendAllowed(groupId)) return;
+  const quietItems = isDice ? [] : fxConsumeQuietPending(groupId);
   const group = await sanitizeGroup(groupId);
   const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
@@ -244,7 +252,6 @@ export async function handleGroupSendMessage(groupId, text, isDice = false, repl
     return;
   }
 
-  const quietItems = fxConsumeQuietPending(groupId);
   const quietBatchIds = quietItems.map((item) => item.globalMsgId);
   const quietText = quietItems.map((item) => item.content).join('\n');
 

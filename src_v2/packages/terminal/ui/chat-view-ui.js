@@ -227,6 +227,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
   if (uiState.batchMode && uiState.batchCharKey !== charKey) fxExitBatchMode();
   if (uiState.pendingReply && uiState.pendingReply.charKey !== charKey) fxClearPendingReply();
   updateCurrentTimeBarUI(); render.clearTimeHideTimers(p$, activeTimeHideTimers);
+  if (uiState.currentChatChar === charKey) updateSendButtonIcon();
   if (scrollPagState.timer) { clearTimeout(scrollPagState.timer); scrollPagState.timer = null; }
 
   const logs = getFeixunLogs()[charKey] || [];
