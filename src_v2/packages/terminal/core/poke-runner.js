@@ -13,6 +13,7 @@ import {
   buildFeixunChatConfig, buildFeixunUserIdentityBlock, buildFeixunContext, getAntiMechPrompt,
 } from './ai-generate.js';
 import { enqueueTask } from './task-queue.js';
+import { fxConsumeQuietPending } from './send-engine.js';
 import { isCharUnavailableToday, markCharUnavailableToday, emitLocalAutoReply } from './availability-store.js';
 
 async function appendPokeLogEntry(charKey, entry) {
@@ -135,6 +136,7 @@ export async function handlePokeAction(charKey, targetName) {
     content: `${userName} 戳了戳 ${getDisplayName(targetName)}`,
     type: 'poke',
   });
+  fxConsumeQuietPending(charKey);
 
   if (uiState.currentChatChar === charKey) {
     uiHooks.triggerPokeShake();

@@ -546,3 +546,111 @@ test('chat-appearance.css 生成禁用态不会把默认隐藏的 .fx-poke-delet
   assert.match(css, /#fx-main-panel\s+\[aria-disabled="true"\]:not\(\.fx-poke-delete\)\s*\{[^}]*opacity:\s*0\.4/);
   assert.match(css, /#fx-main-panel\s+\.fx-msg-poke-wrapper:hover\s+\.fx-poke-delete\[aria-disabled="true"\]\s*\{[^}]*opacity:\s*0\.4/);
 });
+
+test('暂存发送后再发转账、红包或戳一戳触发回复时，同步消耗 quietPending 并刷新按钮状态', async () => {
+  const { context: c } = setup();
+  const logs = {
+    A: [{ msgId: '1', globalMsgId: 'q_tx_1', content: '给你转点钱' }],
+    group_rp: [{ msgId: '1', globalMsgId: 'q_rp_1', content: '发个红包' }],
+    B: [{ msgId: '1', globalMsgId: 'q_pk_1', content: '在吗' }],
+  };
+  const enqueued = [];
+  let iconUpdates = 0;
+  let uuidSeq = 0;
+  c.uiState.currentChatChar = 'group_rp';
+  c.sharedQueue.quietPending = {
+    A: [{ globalMsgId: 'q_tx_1', content: '给你转点钱' }],
+    group_rp: [{ globalMsgId: 'q_rp_1', content: '发个红包' }],
+    B: [{ globalMsgId: 'q_pk_1', content: '在吗' }],
+  };
+  Object.assign(c, {
+    FEIXUN_DB: { emojis: [] },
+    generateUUID: () => `u_${++uuidSeq}`,
+    getPlayerName: () => '漂泊者',
+    getNextMsgId: (arr) => String((arr?.length || 0) + 1),
+    getFeixunLogs: () => logs,
+    saveFeixunLogs: async () => {},
+    withStoreLock: async (fn) => fn(),
+    fxAppendLogsOptimistic: (ck, entries) => { logs[ck] = (logs[ck] || []).concat(entries); },
+    sanitizeGroup: async () => ({ name: '测试群', members: ['漂泊者', '莉莉'] }),
+    getFeixunGroups: () => ({ group_rp: { name: '测试群', members: ['漂泊者', '莉莉'] } }),
+    getFxGlobalConfig: () => ({ group_responder_max: 2 }),
+    calcMsgCount: () => 1,
+    fxNormalizeEmojiName: (x) => x,
+    getCurrentGameTime: () => '新历624年 1月1日 周一 12:00',
+    getDisplayName: (x) => x,
+    fxResolveSignature: () => '',
+    buildEmojiPromptLine: () => '',
+    getEmojiListText: () => '',
+    shuffleArray: (a) => a,
+    extractMentions: () => [],
+    enqueueTask: (t) => enqueued.push(t),
+    ensureMvuContactTrue: async () => {},
+    isCharUnavailableToday: () => false,
+    emitLocalAutoReply: async () => {},
+    formatShellCredits: (n) => String(n),
+    formatFeixunTransferTag: () => '[转账]',
+    formatFeixunRedPacketTag: () => '[红包]',
+    applyWalletTransaction: async () => ({ ok: true, balance: 9900, mvuLine: '' }),
+    rollbackAndEraseLedgerEntries: async () => {},
+    syncTransferGiftRecord: async () => '',
+    deletePhysicalFeixunMessages: async () => {},
+    dispatchFeixunSync: async () => {},
+    appendPaymentSystemNotice: async () => {},
+    applyAiTransferActions: async () => {},
+    createPrefixedId: (p) => `${p}_1`,
+    splitRedPacketAmounts: () => [50, 50],
+    getUnscreenedGroupMembers: () => [],
+    getEligibleGroupMembers: () => ['莉莉'],
+    validatePlayerRedPacketInput: () => ({ ok: true, tot: 100, cnt: 2, group: { name: '测试群', members: ['漂泊者', '莉莉'] }, cleanNote: '大吉大利' }),
+    buildPendingScheduleForRedPacket: () => [{ member: '莉莉', dueAt: Date.now() }],
+    appendRedPacketLogEntry: async () => {},
+    cancelGroupQueueTasks: () => {},
+    enqueueRedPacketClaimTask: () => {},
+    enqueueGroupAvailabilityScreen: async () => {},
+    isWatchingChat: () => true,
+    registerTaskHandler: () => {},
+    isRedPacketReadyForReaction: () => true,
+    triggerRedPacketGroupReaction: async () => {},
+    wakeRedPacketClaimTask: () => {},
+    appendRedPacketMvuLine: async () => {},
+    applyDueRedPacketClaims: async () => {},
+    markRedPacketReacted: async () => {},
+    restoreClaimRollback: async () => {},
+    restoreRefundRollback: async () => {},
+    rollbackRedPacketMutation: async () => {},
+    safeApplyWalletTransaction: async () => ({ ok: true }),
+    requestAi: async () => ({ ok: false }),
+    stripThinkTags: (x) => x,
+    fxResolveAiExtractedTime: () => '',
+    buildFeixunChatConfig: () => ({}),
+    buildFeixunUserIdentityBlock: () => '',
+    buildFeixunContext: () => '',
+    getAntiMechPrompt: () => '',
+    markCharUnavailableToday: () => {},
+    fxPurgePendingLogs: () => {},
+    getUnreadCounts: () => ({}),
+    persistShrunkFeixunState: async () => {},
+    saveUnreadCounts: async () => {},
+  });
+  c.uiHooks.renderChatMessages = () => {};
+  c.uiHooks.triggerPokeShake = () => {};
+  c.uiHooks.updateSendButtonIcon = () => { iconUpdates++; };
+  load(c, 'core/send-engine.js');
+  load(c, 'core/transfer-engine.js');
+  load(c, 'core/redpacket-engine.js');
+  load(c, 'core/poke-runner.js');
+
+  const txRes = await c.sendPlayerTransfer('A', 100, '喝茶');
+  assert.equal(txRes.ok, true);
+  assert.equal(c.fxGetQuietPending('A').length, 0, '发送转账后应清空该会话 quietPending');
+  assert.deepEqual([...enqueued[0].payload.batchIds], ['q_tx_1', 'u_1'], '转账任务应合并暂存消息 batchIds');
+
+  const rpRes = await c.sendPlayerRedPacket('group_rp', { total: 100, count: 2, note: '大吉大利' });
+  assert.equal(rpRes.ok, true);
+  assert.equal(c.fxGetQuietPending('group_rp').length, 0, '群聊发红包后应清空该群 quietPending');
+
+  await c.handlePokeAction('B', 'B');
+  assert.equal(c.fxGetQuietPending('B').length, 0, '戳一戳触发回复后应清空该会话 quietPending');
+  assert.equal(iconUpdates, 3, '转账、发红包、戳一戳均应同步触发按钮刷新');
+});

@@ -12,6 +12,7 @@ import { getFeixunGroups, getFeixunLogs, saveFeixunLogs } from './storage-config
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { createPrefixedId } from './services/text-id-kit.js';
 import { cancelGroupQueueTasks } from './task-queue.js';
+import { fxConsumeQuietPending } from './send-engine.js';
 import { enqueueGroupAvailabilityScreen, getUnscreenedGroupMembers } from './availability-store.js';
 import { applyWalletTransaction, rollbackAndEraseLedgerEntries, splitRedPacketAmounts } from './economy-wallet.js';
 import { appendPaymentSystemNotice } from './transfer-engine.js';
@@ -125,6 +126,7 @@ export async function sendPlayerRedPacket(groupId, params) {
     if (!needsScreen) rpObj.pendingSchedule = buildPendingScheduleForRedPacket(groupId, rpObj);
 
     await appendRedPacketLogEntry({ groupId, gameTime, isUser: true, senderName: userName, rpObj });
+    fxConsumeQuietPending(groupId);
     if (uiState.currentChatChar === groupId) uiHooks.renderChatMessages(groupId, true);
 
     cancelGroupQueueTasks(groupId);

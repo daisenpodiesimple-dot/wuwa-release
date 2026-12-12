@@ -22,7 +22,7 @@
 | `core/physical-floor-recovery.js` (49L) | 从完整原文与现存消息对… | `recoverFeixunRecordsMap:12, recoverRecentFeixunFloors:30` | — |
 | `core/physical-log-prune.js` (422L) | 受损（元数据被 MVU… | `isStandaloneFeixunLogMessage:42, pruneDamagedFeixunLogText:351` | sh:feixun-log-format |
 | `core/physical-sync.js` (496L) | 物理楼层统合安全注入、… | `cleanDirtyFeixunData:113, deletePhysicalFeixunMessage:348` (+9) | sh:common |
-| `core/poke-runner.js` (167L) | 飞讯双击头像「戳一戳」… | `handlePokeAction:128, processPokeTask:34` (+1) | — |
+| `core/poke-runner.js` (169L) | 飞讯双击头像「戳一戳」… | `handlePokeAction:129, processPokeTask:35` (+1) | — |
 | `core/proactive-candidates.js` (259L) | 飞讯主动消息配置读写、… | `buildProactiveCandidates:144, ensureMvuContactTrue:187` (+10) | — |
 | `core/proactive-engine.js` (272L) | 飞讯主动消息楼层触发器… | `buildProactiveCandidates:28, checkProactiveTrigger:46` (+12) | — |
 | `core/proactive-reroll.js` (209L) | 角色主动飞讯失败占位记… | `appendProactiveErrorEntry:66, buildProactiveRerollBarHtml:50` (+4) | sh:dom·act:reroll-proactive:52 |

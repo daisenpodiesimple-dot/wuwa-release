@@ -11,6 +11,7 @@ import { fxNormalizeEmojiName } from './image-cache.js';
 import { getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { buildEmojiPromptLine, shuffleArray } from './services/text-id-kit.js';
 import { enqueueTask } from './task-queue.js';
+import { fxConsumeQuietPending } from './send-engine.js';
 import { getEligibleGroupMembers, isCharUnavailableToday } from './availability-store.js';
 
 const RP_CLAIM_NOTICE_RE = /领取了(?:你的|自己发的|.+?的)红包(?:（.+?）)?$/;
@@ -152,6 +153,7 @@ export function triggerRedPacketGroupReaction(groupId, rpObj) {
   shuffleArray(speakers, { inPlace: true });
   if (speakers.length === 0) return;
 
+  const quietBatchIds = fxConsumeQuietPending(groupId).map((item) => item.globalMsgId);
   const emojiListText = buildEmojiPromptLine(FEIXUN_DB.emojis, fxNormalizeEmojiName);
   const hasSpoken = [getPlayerName()];
   const gameTime = getCurrentGameTime();
@@ -168,6 +170,7 @@ export function triggerRedPacketGroupReaction(groupId, rpObj) {
         emojiListText,
         msgCount: calcMsgCount(config, true),
         hasSpoken,
+        ...(quietBatchIds.length > 0 ? { batchIds: quietBatchIds } : {}),
       },
     });
   });

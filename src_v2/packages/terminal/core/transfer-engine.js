@@ -20,6 +20,7 @@ import {
 } from './storage-config.js';
 import { fxResolveSignature, getCurrentGameTime, getDisplayName } from './time-quote.js';
 import { enqueueTask } from './task-queue.js';
+import { fxConsumeQuietPending } from './send-engine.js';
 import { emitLocalAutoReply, isCharUnavailableToday } from './availability-store.js';
 import {
   applyWalletTransaction, rollbackAndEraseLedgerEntries, syncTransferGiftRecord,
@@ -95,6 +96,7 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
       allLogs[charKey].push(entry);
       await saveFeixunLogs(allLogs);
     });
+    const quietBatchIds = fxConsumeQuietPending(charKey).map((item) => item.globalMsgId);
     uiHooks.renderChatMessages(charKey, true);
 
     if (isCharUnavailableToday(charKey)) {
@@ -114,7 +116,7 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
         charSignature: fxResolveSignature(charKey) || '无',
         msgCount: calcMsgCount(config, false),
         emojiListText: getEmojiListText(),
-        batchIds: [entry.globalMsgId],
+        batchIds: [...quietBatchIds, entry.globalMsgId],
         paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}（订单 ${txId}，待处理）。`,
       },
     });
