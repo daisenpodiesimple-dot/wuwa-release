@@ -79,41 +79,25 @@ function flattenScriptNodes(trees, out = []) {
   return out;
 }
 
-function isSameButtons(a, b) {
-  const na = normalizeButtonSpec(a);
-  const nb = normalizeButtonSpec(b);
-  if (na.enabled !== nb.enabled || na.buttons.length !== nb.buttons.length) return false;
-  for (let i = 0; i < na.buttons.length; i++) {
-    if (na.buttons[i].name !== nb.buttons[i].name || na.buttons[i].visible !== nb.buttons[i].visible) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isSameScriptCore(existing, target) {
+export function isSameScriptCore(existing, target) {
   if (!existing || existing.type !== 'script') return false;
   return (
     String(existing.name || '') === target.name &&
     normalizeLf(existing.content || '') === target.content &&
-    String(existing.info ?? '') === target.info &&
-    isSameButtons(existing.button, target.button)
+    String(existing.info ?? '') === target.info
   );
 }
 
-function buildScriptTreeSnapshotSig(flatScripts) {
+export function buildScriptTreeSnapshotSig(flatScripts) {
   const rows = (Array.isArray(flatScripts) ? flatScripts : [])
-    .map((s) => {
-      const btn = normalizeButtonSpec(s?.button);
-      const btnText = btn.buttons.map((b) => `${b.name}:${b.visible ? 1 : 0}`).join(',');
-      return [
+    .map((s) =>
+      [
         String(s?.id || ''),
         String(s?.name || ''),
         normalizeLf(s?.content || ''),
         String(s?.info ?? ''),
-        `${btn.enabled ? 1 : 0}[${btnText}]`,
-      ].join('|');
-    })
+      ].join('|')
+    )
     .sort()
     .join('\n');
   return computeFastDigest(rows);
@@ -284,7 +268,7 @@ export async function syncManagedScriptTrees(scriptTreesMeta, options = {}) {
             name: target.name,
             content: target.content,
             info: target.info,
-            button: target.button,
+            button: node.button && typeof node.button === 'object' ? node.button : target.button,
             export_with: target.export_with,
             enabled: target.preserveUserToggle ? Boolean(node.enabled) : target.enabled,
             data: node.data && typeof node.data === 'object' ? node.data : target.data,

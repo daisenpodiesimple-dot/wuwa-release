@@ -28,6 +28,7 @@ export const STORAGE_KEYS = Object.freeze({
   CACHED_CHANGELOG: 'wuwa_v2_cached_changelog',
   CACHED_CHANGELOG_HASH: 'wuwa_v2_cached_changelog_hash',
   CACHED_VERSION_LABEL: 'wuwa_v2_cached_version_label',
+  SEEN_CHANGELOG_SIG: 'wuwa_v2_seen_changelog_sig',
 });
 
 export const MANIFEST_TIMEOUT_MS = 8000;
