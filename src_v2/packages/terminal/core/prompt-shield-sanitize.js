@@ -312,10 +312,14 @@ export function sanitizeShieldText(text, flags) {
   if (typeof text !== 'string' || !text.trim() || isWholeProtected(text)) return text;
   const { masked, open, close, restore } = maskProtectedSpans(text);
   let next = masked;
-  if (flags.keyword_replace) next = applyKeywordReplace(next);
-  if (flags.keyword_split) next = applyKeywordSplit(next);
-  if (flags.whitespace_jitter) next = applyWhitespaceJitter(next, open, close);
-  if (flags.random_comment) next = applyBlankLineRandomComments(next, text.length);
+  if (flags.keyword_replace) {
+    next = applyKeywordReplace(next);
+    next = applyKeywordSplit(next);
+  }
+  if (flags.random_perturb) {
+    next = applyWhitespaceJitter(next, open, close);
+    next = applyBlankLineRandomComments(next, text.length);
+  }
   return restore(next);
 }
 

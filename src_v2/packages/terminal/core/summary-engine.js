@@ -4,7 +4,8 @@
  */
 
 import { FEIXUN_SUMMARY_THINK_RULES } from '../data/ai-prompts-data.js';
-import { KONATA_SUMMARY_GFLASH_TAIL, KONATA_SUMMARY_PREFILL } from '../data/konata-prompts-data.js';
+import { KONATA_SUMMARY_GFLASH_TAIL, KONATA_SUMMARY_PREFILL, KONATA_SUMMARY_TOOL_CALL_TAIL } from '../data/konata-prompts-data.js';
+import { isJbSubFeatureEnabled } from './prompt-shield.js';
 import { notify, generateUUID, getPlayerName } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
 import {
@@ -113,9 +114,11 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
       content: `现在请按照我的要求立刻开始你的工作 \n========================\n[系统任务：总结聊天记录，不要角色扮演]\n\n以下是群聊/私聊的新增聊天内容：\n${chunkText}\n\n请用1~2句简短的话（总共不超过50字）概括这段聊天的主要事件与内容，概括时尽可能引用原文的表达与词汇，不要过于笼统。在摘要中用“${userName}”指代用户。只输出一个 <content>摘要正文</content>，摘要正文为纯文本，不含角色扮演、对话或其他XML标签。`,
     },
     { role: 'system', content: FEIXUN_SUMMARY_THINK_RULES },
-    fxThinkingMode() === 'gflash'
-      ? { role: 'user', content: KONATA_SUMMARY_GFLASH_TAIL }
-      : { role: 'assistant', content: KONATA_SUMMARY_PREFILL },
+    isJbSubFeatureEnabled('tool_call')
+      ? { role: 'user', content: KONATA_SUMMARY_TOOL_CALL_TAIL }
+      : fxThinkingMode() === 'gflash'
+        ? { role: 'user', content: KONATA_SUMMARY_GFLASH_TAIL }
+        : { role: 'assistant', content: KONATA_SUMMARY_PREFILL },
   ];
 
   const cancelledFn = typeof isCancelled === 'function' ? isCancelled : () => false;

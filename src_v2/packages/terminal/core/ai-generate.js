@@ -11,7 +11,7 @@ import {
 import {
   KONATA_IDENTITY_PROMPT, KONATA_ACCEPT_PROMPT, KONATA_B1_USER_PROMPT, KONATA_B1_ASSISTANT_PROMPT,
   KONATA_T5_PROMPT, KONATA_GFLASH_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
-  KONATA_GLM_FORMAT,
+  KONATA_GLM_FORMAT, KONATA_TOOL_CALL_FORMAT, KONATA_TOOL_CALL_T5_PROMPT,
 } from '../data/konata-prompts-data.js';
 
 import { buildShieldCommentBlock, isJbSubFeatureEnabled } from './prompt-shield.js';
@@ -92,21 +92,32 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
 }
 
 export function fxTailNoise() {
-  return isJbSubFeatureEnabled('random_comment') ? buildShieldCommentBlock(3, 6, false) : '';
+  return isJbSubFeatureEnabled('random_perturb') ? buildShieldCommentBlock(3, 6, false) : '';
 }
 
 export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, enhanceThinking = false } = {}) {
   const mode = fxThinkingMode();
   const b1 = buildKonataB1Messages();
+  const toolCallOn = isJbSubFeatureEnabled('tool_call');
   let enhanced = enhanceThinking;
   try { enhanced = enhanced && getFxGlobalConfig().think_enhance !== false; } catch { /* use default */ }
   const withLength = (text) => {
     if (!enhanced) return text;
+    if (toolCallOn) {
+      return `${text}\n${FEIXUN_THINK_ENHANCE_PROMPT.replace('in <think> and </think>', 'in the `thinking` tool parameter')}`;
+    }
     const [open, close] = mode === 'glm' ? ['<think>', '</think>']
       : mode === 'deepseek' ? ['<｜begin▁of▁thinking｜>', '<｜end▁of▁thinking｜>']
         : ['<konatan_planning~>', '</konatan_planning~>'];
     return `${text}\n${FEIXUN_THINK_ENHANCE_PROMPT.replace('<think>', open).replace('</think>', close)}`;
   };
+  if (toolCallOn) {
+    return [
+      ...b1,
+      { role: 'system', content: withLength(KONATA_TOOL_CALL_FORMAT) },
+      { role: 'user', content: KONATA_TOOL_CALL_T5_PROMPT },
+    ];
+  }
   if (mode === 'glm') {
     return [
       ...b1,

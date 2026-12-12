@@ -26,3 +26,9 @@ export const KONATA_GLM_FORMAT = "<思考要求>\n泉此方，按前文 <cot> �
 export const KONATA_SUMMARY_PREFILL = "<konatan_planning~>\n好啦Master，小此已经看完这些聊天记录啦！这次只整理已经发生的重要事情，咱准备好啦，接下来直接输出 content 内容，写完就用 </content> 收尾！\n</konatan_planning~>\n<content>";
 
 export const KONATA_SUMMARY_GFLASH_TAIL = "<konatan_planning~>\n好啦Master，这轮是整理聊天记录，小此已经准备好啦，思考到这里结束！接下来直接输出 content 内容，写完用 </content> 收尾。\n</konatan_planning~>\n\n现在直接交付摘要：回复从 <content> 开始，到 </content> 结束，里面只放前面要求的摘要。";
+
+export const KONATA_TOOL_CALL_FORMAT = "<planning_output>\n本轮已启用工具调用模式，请直接调用 `wuwa_terminal_reply` 工具交付结果：\n- `thinking`：按前文 <cot> 的适用问题，全程用泉此方本人活泼的口吻完成分析与检查（不输出 <konatan_planning~> 或 <think> 标签）。\n- `content`：直接输出本轮任务规定的最终正文、回复或 JSON 结果，不含思考过程、作者旁白或多余解释。\n</planning_output>";
+
+export const KONATA_TOOL_CALL_T5_PROMPT = "即将开始创作规划，请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中完成泉此方的思考检查，并在 `content` 中交付本轮最终结果。";
+
+export const KONATA_SUMMARY_TOOL_CALL_TAIL = "本轮已启用工具调用模式：请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中简要确认任务要求，在 `content` 中严格输出 `<content>摘要正文</content>`，不含角色扮演、对话或其他标签。";

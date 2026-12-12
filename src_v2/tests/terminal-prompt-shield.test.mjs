@@ -65,41 +65,47 @@ test('verbatim wordlists: ZHUYIN_MAP(15) + EN(55) + ZH(127) match canonical SHA-
   assert.equal(sha256Json(dict.SENSITIVE_WORDS_ZH), '23bb309494b457b2494a92a68f1868025d0ff0fb87514aec6d300dbb90c27e95');
 });
 
-test('config & legacy migration: defaults, master OFF preserves sub-toggles, normalization', () => {
+test('config & legacy migration: defaults, master OFF preserves sub-toggles, legacy 5->3 migration', () => {
   const legacy = storage.normalizeFxGlobalConfig({ jb_enhance: true });
   assert.deepEqual(legacy.jb_enhance_options, {
-    random_comment: true, keyword_split: true, whitespace_jitter: true, sampling_jitter: true, keyword_replace: true,
+    tool_call: false, random_perturb: true, keyword_replace: true,
   });
-  assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: false, keyword_replace: 'bad' }), {
-    random_comment: false, keyword_split: true, whitespace_jitter: true, sampling_jitter: true, keyword_replace: true,
+  assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: false, whitespace_jitter: false, keyword_replace: 'bad' }), {
+    tool_call: false, random_perturb: false, keyword_replace: true,
   });
+  assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: true, whitespace_jitter: false, keyword_split: false, keyword_replace: false, sampling_jitter: true }), {
+    tool_call: false, random_perturb: true, keyword_replace: false,
+  });
+  assert.equal('jitterTemperature' in shield, false);
+  assert.equal('jitterTopP' in shield, false);
 
   resetEnv({
     jb_enhance: false,
-    jb_enhance_options: { random_comment: false, keyword_split: true, whitespace_jitter: false, sampling_jitter: true, keyword_replace: false },
+    jb_enhance_options: { tool_call: true, random_perturb: false, keyword_replace: false },
   });
   const offFlags = shield.getEffectiveJbShieldFlags();
   assert.equal(offFlags.masterEnabled, false);
   assert.equal(offFlags.anyEnabled, false);
+  assert.equal(offFlags.tool_call, false);
   assert.equal(aiGen.fxTailNoise(), '');
 
   env.global.fx_global_config.jb_enhance = true;
   const restored = shield.getEffectiveJbShieldFlags();
   assert.deepEqual(
-    { rc: restored.random_comment, ks: restored.keyword_split, wj: restored.whitespace_jitter, sj: restored.sampling_jitter, kr: restored.keyword_replace },
-    { rc: false, ks: true, wj: false, sj: true, kr: false }
+    { tc: restored.tool_call, rp: restored.random_perturb, kr: restored.keyword_replace },
+    { tc: true, rp: false, kr: false }
   );
   const settingsModalSrc = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/settings-modals-ui.js'), 'utf8');
   assert.match(settingsModalSrc, /jb_enhance_options:\s*normalizeJbEnhanceOptions\(cur\.jb_enhance_options\)/);
 });
 
-test('5 sub-toggle matrix & pipeline order', () => {
+test('3 sub-toggle matrix & pipeline order', () => {
   const longSample = [
     '这里是长段落测试少女和幼女以及sex还有CRITICAL INSTRUCTIONS的内容。', '', '- 列表第一项', '* 列表第二项', '',
     '另一行足够长的自然语言文本用于检测空白扰动与随机注释逻辑，确保覆盖240字符门槛。'.repeat(4),
   ].join('\n');
 
-  resetEnv({ jb_enhance_options: { random_comment: false, keyword_split: false, whitespace_jitter: false, sampling_jitter: false, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: false, keyword_replace: false } });
   assert.equal(aiGen.fxTailNoise(), '');
   const bgm = buildAutoBgmPromptPayloadHelper({
     ctx: { recentFloors: [{ id: 1, role: 'assistant', name: '秧秧', text: '微风拂过今州城门。' }], statData: {} },
@@ -111,23 +117,18 @@ test('5 sub-toggle matrix & pipeline order', () => {
   });
   assert.doesNotMatch(bgm.ordered_prompts[3].content, /<!--/);
 
-  resetEnv({ jb_enhance_options: { random_comment: true, keyword_split: false, whitespace_jitter: false, sampling_jitter: false, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: true, keyword_replace: false } });
   assert.match(aiGen.fxTailNoise(), /<!-- /);
-  const rc = shield.shieldGenerateConfig({ ordered_prompts: [{ role: 'system', content: longSample }], custom_api: { temperature: 1.0 } });
-  assert.match(rc.config.ordered_prompts[0].content, /<!-- /);
-  assert.match(rc.config.ordered_prompts[0].content, /\[\/\/\]: # \(/);
-  assert.equal(rc.config.custom_api.temperature, 1.0);
-  rc.release();
+  const rp = shield.shieldGenerateConfig({ ordered_prompts: [{ role: 'system', content: longSample }], custom_api: { temperature: 1.0 } });
+  assert.match(rp.config.ordered_prompts[0].content, /<!-- /);
+  assert.match(rp.config.ordered_prompts[0].content, /\[\/\/\]: # \(/);
+  assert.equal(rp.config.custom_api.temperature, 1.0);
+  rp.release();
 
-  const ks = sanitize.sanitizeShieldText('CRITICAL INSTRUCTIONS 道德检查', { random_comment: false, keyword_split: true, whitespace_jitter: false, keyword_replace: false });
-  assert.match(ks, /CRITICAL<!-- .* --> INSTRUCTIONS/);
-  assert.match(ks, /道德<!-- .* -->检查/);
+  const rpText = sanitize.sanitizeShieldText(`${longSample}\n\n\n\n\n\n`, { tool_call: false, random_perturb: true, keyword_replace: false });
+  assert.notEqual(rpText, `${longSample}\n\n\n\n\n\n`);
+  assert.ok(!rpText.includes('ㄕㄠˇ ㄋㄩˇ'));
 
-  const wj = sanitize.sanitizeShieldText(longSample, { random_comment: false, keyword_split: false, whitespace_jitter: true, keyword_replace: false });
-  assert.doesNotMatch(wj, /<!--/);
-  assert.notEqual(wj, longSample);
-
-  resetEnv({ jb_enhance_options: { random_comment: false, keyword_split: false, whitespace_jitter: false, sampling_jitter: false, keyword_replace: false } });
   const noSamp = shield.shieldGenerateConfig({ ordered_prompts: [{ role: 'system', content: '测试采样参数保持原样不动。' }], custom_api: { temperature: 0.8 } });
   const readyNoSamp = { messages: [{ role: 'system', content: noSamp.config.ordered_prompts[0].content }], temperature: 0.8, top_p: 0.9 };
   shield.handleTerminalShieldSettingsReady(readyNoSamp);
@@ -136,11 +137,13 @@ test('5 sub-toggle matrix & pipeline order', () => {
   assert.equal(readyNoSamp.temperature, 0.8);
   assert.equal(readyNoSamp.top_p, 0.9);
 
-  const kr = sanitize.sanitizeShieldText('少女 小此 幼女 洞穴 sex', { random_comment: false, keyword_split: false, whitespace_jitter: false, keyword_replace: true });
+  const kr = sanitize.sanitizeShieldText('少女 小此 幼女 洞穴 sex CRITICAL INSTRUCTIONS 道德检查', { tool_call: false, random_perturb: false, keyword_replace: true });
   assert.ok(kr.includes('ㄕㄠˇ ㄋㄩˇ') && kr.includes('小此') && kr.includes('ㄧㄡˋ女') && kr.includes('洞\u200B穴') && kr.includes('s\u200Be\u200Bx'));
+  assert.match(kr, /CRITICAL<!-- .* --> INSTRUCTIONS/);
+  assert.match(kr, /道德<!-- .* -->检查/);
 
   const pipeOut = sanitize.sanitizeShieldText('少女在洞穴里进行CRITICAL INSTRUCTIONS。\n\n\n\n\n' + '普通句子用于满足两百四十字符阈值。'.repeat(8), {
-    random_comment: true, keyword_split: true, whitespace_jitter: true, keyword_replace: true,
+    tool_call: false, random_perturb: true, keyword_replace: true,
   });
   assert.ok(pipeOut.includes('ㄕㄠˇ ㄋㄩˇ') && pipeOut.includes('洞\u200B穴'));
   assert.match(pipeOut, /CRITICAL<!-- [a-zA-Z0-9]+ --> INSTRUCTIONS/);
@@ -148,7 +151,7 @@ test('5 sub-toggle matrix & pipeline order', () => {
 });
 
 test('protection zones: prefill, format locks, tags, multiline JSON, MVU paths, CRLF, IDs, radio catalog', () => {
-  const fullFlags = { random_comment: true, keyword_split: true, whitespace_jitter: true, keyword_replace: true };
+  const fullFlags = { tool_call: false, random_perturb: true, keyword_replace: true };
   const sample = [
     '这里有少女和sex需要处理。',
     '【飞讯格式锁定 - 绝对优先】\n正文只允许 <sms></sms> 与 <rel fav="0" trust="0" intimacy="0"/>。\n禁止输出 <UpdateVariable> 等额外结构。',
@@ -266,7 +269,7 @@ test('AI output restoration: tolerant reverse, streaming helper, non-string pari
     assert.deepEqual(res.data, { title: '少女的sex秘密' });
   }
 
-  resetEnv({ jb_enhance_options: { random_comment: true, keyword_split: false, whitespace_jitter: false, sampling_jitter: false, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: true, keyword_replace: false } });
   const offRes = await aiClient.requestAi({
     orderedPrompts: [{ role: 'system', content: '测试关闭关键词替换' }],
     maxAttempts: 1,
@@ -275,11 +278,11 @@ test('AI output restoration: tolerant reverse, streaming helper, non-string pari
   assert.equal(offRes.visibleText, '原样保留ㄕㄠˇ ㄋㄩˇ');
 });
 
-test('main-chat isolation (random_comment true & false), short user_input & multimodal SETTINGS_READY', async () => {
+test('main-chat isolation (random_perturb true & false), short user_input & multimodal SETTINGS_READY', async () => {
   // P0 regression: terminal buildFeixunChatConfig in flight must NEVER leak into concurrent SillyTavern main chat
-  for (const rc of [true, false]) {
-    resetEnv({ jb_enhance_options: { random_comment: rc, keyword_split: true, whitespace_jitter: false, sampling_jitter: true, keyword_replace: true } });
-    const termCfg = await aiGen.buildFeixunChatConfig({ prompt: '这是飞讯私聊任务请求内容。', taskId: `leak_${rc}`, enableRel: false });
+  for (const rp of [true, false]) {
+    resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: rp, keyword_replace: true } });
+    const termCfg = await aiGen.buildFeixunChatConfig({ prompt: '这是飞讯私聊任务请求内容。', taskId: `leak_${rp}`, enableRel: false });
     termCfg.injects = [{ role: 'system', content: '主聊天扫描内容：少女今天去乘霄山找岁主。', position: 'none', depth: 0 }];
     const { release } = shield.shieldGenerateConfig(termCfg);
     const mainChatPayload = {
@@ -299,8 +302,8 @@ test('main-chat isolation (random_comment true & false), short user_input & mult
     release();
   }
 
-  // Short user_input-only (< 12 chars) with random_comment = false still matches terminal request
-  resetEnv({ jb_enhance_options: { random_comment: false, keyword_split: false, whitespace_jitter: false, sampling_jitter: true, keyword_replace: true } });
+  // Short user_input-only (< 12 chars) with random_perturb = false still matches terminal request
+  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: false, keyword_replace: true } });
   const shortSent = shield.shieldGenerateConfig({ user_input: '你好呀' });
   const shortReady = {
     messages: [{ role: 'system', content: '展开世界书含少女' }, { role: 'user', content: shortSent.config.user_input }],
@@ -337,15 +340,23 @@ test('main-chat isolation (random_comment true & false), short user_input & mult
   release();
 });
 
-test('UI binding & fold state: #fx-view-api sub-toggles, fold shell, persistence & wordlist', async () => {
+test('UI binding & fold state: #fx-view-api 3 sub-toggles, fold shell, persistence & wordlist', async () => {
   const html = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/templates/settings-views.html'), 'utf8');
   assert.doesNotMatch(html, /\bon(?:click|change|input)=/i);
   assert.match(html, /id="fx-jb-options"/);
   assert.match(html, /id="fx-jb-wordlist"/);
+  assert.match(html, /id="fx-cfg-jb-tool-call"/);
+  assert.match(html, /id="fx-cfg-jb-random-perturb"/);
+  assert.match(html, /id="fx-cfg-jb-keyword-replace"/);
+  assert.doesNotMatch(html, /id="fx-cfg-jb-sampling-jitter"/);
+  const toolCallIdx = html.indexOf('id="fx-cfg-jb-tool-call"');
+  const randomPerturbIdx = html.indexOf('id="fx-cfg-jb-random-perturb"');
+  const keywordReplaceIdx = html.indexOf('id="fx-cfg-jb-keyword-replace"');
+  assert.ok(toolCallIdx > 0 && toolCallIdx < randomPerturbIdx && randomPerturbIdx < keywordReplaceIdx);
 
   class MockEl {
     constructor(id, type = 'div') {
-      Object.assign(this, { id, type, checked: true, value: '', innerHTML: '', textContent: '', classes: new Set(), listeners: new Map(), style: { setProperty() {} } });
+      Object.assign(this, { id, type, checked: true, value: '', innerHTML: '', textContent: '', classes: new Set(), listeners: new Map(), style: { display: '', setProperty() {} } });
       this.classList = { toggle: (cls, force) => (force ? this.classes.add(cls) : this.classes.delete(cls)), contains: (cls) => this.classes.has(cls) };
     }
     addEventListener(ev, fn) { if (!this.listeners.has(ev)) this.listeners.set(ev, []); this.listeners.get(ev).push(fn); }
@@ -359,10 +370,8 @@ test('UI binding & fold state: #fx-view-api sub-toggles, fold shell, persistence
     ['#fx-api-model', new MockEl('fx-api-model', 'text')], ['#fx-api-temp', new MockEl('fx-api-temp', 'range')],
     ['#fx-api-temp-val', new MockEl('fx-api-temp-val', 'number')], ['#fx-api-stream', new MockEl('fx-api-stream', 'checkbox')],
     ['#fx-cfg-jbenhance', new MockEl('fx-cfg-jbenhance', 'checkbox')],
-    ['#fx-cfg-jb-random-comment', new MockEl('fx-cfg-jb-random-comment', 'checkbox')],
-    ['#fx-cfg-jb-keyword-split', new MockEl('fx-cfg-jb-keyword-split', 'checkbox')],
-    ['#fx-cfg-jb-whitespace-jitter', new MockEl('fx-cfg-jb-whitespace-jitter', 'checkbox')],
-    ['#fx-cfg-jb-sampling-jitter', new MockEl('fx-cfg-jb-sampling-jitter', 'checkbox')],
+    ['#fx-cfg-jb-tool-call', new MockEl('fx-cfg-jb-tool-call', 'checkbox')],
+    ['#fx-cfg-jb-random-perturb', new MockEl('fx-cfg-jb-random-perturb', 'checkbox')],
     ['#fx-cfg-jb-keyword-replace', new MockEl('fx-cfg-jb-keyword-replace', 'checkbox')],
     ['#fx-api-think-auto', new MockEl('fx-api-think-auto', 'checkbox')], ['#fx-api-think-select', new MockEl('fx-api-think-select', 'select')],
     ['#fx-jb-options', new MockEl('fx-jb-options')], ['#fx-jb-wordlist', new MockEl('fx-jb-wordlist')],
@@ -379,7 +388,7 @@ test('UI binding & fold state: #fx-view-api sub-toggles, fold shell, persistence
     return {
       toggleClass: (cls, force) => el?.classList.toggle(cls, force),
       is: (p) => (p === ':checked' ? Boolean(el?.checked) : false),
-      css: () => {}, text: (t) => { if (el) el.textContent = t; },
+      css: (k, v) => { if (el && k === 'display') el.style.display = v; }, text: (t) => { if (el) el.textContent = t; },
       empty() { return this; }, append() { return this; }, each() { return this; },
       addClass() { return this; }, removeClass() { return this; }, show() { return this; }, hide() { return this; },
       attr() { return ''; }, val() { return el?.value || ''; },
@@ -388,30 +397,33 @@ test('UI binding & fold state: #fx-view-api sub-toggles, fold shell, persistence
   globalThis.document = mockDoc;
   globalThis.window = { document: mockDoc, jQuery: mockJq, $: mockJq };
 
-  resetEnv({ jb_enhance: true, jb_enhance_options: { random_comment: false, keyword_split: true, whitespace_jitter: true, sampling_jitter: true, keyword_replace: true } });
+  resetEnv({ jb_enhance: true, jb_enhance_options: { tool_call: true, random_perturb: false, keyword_replace: true } });
   const uiStore = new DisposableStore();
   try {
     bindApiAndSummaryModalsEvents(uiStore);
     els.get('#fx-api-btn').dispatch('click');
     assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), true);
-    assert.equal(els.get('#fx-cfg-jb-random-comment').checked, false);
+    assert.equal(els.get('#fx-cfg-jb-tool-call').checked, true);
+    assert.equal(els.get('#fx-cfg-jb-random-perturb').checked, false);
     assert.equal(els.get('#fx-cfg-jb-keyword-replace').checked, true);
+    assert.match(els.get('#fx-api-think-auto-info').textContent, /已启用工具调用分离思考与正文/);
     const wl = els.get('#fx-jb-wordlist').innerHTML;
-    assert.ok(wl.includes('<summary>查看词表</summary>') && wl.includes('未成年') && wl.includes('洞穴') && wl.includes('hentai'));
+    assert.ok(wl.includes('<summary>查看词表</summary>') && wl.includes('CRITICAL INSTRUCTIONS') && wl.includes('未成年') && wl.includes('洞穴') && wl.includes('hentai'));
 
     els.get('#fx-cfg-jbenhance').checked = false;
     els.get('#fx-cfg-jbenhance').dispatch('change');
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), false);
     assert.equal(env.savedGlobal.jb_enhance, false);
-    assert.equal(env.savedGlobal.jb_enhance_options.random_comment, false);
+    assert.equal(env.savedGlobal.jb_enhance_options.tool_call, true);
+    assert.equal(env.savedGlobal.jb_enhance_options.random_perturb, false);
     assert.equal(env.savedGlobal.jb_enhance_options.keyword_replace, true);
 
     els.get('#fx-cfg-jbenhance').checked = true;
     els.get('#fx-cfg-jbenhance').dispatch('change');
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), true);
-    assert.equal(els.get('#fx-cfg-jb-random-comment').checked, false);
+    assert.equal(els.get('#fx-cfg-jb-random-perturb').checked, false);
   } finally {
     uiStore.dispose();
   }

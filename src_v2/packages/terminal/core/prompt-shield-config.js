@@ -4,33 +4,57 @@
  */
 
 export const DEFAULT_JB_ENHANCE_OPTIONS = Object.freeze({
-  random_comment: true,
-  keyword_split: true,
-  whitespace_jitter: true,
-  sampling_jitter: true,
+  tool_call: false,
+  random_perturb: true,
   keyword_replace: true,
 });
 
 export const JB_ENHANCE_OPTION_KEYS = Object.freeze(Object.keys(DEFAULT_JB_ENHANCE_OPTIONS));
 
-/** 归一化加强破限 5 项子开关（缺失对象或非布尔子项一律默认 true） */
+/** 归一化加强破限 3 项子开关，并平滑迁移老存档中的旧子开关 */
 export function normalizeJbEnhanceOptions(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const out = {};
-  for (const key of JB_ENHANCE_OPTION_KEYS) {
-    out[key] = typeof src[key] === 'boolean' ? src[key] : true;
+
+  const toolCall = typeof src.tool_call === 'boolean' ? src.tool_call : false;
+
+  let randomPerturb;
+  if (typeof src.random_perturb === 'boolean') {
+    randomPerturb = src.random_perturb;
+  } else {
+    const hasRc = typeof src.random_comment === 'boolean';
+    const hasWj = typeof src.whitespace_jitter === 'boolean';
+    if (hasRc && hasWj) randomPerturb = src.random_comment || src.whitespace_jitter;
+    else if (hasRc) randomPerturb = src.random_comment;
+    else if (hasWj) randomPerturb = src.whitespace_jitter;
+    else randomPerturb = true;
   }
-  return out;
+
+  let keywordReplace;
+  const hasKr = typeof src.keyword_replace === 'boolean';
+  const hasKs = typeof src.keyword_split === 'boolean';
+  if (hasKr && hasKs) {
+    keywordReplace = src.keyword_replace || src.keyword_split;
+  } else if (hasKr) {
+    keywordReplace = src.keyword_replace;
+  } else if (hasKs) {
+    keywordReplace = src.keyword_split;
+  } else {
+    keywordReplace = true;
+  }
+
+  return {
+    tool_call: toolCall,
+    random_perturb: randomPerturb,
+    keyword_replace: keywordReplace,
+  };
 }
 
 /** 构造全部关闭的有效开关快照（用于总开关关闭时统一阻断处理） */
 export function createAllDisabledJbFlags() {
   return {
     masterEnabled: false,
-    random_comment: false,
-    keyword_split: false,
-    whitespace_jitter: false,
-    sampling_jitter: false,
+    tool_call: false,
+    random_perturb: false,
     keyword_replace: false,
     anyEnabled: false,
   };

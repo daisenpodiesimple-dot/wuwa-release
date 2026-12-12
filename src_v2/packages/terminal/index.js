@@ -41,7 +41,9 @@ import { disposePaymentTimers } from './core/payment-engine.js';
 import { revokeAllMomentBlobs } from './core/moments-media.js';
 import { handleMainlineBountyDones } from './core/bounty-engine.js';
 import { syncOracleGuardInjection } from './core/oracle-engine.js';
-import { handleTerminalShieldSettingsReady } from './core/prompt-shield.js';
+import { handleTerminalShieldSettingsReady, getInFlightMarkers, findMatchingInFlightEntry } from './core/prompt-shield.js';
+import { installToolCallFetchBridge } from './core/tool-call-bridge.js';
+import { fxAutoDetectModelSource } from './core/ai-generate.js';
 import { mountRadioIntegration } from './core/radio-wiring.js';
 
 import {
@@ -285,6 +287,12 @@ async function bootTerminalRuntime() {
   }, disposables);
 
   registerHostEvent(te.CHAT_COMPLETION_SETTINGS_READY || 'chat_completion_settings_ready', handleTerminalShieldSettingsReady, disposables);
+  disposables.add(installToolCallFetchBridge({
+    getHostWin,
+    getMarkers: getInFlightMarkers,
+    matchEntry: findMatchingInFlightEntry,
+    getFallbackModel: () => fxAutoDetectModelSource().model,
+  }));
   registerHostEvent(te.MESSAGE_RECEIVED || 'message_received', () => {
     if (uiState.disposed) return;
     syncSharedQueueLength();

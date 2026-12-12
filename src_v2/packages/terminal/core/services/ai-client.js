@@ -6,7 +6,7 @@
 import { getHostWin, generateUUID, resolveApiFn } from '../host-env.js';
 import { sharedQueue } from '../state.js';
 import { fxDecodeKey, getFxGlobalConfig } from '../storage-config.js';
-import { shieldGenerateConfig, unmaskShieldedOutput } from '../prompt-shield.js';
+import { isJbSubFeatureEnabled, shieldGenerateConfig, unmaskShieldedOutput } from '../prompt-shield.js';
 import {
   abortGenerationByIds, createCancelledError, isCancelledError,
   isGenerationCancelled, isTaskCancelled,
@@ -23,6 +23,7 @@ const STRIP_BOILERPLATE_RX =
 
 export function stripThinkTags(text) {
   return String(text || '')
+    .replace(/<!--\s*<\/?[a-zA-Z]*think[a-zA-Z]*>\s*-->/gi, '')
     .replace(/<konatan_planning~>[\s\S]*?<\/konatan_planning~>/gi, '')
     .replace(/^[\s\S]*?<\/konatan_planning~>/i, '')
     .replace(/<konatan_planning~>[\s\S]*$/gi, '')
@@ -290,7 +291,9 @@ export async function requestAi(options = {}) {
 
       const rawText = typeof rawResp === 'string' ? rawResp : '';
       const tail = cfg.ordered_prompts?.at(-1);
-      const hasPlanningPrefill = tail?.role === 'assistant'
+      const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
+      const hasPlanningPrefill = !isJbSubFeatureEnabled('tool_call', shieldOpts)
+        && tail?.role === 'assistant'
         && /<konatan_planning~>[\s\S]*$/i.test(String(tail.content || ''))
         && !/<\/konatan_planning~>/i.test(String(tail.content || ''));
       if (hasPlanningPrefill && !/<\/konatan_planning~>/i.test(rawText)) {

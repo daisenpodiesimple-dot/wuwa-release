@@ -5,7 +5,7 @@
 
 import { escHtml, DisposableStore } from '../../../shared/utils/dom.js';
 import { FX_THINK_MODE_NAMES } from '../data/ai-prompts-data.js';
-import { ZHUYIN_MAP, SENSITIVE_WORDS_EN, SENSITIVE_WORDS_ZH } from '../data/prompt-shield-dict.js';
+import { WAVE_SPLIT_RULES, ZHUYIN_MAP, SENSITIVE_WORDS_EN, SENSITIVE_WORDS_ZH } from '../data/prompt-shield-dict.js';
 import { normalizeJbEnhanceOptions } from '../core/prompt-shield-config.js';
 import {
   getHostDoc,
@@ -61,10 +61,8 @@ function readFlatApiModel() {
     temperature: api.temperature ?? 1,
     should_stream: Boolean(api.should_stream),
     jb_enhance: cfg.jb_enhance !== false,
-    jb_random_comment: jbOpts.random_comment,
-    jb_keyword_split: jbOpts.keyword_split,
-    jb_whitespace_jitter: jbOpts.whitespace_jitter,
-    jb_sampling_jitter: jbOpts.sampling_jitter,
+    jb_tool_call: jbOpts.tool_call,
+    jb_random_perturb: jbOpts.random_perturb,
     jb_keyword_replace: jbOpts.keyword_replace,
     thinking_mode_auto: api.thinking_mode_auto !== false,
     thinking_mode: VALID_THINK_MODES.has(api.thinking_mode) ? api.thinking_mode : 'gemini',
@@ -89,14 +87,16 @@ export function bindApiAndSummaryModalsEvents(disposables) {
 
   const updateThinkUI = () => {
     const autoOn = p$('#fx-api-think-auto').is(':checked');
+    const toolCallOn = p$('#fx-cfg-jbenhance').is(':checked') && p$('#fx-cfg-jb-tool-call').is(':checked');
     p$('#fx-api-think-manual').toggleClass('is-open', !autoOn);
-    p$('#fx-api-think-auto-info').css('display', autoOn ? 'block' : 'none');
+    p$('#fx-api-think-auto-info').css('display', autoOn || toolCallOn ? 'block' : 'none');
     if (autoOn) {
       const src = fxAutoDetectModelSource();
       const m = fxDetectThinkingMode(src.model);
-      p$('#fx-api-think-auto-info').text(
-        `当前自动模式为：${FX_THINK_MODE_NAMES[m] || m}（${src.via} 模型：${src.model || '未设置'}）`
-      );
+      const base = `当前自动模式为：${FX_THINK_MODE_NAMES[m] || m}（${src.via} 模型：${src.model || '未设置'}）`;
+      p$('#fx-api-think-auto-info').text(toolCallOn ? `${base}；已启用工具调用分离思考与正文` : base);
+    } else if (toolCallOn) {
+      p$('#fx-api-think-auto-info').text('已启用工具调用分离思考与正文');
     }
   };
 
@@ -122,10 +122,8 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     const selectedModel = String(next.model || p$('#fx-api-modelselect').val() || '');
     cfg.jb_enhance = Boolean(next.jb_enhance);
     cfg.jb_enhance_options = normalizeJbEnhanceOptions({
-      random_comment: next.jb_random_comment,
-      keyword_split: next.jb_keyword_split,
-      whitespace_jitter: next.jb_whitespace_jitter,
-      sampling_jitter: next.jb_sampling_jitter,
+      tool_call: next.jb_tool_call,
+      random_perturb: next.jb_random_perturb,
       keyword_replace: next.jb_keyword_replace,
     });
     cfg.fx_custom_api = {
@@ -157,10 +155,8 @@ export function bindApiAndSummaryModalsEvents(disposables) {
       temperature: { type: 'range', selector: '#fx-api-temp', numberSelector: '#fx-api-temp-val', min: 0, max: 2, step: 0.1, precision: 1, defaultValue: 1 },
       should_stream: { type: 'checkbox', selector: '#fx-api-stream', defaultValue: false },
       jb_enhance: { type: 'checkbox', selector: '#fx-cfg-jbenhance', defaultValue: true },
-      jb_random_comment: { type: 'checkbox', selector: '#fx-cfg-jb-random-comment', defaultValue: true },
-      jb_keyword_split: { type: 'checkbox', selector: '#fx-cfg-jb-keyword-split', defaultValue: true },
-      jb_whitespace_jitter: { type: 'checkbox', selector: '#fx-cfg-jb-whitespace-jitter', defaultValue: true },
-      jb_sampling_jitter: { type: 'checkbox', selector: '#fx-cfg-jb-sampling-jitter', defaultValue: true },
+      jb_tool_call: { type: 'checkbox', selector: '#fx-cfg-jb-tool-call', defaultValue: false },
+      jb_random_perturb: { type: 'checkbox', selector: '#fx-cfg-jb-random-perturb', defaultValue: true },
       jb_keyword_replace: { type: 'checkbox', selector: '#fx-cfg-jb-keyword-replace', defaultValue: true },
       thinking_mode_auto: { type: 'checkbox', selector: '#fx-api-think-auto', defaultValue: true },
       thinking_mode: { type: 'select', selector: '#fx-api-think-select', defaultValue: 'gemini' },
@@ -170,10 +166,12 @@ export function bindApiAndSummaryModalsEvents(disposables) {
       p$('#fx-jb-options').toggleClass('is-open', Boolean(snap.jb_enhance));
       const wlEl = doc.getElementById('fx-jb-wordlist');
       if (wlEl && !wlEl.innerHTML) {
+        const splitWords = WAVE_SPLIT_RULES.map((r) => r.target);
         const zyKeys = Object.keys(ZHUYIN_MAP);
         wlEl.innerHTML = [
           `<summary>查看词表</summary>`,
           '<div class="fx-jb-wordlist-body">',
+          `<div><b>关键词拆分（${splitWords.length}）：</b>${escHtml(splitWords.join('、'))}</div>`,
           `<div><b>注音转换（${zyKeys.length}）：</b>${escHtml(zyKeys.join('、'))}</div>`,
           `<div><b>中文零宽（${SENSITIVE_WORDS_ZH.length}）：</b>${escHtml(SENSITIVE_WORDS_ZH.join('、'))}</div>`,
           `<div><b>英文零宽（${SENSITIVE_WORDS_EN.length}）：</b>${escHtml(SENSITIVE_WORDS_EN.join(', '))}</div>`,
@@ -187,7 +185,7 @@ export function bindApiAndSummaryModalsEvents(disposables) {
     onChange: (next, changedKey) => {
       if (changedKey === 'enabled') p$('#fx-api-fields').toggleClass('is-open', Boolean(next.enabled));
       if (changedKey === 'jb_enhance') p$('#fx-jb-options').toggleClass('is-open', Boolean(next.jb_enhance));
-      if (changedKey === 'model' || changedKey === 'thinking_mode_auto') updateThinkUI();
+      if (changedKey === 'model' || changedKey === 'thinking_mode_auto' || changedKey === 'jb_enhance' || changedKey === 'jb_tool_call' || changedKey === 'enabled') updateThinkUI();
     },
   });
 
