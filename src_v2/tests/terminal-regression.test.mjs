@@ -501,8 +501,9 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
 test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见性回归', async () => {
   const shellCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
-  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯小眼睛默认必须隐藏，仅悬浮消息时显示');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag,\s*[\r\n]+\s*#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯普通消息与系统消息小眼睛默认必须隐藏，仅悬浮时显示');
   assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-row:hover\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag/, '悬浮消息行时应显现独立的小眼睛');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper:hover\s*>\s*\.fx-msg-hidden-tag/, '悬浮系统消息时应显现独立的小眼睛');
 
   const { buildChatMsgRowHtml } = await import('../packages/terminal/ui/chat-view-render.js');
   const html = buildChatMsgRowHtml({
@@ -529,6 +530,26 @@ test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见�
     html,
     /<span class="fx-msg-time[^>]*>[^<]*fx-msg-hidden-tag/,
     '隐藏小眼睛不得放在可截断的 .fx-msg-time 尾部'
+  );
+  const pokeHtml = buildChatMsgRowHtml({
+    msg: { msgId: 'p1', isUser: false, senderName: '系统', content: '琳奈 领取了 西格莉卡 的红包', gameTime: '新历624年 10月13日 周日 14:25', type: 'poke' },
+    index: 0,
+    totalCount: 30,
+    charKey: 'group_1',
+    isGroup: true,
+    userName: '漂泊者',
+    userAvatar: '',
+    bm: false,
+    lastUserIndex: -1,
+    fxHiddenFromIdx: 20,
+    isTimeValid: true,
+    favEmojiSet: new Set(),
+    animClass: '',
+  });
+  assert.match(
+    pokeHtml,
+    /<span class="fx-system-notice">琳奈 领取了 西格莉卡 的红包<\/span><i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><i class="fa-solid fa-trash-can fx-poke-delete"/,
+    '系统消息小眼睛应独立置于 .fx-system-notice 外侧，不混入文本胶囊内'
   );
 
   // 未滑到顶（scrollTop=30）不提前触发加载；滑到顶后冷却期内不连环加载

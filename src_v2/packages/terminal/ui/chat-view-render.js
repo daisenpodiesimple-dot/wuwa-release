@@ -105,7 +105,7 @@ export function buildChatMsgRowHtml({
     const tail = bm
       ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>`
       : `<i class="fa-solid fa-trash-can fx-poke-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
-    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span class="fx-system-notice">${escHtml(msg.content)}${pHiddenIcon}</span>${tail}</div>`;
+    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span class="fx-system-notice">${escHtml(msg.content)}</span>${!bm ? pHiddenIcon : ''}${tail}</div>`;
   }
 
   const isMine = msg.isUser;

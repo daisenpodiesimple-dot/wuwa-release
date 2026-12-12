@@ -6,7 +6,7 @@
 ## CSS 样式 (28)
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
-- **`ui/styles/chat-appearance.css` (358L, 16.3 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:42`；类 `.fx-msg-*, .fx-has-*`
+- **`ui/styles/chat-appearance.css` (363L, 16.7 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:42`；类 `.fx-msg-*, .fx-has-*`
 - **`ui/styles/chat-composer.css` (371L, 10.7 KB)**：区块 `方案 A 底部输入栏、…:1, 底部输入区重构：左 +…:3`；类 `.fx-tok-*, .fx-input-*`
 - **`ui/styles/chat-media-cards.css` (183L, 6.2 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
 - **`ui/styles/contact-list.css` (208L, 6.7 KB)**：区块 `飞讯一级界面：What…:1, 置顶行叠加极淡区分底色…:41`；@kf `fxCiTypingRing:73`；类 `.fx-ci-*, .fx-contact-*`
@@ -29,7 +29,7 @@
 - **`ui/styles/radio-tokens.css` (247L, 10.4 KB)**：区块 `Marquee:105, Tactile Blo…:127`；@kf `appleMarquee:122, ctrlGlassBloom:140`；类 `.apple-music-*, .dynamic-island-*`
 - **`ui/styles/region-immersive.css` (78L, 4.4 KB)**：区块 `论坛与地区委托共用，随…:1, 沉浸式透明悬浮顶栏（独…:3`；类 `.fx-frm-*, .fx-header-*`
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
-- **`ui/styles/shell-chat.css` (370L, 47.8 KB)** **[DENSE: 47.8 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:332`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`
+- **`ui/styles/shell-chat.css` (373L, 48.1 KB)** **[DENSE: 48.1 KB]**：区块 `悬浮球侧边通知气泡（默…:106, 首屏壳体初始隐藏与发现…:335`；@kf `fxPokeShake:4, fx-pulse-opacity:35`；类 `.fx-msg-*, .fx-emoji-*`
 - **`ui/styles/tokens.css` (170L, 5.2 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`；类 `.fx-modal-*`
 - **`ui/styles/wechat-nav.css` (325L, 9.9 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:19`；@kf `fxPopExpand:66, fxPopCollapse:67`；类 `.fx-header-*, .fx-hdr-*`
 <!-- AUTO-GEN:END -->
