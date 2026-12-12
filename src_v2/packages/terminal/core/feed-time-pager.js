@@ -108,6 +108,11 @@ export function expandMomentsPageLimit(totalCount) {
 
 export function getForumPageLimit() { return forumLimit; }
 export function resetForumPageLimit() { forumLimit = FEED_PAGE_SIZE; }
+export function ensureForumPageForIndex(idx) {
+  if (idx >= forumLimit) {
+    forumLimit = Math.ceil((idx + 1) / FEED_PAGE_SIZE) * FEED_PAGE_SIZE;
+  }
+}
 export function expandForumPageLimit(totalCount) {
   if (forumLimit >= totalCount) return false;
   forumLimit = Math.min(totalCount, forumLimit + FEED_PAGE_SIZE);

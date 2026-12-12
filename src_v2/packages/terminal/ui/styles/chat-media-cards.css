@@ -180,3 +180,34 @@
 .fx-cl-world-lbl { font-size: 11px; color: var(--fx-time); }
 .fx-cl-world-val { font-size: 13.5px; font-weight: 600; color: var(--fx-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-cl-world-act { font-size: 11.5px; font-weight: 600; color: #07c160; flex-shrink: 0; }
+
+/* 论坛帖子 / 好友动态 转发分享卡片 */
+.fx-share-card {
+  width: 226px; max-width: 100%; border-radius: 11px; overflow: hidden;
+  background: var(--fx-surface); border: 1px solid var(--fx-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); text-align: left;
+}
+#fx-main-panel[data-theme="dark"] .fx-share-card { background: var(--fx-surface-elevated); }
+.fx-share-card.is-clickable { cursor: pointer; transition: border-color 0.16s ease, transform 0.16s ease; }
+.fx-share-card.is-clickable:hover { border-color: rgba(74, 158, 255, 0.55); transform: translateY(-1px); }
+.fx-share-card-body { display: flex; align-items: flex-start; gap: 9px; padding: 10px 11px 9px; }
+.fx-share-card-main { flex: 1; min-width: 0; }
+.fx-share-card-title {
+  font-size: 13px; font-weight: 600; color: var(--fx-text); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+.fx-share-card-desc {
+  margin-top: 4px; font-size: 11.5px; color: var(--fx-time); line-height: 1.42;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+.fx-share-card-ico {
+  width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; color: #fff; font-size: 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #6366f1 0%, #3b82f6 100%);
+}
+.fx-share-card-ico.is-moment { background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%); }
+.fx-share-card-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 5px 11px; border-top: 1px solid var(--fx-hairline); font-size: 10.5px; color: var(--fx-time);
+}
+.fx-share-card-jump { color: #4a9eff; font-weight: 500; }

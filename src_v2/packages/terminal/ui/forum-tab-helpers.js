@@ -23,6 +23,7 @@ import { bindEmojiImgEvents } from './emoji-mgr-ui.js';
 import { handleForumSheetAction, openRefreshSheet } from './forum-compose-ui.js';
 import { handleForumDetailAction, getDetailPostId } from './forum-detail-ui.js';
 import { handleForumGuessAction } from './forum-guess-ui.js';
+import { buildForumSharePayload, openShareToChatModal } from './chat-share-modal.js';
 import {
   buildForumGridHtml, buildForumDockHtml, buildForumDigestModalContent, buildForumNotifModalHtml,
   hydrateForumMediaImages,
@@ -253,7 +254,19 @@ export async function handleForumViewClick(ev, ctx) {
   else if (act === 'pick-hotword') { const w = actEl.getAttribute('data-word') || ''; if (w) openRefreshSheet(w); }
   else if (act === 'open-post') doOpenPostDetail(actEl.getAttribute('data-id'), false);
   else if (act === 'open-post-reply') { ev.stopPropagation(); doOpenPostDetail(actEl.getAttribute('data-id'), true); }
-  else if (act === 'like-post') {
+  else if (act === 'share-post') {
+    ev.stopPropagation();
+    const pid = actEl.getAttribute('data-id');
+    const post = pid ? getForumStore().posts.find((x) => x && x.id === pid) : null;
+    if (post) {
+      openShareToChatModal(buildForumSharePayload(post), {
+        returnToForum: true,
+        forumListScrollTop: doc.getElementById('fx-frm-scroll')?.scrollTop || 0,
+        forumDetailPostId: getDetailPostId(),
+        forumDetailScrollTop: doc.getElementById('fx-frm-detail-scroll')?.scrollTop || 0,
+      });
+    }
+  } else if (act === 'like-post') {
     ev.stopPropagation();
     const pid = actEl.getAttribute('data-id');
     if (!pid) return;

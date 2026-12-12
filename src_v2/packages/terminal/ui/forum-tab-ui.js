@@ -11,7 +11,10 @@ import { getCurrentGameTime } from '../core/time-quote.js';
 import { getForumConfig, getForumStore, getForumUnreadMeta, markForumRead } from '../core/forum-store.js';
 import { getForumUnlockStatus, getUnlockedForumIds, getUnlockedContactSet, getMainlineSyncedForumPostIds } from '../core/forum-planner.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
-import { getForumPageLimit, resetForumPageLimit, expandForumPageLimit, getOrderedForumPosts, isForumSortByTimeEnabled, toggleForumSortByTime } from '../core/feed-time-pager.js';
+import {
+  getForumPageLimit, resetForumPageLimit, ensureForumPageForIndex, expandForumPageLimit,
+  getOrderedForumPosts, isForumSortByTimeEnabled, toggleForumSortByTime,
+} from '../core/feed-time-pager.js';
 import { syncHeaderAndViews } from './shell-layout.js';
 import { closeModal } from './kit/dialog.js';
 import { createToastController } from './kit/toast.js';
@@ -195,7 +198,7 @@ function refreshForumSyncChipsInPlace() {
 }
 
 const doClosePostDetail = () => closePostDetail({ onAfterClose: () => { renderForumFeed(false); syncChrome(); } });
-const doOpenPostDetail = (postId, focusInput = false) => openPostDetail(postId, focusInput, { onSyncChrome: syncChrome });
+export const doOpenPostDetail = (postId, focusInput = false) => openPostDetail(postId, focusInput, { onSyncChrome: syncChrome });
 
 function selectForumWithMotion(nextForum, triggerEl) {
   const p$ = getJQ();
@@ -284,14 +287,30 @@ export function handleForumBack() {
   return false;
 }
 
-export async function openForumSubView() {
+export async function openForumSubView(opts = {}) {
+  const detailPostId = String(opts?.detailPostId || '').trim();
   resetForumPageLimit();
-  uiState.activeOverlayView = null;
-  uiState.activeRootTab = 'discover';
-  uiState.activeDiscoverSubView = 'forum';
   resetForumDetailState();
   forumState.activeForum = 'all';
   forumState.hotExpanded = false;
+  if (detailPostId) {
+    forumState.searchQuery = '';
+    const p$ = getJQ();
+    if (p$) {
+      p$('#fx-frm-search-input').val('');
+      p$('#fx-frm-search-clear').hide();
+      p$('#fx-frm-search-bar').removeClass('is-open');
+      p$('#fx-forum-search-btn').removeClass('is-active');
+    }
+    const ordered = getOrderedForumPosts(getForumStore().posts || []);
+    const unlockedSet = new Set(getUnlockedForumIds(getForumUnlockStatus()));
+    const idx = ordered.filter((p) => p && unlockedSet.has(p.forum)).findIndex((p) => p.id === detailPostId);
+    if (idx >= 0) ensureForumPageForIndex(idx);
+    uiState.pendingForumReturnState = { detailPostId, listScrollTop: 0, detailScrollTop: 0 };
+  }
+  uiState.activeOverlayView = null;
+  uiState.activeRootTab = 'discover';
+  uiState.activeDiscoverSubView = 'forum';
   await markForumRead('all');
   uiHooks.updateDiscoverBadge();
   syncHeaderAndViews();

@@ -153,6 +153,7 @@ export function buildForumFeedHtml(posts, activeForum, opts = {}) {
         `<div class="fx-frm-foot">` +
           `<div class="fx-frm-foot-left">${syncChip}<button type="button" class="fx-frm-del-btn" data-frm-action="delete-post" data-id="${escHtml(p.id)}" title="删除帖子"><i class="fa-regular fa-trash-can"></i></button></div>` +
           `<div class="fx-frm-foot-right">` +
+            `<button type="button" class="fx-frm-act-btn" data-frm-action="share-post" data-id="${escHtml(p.id)}" title="转发到飞讯聊天"><i class="fa-solid fa-share" aria-hidden="true"></i></button>` +
             `<button type="button" class="fx-frm-act-btn" data-frm-action="open-post-reply" data-id="${escHtml(p.id)}" title="查看与回复">${ICON_REPLY}<span>${replyCnt}</span></button>` +
             `<button type="button" class="fx-frm-act-btn${p.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(p.id)}" title="点赞">${iconHeart(p.liked)}<span>${p.likes || 0}</span></button>` +
           `</div>` +
@@ -251,7 +252,7 @@ export function buildForumDetailHtml(post, onlyOp = false, activeReplyKey = '') 
       (post.text ? `<div class="fx-frm-detail-body">${renderTextWithEmojis(post.text, false)}</div>` : '') +
       `${mediaHtml}` +
       `<div class="fx-frm-foot"><div class="fx-frm-foot-left"><button type="button" class="fx-frm-act-btn${busyReplies ? ' is-busy' : ''}" data-frm-action="check-replies" data-id="${escHtml(post.id)}"${busyReplies ? ' disabled' : ''}><i class="${busyReplies ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-comment-dots'}"></i><span>${busyReplies ? '等待回复...' : '看看新回复'}</span></button>${syncChip}</div>` +
-        `<div class="fx-frm-foot-right"><button type="button" class="fx-frm-act-btn" data-frm-action="focus-reply" title="回复主楼">${ICON_REPLY}<span>${countForumReplies(post)}</span></button><button type="button" class="fx-frm-act-btn${post.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(post.id)}" title="点赞">${iconHeart(post.liked)}<span>${post.likes || 0}</span></button></div></div>` +
+        `<div class="fx-frm-foot-right"><button type="button" class="fx-frm-act-btn" data-frm-action="share-post" data-id="${escHtml(post.id)}" title="转发到飞讯聊天"><i class="fa-solid fa-share" aria-hidden="true"></i><span>分享</span></button><button type="button" class="fx-frm-act-btn" data-frm-action="focus-reply" title="回复主楼">${ICON_REPLY}<span>${countForumReplies(post)}</span></button><button type="button" class="fx-frm-act-btn${post.liked ? ' is-liked' : ''}" data-frm-action="like-post" data-id="${escHtml(post.id)}" title="点赞">${iconHeart(post.liked)}<span>${post.likes || 0}</span></button></div></div>` +
     `</div>` +
     `<div class="fx-frm-floor-bar"><span>全部回复 (${countForumReplies(post)})</span><button type="button" class="fx-frm-lz-toggle${onlyOp ? ' is-on' : ''}" data-frm-action="toggle-only-op">只看楼主</button></div>` +
     `<div class="fx-frm-floor-list">${floorsHtml}</div>`
