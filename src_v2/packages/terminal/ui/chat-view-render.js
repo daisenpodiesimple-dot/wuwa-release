@@ -145,7 +145,7 @@ export function buildChatMsgRowHtml({
   const hiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
   const fixIcon = !isTimeValid ? `<i class="fa-solid fa-triangle-exclamation fx-time-fix" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i> ` : '';
   const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${fixIcon}${escHtml(msg.gameTime || '未知时间')}</span>`;
-  const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? timeHtml : ''}${isMine ? hiddenIcon : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? hiddenIcon : ''}${!isMine ? timeHtml : ''}</div>`;
+  const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? hiddenIcon : ''}${isMine ? timeHtml : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? timeHtml : ''}${!isMine ? hiddenIcon : ''}</div>`;
 
   const washedQuote = msg.replyTo && msg.replyTo.content ? fxWashEmojiTags(msg.replyTo.content) : '';
   const quoteDisplay = washedQuote ? (formatChatMediaSummary(washedQuote) || washedQuote) : '';

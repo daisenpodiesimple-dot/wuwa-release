@@ -54,7 +54,7 @@
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 23 | 5012L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2671L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
 | `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 52 | 12901L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7153L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7154L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (308L, 22.4 KB) `[DATA]`
@@ -67,7 +67,7 @@
 - `ui/styles/moments.css` (265L, 18.8 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
 - `ui/styles/radio-now-playing.css` (363L, 29.1 KB) `[DENSE]`
-- `ui/styles/shell-chat.css` (374L, 48.3 KB) `[DENSE]`
+- `ui/styles/shell-chat.css` (375L, 48.4 KB) `[DENSE]`
 
 ### 关联单测
 - `src_v2/tests/asset-cg-reliability.test.mjs` (108L)
@@ -98,7 +98,7 @@
 - `src_v2/tests/terminal-r3-social.test.mjs` (192L)
 - `src_v2/tests/terminal-radio-unification.test.mjs` (268L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
-- `src_v2/tests/terminal-regression.test.mjs` (626L)
+- `src_v2/tests/terminal-regression.test.mjs` (647L)
 - `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (304L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
 - `src_v2/tests/terminal-tool-call.test.mjs` (471L)

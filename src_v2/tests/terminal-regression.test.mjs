@@ -503,9 +503,10 @@ test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见�
   assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
   const appearCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/chat-appearance.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag,\s*[\r\n]+\s*#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯普通消息与系统消息小眼睛默认必须隐藏，仅悬浮时显示');
-  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*position:\s*absolute;/, '系统消息小眼睛应绝对定位悬浮在右侧，不得把居中系统消息挤偏');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*position:\s*absolute;[^}]*right:\s*4px;/, '系统消息小眼睛应绝对定位悬浮在最右侧，不得把居中系统消息挤偏');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\+\s*\.fx-poke-delete\s*\{[^}]*right:\s*22px;/, '系统消息有小眼睛时删除按钮应让位至小眼睛左侧');
   assert.match(shellCss, /\.fx-poke-delete\s*\{[^}]*position:\s*absolute;/, '系统消息删除按钮应绝对定位在右侧，保持系统消息严格居中');
-  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper:hover\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0\.45;/, '小眼睛作为非按钮提示标识，悬浮时应保持半透明克制');
+  assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper:hover\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0\.68;/, '小眼睛作为非按钮提示标识，悬浮时应保持清晰易辨的半透明');
   assert.doesNotMatch(appearCss, /\.fx-msg-hidden-tag/, '小眼睛不得套用壁纸胶囊按钮底框');
 
   const { buildChatMsgRowHtml } = await import('../packages/terminal/ui/chat-view-render.js');
@@ -526,8 +527,28 @@ test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见�
   });
   assert.match(
     html,
-    /<span>秧秧<\/span><div class="fx-msg-actions">[\s\S]*?<\/div><i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><span class="fx-msg-time/,
-    '隐藏小眼睛应独立置于操作区与时间之间，既不混入发送人名称，也不被 .fx-msg-time 裁切'
+    /<span>秧秧<\/span><div class="fx-msg-actions">[\s\S]*?<\/div><span class="fx-msg-time[^>]*>[^<]*<\/span><i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><\/div>/,
+    '他人消息的隐藏小眼睛应位于最右侧（时间外侧），既不混入名称也不被时间裁切'
+  );
+  const mineHtml = buildChatMsgRowHtml({
+    msg: { msgId: 'm2', isUser: true, senderName: '漂泊者', content: '我发的消息', gameTime: '新历624年 10月13日 周日 14:26', type: 'text' },
+    index: 0,
+    totalCount: 30,
+    charKey: '秧秧',
+    isGroup: false,
+    userName: '漂泊者',
+    userAvatar: '',
+    bm: false,
+    lastUserIndex: -1,
+    fxHiddenFromIdx: 20,
+    isTimeValid: true,
+    favEmojiSet: new Set(),
+    animClass: '',
+  });
+  assert.match(
+    mineHtml,
+    /<div class="fx-msg-sender mine"><i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><span class="fx-msg-time[^>]*>[^<]*<\/span><div class="fx-msg-actions">[\s\S]*?<\/div><span>漂泊者<\/span><\/div>/,
+    '我方消息的隐藏小眼睛应位于最左侧（时间外侧）'
   );
   assert.doesNotMatch(
     html,
