@@ -195,12 +195,24 @@
   border: 1px solid var(--fx-border); background: var(--fx-input-bg);
   color: var(--fx-text); font-size: calc(12.5px * var(--fx-font-scale, 1)); font-family: inherit; outline: none;
 }
+#fx-main-panel .fx-mom-reply-at-btn,
 #fx-main-panel .fx-mom-reply-emoji-btn {
   width: 30px; height: 30px; padding: 0; margin: 0; flex-shrink: 0;
   border: 1px solid var(--fx-border); border-radius: 7px; background: var(--fx-input-bg);
   color: var(--fx-time); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  font-family: inherit; font-size: 13.5px; font-weight: 600; line-height: 1;
 }
+#fx-main-panel .fx-mom-reply-at-btn:hover,
+#fx-main-panel .fx-mom-reply-at-btn.is-active,
 #fx-main-panel .fx-mom-reply-emoji-btn:hover { color: #4a9eff; border-color: #4a9eff; }
+#fx-main-panel .fx-mom-reply-at-btn.is-active { background: rgba(74, 158, 255, 0.12); }
+#fx-main-panel #fx-mom-mention-panel {
+  position: absolute; left: 12px; width: calc(100% - 24px); max-height: 188px; padding: 6px;
+  border-radius: 12px; background: var(--fx-bg); border: 1px solid var(--fx-border);
+  box-shadow: var(--fx-panel-shadow); flex-direction: column; gap: 2px;
+  overflow-y: auto; overscroll-behavior: contain; z-index: var(--fx-z-mention, 118);
+}
+.fx-mom-c-mention { color: var(--fx-mom-link); font-weight: 500; }
 #fx-main-panel .fx-mom-reply-send {
   padding: 6px 12px; margin: 0; border: none; border-radius: 7px;
   background: #4a9eff; color: #fff; font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; cursor: pointer; flex-shrink: 0;

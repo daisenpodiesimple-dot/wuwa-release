@@ -18,6 +18,39 @@ import { clampInt, createPrefixedId, shuffleArray } from './services/text-id-kit
 import { getMvuRoleEntry } from './mvu-role-resolver.js';
 
 export const MOMENTS_PLAYER_TOKEN = '__PLAYER__';
+export const MAX_MOMENT_MENTION_PRIORITY = 3;
+const MOMENT_MENTION_BOUNDARY_RE = /^[\s,，。！？!?、；;：:~～…—\-@\[\]【】「」『』]/;
+
+/** 从动态评论文本中提取合法的 @提及 好友键（严格限定在已解锁联系人列表内，兼容备注昵称） */
+export function extractMomentCommentMentions(text, unlockedFriends = [], displayNameResolver = null) {
+  const raw = String(text || '');
+  if (!raw.includes('@') || !Array.isArray(unlockedFriends) || unlockedFriends.length === 0) return [];
+  const aliasPairs = [];
+  const seenAlias = new Set();
+  for (const key of unlockedFriends) {
+    if (!key || key === MOMENTS_PLAYER_TOKEN) continue;
+    const kt = String(key).trim();
+    if (kt && !seenAlias.has(kt)) { seenAlias.add(kt); aliasPairs.push({ alias: kt, key }); }
+    const dn = typeof displayNameResolver === 'function' ? String(displayNameResolver(key) || '').trim() : '';
+    if (dn && !seenAlias.has(dn)) { seenAlias.add(dn); aliasPairs.push({ alias: dn, key }); }
+  }
+  if (!aliasPairs.length) return [];
+  aliasPairs.sort((a, b) => b.alias.length - a.alias.length);
+  const matchedKeys = [], seenKeys = new Set();
+  for (let i = 0; i < raw.length; i++) {
+    if (raw.charCodeAt(i) !== 64 || (i > 0 && /[A-Za-z0-9_]/.test(raw.charAt(i - 1)))) continue;
+    const rest = raw.slice(i + 1);
+    for (const { alias, key } of aliasPairs) {
+      if (!rest.startsWith(alias)) continue;
+      const nextCh = rest.charAt(alias.length);
+      if (nextCh && !MOMENT_MENTION_BOUNDARY_RE.test(nextCh)) continue;
+      if (!seenKeys.has(key)) { seenKeys.add(key); matchedKeys.push(key); }
+      i += alias.length;
+      break;
+    }
+  }
+  return matchedKeys;
+}
 
 export const MOMENTS_DEEPSEEK_TEMPLATE =
   '\n<思考要求>\n你在 reasoning_content 中，请依照前文 <cot> 的结构逐项完成思考，覆盖有限视角与人设核查。\n在 <｜end▁of▁thinking｜> 之后的 final answer 中，只输出最终所需的合法纯 JSON 对象，不附带额外解说或代码块围栏。\n</思考要求>';
@@ -252,8 +285,14 @@ export function pick223Subset(subPool, count, mvuRoles, allLogs, recentPosters, 
   return chosen;
 }
 
-export function selectTargetPostParticipants(uniquePool, maxCount, targetPost, weightOf, pw) {
-  if (uniquePool.length <= maxCount) return uniquePool;
+export function selectTargetPostParticipants(uniquePool, maxCount, targetPost, weightOf, pw, mentionedFriends = []) {
+  const priorityMentions = (Array.isArray(mentionedFriends) ? mentionedFriends : [])
+    .filter((k) => k && k !== MOMENTS_PLAYER_TOKEN && uniquePool.includes(k))
+    .slice(0, MAX_MOMENT_MENTION_PRIORITY);
+  if (uniquePool.length <= maxCount) {
+    if (priorityMentions.length === 0) return uniquePool;
+    return [...priorityMentions, ...uniquePool.filter((k) => !priorityMentions.includes(k))];
+  }
   const chosen = [];
   const chosenSet = new Set();
   const addKey = (k) => {
@@ -262,6 +301,7 @@ export function selectTargetPostParticipants(uniquePool, maxCount, targetPost, w
     chosen.push(k);
   };
 
+  priorityMentions.forEach(addKey);
   const isNpcPost = Boolean(targetPost.author && targetPost.author !== MOMENTS_PLAYER_TOKEN);
   if (isNpcPost) addKey(targetPost.author);
   const comments = Array.isArray(targetPost.comments) ? targetPost.comments : [];

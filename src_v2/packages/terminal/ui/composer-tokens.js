@@ -219,15 +219,17 @@ export function renderComposerMirror(inputEl, mirrorEl, mentionNames = []) {
 }
 
 /**
- * 为动态 / 论坛等输入控件统一挂载表情令牌镜像高亮与 Backspace/Delete 整块删除
+ * 为动态 / 论坛等输入控件统一挂载表情与可选 @提及 令牌镜像高亮及 Backspace/Delete 整块删除
  */
-export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
+export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null, opts = null) {
   if (!inputEl) return null;
   pruneDisconnectedTokenInputs();
+  const getMentionNames = typeof opts?.getMentionNames === 'function' ? opts.getMentionNames : null;
   if (typeof inputEl._fxTokCleanup === 'function') {
     if (
       inputEl.dataset?.fxTokBound === '1' &&
       inputEl._fxTokDisposables === disposables &&
+      inputEl._fxTokGetMentions === getMentionNames &&
       (!mirrorEl || inputEl._fxTokMirror === mirrorEl)
     ) {
       return inputEl._fxTokCleanup;
@@ -238,8 +240,9 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
   registerRuntimeResettable('terminal:composer-token-bindings', disposeComposerTokenBindings, { scope: 'teardown' });
   if (inputEl.dataset) inputEl.dataset.fxTokBound = '1';
   const mirror = mirrorEl || inputEl.parentElement?.querySelector('.fx-tok-mirror') || null;
+  const resolveMentions = () => (getMentionNames ? getMentionNames(String(inputEl.value || '')) : []);
   const sync = () => {
-    if (mirror) renderComposerMirror(inputEl, mirror, []);
+    if (mirror) renderComposerMirror(inputEl, mirror, resolveMentions());
   };
   const store = new DisposableStore();
   store.listen(inputEl, 'input', sync);
@@ -249,7 +252,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
     mirror.scrollLeft = inputEl.scrollLeft;
   });
   store.listen(inputEl, 'keydown', (e) => {
-    handleComposerTokenKeydown(e, inputEl, [], sync);
+    handleComposerTokenKeydown(e, inputEl, resolveMentions(), sync);
   });
 
   const cleanup = () => {
@@ -260,6 +263,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
       delete inputEl._fxTokCleanup;
       delete inputEl._fxTokDisposables;
       delete inputEl._fxTokMirror;
+      delete inputEl._fxTokGetMentions;
     }
   };
   cleanup._fxEl = inputEl;
@@ -267,6 +271,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
   inputEl._fxTokCleanup = cleanup;
   inputEl._fxTokDisposables = disposables;
   inputEl._fxTokMirror = mirrorEl;
+  inputEl._fxTokGetMentions = getMentionNames;
   tokenInputStores.add(cleanup);
   if (disposables?.add) disposables.add(cleanup);
 

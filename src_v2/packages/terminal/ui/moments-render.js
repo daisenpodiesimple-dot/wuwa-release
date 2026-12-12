@@ -13,7 +13,9 @@ import {
   getCurrentGameTime, fxParseGameTime, fxResolveAvatar, fxWashEmojiTags, isPostludeModeActive,
 } from '../core/time-quote.js';
 import { MOMENTS_PLAYER_TOKEN, getMomentsConfig, getMomentsUnreadMeta, getMomentNotifications } from '../core/moments-store.js';
-import { resolveMomentActorName, formatRelativeMomentTime, getMainlineSyncedPosts } from '../core/moments-planner.js';
+import {
+  resolveMomentActorName, formatRelativeMomentTime, getMainlineSyncedPosts, getUnlockedMomentFriends,
+} from '../core/moments-planner.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
 import { getForumUnreadMeta } from '../core/forum-store.js';
@@ -21,7 +23,7 @@ import { getBountyPendingBadgeCount } from '../core/bounty-store.js';
 import { getMomentsPageLimit } from '../core/feed-time-pager.js';
 import { hydrateMediaImages } from './kit/media.js';
 import { renderEmptyState, renderPager, renderSummaryCardList } from './kit/list-widgets.js';
-import { renderAvatarHtml, renderRichTextWithEmojis } from './kit/avatar-media.js';
+import { renderAvatarHtml, renderRichTextWithEmojis, extractEmojiTokens } from './kit/avatar-media.js';
 
 const SCENE_PALETTES = [
   ['#1d2a44', '#5b8def', '#93c5fd', '#38bdf8'], ['#2f2136', '#f59e0b', '#fb7185', '#f472b6'],
@@ -97,6 +99,68 @@ export function buildPlayerPhotoHtml(post) {
   );
 }
 
+const COMMENT_MENTION_BOUNDARY_RE = /^[\s,，。！？!?、；;：:~～…—\-@\[\]【】「」『』]/;
+
+function buildMentionAliasList(unlockedFriends) {
+  const list = Array.isArray(unlockedFriends) ? unlockedFriends : getUnlockedMomentFriends();
+  const pairs = [];
+  const seen = new Set();
+  for (const key of list) {
+    if (!key || key === MOMENTS_PLAYER_TOKEN) continue;
+    const dName = resolveMomentActorName(key);
+    if (dName && !seen.has(dName)) { seen.add(dName); pairs.push({ alias: dName, key }); }
+    if (!seen.has(key)) { seen.add(key); pairs.push({ alias: key, key }); }
+  }
+  return pairs.sort((a, b) => b.alias.length - a.alias.length);
+}
+
+function renderCommentPlainWithMentions(plainSlice, aliasPairs) {
+  if (!plainSlice || !plainSlice.includes('@') || aliasPairs.length === 0) return escHtml(plainSlice);
+  let out = '';
+  let last = 0;
+  for (let i = 0; i < plainSlice.length; i++) {
+    if (plainSlice.charCodeAt(i) !== 64) continue;
+    if (i > 0 && /[A-Za-z0-9_]/.test(plainSlice.charAt(i - 1))) continue;
+    const rest = plainSlice.slice(i + 1);
+    for (const { alias, key } of aliasPairs) {
+      if (!rest.startsWith(alias)) continue;
+      const nextCh = rest.charAt(alias.length);
+      if (nextCh && !COMMENT_MENTION_BOUNDARY_RE.test(nextCh)) continue;
+      if (i > last) out += escHtml(plainSlice.slice(last, i));
+      const dName = resolveMomentActorName(key);
+      out += `<span class="fx-mom-c-mention fx-mom-actor-link" data-mom-open-chat="${escHtml(key)}" title="查看 ${escHtml(dName)} 的资料">@${escHtml(alias)}</span>`;
+      i += alias.length;
+      last = i + 1;
+      break;
+    }
+  }
+  if (last < plainSlice.length) out += escHtml(plainSlice.slice(last));
+  return out;
+}
+
+function renderMomentCommentText(rawText, aliasPairs) {
+  const washed = String(fxWashEmojiTags(rawText ?? '') ?? '');
+  if (!washed.includes('@') || aliasPairs.length === 0) return renderTextWithEmojis(rawText, true);
+  const emojiTokens = extractEmojiTokens(washed);
+  if (emojiTokens.length === 0) return renderCommentPlainWithMentions(washed, aliasPairs);
+  const parts = [];
+  let cursor = 0;
+  for (const tok of emojiTokens) {
+    if (tok.index > cursor) parts.push(renderCommentPlainWithMentions(washed.slice(cursor, tok.index), aliasPairs));
+    const resolved = resolveMomentsEmoji(tok.name);
+    if (resolved?.src) {
+      const key = resolved.key || tok.name;
+      const origAttr = resolved.origSrc ? ` data-orig-src="${escHtml(resolved.origSrc)}"` : '';
+      parts.push(`<img class="fx-inline-emoji is-sm fx-mom-comment-emoji" src="${escHtml(resolved.src)}"${origAttr} alt="${escHtml(key)}" data-mom-emoji-name="${escHtml(key)}">`);
+    } else {
+      parts.push(escHtml(tok.raw));
+    }
+    cursor = tok.index + tok.raw.length;
+  }
+  if (cursor < washed.length) parts.push(renderCommentPlainWithMentions(washed.slice(cursor), aliasPairs));
+  return parts.join('');
+}
+
 function buildActorLinkHtml(actorKey, extraCls = '') {
   const name = resolveMomentActorName(actorKey);
   if (!actorKey || actorKey === MOMENTS_PLAYER_TOKEN) return extraCls ? `<span class="${extraCls}">${escHtml(name)}</span>` : escHtml(name);
@@ -104,9 +168,10 @@ function buildActorLinkHtml(actorKey, extraCls = '') {
   return `<span class="${cls}" data-mom-open-chat="${escHtml(actorKey)}" title="查看 ${escHtml(name)} 的资料">${escHtml(name)}</span>`;
 }
 
-export function buildInteractBoxHtml(post, replyingCommentId = '') {
+export function buildInteractBoxHtml(post, replyingCommentId = '', unlockedFriends = null) {
   const likes = Array.isArray(post?.likes) ? post.likes : [];
   const comments = Array.isArray(post?.comments) ? post.comments : [];
+  const aliasPairs = comments.some((c) => String(c?.text || '').includes('@')) ? buildMentionAliasList(unlockedFriends) : [];
   const likesHtml = likes.length > 0 ? `<div class="fx-mom-likes"><i class="fa-regular fa-heart"></i>${likes.map((k) => buildActorLinkHtml(k)).join('、')}</div>` : '';
   const commentsHtml = comments.length > 0
     ? `<div class="fx-mom-comments">${comments.map((c) => {
@@ -114,7 +179,7 @@ export function buildInteractBoxHtml(post, replyingCommentId = '') {
         const isReplying = replyingCommentId && replyingCommentId === c.id;
         return (
           `<div class="fx-mom-comment-row${isReplying ? ' is-replying' : ''}" data-mom-reply-comment="${escHtml(post.id)}" data-mom-comment-id="${escHtml(c.id)}" data-mom-reply-author="${escHtml(c.author)}">` +
-            `<div class="fx-mom-comment-text">${buildActorLinkHtml(c.author, 'fx-mom-c-name')}${replyPrefix}：${renderTextWithEmojis(c.text, true)}</div>` +
+            `<div class="fx-mom-comment-text">${buildActorLinkHtml(c.author, 'fx-mom-c-name')}${replyPrefix}：${renderMomentCommentText(c.text, aliasPairs)}</div>` +
             `<button type="button" class="fx-mom-c-del" data-mom-del-comment="${escHtml(c.id)}" data-post-id="${escHtml(post.id)}" title="删除评论">✕</button>` +
           `</div>`
         );
@@ -131,6 +196,7 @@ export function buildReplyDrawerInnerHtml(postId, replyTarget = '') {
       (targetName ? `<div class="fx-mom-reply-target"><span>回复 ${escHtml(targetName)}</span><button type="button" class="fx-mom-reply-target-clear" title="改为直接评论动态">✕</button></div>` : '') +
       `<div class="fx-mom-reply-row">` +
         `<div class="fx-tok-wrap is-single-line is-mom-reply"><div class="fx-input-mirror fx-tok-mirror" aria-hidden="true"></div><input type="text" class="fx-mom-reply-input fx-tok-input" maxlength="500" placeholder="${targetName ? `回复 ${escHtml(targetName)}...` : '写一句评论...'}"></div>` +
+        `<button type="button" class="fx-mom-reply-at-btn" data-mom-mention-trigger="reply" data-post-id="${escHtml(postId)}" title="提及好友">@</button>` +
         `<button type="button" class="fx-mom-reply-emoji-btn" data-mom-emoji-trigger="reply" data-emoji-trigger="1" data-post-id="${escHtml(postId)}" title="插入表情包"><i class="fa-regular fa-face-smile"></i></button>` +
         `<button type="button" class="fx-mom-reply-send" data-post-id="${escHtml(postId)}">发送</button>` +
       `</div>` +
@@ -230,7 +296,7 @@ function buildMomentCardHtml(post, ctx) {
         `<div class="fx-mom-footer"><div class="fx-mom-meta-left"><span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>${delBtnHtml}</div>` +
           `<div class="fx-mom-actions"><button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button><button type="button" class="fx-mom-act-btn${isReplyOpen ? ' is-active' : ''}" data-mom-action="comment" data-post-id="${escHtml(post.id)}"><i class="fa-regular fa-comment"></i><span>评论</span></button>${reactBtnHtml}</div></div>` +
         `<div class="fx-mom-reply-wrap${isReplyOpen ? ' is-open' : ''}" data-reply-wrap="${escHtml(post.id)}"><div class="fx-mom-reply-inner">${isReplyOpen ? buildReplyDrawerInnerHtml(post.id, activeReplyTarget) : ''}</div></div>` +
-        `<div class="fx-mom-interact-slot" data-interact-slot="${escHtml(post.id)}">${buildInteractBoxHtml(post, isReplyOpen ? activeReplyCommentId : '')}</div>` +
+        `<div class="fx-mom-interact-slot" data-interact-slot="${escHtml(post.id)}">${buildInteractBoxHtml(post, isReplyOpen ? activeReplyCommentId : '', ctx.friends)}</div>` +
       `</div>` +
     `</article>`
   );

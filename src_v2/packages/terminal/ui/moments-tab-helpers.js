@@ -12,7 +12,8 @@ import {
   MOMENTS_PLAYER_TOKEN, getMomentsConfig, getMomentsStore, markMomentNotificationsRead,
   togglePlayerMomentLike, toggleMomentMainlineSync, deleteMomentPost, deleteMomentComment,
 } from '../core/moments-store.js';
-import { resolveMomentActorName, buildMomentsPlan } from '../core/moments-planner.js';
+import { extractMomentCommentMentions } from '../core/moments-helpers.js';
+import { resolveMomentActorName, buildMomentsPlan, getUnlockedMomentFriends } from '../core/moments-planner.js';
 import { requestMomentReactions, cancelQueuedMomentPostTasks } from '../core/moments-engine.js';
 import { expandMomentsPageLimit, ensureMomentsPageForIndex, isMomentsSortByTimeEnabled } from '../core/feed-time-pager.js';
 import { openCharTagsModal } from './char-tags-modal.js';
@@ -202,15 +203,29 @@ export async function handleMomentsStreamClick(ev, ctx) {
     if (state.activeReplyPostId) setCardReplyDrawerState(state.activeReplyPostId, true, '', '');
     return;
   }
+  const mentionBtn = target.closest('[data-mom-mention-trigger="reply"]');
+  if (mentionBtn) {
+    ev.stopPropagation();
+    const inp = mentionBtn.closest('.fx-mom-reply-box')?.querySelector?.('.fx-mom-reply-input');
+    ctx.toggleMomentsMentionFromButton?.(mentionBtn, inp, {
+      onEmpty: () => showMomentsToast('当前暂无可提及的已解锁好友', false),
+    });
+    return;
+  }
   const emojiBtn = target.closest('[data-mom-emoji-trigger="reply"]');
   if (emojiBtn) {
     ev.stopPropagation();
+    ctx.closeMomentsMentionPopup?.();
     const postId = emojiBtn.getAttribute('data-post-id') || '';
     const post = getMomentsStore().posts.find((x) => x && x.id === postId);
+    const inp = emojiBtn.closest('.fx-mom-reply-box')?.querySelector?.('.fx-mom-reply-input');
     const members = [];
     if (post?.author && post.author !== MOMENTS_PLAYER_TOKEN) members.push(post.author);
     if (state.activeReplyTarget && state.activeReplyTarget !== MOMENTS_PLAYER_TOKEN && !members.includes(state.activeReplyTarget)) members.push(state.activeReplyTarget);
-    openSharedEmojiPicker(members, emojiBtn.closest('.fx-mom-reply-box')?.querySelector?.('.fx-mom-reply-input'), emojiBtn);
+    extractMomentCommentMentions(inp?.value || '', getUnlockedMomentFriends(), resolveMomentActorName).forEach((mk) => {
+      if (!members.includes(mk)) members.push(mk);
+    });
+    openSharedEmojiPicker(members, inp, emojiBtn);
     return;
   }
   const sendBtn = target.closest('.fx-mom-reply-send');

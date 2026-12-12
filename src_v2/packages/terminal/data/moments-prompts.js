@@ -7,6 +7,7 @@ import { FEIXUN_RULE_PROMPT } from './ai-prompts-data.js';
 import { getPlayerName } from '../core/host-env.js';
 import { getDisplayName, fxWashEmojiTags } from '../core/time-quote.js';
 import { MOMENTS_PLAYER_TOKEN, getMomentsConfig } from '../core/moments-store.js';
+import { extractMomentCommentMentions, MAX_MOMENT_MENTION_PRIORITY } from '../core/moments-helpers.js';
 import { buildParticipantRelationSummary } from '../core/moments-planner.js';
 import { clampInt } from '../core/services/text-id-kit.js';
 import { extractJsonObject as extractAiJsonObject } from '../core/services/ai-client.js';
@@ -51,7 +52,7 @@ export const MOMENTS_COT_PROMPT = `
 在输出最终 JSON 前，请先简要完成以下思考：
 1. 核对「可发言的精确姓名」（以及若给出的「允许发帖的精确姓名」）、各角色的关系摘要、当前时间地点与近期剧情/私聊状态，排除当前昏迷、失联、被囚或客观上不可能刷终端的角色，确保所有发言严格遵守有限视角、不与已有私聊或剧情冲突。
 2. 若是刷动态模式：按任务要求条数挑选近期（刚才至两天内）真正有生活小事、见闻或心情想分享的发帖角色（避免翻炒近期动态里已经发过的相同话题），为每条动态规划符合内容与昼夜作息的 \`minutesAgo\`（0~2880），顺带安排彼此认识的熟人点赞或接话。
-3. 若是单帖互动模式：围绕眼前这条动态（含图片描述）与最新评论，判断哪些好友真的会看到并有话接（帖主若为角色且玩家刚评论了，或玩家点名回复了某角色，优先给出贴合人设与当前关系的回应；其余好友可只点赞或自然插一句）。
+3. 若是单帖互动模式：围绕眼前这条动态（含图片描述）与最新评论，判断哪些好友真的会看到并有话接（若玩家最新评论 @提及 了某位好友，或点名回复了某角色、评论了角色动态，在未处于失联/昏迷等无法查看终端状态的前提下，优先由被提及或被回复的好友给出贴合人设与当前关系的回应；其余好友可只点赞或自然插一句）。
 4. 表情包取舍：仅在轻松语境下按情绪挑选最贴合的一张；适当选用其他声骸、小动物等表情包往往更能表达专属表情传达不了的情绪，不适合时保持纯文字。
 5. 核查每条文本口吻贴合完整人设、无动作括号、无私密剧透、无跨阵营强行熟络、无违背有限视角，并确认最终输出为严格合法的纯 JSON。
 </cot>
@@ -121,9 +122,24 @@ export function buildMomentsUserInput(
   };
 
   if (plan.targetPost) {
+    const lastPlayerC = Array.isArray(plan.targetPost.comments)
+      ? plan.targetPost.comments.filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0]
+      : null;
+    const rawMentions = Array.isArray(plan.mentionedFriends)
+      ? plan.mentionedFriends
+      : extractMomentCommentMentions(lastPlayerC?.text, candidates, getDisplayName);
+    const mentionedInCandidates = rawMentions
+      .filter((k) => candidates.includes(k))
+      .slice(0, MAX_MOMENT_MENTION_PRIORITY);
+    if (mentionedInCandidates.length > 0) {
+      data['玩家最新评论提及的好友'] = mentionedInCandidates;
+    }
     data['当前动态与已有评论'] = serializePostForPrompt(plan.targetPost, playerName);
+    const mentionRule = mentionedInCandidates.length > 0
+      ? `玩家在最新评论中 @提及 了「${mentionedInCandidates.join('、')}」，若对应好友当前未处于昏迷、失联等客观无法查看终端的状态，请优先由被提及的好友贴合人设与有限视角回复玩家（replyTo 填玩家名称），其余熟人按需自然点赞或接话。`
+      : '';
     const taskLine =
-      '【任务：MOMENTS_COMMENTS】请仅针对眼前这条好友动态或最新评论，严格遵守有限视角与归属人际边界，补充合理的熟人点赞与评论。' +
+      `【任务：MOMENTS_COMMENTS】请仅针对眼前这条好友动态或最新评论，严格遵守有限视角与归属人际边界，补充合理的熟人点赞与评论。${mentionRule}` +
       '只输出纯 JSON 对象：{"likes":["精确姓名"],"comments":[{"author":"精确姓名","replyTo":"可选被回复人姓名","text":"评论内容"}]}；' +
       '若无人新增点赞或评论，对应数组填 []。';
     return `${userIdentityBlock}${taskLine}\n\n${JSON.stringify(data, null, 2)}`;

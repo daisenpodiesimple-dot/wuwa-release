@@ -34,6 +34,7 @@ import {
 import {
   weightedSampleWithoutReplacement,
   pick223Subset,
+  extractMomentCommentMentions,
   selectTargetPostParticipants,
   selectRegionMomentsParticipants,
 } from './moments-helpers.js';
@@ -41,7 +42,15 @@ import {
 /** 2:2:3 + 有序地区分桶选人（单帖回复第一标签优先；指定地区不足自动补齐；完全随机按锚点分桶配圈） */
 export function selectMomentsParticipants(
   pool,
-  { maxCount = 8, targetPost = null, recentPosts = [], genderFilter = 'all', postsPerRefresh = 3, regionFilter = 'random' } = {}
+  {
+    maxCount = 8,
+    targetPost = null,
+    recentPosts = [],
+    genderFilter = 'all',
+    postsPerRefresh = 3,
+    regionFilter = 'random',
+    mentionedFriends = null,
+  } = {}
 ) {
   const uniquePool = Array.from(new Set(pool || []));
   if (uniquePool.length === 0) return [];
@@ -59,7 +68,15 @@ export function selectMomentsParticipants(
   };
   const isPosterOk = (k) => genderFilter === 'all' || matchesGenderFilter(k, genderFilter, mvuRoles);
 
-  if (targetPost) return selectTargetPostParticipants(uniquePool, maxCount, targetPost, weightOf, pw);
+  if (targetPost) {
+    const lastPlayerC = Array.isArray(targetPost.comments)
+      ? targetPost.comments.filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0]
+      : null;
+    const resolvedMentions = Array.isArray(mentionedFriends)
+      ? mentionedFriends
+      : extractMomentCommentMentions(lastPlayerC?.text, uniquePool, getDisplayName);
+    return selectTargetPostParticipants(uniquePool, maxCount, targetPost, weightOf, pw, resolvedMentions);
+  }
 
   const allLogs = getFeixunLogs();
   if (regionFilter && regionFilter !== 'random') {
@@ -255,6 +272,11 @@ export function buildMomentsPlan(targetPostId = null, { regionFilter = 'random' 
   const worldCtx = getMomentsWorldContext(friends);
   const targetPost = targetPostId ? store.posts.find((p) => p && p.id === targetPostId) || null : null;
 
+  const lastPlayerComment = targetPost ? (targetPost.comments || []).filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0] : null;
+  const mentionedFriends = targetPost && lastPlayerComment
+    ? extractMomentCommentMentions(lastPlayerComment.text, friends, getDisplayName)
+    : [];
+
   let audience = friends;
   if (targetPost) {
     const snap = Array.isArray(targetPost.audience) && targetPost.audience.length > 0 ? targetPost.audience : friends;
@@ -262,22 +284,26 @@ export function buildMomentsPlan(targetPostId = null, { regionFilter = 'random' 
     if (targetPost.author && targetPost.author !== MOMENTS_PLAYER_TOKEN && FEIXUN_DB.characters[targetPost.author] && !audience.includes(targetPost.author)) {
       audience = [targetPost.author, ...audience];
     }
+    for (const mk of mentionedFriends) {
+      if (friends.includes(mk) && !audience.includes(mk)) {
+        audience.push(mk);
+      }
+    }
   }
   const eligiblePostAuthors = filterMomentPostAuthors(audience, cfg.gender_filter);
-  const lastPlayerComment = targetPost ? (targetPost.comments || []).filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0] : null;
   const playerLiked = targetPost ? (targetPost.likes || []).includes(MOMENTS_PLAYER_TOKEN) : false;
   const normRegion = targetPostId ? 'random' : regionFilter || 'random';
   const ticketPayload = JSON.stringify([
     worldCtx.floorId, worldCtx.time, worldCtx.place, worldCtx.weather,
     targetPostId || 'FEED', targetPostId ? 'all' : cfg.gender_filter, normRegion,
     audience.slice(0, 24), worldCtx.together,
-    lastPlayerComment?.id || '', targetPost ? (targetPost.comments || []).length : 0,
+    lastPlayerComment?.id || '', mentionedFriends, targetPost ? (targetPost.comments || []).length : 0,
     targetPost ? (targetPost.likes || []).length : 0, playerLiked ? 1 : 0,
   ]);
   const ticket = `${fnv1aHex(ticketPayload)}${fnv1aHex(`#${ticketPayload}`)}`;
   return {
     targetPostId: targetPost ? targetPost.id : null,
-    targetPost, friends, audience, eligiblePostAuthors, worldCtx, ticket,
+    targetPost, friends, audience, mentionedFriends, eligiblePostAuthors, worldCtx, ticket,
     checked: store.checkedTickets.includes(ticket),
     posts: getOrderedMomentsPosts(store.posts),
     syncedPostIds: getMainlineSyncedPostIds(),
