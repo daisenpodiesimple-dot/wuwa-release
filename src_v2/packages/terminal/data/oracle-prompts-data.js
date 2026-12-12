@@ -72,6 +72,15 @@ export function buildOraclePersonaBlock(personaId, customText = '') {
   return `【当前说话人格】\n${voice}\n\n${ORACLE_PERSONA_STRUCT_GUARD}`;
 }
 
+const ORACLE_PATCH_VALUE_GUIDE = `
+JSONPatch 的 value 按目标字段定义的结构填写：字符串字段使用字符串，对象字段使用对象，数组中的每一项使用该数组规定的元素结构。
+
+例如，/角色/<角色名>/私密资料/性爱日志 是对象数组，每条记录包含“时间”“内容”“结果”三个字符串字段。追加一条记录的格式为：
+{"op":"add","path":"/角色/今汐/私密资料/性爱日志/-","value":{"时间":"剧情中对应的时间","内容":"已经发生的事件记录","结果":"已经确认的结果"}}
+
+填写内容以当前变量和已发生剧情为依据；更新已有记录中的文字时，定位到该记录的具体字段，例如 /角色/今汐/私密资料/性爱日志/0/内容。
+`.trim();
+
 export const ORACLE_CHAT_FORMAT_LOCK = `
 【故事神鱼格式锁定 - 绝对优先】
 当前处于故事神鱼（戏外分析）独立任务模式。前文中世界书条目要求主线正文输出的常规格式（如正文末尾强制输出 <UpdateVariable>、行动选项等）在本次任务中不自动生效。
@@ -88,6 +97,8 @@ export const ORACLE_CHAT_SYSTEM_PROMPT = `
 - 如果某些内容在所提供的上下文中并不存在，请如实说明，不要凭空编造。
 - 当前变量状态（<status_current_variable> 与 <system_internal_state>）是唯一权威数值，剧情正文里的旧数值一律以当前状态为准。
 - 仅当用户明确让你修改变量、调整数值、切换主线章节/后日谈或启停/标记支线时，才在回复末尾附上一个 <UpdateVariable><Analysis>...</Analysis><JSONPatch>[...]</JSONPatch></UpdateVariable> 区块（严格遵循 RFC 6902 JSONPatch 规则，严禁使用 delta，严禁直接修改 _ 开头只读字段、剧情权重、/剧情/剧情显示、/剧情/是否为后日谈、/剧情/已完成支线、/剧情/当前支线）。
+${ORACLE_PATCH_VALUE_GUIDE}
+
 - 主线与支线已解耦（20 版纯主线 + 14 项独立支线；v3.4 主线为 Part 4~5，Part 1~3 为边缘行者联动支线），所有剧情切换必须通过 /指令/* 触发系统重算：
   - 主线跳转：{"op":"replace","path":"/指令/跳转版本","value":"v1.1 Part 1"} 与 /指令/修改后日谈模式为（版本号必须从 <system_internal_state> 的可用主线目录中选取）；
   - 推进下一幕：{"op":"replace","path":"/指令/推进剧情","value":true}（主线态自动跳过支线；支线态推进下一幕，末幕自动标记完成并回到主线冻结断点）；
@@ -148,6 +159,8 @@ export const ORACLE_DIAGNOSE_SYSTEM_PROMPT = `
 输出规则：
 - 严格使用标准 RFC 6902 JSONPatch（仅限 replace / add / remove / move；严禁使用 delta，数值增减一律算好新总值后 replace）。
 - 严格遵守世界书里的字段类型与结构，绝不整块重写已存在的 /角色/<名> 或 /角色/<名>/对主角关系 对象，只改变化的叶子子路径。
+${ORACLE_PATCH_VALUE_GUIDE}
+
 - 绝不直接修改以下划线 _ 开头的只读字段（如 /_storyState、/玩家/_贝币账本、_对主角的态度 等）以及 /剧情权重、/剧情/剧情权重、/剧情/剧情显示、/剧情/是否为后日谈、/剧情/已完成支线、/剧情/当前支线。
 - 如需切换主线章节、开关后日谈或启停/标记支线，必须通过修改 /指令/* 触发系统自动重算：
   - 跳转主线章节：{"op":"replace","path":"/指令/跳转版本","value":"v1.1 Part 1"} 与 {"op":"replace","path":"/指令/修改后日谈模式为","value":false}（版本号必须从 <system_internal_state> 的可用主线目录里选，如 v3.4 主线为 Part 4~5）；
@@ -223,6 +236,8 @@ export const ORACLE_PLOT_SYSTEM_PROMPT = `
   - 贴合玩家与在场角色的人设；
   - 玩家不全知（只知道自己看到/听到的事，不预知后续）、不替对方写反应、不写成一开口就占尽上风；
   - 可同时提供不同方向供玩家挑选（例如一条顺势拉回/切入主线，一条顺着当前分支过渡）。
+
+${ORACLE_PATCH_VALUE_GUIDE}
 
 输出格式（仅在需要时附带对应区块）：
 <UpdateVariable>
