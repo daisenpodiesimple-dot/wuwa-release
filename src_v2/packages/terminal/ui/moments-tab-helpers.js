@@ -13,7 +13,7 @@ import {
   togglePlayerMomentLike, toggleMomentMainlineSync, deleteMomentPost, deleteMomentComment,
 } from '../core/moments-store.js';
 import { extractMomentCommentMentions } from '../core/moments-helpers.js';
-import { resolveMomentActorName, buildMomentsPlan, getUnlockedMomentFriends } from '../core/moments-planner.js';
+import { resolveMomentActorName, buildMomentsPlan, getUnlockedMomentFriends, resolveMomentPostAudience } from '../core/moments-planner.js';
 import { requestMomentReactions, cancelQueuedMomentPostTasks } from '../core/moments-engine.js';
 import { expandMomentsPageLimit, ensureMomentsPageForIndex, isMomentsSortByTimeEnabled } from '../core/feed-time-pager.js';
 import { openCharTagsModal } from './char-tags-modal.js';
@@ -222,7 +222,8 @@ export async function handleMomentsStreamClick(ev, ctx) {
     const members = [];
     if (post?.author && post.author !== MOMENTS_PLAYER_TOKEN) members.push(post.author);
     if (state.activeReplyTarget && state.activeReplyTarget !== MOMENTS_PLAYER_TOKEN && !members.includes(state.activeReplyTarget)) members.push(state.activeReplyTarget);
-    extractMomentCommentMentions(inp?.value || '', getUnlockedMomentFriends(), resolveMomentActorName).forEach((mk) => {
+    const postPool = post ? resolveMomentPostAudience(post, getUnlockedMomentFriends()) : getUnlockedMomentFriends();
+    extractMomentCommentMentions(inp?.value || '', postPool, resolveMomentActorName).forEach((mk) => {
       if (!members.includes(mk)) members.push(mk);
     });
     openSharedEmojiPicker(members, inp, emojiBtn);

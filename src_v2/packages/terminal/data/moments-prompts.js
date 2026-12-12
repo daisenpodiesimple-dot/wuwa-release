@@ -8,7 +8,11 @@ import { getPlayerName } from '../core/host-env.js';
 import { getDisplayName, fxWashEmojiTags } from '../core/time-quote.js';
 import { MOMENTS_PLAYER_TOKEN, getMomentsConfig } from '../core/moments-store.js';
 import { extractMomentCommentMentions, MAX_MOMENT_MENTION_PRIORITY } from '../core/moments-helpers.js';
-import { buildParticipantRelationSummary } from '../core/moments-planner.js';
+import {
+  buildParticipantRelationSummary,
+  resolveMomentPostAudience,
+  isRestrictedMomentPost,
+} from '../core/moments-planner.js';
 import { clampInt } from '../core/services/text-id-kit.js';
 import { extractJsonObject as extractAiJsonObject } from '../core/services/ai-client.js';
 
@@ -34,7 +38,7 @@ ${PERSPECTIVE_LIMITED_BLOCK}
 2. **自然社交口吻**：全程使用简体中文，以各角色平时的社交动态语气写自然简短的话（日常碎碎念、美食打卡、巡逻/工作吐槽、随手拍分享或熟人互相接话）。**严禁写小说旁白、动作描写或括号表演（如“*笑了笑*”“（轻叹）”）。**
 3. **有限视角与公开圈层边界**：
    - 每个角色的发帖、点赞与评论都必须**严格遵循上方的 <perspective_limited> 有限视角原则**：角色只知道自己亲身经历、亲耳听闻、或自己在飞讯私聊/正文里与主角交流过的内容，绝不能知晓其他角色与主角的私密往来。
-   - 动态是好友圈公开内容，可自然照应彼此公开熟知的事或保持与私聊状态不冲突，但**严禁在公开动态或评论区泄露私密对话细节、未公开身份秘密、亲密隐私或尚未发生的未来剧情**。
+   - 动态是好友圈公开内容，可自然照应彼此公开熟知的事或保持与私聊状态不冲突，但**严禁在公开动态或评论区泄露私密对话细节、未公开身份秘密、亲密隐私或尚未发生的未来剧情**；若近期动态带有 \`visibleTo\`（部分好友可见名单），说明该条动态并非全员可见，严禁在新发的公开动态或评论中外传点破其中的受限内容。
 4. **鸣潮跨地区真实人际边界**：候选角色摘要中标注了各角色的「主归属」（第一标签，即主要所在地与核心社交圈）与「其他关联」。**角色之间的点赞与互相接话必须优先发生在有共同归属（尤其是主归属一致）或剧情确有交集的角色之间**；无共同归属且素未谋面的不同地区角色不要在彼此动态下强行点赞或熟络搭话（仅可各自独立互动共同好友——玩家的动态）。
 5. **自然克制的互动节奏**：有具体话头才发帖或评论，可有人接话、有人只点赞、有人保持安静；同一人可自然连回两句，绝不按名单轮流点名表态。
 6. **配图与表情**：
@@ -58,7 +62,7 @@ export const MOMENTS_COT_PROMPT = `
 </cot>
 `;
 
-function serializePostForPrompt(post, playerName) {
+function serializePostForPrompt(post, playerName, visibleTo = null) {
   const author = post.author === MOMENTS_PLAYER_TOKEN ? playerName : post.author;
   const likes = (post.likes || []).map((k) =>
     k === MOMENTS_PLAYER_TOKEN ? playerName : k
@@ -88,6 +92,7 @@ function serializePostForPrompt(post, playerName) {
     author,
     time: post.time || '',
     text: fxWashEmojiTags(post.text || ''),
+    ...(Array.isArray(visibleTo) ? { visibleTo } : {}),
     ...(placeStr ? { place: placeStr } : {}),
     ...photoField,
     ...(likes.length ? { likes } : {}),
@@ -104,9 +109,15 @@ export function buildMomentsUserInput(
 ) {
   const playerName = getPlayerName() || '漂泊者';
   const cfg = getMomentsConfig();
-  const candidates = Array.isArray(selectedParticipants) && selectedParticipants.length > 0
+  const rawCandidates = Array.isArray(selectedParticipants) && selectedParticipants.length > 0
     ? selectedParticipants
-    : plan.audience.slice(0, cfg.max_participants);
+    : (plan.audience || []).slice(0, cfg.max_participants);
+  const candidates = plan.targetPost
+    ? (() => {
+        const allowedSet = new Set(resolveMomentPostAudience(plan.targetPost, rawCandidates));
+        return rawCandidates.filter((k) => allowedSet.has(k));
+      })()
+    : rawCandidates;
   const relSummary = buildParticipantRelationSummary(candidates);
 
   const data = {
@@ -134,7 +145,10 @@ export function buildMomentsUserInput(
     if (mentionedInCandidates.length > 0) {
       data['玩家最新评论提及的好友'] = mentionedInCandidates;
     }
-    data['当前动态与已有评论'] = serializePostForPrompt(plan.targetPost, playerName);
+    const allFriends = Array.isArray(plan.friends) ? plan.friends : candidates;
+    const targetRestricted = isRestrictedMomentPost(plan.targetPost, allFriends);
+    const targetVis = targetRestricted ? resolveMomentPostAudience(plan.targetPost, allFriends) : null;
+    data['当前动态与已有评论'] = serializePostForPrompt(plan.targetPost, playerName, targetVis);
     const mentionRule = mentionedInCandidates.length > 0
       ? `玩家在最新评论中 @提及 了「${mentionedInCandidates.join('、')}」，若对应好友当前未处于昏迷、失联等客观无法查看终端的状态，请优先由被提及的好友贴合人设与有限视角回复玩家（replyTo 填玩家名称），其余熟人按需自然点赞或接话。`
       : '';
@@ -170,7 +184,22 @@ export function buildMomentsUserInput(
       在场好友: plan.worldCtx.together,
     };
   }
-  const recentPosts = (plan.posts || []).slice(0, 6).map((p) => serializePostForPrompt(p, playerName));
+  const allFriends = Array.isArray(plan.friends) ? plan.friends : candidates;
+  const recentPosts = [];
+  for (const p of plan.posts || []) {
+    if (recentPosts.length >= 6) break;
+    if (!p) continue;
+    if (Array.isArray(p.audience)) {
+      const vis = resolveMomentPostAudience(p, allFriends);
+      if (vis.length === 0) continue;
+      const visSet = new Set(vis);
+      if (!candidates.every((c) => visSet.has(c))) continue;
+      const restricted = isRestrictedMomentPost(p, allFriends);
+      recentPosts.push(serializePostForPrompt(p, playerName, restricted ? vis : null));
+    } else {
+      recentPosts.push(serializePostForPrompt(p, playerName, null));
+    }
+  }
   if (recentPosts.length > 0) {
     data['近期已发布的动态（请勿重复相同话题）'] = recentPosts;
   }

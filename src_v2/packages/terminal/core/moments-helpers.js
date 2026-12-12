@@ -138,6 +138,14 @@ export function healMomentsStoreIds(store) {
     post.comments = nextComments;
     if (!Array.isArray(post.likes)) { post.likes = []; mutated = true; }
     else post.likes = post.likes.slice();
+    if (Array.isArray(post.audience)) {
+      const cleanAud = post.audience.filter((k) => typeof k === 'string' && k.trim());
+      if (cleanAud.length !== post.audience.length) mutated = true;
+      post.audience = cleanAud;
+    } else if (post.audience !== undefined && post.audience !== null) {
+      post.audience = null;
+      mutated = true;
+    }
     posts.push(post);
   }
   const notifications = Array.isArray(store?.notifications)

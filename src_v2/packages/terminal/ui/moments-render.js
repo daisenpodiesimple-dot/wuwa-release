@@ -14,7 +14,8 @@ import {
 } from '../core/time-quote.js';
 import { MOMENTS_PLAYER_TOKEN, getMomentsConfig, getMomentsUnreadMeta, getMomentNotifications } from '../core/moments-store.js';
 import {
-  resolveMomentActorName, formatRelativeMomentTime, getMainlineSyncedPosts, getUnlockedMomentFriends,
+  resolveMomentActorName, formatRelativeMomentTime, getMainlineSyncedPosts,
+  getUnlockedMomentFriends, resolveMomentPostAudience, isRestrictedMomentPost,
 } from '../core/moments-planner.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
 import { isTaskInFlight } from '../core/services/task-runner.js';
@@ -171,7 +172,10 @@ function buildActorLinkHtml(actorKey, extraCls = '') {
 export function buildInteractBoxHtml(post, replyingCommentId = '', unlockedFriends = null) {
   const likes = Array.isArray(post?.likes) ? post.likes : [];
   const comments = Array.isArray(post?.comments) ? post.comments : [];
-  const aliasPairs = comments.some((c) => String(c?.text || '').includes('@')) ? buildMentionAliasList(unlockedFriends) : [];
+  const postVisible = comments.some((c) => String(c?.text || '').includes('@'))
+    ? resolveMomentPostAudience(post, unlockedFriends)
+    : [];
+  const aliasPairs = postVisible.length > 0 ? buildMentionAliasList(postVisible) : [];
   const likesHtml = likes.length > 0 ? `<div class="fx-mom-likes"><i class="fa-regular fa-heart"></i>${likes.map((k) => buildActorLinkHtml(k)).join('、')}</div>` : '';
   const commentsHtml = comments.length > 0
     ? `<div class="fx-mom-comments">${comments.map((c) => {
@@ -271,7 +275,7 @@ function buildMomentCardHtml(post, ctx) {
   const playerLiked = (Array.isArray(post.likes) ? post.likes : []).includes(MOMENTS_PLAYER_TOKEN);
   const relTime = formatRelativeMomentTime(post.time, nowParsed);
   const isBusyReact = isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === post.id);
-  const canReact = (post.audience || []).some((k) => friends.includes(k)) || (!isPlayerPost && friends.includes(post.author));
+  const canReact = resolveMomentPostAudience(post, friends).length > 0;
   const photoHtml = post.imageId ? buildPlayerPhotoHtml(post) : post.scene ? buildScenePhotoHtml(post) : '';
   const placeHtml = post.place && !post.scene && !post.imageId ? `<div class="fx-mom-place"><i class="fa-solid fa-location-dot"></i><span>${escHtml(post.place)}</span></div>` : '';
   const syncChipHtml = buildMainlineSyncChipHtml({
@@ -343,11 +347,16 @@ export function buildDigestModalContent() {
     return { meta: '当前已在「动态设置」中关闭正文同步，好友动态世界书条目已自动卸载。', html: renderEmptyState({ desc: '未开启正文同步', compact: true }) };
   }
   const posts = getMainlineSyncedPosts();
+  const friends = getUnlockedMomentFriends();
   const modeHint = cfg.sync_prioritize_interacted ? '（优先包含你点赞或评论过的动态）' : '';
   const meta = `独立世界书条目同步中（深度 ${cfg.sync_depth}）${modeHint}：最多同步 ${cfg.sync_limit} 条（当前命中 ${posts.length} 条，无动态时自动卸载）。`;
   const items = posts.map((p) => {
     const extra = [];
-    if (p.imageId) extra.push(p.imageCaption ? `配图：${p.imageCaption}` : '配图：本机照片');
+    if (isRestrictedMomentPost(p, friends)) {
+      const vis = resolveMomentPostAudience(p, friends);
+      extra.push(`可见：${vis.length}人`);
+    }
+    if (p.imageId) extra.push(p.imageCaption ? `配图：${p.imageCaption}` : '玩家本机照片');
     else if (p.scene) extra.push(`随手拍：${p.scene}`);
     const likes = (p.likes || []).map(resolveMomentActorName);
     if (likes.length) extra.push(`赞：${likes.join('、')}`);

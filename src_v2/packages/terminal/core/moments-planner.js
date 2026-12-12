@@ -69,13 +69,15 @@ export function selectMomentsParticipants(
   const isPosterOk = (k) => genderFilter === 'all' || matchesGenderFilter(k, genderFilter, mvuRoles);
 
   if (targetPost) {
+    const allowedPool = resolveMomentPostAudience(targetPost, uniquePool);
+    if (allowedPool.length === 0) return [];
     const lastPlayerC = Array.isArray(targetPost.comments)
       ? targetPost.comments.filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0]
       : null;
     const resolvedMentions = Array.isArray(mentionedFriends)
-      ? mentionedFriends
-      : extractMomentCommentMentions(lastPlayerC?.text, uniquePool, getDisplayName);
-    return selectTargetPostParticipants(uniquePool, maxCount, targetPost, weightOf, pw, resolvedMentions);
+      ? mentionedFriends.filter((k) => allowedPool.includes(k))
+      : extractMomentCommentMentions(lastPlayerC?.text, allowedPool, getDisplayName);
+    return selectTargetPostParticipants(allowedPool, maxCount, targetPost, weightOf, pw, resolvedMentions);
   }
 
   const allLogs = getFeixunLogs();
@@ -248,10 +250,53 @@ function hasPlayerInteractedPost(post) {
   return Array.isArray(post.comments) && post.comments.some((c) => c && c.author === MOMENTS_PLAYER_TOKEN);
 }
 
+/**
+ * 解析单条动态的实际可见好友池：
+ * - 旧数据未设名单（audience == null）：默认回退当前已解锁好友池；
+ * - 显式数组（含空数组 []）：严格按数组过滤，[] 明确返回 []（无人可见，绝不回退全部好友）。
+ */
+export function resolveMomentPostAudience(post, unlockedFriends = null) {
+  const friends = Array.isArray(unlockedFriends) ? unlockedFriends : getUnlockedMomentFriends();
+  if (!post || typeof post !== 'object') return friends.slice();
+  if (!Array.isArray(post.audience)) {
+    const out = friends.slice();
+    if (post.author && post.author !== MOMENTS_PLAYER_TOKEN && FEIXUN_DB.characters[post.author] && !out.includes(post.author)) {
+      out.unshift(post.author);
+    }
+    return out;
+  }
+  if (post.audience.length === 0) return [];
+  const snap = post.audience;
+  const out = friends.filter((k) => snap.includes(k));
+  if (
+    post.author &&
+    post.author !== MOMENTS_PLAYER_TOKEN &&
+    FEIXUN_DB.characters[post.author] &&
+    snap.includes(post.author) &&
+    !out.includes(post.author)
+  ) {
+    out.unshift(post.author);
+  }
+  return out;
+}
+
+export function isRestrictedMomentPost(post, unlockedFriends = null) {
+  if (!post || !Array.isArray(post.audience)) return false;
+  if (post.customAcl) return true;
+  const friends = Array.isArray(unlockedFriends) ? unlockedFriends : getUnlockedMomentFriends();
+  const vis = resolveMomentPostAudience(post, friends);
+  return vis.length === 0 || friends.some((k) => !vis.includes(k));
+}
+
 export function getMainlineSyncedPosts() {
   const cfg = getMomentsConfig();
   if (cfg.sync_to_mainline === false) return [];
-  const eligible = getOrderedMomentsPosts(getMomentsStore().posts || []).filter((p) => p && !p.excludeFromMainline);
+  const friends = getUnlockedMomentFriends();
+  const eligible = getOrderedMomentsPosts(getMomentsStore().posts || []).filter((p) => {
+    if (!p || p.excludeFromMainline) return false;
+    if (Array.isArray(p.audience) && resolveMomentPostAudience(p, friends).length === 0) return false;
+    return true;
+  });
   if (!cfg.sync_prioritize_interacted) return eligible.slice(0, cfg.sync_limit);
   const pickedIds = new Set(
     [...eligible.filter(hasPlayerInteractedPost), ...eligible.filter((p) => !hasPlayerInteractedPost(p))]
@@ -272,24 +317,12 @@ export function buildMomentsPlan(targetPostId = null, { regionFilter = 'random' 
   const worldCtx = getMomentsWorldContext(friends);
   const targetPost = targetPostId ? store.posts.find((p) => p && p.id === targetPostId) || null : null;
 
+  const audience = targetPost ? resolveMomentPostAudience(targetPost, friends) : friends;
   const lastPlayerComment = targetPost ? (targetPost.comments || []).filter((c) => c && c.author === MOMENTS_PLAYER_TOKEN).slice(-1)[0] : null;
   const mentionedFriends = targetPost && lastPlayerComment
-    ? extractMomentCommentMentions(lastPlayerComment.text, friends, getDisplayName)
+    ? extractMomentCommentMentions(lastPlayerComment.text, audience, getDisplayName)
     : [];
 
-  let audience = friends;
-  if (targetPost) {
-    const snap = Array.isArray(targetPost.audience) && targetPost.audience.length > 0 ? targetPost.audience : friends;
-    audience = friends.filter((k) => snap.includes(k));
-    if (targetPost.author && targetPost.author !== MOMENTS_PLAYER_TOKEN && FEIXUN_DB.characters[targetPost.author] && !audience.includes(targetPost.author)) {
-      audience = [targetPost.author, ...audience];
-    }
-    for (const mk of mentionedFriends) {
-      if (friends.includes(mk) && !audience.includes(mk)) {
-        audience.push(mk);
-      }
-    }
-  }
   const eligiblePostAuthors = filterMomentPostAuthors(audience, cfg.gender_filter);
   const playerLiked = targetPost ? (targetPost.likes || []).includes(MOMENTS_PLAYER_TOKEN) : false;
   const normRegion = targetPostId ? 'random' : regionFilter || 'random';
@@ -315,10 +348,11 @@ export function buildMomentsMainlineDigest() {
   try {
     const posts = getMainlineSyncedPosts().reverse();
     if (posts.length === 0) return '';
+    const friends = getUnlockedMomentFriends();
     const playerName = getPlayerName() || '漂泊者';
     const lines = [
       '【近期飞讯好友动态】',
-      '（动态仅在可见好友间传播，角色是否刷到与实际知情范围仍以剧情和有限视角为准）',
+      '（动态仅在可见好友间传播；凡标有「仅可见好友」的受限动态，未列在名单内的角色对此完全不知情，严禁在言行中透露或暗示）',
     ];
     posts.forEach((p) => {
       const author = p.author === MOMENTS_PLAYER_TOKEN ? playerName : getDisplayName(p.author);
@@ -331,10 +365,13 @@ export function buildMomentsMainlineDigest() {
       const photoNote = p.imageId
         ? p.imageCaption ? `玩家照片：${p.imageCaption}` : '玩家本机照片'
         : p.scene || '';
+      const restricted = isRestrictedMomentPost(p, friends);
+      const visNames = restricted ? resolveMomentPostAudience(p, friends).map((k) => resolveMomentActorName(k)) : [];
       const obj = {
         时间: p.time || '',
         发布人: author,
         动态: fxWashEmojiTags(p.text || ''),
+        ...(restricted ? { 仅可见好友: visNames } : {}),
         ...(p.place ? { 地点: p.place } : {}),
         ...(photoNote ? { 配图: photoNote } : {}),
         ...(likes.length ? { 点赞: likes } : {}),

@@ -8,7 +8,8 @@ import { getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
-import { getUnlockedMomentFriends } from '../core/moments-planner.js';
+import { getMomentsStore } from '../core/moments-store.js';
+import { getUnlockedMomentFriends, resolveMomentPostAudience } from '../core/moments-planner.js';
 import { renderAvatarHtml, bindAvatarFallback } from './kit/avatar-media.js';
 import { bindEmojiTokenInput } from './composer-tokens.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
@@ -26,11 +27,22 @@ function emitInputEvent(el) {
   }
 }
 
-export function getMomentsMentionCandidates(query = '') {
+function resolvePostIdFromInput(inputEl) {
+  return String(inputEl?.closest?.('.fx-mom-reply-box')?.getAttribute?.('data-post-id') || '').trim();
+}
+
+function resolvePostMentionPool(postId = '') {
   const unlocked = getUnlockedMomentFriends();
-  if (!unlocked.length) return [];
+  if (!unlocked.length || !postId) return unlocked;
+  const post = (getMomentsStore().posts || []).find((p) => p && p.id === postId);
+  return post ? resolveMomentPostAudience(post, unlocked) : unlocked;
+}
+
+export function getMomentsMentionCandidates(query = '', postId = '') {
+  const pool = resolvePostMentionPool(postId);
+  if (!pool.length) return [];
   const q = String(query || '').trim().toLowerCase();
-  const items = unlocked.map((key) => {
+  const items = pool.map((key) => {
     const name = getDisplayName(key) || key;
     return { key, name, avatar: fxResolveAvatar(key) || getDefaultAvatarBase64() };
   });
@@ -38,14 +50,14 @@ export function getMomentsMentionCandidates(query = '') {
   return items.filter((it) => it.name.toLowerCase().includes(q) || String(it.key || '').toLowerCase().includes(q));
 }
 
-export function getMomentsReplyMentionNames(val) {
+export function getMomentsReplyMentionNames(val, postId = '') {
   const text = String(val || '');
   if (!text.includes('@')) return [];
-  const unlocked = getUnlockedMomentFriends();
-  if (!unlocked.length) return [];
+  const pool = resolvePostMentionPool(postId);
+  if (!pool.length) return [];
   const names = [];
   const seen = new Set();
-  for (const key of unlocked) {
+  for (const key of pool) {
     const dName = getDisplayName(key);
     if (dName && text.includes(`@${dName}`) && !seen.has(dName)) { seen.add(dName); names.push(dName); }
     if (key && text.includes(`@${key}`) && !seen.has(key)) { seen.add(key); names.push(key); }
@@ -154,7 +166,7 @@ function updateMomentsMentionFromCaret(inputEl) {
   const m = /(?:^|[^A-Za-z0-9_@])@([^\s@]{0,20})$/.exec(before);
   if (!m) { closeMomentsMentionPopup(); return; }
   const query = m[1];
-  const list = getMomentsMentionCandidates(query);
+  const list = getMomentsMentionCandidates(query, resolvePostIdFromInput(inputEl));
   if (!list.length) { closeMomentsMentionPopup(); return; }
   activeInputEl = inputEl;
   activeTriggerStart = caret - query.length - 1;
@@ -171,7 +183,8 @@ export function toggleMomentsMentionFromButton(triggerBtn, inputEl, { onEmpty = 
     closeMomentsMentionPopup();
     return false;
   }
-  const list = getMomentsMentionCandidates('');
+  const postId = resolvePostIdFromInput(inputEl) || String(triggerBtn?.getAttribute?.('data-post-id') || '').trim();
+  const list = getMomentsMentionCandidates('', postId);
   if (!list.length) { closeMomentsMentionPopup(); onEmpty?.(); return false; }
   activeInputEl = inputEl;
   activeTriggerStart = -1;
@@ -220,7 +233,9 @@ export function handleMomentsMentionKeydown(ev, inputEl) {
 
 export function bindMomentsReplyInput(inputEl, disposables = null) {
   if (!inputEl) return;
-  bindEmojiTokenInput(inputEl, null, disposables, { getMentionNames: getMomentsReplyMentionNames });
+  bindEmojiTokenInput(inputEl, null, disposables, {
+    getMentionNames: (val) => getMomentsReplyMentionNames(val, resolvePostIdFromInput(inputEl)),
+  });
   const listen = (type, fn) => (disposables?.listen ? disposables.listen(inputEl, type, fn) : inputEl.addEventListener(type, fn));
   listen('input', () => updateMomentsMentionFromCaret(inputEl));
   listen('click', () => { if (!activeButtonMode) updateMomentsMentionFromCaret(inputEl); });
