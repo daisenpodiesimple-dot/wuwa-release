@@ -2,7 +2,7 @@
 
 > 仅改跨包/`shared/`/事件/存储或查单测时读；单包详情走 [INDEX.md](./INDEX.md) → 各包 `INDEX.md`。`🔒` 仅向后兼容扩展。
 
-## 1. 包拓扑（10 包：6 脚本 + 4 正则）
+## 1. 包拓扑（9 包：6 脚本 + 3 正则）
 
 | 包名 | 类型 | `verifyToken` / 产物 | 核心职责 |
 |---|---|---|---|
@@ -11,11 +11,10 @@
 | `worldbook-ctrl` | script | `SWITCHER_CONFIG` | `世界书控制.js`：绿蓝灯、Pro/Lite 队列 |
 | `status-bar` | script | `__WUWA_STATUS_BAR_READY__` | `状态栏.js`：状态栏、立绘池与 MVU 编辑 |
 | `terminal` | script | `FEIXUN_DB` | `飞讯.js`：终端整合包，见 [terminal/INDEX.md](./packages/terminal/INDEX.md) |
-| `sync-hub` | script | `__WUWA_V2_SYNC_HUB__` | `云端同步.js`：热更、24 正则与世界书同步 |
+| `sync-hub` | script | `__WUWA_V2_SYNC_HUB__` | `云端同步.js`：热更、23 正则与世界书同步 |
 | `regex-cover` | regex | `[封面]鸣潮封面.txt` | Swipe 0 封面、6 项自检与开局入口 |
 | `regex-opening` | regex | `[开场白]鸣潮开场.txt` | Swipe 1 开局大厅、16 预设与 AI 生成 |
 | `regex-feixun-phone` | regex | `[美化]飞讯记录小手机.txt` | `<feixun_log>` 解析与折叠小手机 |
-| `regex-status-bar` | regex | `[状态栏]MVU浪潮状态栏.txt` | 空模板剥离 `<StatusPlaceHolderImpl/>` |
 
 ## 2. `src_v2/shared/` 公共底座（23 文件）
 

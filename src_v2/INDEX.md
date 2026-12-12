@@ -2,7 +2,7 @@
 
 > **强制四步读码协议**：① 本页定包 → ② 仅改跨包/`shared/`/事件/存储时读 [MODULE_INDEX.md](./MODULE_INDEX.md) → ③ 读目标包 `INDEX.md`（改 `terminal` 再按需读 **1 张** `terminal/index/<domain>.md`）→ ④ 按行号 `read_file(StartLine, EndLine)` 切片读码；**禁全量扫包、盲读黑洞文件或搜构建产物（`dist_*`）与静态素材目录**。
 
-## 1. 十包路由表（`node --test src_v2/tests/<名>.test.mjs`）
+## 1. 九包路由表（`node --test src_v2/tests/<名>.test.mjs`）
 
 | 改什么 | 包目录 | L2 索引 | 单测 |
 |---|---|---|---|
@@ -15,7 +15,6 @@
 | Swipe 0 封面与 6 项自检 | `packages/regex-cover` | [INDEX.md](./packages/regex-cover/INDEX.md) | `npm run v2:check` |
 | Swipe 1 开局大厅 / 16 预设 | `packages/regex-opening` | [INDEX.md](./packages/regex-opening/INDEX.md) | `opening-companion-init` |
 | 楼层 `<feixun_log>` 小手机 | `packages/regex-feixun-phone` | [INDEX.md](./packages/regex-feixun-phone/INDEX.md) | `ui-p1-fixes` *(切片)* |
-| `<StatusPlaceHolderImpl/>` 空剥离 | `packages/regex-status-bar` | [INDEX.md](./packages/regex-status-bar/INDEX.md) | `npm run v2:check` |
 
 ## 2. 高 Token 禁全读黑名单
 

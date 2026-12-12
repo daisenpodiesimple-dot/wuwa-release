@@ -2,7 +2,7 @@
 
 > **开发速查路由与 78+ `data-action` 映射**：见 [INDEX.md](./INDEX.md)（Zone A 意图路由/CSS 归属/红线 + Zone B 自动符号行号表）。
 > **定位**：从 `regex-status-bar` 完整迁移而来的独立酒馆助手脚本包（`kind: "script"`，产物挂载至宿主 `#chat` 最新非用户楼层 `.mes_text` 同级 `afterend` + Shadow DOM 隔离渲染 + 可拖拽悬浮窗 + 飞讯终端快捷入口），保留全部变量读写、立绘缓存、选项抓取与个人档案编辑能力。
-> **原正则包关系**：`src_v2/packages/regex-status-bar/` 仅保留极简占位清理职责（隐藏 `<StatusPlaceHolderImpl/>`），全部状态栏 UI 与交互由此包承担。
+> **原正则包关系**：原 `regex-status-bar`（`[状态栏]MVU浪潮状态栏`）已彻底移除并登记至 `src_v2/tools/removed-regexes.json` 自动清理，全部状态栏 UI 与交互完全由此脚本包承担。
 
 ---
 

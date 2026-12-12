@@ -24,11 +24,11 @@
 | `core/codec-verify.js` (277L) | 带重试的超时网络请求、SHA-256 校验（string/Uint8A… | `computeSha256Hex:88, decodeAndVerifyWorldbookPayload:190, extractLocalWorldbookBuild:239, fetchBytesWithTimeout:79, fetchJsonWithTimeout:74, fetchTextWithTimeout:70, resolveRemoteUrl:15` | — |
 | `core/host-bridge.js` (8L) | 兼容重导出桶（供现有测试引用，包内已拆分为 host-env.js 与… | — | — |
 | `core/host-env.js` (118L) | 跨 iframe 宿主环境桥接（互斥锁、字符隔离存储、Toast、角色… | `computeFastDigest:89, dispatchSyncPrefsChangedEvent:107, dispatchWorldbookStatusEvent:115, dispatchWorldbookSyncedEvent:111, getCharStorageKey:73, getCurrentCharIdentity:22, getHostWin:24, getJQ:22` (+5) | shared:bridge/host,bridge/tavern-api,contracts/events · ev:SYNC_PREFS_CHANGED,WORLDBOOK_SYNCED,WORLDBOOK_SYNC_STATUS |
-| `core/prefs-handoff.js` (277L) | 同步偏好管理、更新日志懒加载缓存、热更结果摘要与自身热重载交接编排 | `collectBootUpdatedScripts:35, computeChangelogSig:75, confirmManualWhenAutoDisabled:61, createPrefsHandoffManager:82, hasHotUpdateCheckers:53` | shared:contracts/registry · gk:WUWA_HOT_UPDATE_META,WUWA_HOT_UPDATE_CHECKERS |
+| `core/prefs-handoff.js` (272L) | 同步偏好管理、更新日志懒加载缓存、热更结果摘要与自身热重载交接编排 | `collectBootUpdatedScripts:35, computeChangelogSig:75, confirmManualWhenAutoDisabled:61, createPrefsHandoffManager:82, hasHotUpdateCheckers:53` | shared:contracts/registry · gk:WUWA_HOT_UPDATE_META,WUWA_HOT_UPDATE_CHECKERS |
 | `core/regex-sync.js` (300L) | 全量官方正则静默同步器（保留玩家本地 `enabled` 开关与自建正… | `isSameRegexCore:91, syncManagedRegexes:153` | — |
 | `core/script-hot-sync.js` (212L) | 清理旧版残留重复脚本按钮（含切卡锁）+ 并发联动 V2 R2 Load… | `cleanupLegacyScriptButtons:37, fetchScriptsManifestShared:117, syncAllHotUpdateScripts:148` | shared:contracts/registry · gk:WUWA_V2_MANIFEST_FETCH,WUWA_HOT_UPDATE_CHECKERS |
 | `core/script-tree-sync.js` (335L) | 角色卡官方酒馆助手脚本树自动同步器（支持安全新增、增量更新、按废弃名单… | `buildScriptTreeSnapshotSig:91, isSameScriptCore:82, syncManagedScriptTrees:170` | shared:contracts/registry · gk:WUWA_V2_RUNTIME |
-| `core/tavern-api.js` (200L) | 酒馆助手正则 / 脚本树 / 世界书 API 与原生确认/日志弹窗封装 | `getAllWorldbookNames:85, getAllWorldbookNamesStrict:69, getBoundWorldbooks:64, getBoundWorldbooksStrict:44, isCharRegexEnabled:10, readCharRegexes:20, readCharScriptTrees:32, readWorldbookEntries:89` (+6) | shared:bridge/host,bridge/tavern-api |
+| `core/tavern-api.js` (204L) | 酒馆助手正则 / 脚本树 / 世界书 API 与原生确认/日志弹窗封装 | `getAllWorldbookNames:85, getAllWorldbookNamesStrict:69, getBoundWorldbooks:64, getBoundWorldbooksStrict:44, isCharRegexEnabled:10, readCharRegexes:20, readCharScriptTrees:32, readWorldbookEntries:89` (+6) | shared:bridge/host,bridge/tavern-api |
 | `core/worldbook-sync.js` (258L) | 世界书内嵌版本号比对、更新公告弹窗、防切卡双锁与 `createOrR… | `checkAndSyncWorldbook:125` | — |
 | `data/constants.js` (39L) | `sync-hub` 云端同步中枢常量、隔离前缀地址与存储键配置 | `ASSET_TIMEOUT_MS:35, CODEC_SCHEME_V1:18, CODEC_SCHEME_V2:19, CODEC_XOR_KEY:20, DEFAULT_WORLDBOOK_NAME:13, FETCH_RETRY_DELAY_MS:36, HANDOFF_TTL_MS:38, MANIFEST_TIMEOUT_MS:34` (+9) | — |
 | `index.js` (246L) | `sync-hub`（云端同步）主入口：统一调度脚本热更感知、正则同步… | `bootSyncHub:34` | shared:contracts/registry,bridge/host,bridge/lifecycle,utils/dom · gk:WUWA_V2_SYNC_HUB |
@@ -37,7 +37,8 @@
 ### 关联单测
 - `src_v2/tests/migration-v1-v2.test.mjs` (465L)
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
-- `src_v2/tests/sync-hub-repeat-popup.test.mjs` (62L)
+- `src_v2/tests/sync-hub-notifications.test.mjs` (85L)
 - `src_v2/tests/sync-hub-popup-contrast.test.mjs` (31L)
+- `src_v2/tests/sync-hub-repeat-popup.test.mjs` (62L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

@@ -113,10 +113,8 @@ export function createPrefsHandoffManager() {
     if (!clean) return;
     cachedChangelog = clean;
     writeSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG, clean);
-    if (hash) {
-      cachedChangelogHash = hash;
-      writeSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG_HASH, hash);
-    }
+    cachedChangelogHash = String(hash || '').trim();
+    writeSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG_HASH, cachedChangelogHash);
   }
 
   async function fetchReleaseManifest() {
@@ -207,9 +205,8 @@ export function createPrefsHandoffManager() {
     if (uniqueUpdated.length > 0) {
       if (!manual && !isAutoChangelogEnabled()) return;
       const fullChangelog = await resolveChangelogText(manifest);
-      const changelogSig = computeChangelogSig(manifest, fullChangelog);
+      const changelogSig = fullChangelog ? computeChangelogSig({ changelogHash: cachedChangelogHash }, fullChangelog) : '';
       if (!manual && changelogSig && readSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG) === changelogSig) {
-        toast('info', `已自动更新：${uniqueUpdated.join('、')}`);
         return;
       }
       const { html, plainText } = buildChangelogPopupContent({
@@ -218,12 +215,12 @@ export function createPrefsHandoffManager() {
         changelog: fullChangelog,
         showMuteCheckbox: !manual,
       });
-      await showChangelogPopup(html, plainText, {
+      const shown = await showChangelogPopup(html, plainText, {
         okText: '知道了',
         muteCheckboxId: !manual ? MUTE_CHECKBOX_ID : '',
         onMuteChange: !manual ? (muted) => setAutoChangelogEnabled(!muted) : null,
       });
-      if (changelogSig) {
+      if (shown && changelogSig) {
         writeSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG, changelogSig);
       }
       return;
@@ -241,10 +238,8 @@ export function createPrefsHandoffManager() {
   async function openChangelogViewer(isDisposed) {
     if (isDisposed()) return;
     let text = getLatestVersionInfo().hasChangelog ? await resolveChangelogText(null) : '';
-    let latestManifest = null;
     try {
-      latestManifest = await fetchReleaseManifest();
-      text = await resolveChangelogText(latestManifest);
+      text = await resolveChangelogText(await fetchReleaseManifest());
     } catch {
       // 网络失败时静默回退本地缓存日志
     }
@@ -253,9 +248,9 @@ export function createPrefsHandoffManager() {
       changelog: text || '暂无更新日志',
       showMuteCheckbox: false,
     });
-    await showChangelogPopup(html, plainText, { okText: '关闭' });
-    const seenSig = computeChangelogSig(latestManifest, text);
-    if (seenSig) {
+    const seenSig = text ? computeChangelogSig({ changelogHash: cachedChangelogHash }, text) : '';
+    const shown = await showChangelogPopup(html, plainText, { okText: '关闭' });
+    if (shown && seenSig) {
       writeSyncStorage(STORAGE_KEYS.SEEN_CHANGELOG_SIG, seenSig);
     }
   }

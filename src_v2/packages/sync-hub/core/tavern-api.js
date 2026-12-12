@@ -153,7 +153,7 @@ export async function showSyncConfirmPopup(htmlContent, plainFallbackText, btnLa
  */
 export async function showChangelogPopup(htmlContent, plainFallbackText, opts = {}) {
   const lock = getSharedSyncLock();
-  if (lock.popupOpen) return;
+  if (lock.popupOpen) return false;
   lock.popupOpen = true;
   lock.popupOpenAt = Date.now();
 
@@ -180,7 +180,7 @@ export async function showChangelogPopup(htmlContent, plainFallbackText, opts = 
       wide: true,
       large: false,
     });
-    if (result !== undefined) return;
+    if (result !== undefined) return true;
 
     const alertFn =
       typeof alert === 'function'
@@ -188,7 +188,11 @@ export async function showChangelogPopup(htmlContent, plainFallbackText, opts = 
         : typeof hostWin?.alert === 'function'
           ? hostWin.alert.bind(hostWin)
           : null;
-    if (alertFn) alertFn(plainFallbackText);
+    if (alertFn) {
+      alertFn(plainFallbackText);
+      return true;
+    }
+    return false;
   } finally {
     if (hostDoc && muteId && onMuteChange) {
       hostDoc.removeEventListener('change', changeHandler, true);

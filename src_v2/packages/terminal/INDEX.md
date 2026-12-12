@@ -87,7 +87,7 @@
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 - `src_v2/tests/terminal-font-settings.test.mjs` (73L)
 - `src_v2/tests/terminal-fonts.test.mjs` (104L)
-- `src_v2/tests/terminal-konata-prompts.test.mjs` (159L)
+- `src_v2/tests/terminal-konata-prompts.test.mjs` (160L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (397L)
 - `src_v2/tests/terminal-perf-motion.test.mjs` (559L)
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)

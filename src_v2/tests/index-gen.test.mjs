@@ -88,13 +88,13 @@ function withTempWorkspace(fn) {
   }
 }
 
-test('真实仓库提取 100% 覆盖 10 个业务包与 terminal 10 子域（0 未分类）', () => {
+test('真实仓库提取 100% 覆盖 9 个业务包与 terminal 10 子域（0 未分类）', () => {
   const t0 = performance.now();
   const data = extractWorkspaceData(REPO_ROOT);
   const ms = performance.now() - t0;
 
   assert.ok(ms < 2500, `提取耗时应控制在合理范围，实际 ${ms.toFixed(1)} ms`);
-  assert.equal(data.packages.length, 10);
+  assert.equal(data.packages.length, 9);
 
   const terminalPkg = data.packages.find((p) => p.name === 'terminal');
   assert.ok(terminalPkg && terminalPkg.entries.length > 200);
