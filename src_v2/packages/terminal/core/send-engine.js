@@ -75,6 +75,7 @@ function buildUserLogEntry(part, curLogs, userName, gameTime) {
   };
   if (isObj && part.photo) entry.photo = { ...part.photo };
   if (isObj && part.location) entry.location = { ...part.location };
+  if (isObj && part.share) entry.share = { ...part.share };
   if (isObj && part.replyTo?.msgId) entry.replyTo = { ...part.replyTo };
   return entry;
 }

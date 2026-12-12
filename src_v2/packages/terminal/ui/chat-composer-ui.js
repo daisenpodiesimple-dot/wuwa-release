@@ -12,7 +12,10 @@ import { compressLocalImageFile, loadMomentMediaUrl } from '../core/moments-medi
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
 import { closeMentionPopup } from './chat-mention-ui.js';
-import { registerReplyToken, registerPhotoToken, registerLocationToken, hasRegisteredInlineTokens } from './composer-tokens.js';
+import {
+  registerReplyToken, registerPhotoToken, registerLocationToken,
+  registerShareToken, hasRegisteredInlineTokens,
+} from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
 import { openTransferPage, openRedPacketPage } from './payment-ui.js';
 import { COMPOSER_TRANSFER_SVG, buildWechatRedPacketSvg } from './payment-icons.js';
@@ -76,6 +79,11 @@ export function renderPendingAttachmentBar() {
     thumbHtml = '<span class="fx-att-thumb-ico is-loc"><i class="fa-solid fa-location-dot"></i></span>';
     titleText = '位置';
     subText = att.place || '';
+  } else if (att.type === 'share' && att.share) {
+    const isForum = att.share.kind === 'forum';
+    thumbHtml = `<span class="fx-att-thumb-ico is-share"><i class="fa-solid ${isForum ? 'fa-comments' : 'fa-compass'}"></i></span>`;
+    titleText = isForum ? `帖子 · ${att.share.sourceLabel || '索拉论坛'}` : `动态 · ${att.share.authorName || '好友动态'}`;
+    subText = isForum ? `《${att.share.title || '帖子'}》` : (att.share.snippet || '分享了一条动态');
   }
 
   $bar
@@ -131,7 +139,11 @@ export function demoteTopBarsIntoInput() {
 
   let prepend = '';
   if (att) {
-    const tok = att.type === 'photo' ? registerPhotoToken(att) : registerLocationToken(att.place || '');
+    const tok = att.type === 'photo'
+      ? registerPhotoToken(att)
+      : att.type === 'share'
+        ? registerShareToken(att.share)
+        : registerLocationToken(att.place || '');
     clearPendingAttachment(true);
     prepend = `${replyPrefix}${tok.text}${val.startsWith('\n') ? '' : '\n'}`;
   } else if (replyPrefix) {

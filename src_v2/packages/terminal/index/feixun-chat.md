@@ -3,12 +3,13 @@
 > 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## JS 模块 (49)
+## JS 模块 (51)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/availability-store.js` (336L) | 飞讯角色「当日无法发送… | `clearCharUnavailable:110, emitLocalAutoReply:147` (+11) | — |
 | `core/chat-mutation-guard.js` (77L) | 同会话回复与消息/支付… | `CHAT_BUSY_MESSAGE:9, checkChatMutationAllowed:34` (+6) | — |
 | `core/chat-reply-runner.js` (321L) | 飞讯私聊与群聊接续任务… | `FX_MEDIA_RULE_TEXT:23, parseAiSmsItems:36` (+3) | sh:feixun-log-format |
+| `core/chat-share-format.js` (108L) | 飞讯聊天「论坛帖子 /… | `formatFeixunShareTag:36, formatShareContextLine:88` (+3) | — |
 | `core/contact-ops.js` (277L) | 飞讯联系人/群聊公共操… | `deleteCustomContact:178, dissolveGroupChat:121` (+6) | — |
 | `core/contact-unlock.js` (265L) | 飞讯联系人统一解锁判定… | `getLogsSnapshot:262, inferRegionTagFromPlace:44` (+2) | sh:companion |
 | `core/emoji-loader.js` (296L) | 表情包多 CDN 镜像… | `disposeEmojiLoader:269, fxBuildEmojiMirrorUrls:20` (+8) | sh:github-assets(+1) |
@@ -30,7 +31,7 @@
 | `core/rover-contact-floors.js` (58L) | 归并漂泊者联系人时同步… | `migrateRoverContactFloors:11` | — |
 | `core/rover-contact-migration.js` (139L) | 自动误建漂泊者联系人的… | `migrateAutoRoverContacts:80` | — |
 | `core/send-delete.js` (408L) | 飞讯撤回重编辑与批量勾… | `findAffectedSummaries:80, fxBatchDelete:159` (+12) | sh:economy-constants |
-| `core/send-engine.js` (320L) | 飞讯消息发送拦截层（普… | `fxConsumeQuietPending:45, fxGetQuietPending:33` (+7) | — |
+| `core/send-engine.js` (321L) | 飞讯消息发送拦截层（普… | `fxConsumeQuietPending:45, fxGetQuietPending:33` (+7) | — |
 | `data/char-regions-extra.js` (174L) | 全角色地区归属静态字典… | `ALL_REGIONS_TAG:35, CHAR_REGION_MAP:85` (+5) | — |
 | `data/char-regions.js` (264L) | 全角色有序地区归属标签… | `ALL_REGIONS_TAG:18, CHAR_REGION_MAP:18` (+14) | — |
 | `data/feixun-db.js` (161L) `[DATA]` | 终端内置角色库、基础表… | `FEIXUN_DB:19, FX_EMBEDDED_EMOJI_MAP:111` (+3) | — |
@@ -39,15 +40,16 @@
 | `ui/char-tags-modal.js` (396L) | 飞讯统一「角色资料」极… | `openCharTagsModal:115` | sh:dom |
 | `ui/chat-actions-ui.js` (365L) | 飞讯聊天区交互动作：滚… | `bindChatSendAndBatchBar:279, doForceScroll:54` (+8) | sh:dom |
 | `ui/chat-appearance.js` (398L) | 飞讯会话外观控制（内置… | `bindChatAppearance:177, refreshChatAppearance:55` (+2) | sh:host(+1) |
-| `ui/chat-composer-ui.js` (337L) | 飞讯底部方案 A 扩展… | `bindChatComposerEvents:303, clearPendingAttachment:91` (+7) | sh:dom |
-| `ui/chat-media-render.js` (247L) | 飞讯聊天流中的「照片卡… | `buildChatLocationCardHtml:180, buildChatPhotoCardHtml:141` (+8) | sh:dom(+3) |
+| `ui/chat-composer-ui.js` (349L) | 飞讯底部方案 A 扩展… | `bindChatComposerEvents:315, clearPendingAttachment:99` (+7) | sh:dom |
+| `ui/chat-media-render.js` (279L) | 飞讯聊天流中的「照片卡… | `buildChatLocationCardHtml:183, buildChatPhotoCardHtml:144` (+10) | sh:dom(+3) |
 | `ui/chat-mention-ui.js` (323L) | 群聊输入框智能 @ 提… | `bindChatMentionEvents:278, closeMentionPopup:106` (+7) | sh:dom |
 | `ui/chat-mutation-ui.js` (34L) | 按会话更新消息与支付操… | `chatMutationAttrs:9, refreshChatMutationControls:13` | — |
 | `ui/chat-rel-bar-ui.js` (121L) | 飞讯私聊顶栏三轴关系展… | `clearChatRelBarTimers:16, updateChatRelBarUI:60` | sh:dom |
-| `ui/chat-view-render.js` (377L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:282, bindChatAreaClicks:314` (+13) | sh:dom·act:delete-msg:107(+3) |
-| `ui/chat-view-ui.js` (328L) | 飞讯聊天会话视图：消息… | `appendChatMessage:121, bindChatViewEvents:221` (+9) | — |
-| `ui/composer-draft.js` (350L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:273, insertBlockTokenAtCaret:215` (+4) | sh:feixun-log-format |
-| `ui/composer-tokens.js` (344L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:224, getComposerTokenBindingCount:58` (+10) | sh:dom |
+| `ui/chat-share-modal.js` (172L) | 「论坛帖子 / 好友动… | `buildForumSharePayload:44, buildMomentSharePayload:27` (+2) | sh:dom·act:pick-share-target:127 |
+| `ui/chat-view-render.js` (388L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:287, bindChatAreaClicks:319` (+13) | sh:dom·act:delete-msg:110(+3) |
+| `ui/chat-view-ui.js` (335L) | 飞讯聊天会话视图：消息… | `appendChatMessage:122, bindChatViewEvents:222` (+9) | — |
+| `ui/composer-draft.js` (393L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:302, insertBlockTokenAtCaret:244` (+4) | sh:feixun-log-format |
+| `ui/composer-tokens.js` (355L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:235, getComposerTokenBindingCount:58` (+11) | sh:dom |
 | `ui/contact-list-ui.js` (370L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:192, bindContactAndAddCharEvents:307` (+3) | sh:dom |
 | `ui/emoji-mgr-ui.js` (237L) | 飞讯表情包面板「+」手… | `bindEmojiImgEvents:26, buildEmojiSearchResults:33` (+2) | sh:dom |
 | `ui/emoji-panel-render.js` (235L) | 飞讯表情包面板纯模板、… | `EMOJI_LOCK_SVG:18, bindEmojiGridHoverAndClicks:192` (+7) | sh:dom |

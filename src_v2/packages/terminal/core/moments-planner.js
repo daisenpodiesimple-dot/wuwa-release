@@ -77,7 +77,11 @@ export function selectMomentsParticipants(
     const resolvedMentions = Array.isArray(mentionedFriends)
       ? mentionedFriends.filter((k) => allowedPool.includes(k))
       : extractMomentCommentMentions(lastPlayerC?.text, allowedPool, getDisplayName);
-    return selectTargetPostParticipants(allowedPool, maxCount, targetPost, weightOf, pw, resolvedMentions);
+    const postReminds = Array.isArray(targetPost.remindFriends)
+      ? targetPost.remindFriends.filter((k) => allowedPool.includes(k))
+      : [];
+    const priorityList = [...resolvedMentions, ...postReminds.filter((k) => !resolvedMentions.includes(k))];
+    return selectTargetPostParticipants(allowedPool, maxCount, targetPost, weightOf, pw, priorityList);
   }
 
   const allLogs = getFeixunLogs();
@@ -324,19 +328,22 @@ export function buildMomentsPlan(targetPostId = null, { regionFilter = 'random' 
     : [];
 
   const eligiblePostAuthors = filterMomentPostAuthors(audience, cfg.gender_filter);
+  const remindFriends = targetPost && Array.isArray(targetPost.remindFriends)
+    ? targetPost.remindFriends.filter((k) => audience.includes(k)).slice(0, 3)
+    : [];
   const playerLiked = targetPost ? (targetPost.likes || []).includes(MOMENTS_PLAYER_TOKEN) : false;
   const normRegion = targetPostId ? 'random' : regionFilter || 'random';
   const ticketPayload = JSON.stringify([
     worldCtx.floorId, worldCtx.time, worldCtx.place, worldCtx.weather,
     targetPostId || 'FEED', targetPostId ? 'all' : cfg.gender_filter, normRegion,
     audience.slice(0, 24), worldCtx.together,
-    lastPlayerComment?.id || '', mentionedFriends, targetPost ? (targetPost.comments || []).length : 0,
+    lastPlayerComment?.id || '', mentionedFriends, remindFriends, targetPost ? (targetPost.comments || []).length : 0,
     targetPost ? (targetPost.likes || []).length : 0, playerLiked ? 1 : 0,
   ]);
   const ticket = `${fnv1aHex(ticketPayload)}${fnv1aHex(`#${ticketPayload}`)}`;
   return {
     targetPostId: targetPost ? targetPost.id : null,
-    targetPost, friends, audience, mentionedFriends, eligiblePostAuthors, worldCtx, ticket,
+    targetPost, friends, audience, mentionedFriends, remindFriends, eligiblePostAuthors, worldCtx, ticket,
     checked: store.checkedTickets.includes(ticket),
     posts: getOrderedMomentsPosts(store.posts),
     syncedPostIds: getMainlineSyncedPostIds(),

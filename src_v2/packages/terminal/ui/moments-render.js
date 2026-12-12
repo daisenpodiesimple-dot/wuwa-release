@@ -285,7 +285,14 @@ function buildMomentCardHtml(post, ctx) {
   const delBtnHtml = isPlayerPost
     ? `<button type="button" class="fx-mom-del-link" data-mom-action="delete" data-post-id="${escHtml(post.id)}">删除</button>`
     : `<button type="button" class="fx-mom-del-link is-icon-only" data-mom-action="delete" data-post-id="${escHtml(post.id)}" title="删除这条动态"><i class="fa-regular fa-trash-can"></i></button>`;
+  const aclTagHtml = isPlayerPost && post.customAcl && Array.isArray(post.audience)
+    ? `<span class="fx-mom-acl-tag" title="可见好友：${escHtml(post.audience.map(resolveMomentActorName).join('、'))}"><i class="fa-solid fa-user-group"></i><span>${post.audience.length}人可见</span></span>`
+    : '';
+  const remindsHtml = Array.isArray(post.remindFriends) && post.remindFriends.length > 0
+    ? `<div class="fx-mom-reminds">提到了：${post.remindFriends.map((k) => buildActorLinkHtml(k)).join('、')}</div>`
+    : '';
   const isReplyOpen = activeReplyPostId === post.id;
+  const shareBtnHtml = `<button type="button" class="fx-mom-act-btn" data-mom-action="share" data-post-id="${escHtml(post.id)}" title="转发到飞讯聊天"><i class="fa-solid fa-share"></i><span>分享</span></button>`;
   const reactBtnHtml = canReact
     ? `<button type="button" class="fx-mom-act-btn${isBusyReact ? ' is-busy' : ''}" data-mom-action="react" data-post-id="${escHtml(post.id)}"${isBusyReact ? ' disabled' : ''} title="看看好友有没有新点赞或回复"><i class="${isBusyReact ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-comment-dots'}"></i><span>${isBusyReact ? '等待回应...' : '等回应'}</span></button>`
     : '';
@@ -296,9 +303,9 @@ function buildMomentCardHtml(post, ctx) {
       `<div class="fx-mom-body">` +
         `<div class="fx-mom-head-row"><div class="fx-mom-author">${buildActorLinkHtml(post.author)}</div><div class="fx-mom-head-sync">${syncChipHtml}</div></div>` +
         (post.text ? `<div class="fx-mom-text">${renderTextWithEmojis(post.text, false)}</div>` : '') +
-        `${photoHtml}${placeHtml}` +
-        `<div class="fx-mom-footer"><div class="fx-mom-meta-left"><span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>${delBtnHtml}</div>` +
-          `<div class="fx-mom-actions"><button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button><button type="button" class="fx-mom-act-btn${isReplyOpen ? ' is-active' : ''}" data-mom-action="comment" data-post-id="${escHtml(post.id)}"><i class="fa-regular fa-comment"></i><span>评论</span></button>${reactBtnHtml}</div></div>` +
+        `${photoHtml}${placeHtml}${remindsHtml}` +
+        `<div class="fx-mom-footer"><div class="fx-mom-meta-left"><span class="fx-mom-time" title="${escHtml(post.time || '')}">${escHtml(relTime)}</span>${aclTagHtml}${delBtnHtml}</div>` +
+          `<div class="fx-mom-actions"><button type="button" class="fx-mom-act-btn${playerLiked ? ' is-liked' : ''}" data-mom-action="like" data-post-id="${escHtml(post.id)}"><i class="${playerLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span>${playerLiked ? '已赞' : '赞'}</span></button><button type="button" class="fx-mom-act-btn${isReplyOpen ? ' is-active' : ''}" data-mom-action="comment" data-post-id="${escHtml(post.id)}"><i class="fa-regular fa-comment"></i><span>评论</span></button>${shareBtnHtml}${reactBtnHtml}</div></div>` +
         `<div class="fx-mom-reply-wrap${isReplyOpen ? ' is-open' : ''}" data-reply-wrap="${escHtml(post.id)}"><div class="fx-mom-reply-inner">${isReplyOpen ? buildReplyDrawerInnerHtml(post.id, activeReplyTarget) : ''}</div></div>` +
         `<div class="fx-mom-interact-slot" data-interact-slot="${escHtml(post.id)}">${buildInteractBoxHtml(post, isReplyOpen ? activeReplyCommentId : '', ctx.friends)}</div>` +
       `</div>` +

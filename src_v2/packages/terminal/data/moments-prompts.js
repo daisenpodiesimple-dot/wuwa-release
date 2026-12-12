@@ -142,8 +142,19 @@ export function buildMomentsUserInput(
     const mentionedInCandidates = rawMentions
       .filter((k) => candidates.includes(k))
       .slice(0, MAX_MOMENT_MENTION_PRIORITY);
+    const rawReminds = Array.isArray(plan.remindFriends)
+      ? plan.remindFriends
+      : Array.isArray(plan.targetPost.remindFriends)
+        ? plan.targetPost.remindFriends
+        : [];
+    const remindInCandidates = rawReminds
+      .filter((k) => candidates.includes(k) && !mentionedInCandidates.includes(k))
+      .slice(0, MAX_MOMENT_MENTION_PRIORITY);
     if (mentionedInCandidates.length > 0) {
       data['玩家最新评论提及的好友'] = mentionedInCandidates;
+    }
+    if (remindInCandidates.length > 0) {
+      data['玩家发布动态提醒查看的好友'] = remindInCandidates;
     }
     const allFriends = Array.isArray(plan.friends) ? plan.friends : candidates;
     const targetRestricted = isRestrictedMomentPost(plan.targetPost, allFriends);
@@ -152,8 +163,11 @@ export function buildMomentsUserInput(
     const mentionRule = mentionedInCandidates.length > 0
       ? `玩家在最新评论中 @提及 了「${mentionedInCandidates.join('、')}」，若对应好友当前未处于昏迷、失联等客观无法查看终端的状态，请优先由被提及的好友贴合人设与有限视角回复玩家（replyTo 填玩家名称），其余熟人按需自然点赞或接话。`
       : '';
+    const remindRule = remindInCandidates.length > 0
+      ? `玩家在发布这条动态时点名提醒了「${remindInCandidates.join('、')}」查看，若对应好友当前未处于失联或昏迷状态，请优先安排其点赞或留下贴合人设的评论回应。`
+      : '';
     const taskLine =
-      `【任务：MOMENTS_COMMENTS】请仅针对眼前这条好友动态或最新评论，严格遵守有限视角与归属人际边界，补充合理的熟人点赞与评论。${mentionRule}` +
+      `【任务：MOMENTS_COMMENTS】请仅针对眼前这条好友动态或最新评论，严格遵守有限视角与归属人际边界，补充合理的熟人点赞与评论。${mentionRule}${remindRule}` +
       '只输出纯 JSON 对象：{"likes":["精确姓名"],"comments":[{"author":"精确姓名","replyTo":"可选被回复人姓名","text":"评论内容"}]}；' +
       '若无人新增点赞或评论，对应数组填 []。';
     return `${userIdentityBlock}${taskLine}\n\n${JSON.stringify(data, null, 2)}`;

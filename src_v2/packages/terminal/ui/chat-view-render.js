@@ -24,10 +24,12 @@ import { renderRichTextWithEmojis } from './kit/avatar-media.js';
 import {
   resolveChatPhotoMeta,
   resolveChatLocationMeta,
+  resolveChatShareMeta,
   resolveChatTransferMeta,
   resolveChatRedPacketMeta,
   buildChatPhotoCardHtml,
   buildChatLocationCardHtml,
+  buildChatShareCardHtml,
   buildChatTransferCardHtml,
   buildChatRedPacketCardHtml,
   formatChatMediaSummary,
@@ -91,9 +93,10 @@ export function computeMsgRenderSig(msg, { index, totalCount, isLastUser, isHidd
       : '';
   const photo = msg.photo ? `ph:${msg.photo.imageId || ''}:${msg.photo.place || ''}:${msg.photo.desc || ''}` : '';
   const loc = msg.location ? `loc:${msg.location.place || ''}` : '';
+  const sh = msg.share ? `sh:${msg.share.kind}:${msg.share.targetId || ''}:${msg.share.title || ''}:${msg.share.snippet || ''}` : '';
   const rep = msg.replyTo ? `rep:${msg.replyTo.msgId || ''}:${msg.replyTo.content || ''}` : '';
   const reroll = index === totalCount - 1 && !bm && !isGroup && !msg.isUser && msg.type !== 'poke' ? 1 : 0;
-  return `${msg.msgId}|${msg.type || ''}|${msg.isUser ? 1 : 0}|${msg.senderName || ''}|${msg.content || ''}|${msg.gameTime || ''}|${isLastUser ? 1 : 0}|${isHidden ? 1 : 0}|${isSelected ? 1 : 0}|${reroll}|${pay}|${photo}|${loc}|${rep}`;
+  return `${msg.msgId}|${msg.type || ''}|${msg.isUser ? 1 : 0}|${msg.senderName || ''}|${msg.content || ''}|${msg.gameTime || ''}|${isLastUser ? 1 : 0}|${isHidden ? 1 : 0}|${isSelected ? 1 : 0}|${reroll}|${pay}|${photo}|${loc}|${sh}|${rep}`;
 }
 
 export function buildChatMsgRowHtml({
@@ -113,9 +116,10 @@ export function buildChatMsgRowHtml({
   const rawContent = String(msg.content || '').replace(/<\/?emoji>/g, '').trim();
   const photoMeta = resolveChatPhotoMeta(msg);
   const locMeta = photoMeta ? null : resolveChatLocationMeta(msg);
-  const txMeta = photoMeta || locMeta ? null : resolveChatTransferMeta(msg);
-  const rpMeta = photoMeta || locMeta || txMeta ? null : resolveChatRedPacketMeta(msg);
-  const isMediaCard = Boolean(photoMeta || locMeta || txMeta || rpMeta);
+  const shareMeta = photoMeta || locMeta ? null : resolveChatShareMeta(msg);
+  const txMeta = photoMeta || locMeta || shareMeta ? null : resolveChatTransferMeta(msg);
+  const rpMeta = photoMeta || locMeta || shareMeta || txMeta ? null : resolveChatRedPacketMeta(msg);
+  const isMediaCard = Boolean(photoMeta || locMeta || shareMeta || txMeta || rpMeta);
   const isStandaloneEmoji = !isMediaCard && /^(\[表情[：:].*?\])+$/.test(rawContent);
   const isErrorMsg = isProactiveErrorMsg(msg);
   const bubbleClass = isMediaCard
@@ -129,6 +133,7 @@ export function buildChatMsgRowHtml({
   let displayContent = '';
   if (photoMeta) displayContent = buildChatPhotoCardHtml(photoMeta, msg.msgId);
   else if (locMeta) displayContent = buildChatLocationCardHtml(locMeta);
+  else if (shareMeta) displayContent = buildChatShareCardHtml(shareMeta, msg.msgId);
   else if (txMeta) displayContent = buildChatTransferCardHtml(txMeta, msg.msgId);
   else if (rpMeta) displayContent = buildChatRedPacketCardHtml(rpMeta, msg.msgId);
   else displayContent = buildChatTextWithEmojisHtml(rawContent, { isMine, isStandaloneEmoji, favEmojiSet });
@@ -344,6 +349,12 @@ export function bindChatAreaClicks(areaEl, p$, disposables, ops) {
       if (uiState.batchSelected.has(mid)) uiState.batchSelected.delete(mid); else uiState.batchSelected.add(mid);
       p$(maskEl).closest('.fx-msg-row, .fx-msg-poke-wrapper').toggleClass('fx-batch-selected', uiState.batchSelected.has(mid));
       ops.onBatchChange();
+      return;
+    }
+    const shareEl = target.closest('.fx-share-card');
+    if (shareEl && !uiState.batchMode) {
+      e.stopPropagation();
+      ops.onShareCard?.(shareEl.getAttribute('data-msgid') || '');
       return;
     }
     const payEl = target.closest('.fx-pay-card');

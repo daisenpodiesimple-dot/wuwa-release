@@ -23,6 +23,7 @@ import {
   getDisplayName, fxFormatQuoteForPrompt, fxWashEmojiTags, buildFeixunUserIdentityBlock,
 } from './time-quote.js';
 import { formatRedPacketContextLine, isRedPacketClaimNotice } from './redpacket-reaction.js';
+import { resolveChatShareMeta, formatShareContextLine } from './chat-share-format.js';
 
 export { buildFeixunUserIdentityBlock, stripThinkTags };
 
@@ -303,10 +304,13 @@ export function buildFeixunContext(charKey, logs, batchIds) {
       if (m.type === 'poke') {
         contextStr += `[${m.gameTime}] 系统: ${fxWashEmojiTags(m.content)}\n`;
       } else {
+        const shareMeta = resolveChatShareMeta(m);
         const body =
           m.type === 'redpacket' && m.redpacket
             ? formatRedPacketContextLine(m, charKey)
-            : fxWashEmojiTags(m.content);
+            : shareMeta
+              ? formatShareContextLine(m, charKey)
+              : fxWashEmojiTags(m.content);
         contextStr += `[${m.gameTime}] ${m.msgId} ${getDisplayName(m.senderName)}${fxFormatQuoteForPrompt(m.replyTo)}: ${body}\n`;
       }
     });

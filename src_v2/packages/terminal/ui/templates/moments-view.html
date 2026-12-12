@@ -157,11 +157,19 @@
             <button type="button" class="fx-compose-scene-rm" id="fx-mom-scene-remove" title="移除文字配图">✕</button>
           </div>
           <div class="fx-mom-compose-audience" id="fx-mom-compose-audience">
-            <button type="button" class="fx-mom-aud-toggle" id="fx-mom-aud-toggle">
-              <i class="fa-solid fa-user-group"></i>
-              <span id="fx-mom-aud-summary">可见好友 0 位</span>
-              <i class="fa-solid fa-chevron-down fx-mom-aud-arrow"></i>
-            </button>
+            <div class="fx-mom-compose-acl-row">
+              <button type="button" class="fx-mom-aud-toggle" id="fx-mom-aud-toggle" title="设置谁可以看">
+                <i class="fa-solid fa-user-group"></i>
+                <span id="fx-mom-aud-summary">公开 · 0 位好友</span>
+              </button>
+              <button type="button" class="fx-mom-aud-toggle" id="fx-mom-remind-btn" title="提醒好友查看（最多 3 位）">
+                <span class="fx-mom-at-ico">@</span>
+                <span id="fx-mom-remind-summary">提醒谁看</span>
+              </button>
+              <button type="button" class="fx-mom-aud-preview-btn" id="fx-mom-aud-preview-btn" title="展开/收起可见名单">
+                <i class="fa-solid fa-chevron-down fx-mom-aud-arrow"></i>
+              </button>
+            </div>
             <div class="fx-mom-aud-list" id="fx-mom-aud-list"></div>
           </div>
           <div class="fx-compose-bar">

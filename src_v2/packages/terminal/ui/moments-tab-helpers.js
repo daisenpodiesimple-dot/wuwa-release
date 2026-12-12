@@ -17,6 +17,7 @@ import { resolveMomentActorName, buildMomentsPlan, getUnlockedMomentFriends, res
 import { requestMomentReactions, cancelQueuedMomentPostTasks } from '../core/moments-engine.js';
 import { expandMomentsPageLimit, ensureMomentsPageForIndex, isMomentsSortByTimeEnabled } from '../core/feed-time-pager.js';
 import { openCharTagsModal } from './char-tags-modal.js';
+import { buildMomentSharePayload, openShareToChatModal } from './chat-share-modal.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 import { openModal, closeModal, confirmDialog, openLightbox } from './kit/dialog.js';
 import {
@@ -254,6 +255,14 @@ export async function handleMomentsStreamClick(ev, ctx) {
     refreshSyncChipsInPlace(); ctx.syncMomentsSig?.(); syncMomentsToWorldbookIfNeeded().catch(() => {});
   } else if (action === 'comment' && postId) {
     setCardReplyDrawerState(postId, !(state.activeReplyPostId === postId && !state.activeReplyTarget), '', '');
+  } else if (action === 'share' && postId) {
+    const post = getMomentsStore().posts.find((x) => x && x.id === postId);
+    if (post) {
+      openShareToChatModal(buildMomentSharePayload(post), {
+        returnToMoments: true,
+        momentsScrollTop: scrollEl ? scrollEl.scrollTop : 0,
+      });
+    }
   } else if (action === 'react' && postId && !isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === postId)) {
     setCardReactBusyInPlace(postId, true);
     const res = await requestMomentReactions(postId, { force: true });
