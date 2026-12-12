@@ -83,6 +83,9 @@
 #fx-main-panel .fx-has-wallpaper .fx-system-notice {
   margin: 4px auto;
 }
+#fx-main-panel .fx-has-wallpaper .fx-load-more {
+  padding: 4px 12px;
+}
 #fx-main-panel .fx-has-wallpaper .fx-msg-reply {
   color: #334155;
 }

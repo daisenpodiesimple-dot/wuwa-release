@@ -36,7 +36,7 @@ export { doForceScroll, triggerPokeShake, updateSendButtonIcon, fxRestoreDraftFr
 
 let fxWasNearBottom = true;
 let userScrollOverride = false;
-const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null, suppressUntil: 0 };
+const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null, suppressUntil: 0, cooldownUntil: 0 };
 const activeTimeHideTimers = new Set();
 const pinBottomTimers = new Set();
 let pinBottomRaf = 0;
@@ -119,6 +119,7 @@ export async function openChat(charKey) {
   if (!p$) return;
   uiState.currentChatChar = charKey;
   uiState.loadedCount[charKey] = uiState.pageSize;
+  scrollPagState.cooldownUntil = 0;
   const isGroup = charKey.startsWith('group_');
   const unreads = getUnreadCounts();
   if (unreads[charKey]) { unreads[charKey] = 0; await saveUnreadCounts(unreads); updateFloatingBallBadge(); }
@@ -218,6 +219,7 @@ export function prependChatHistory(charKey) {
   for (const [k, v] of slice.sigs) renderedChat.sigs.set(k, v);
   hydrateNodesPhotos(p$, inserted);
   areaEl.scrollTop = prevTop + (areaEl.scrollHeight - prevHeight);
+  scrollPagState.cooldownUntil = Date.now() + 320;
   return true;
 }
 
@@ -330,6 +332,17 @@ export function bindChatViewEvents(disposables) {
         else if (act === 'reroll-proactive') fxRerollProactiveMessage(ck, mid);
       },
       onQuote: (charKey, msgId) => { stopFollowingBottom(); fxJumpToQuotedMessage(charKey, msgId); }, onTimeFix: fxFixTime, onTimeEdit: fxEditTime, onBatchChange: updateBatchBarUI,
+      onLoadMore: () => {
+        if (scrollPagState.loading || scrollPagState.startIdx <= 0 || !scrollPagState.charKey) return;
+        const targetChar = scrollPagState.charKey;
+        scrollPagState.loading = true;
+        try {
+          uiState.loadedCount[targetChar] = (uiState.loadedCount[targetChar] || uiState.pageSize) + uiState.pageSize;
+          if (!prependChatHistory(targetChar)) renderChatMessages(targetChar, false, 1, false);
+        } finally {
+          scrollPagState.loading = false;
+        }
+      },
       onPayCard: (kind, msgId) => {
         const key = uiState.currentChatChar;
         if (key && msgId) { if (kind === 'transfer') openTransferActionModal(key, msgId); else if (kind === 'redpacket') openRedPacketModal(key, msgId); }

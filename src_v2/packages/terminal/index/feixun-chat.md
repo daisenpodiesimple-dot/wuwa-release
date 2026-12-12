@@ -44,8 +44,8 @@
 | `ui/chat-mention-ui.js` (323L) | 群聊输入框智能 @ 提… | `bindChatMentionEvents:278, closeMentionPopup:106` (+7) | sh:dom |
 | `ui/chat-mutation-ui.js` (63L) | 按会话更新消息与支付操… | `chatMutationAttrs:14, refreshChatMutationControls:47` | — |
 | `ui/chat-rel-bar-ui.js` (121L) | 飞讯私聊顶栏三轴关系展… | `clearChatRelBarTimers:16, updateChatRelBarUI:60` | sh:dom |
-| `ui/chat-view-render.js` (384L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:289, bindChatAreaClicks:321` (+13) | sh:dom·act:delete-msg:107(+3) |
-| `ui/chat-view-ui.js` (417L) | 飞讯聊天会话视图：消息… | `appendChatMessage:161, bindChatViewEvents:262` (+9) | — |
+| `ui/chat-view-render.js` (402L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:301, bindChatAreaClicks:333` (+13) | sh:dom·act:delete-msg:107(+3) |
+| `ui/chat-view-ui.js` (430L) | 飞讯聊天会话视图：消息… | `appendChatMessage:162, bindChatViewEvents:264` (+9) | — |
 | `ui/composer-draft.js` (350L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:273, insertBlockTokenAtCaret:215` (+4) | sh:feixun-log-format |
 | `ui/composer-tokens.js` (339L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:224, getComposerTokenBindingCount:58` (+10) | sh:dom |
 | `ui/contact-list-ui.js` (370L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:192, bindContactAndAddCharEvents:307` (+3) | sh:dom |

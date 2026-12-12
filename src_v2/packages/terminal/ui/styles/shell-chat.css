@@ -138,7 +138,7 @@
 .fx-ball-notify.is-redpacket .fx-bn-close { background: rgba(0, 0, 0, 0.2); color: #fff6e5; }
 .fx-ball-notify.is-redpacket .fx-bn-close:hover { background: rgba(0, 0, 0, 0.34); color: #fff; }
 
-#fx-chat-area { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; contain: layout style; padding: 14px 15px 22px; display: flex; flex-direction: column; gap: 18px; }
+#fx-chat-area { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; contain: layout style; padding: 14px 15px 22px; display: flex; flex-direction: column; gap: 18px; }
 .fx-msg-row { display: flex; width: 100%; gap: 10px; opacity: 1; position: relative; }
 .fx-msg-row:hover, .fx-msg-row.fx-time-revealed { z-index: 8; }
 .fx-msg-row.mine { flex-direction: row-reverse; }
@@ -297,7 +297,10 @@
 .fx-load-more:hover { color: #4a9eff; }
 #fx-scroll-bottom-btn { position: absolute; bottom: 72px; right: 20px; width: 36px; height: 36px; border-radius: 50%; background: var(--fx-input-field); border: 1px solid var(--fx-border); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: var(--fx-z-scroll-btn, 44); color: var(--fx-text); transition: opacity 0.2s; }
 #fx-scroll-bottom-btn:hover { color: #4a9eff; }
-#fx-main-panel .fx-msg-hidden-tag { font-size: 9px; opacity: 0.4; margin-left: 5px; color: var(--fx-time); cursor: help; }
+#fx-main-panel .fx-msg-hidden-tag { font-size: 10px; opacity: 0.72; margin-left: 4px; color: currentColor; cursor: help; flex-shrink: 0; transition: opacity 0.16s ease; }
+#fx-main-panel .fx-msg-row:hover .fx-msg-hidden-tag,
+#fx-main-panel .fx-msg-row.fx-time-revealed .fx-msg-hidden-tag,
+#fx-main-panel .fx-msg-hidden-tag:hover { opacity: 1; }
 
 #fx-header-rel-bar { flex-shrink: 0; display: none; align-items: center; justify-content: center; gap: 10px; padding: 5px 12px; background: var(--fx-header-bg); border-bottom: 1px solid var(--fx-border); font-size: 11px; line-height: 1.25; color: var(--fx-time); user-select: none; font-variant-numeric: tabular-nums; }
 .fx-rel-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border-radius: 999px; transition: transform 0.2s ease, background 0.25s ease, color 0.25s ease; }

@@ -497,3 +497,75 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
     store.dispose();
   }
 });
+
+test('飞讯分页防连环加载与被隐藏消息小眼睛防裁切可见性回归', async () => {
+  const shellCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8');
+  assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
+  assert.match(shellCss, /#fx-main-panel\s+\.fx-msg-hidden-tag\s*\{[^}]*color:\s*currentColor;/, '隐藏小眼睛应继承发送人文字色避免壁纸/暗色模式发灰不可见');
+
+  const { buildChatMsgRowHtml } = await import('../packages/terminal/ui/chat-view-render.js');
+  const html = buildChatMsgRowHtml({
+    msg: { msgId: 'm1', isUser: false, senderName: '秧秧', content: '短消息', gameTime: '新历624年 10月13日 周日 14:25', type: 'text' },
+    index: 0,
+    totalCount: 30,
+    charKey: '秧秧',
+    isGroup: false,
+    userName: '漂泊者',
+    userAvatar: '',
+    bm: false,
+    lastUserIndex: -1,
+    fxHiddenFromIdx: 20,
+    isTimeValid: true,
+    favEmojiSet: new Set(),
+    animClass: '',
+  });
+  assert.match(
+    html,
+    /<span>秧秧<i class="fa-solid fa-eye-slash fx-msg-hidden-tag"[^>]*><\/i><\/span>/,
+    '隐藏小眼睛应位于不收缩的发送人名称标签内，避免被 .fx-msg-time 的 overflow:hidden 裁切'
+  );
+  assert.doesNotMatch(
+    html,
+    /<span class="fx-msg-time[^>]*>[^<]*fx-msg-hidden-tag/,
+    '隐藏小眼睛不得放在可截断的 .fx-msg-time 尾部'
+  );
+
+  // 未滑到顶（scrollTop=30）不提前触发加载；滑到顶后冷却期内不连环加载
+  const totalMsgs = 65;
+  env.chatVars.feixun_logs = {
+    秧秧: Array.from({ length: totalMsgs }, (_, i) => ({
+      msgId: `p-${i + 1}`,
+      isUser: i % 2 === 1,
+      senderName: i % 2 === 1 ? '漂泊者' : '秧秧',
+      content: `分页测试消息 ${i + 1}`,
+      gameTime: `新历624年 3月12日 周三 14:${String(i % 60).padStart(2, '0')}`,
+      type: 'text',
+    })),
+  };
+  const store = new DisposableStore();
+  const areaEl = globalThis.window.document.getElementById('fx-chat-area');
+  areaEl.clientHeight = 300;
+  areaEl.scrollHeight = 1200;
+  chatViewUi.bindChatViewEvents(store);
+  try {
+    await chatViewUi.openChat('秧秧');
+    areaEl.dispatchEvent({ type: 'wheel', deltaY: -40 });
+    areaEl.scrollTop = 30;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(uiState.loadedCount['秧秧'], uiState.pageSize, '未真正滑到顶部（scrollTop=30）不得提前触发加载');
+
+    areaEl.scrollTop = 0;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(uiState.loadedCount['秧秧'], uiState.pageSize * 2, '滑到顶部应精确加载一批');
+
+    // 紧接着在冷却期内再次处于 scrollTop=0，不得连环触发第三批
+    areaEl.scrollTop = 0;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(uiState.loadedCount['秧秧'], uiState.pageSize * 2, '分页冷却期内不得连环加载下一批');
+  } finally {
+    store.dispose();
+  }
+});

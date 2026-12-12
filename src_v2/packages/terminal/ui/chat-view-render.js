@@ -143,9 +143,9 @@ export function buildChatMsgRowHtml({
   const replyBtnHtml = !bm && !isErrorMsg ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
   const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
   const hiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
-  const fixIcon = !isTimeValid ? ` <i class="fa-solid fa-triangle-exclamation fx-time-fix" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i>` : '';
-  const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${escHtml(msg.gameTime || '未知时间')}${hiddenIcon}${fixIcon}</span>`;
-  const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? timeHtml : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? timeHtml : ''}</div>`;
+  const fixIcon = !isTimeValid ? `<i class="fa-solid fa-triangle-exclamation fx-time-fix" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i> ` : '';
+  const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${fixIcon}${escHtml(msg.gameTime || '未知时间')}</span>`;
+  const headerHtml = `<div class="fx-msg-sender ${isMine ? 'mine' : ''}">${isMine ? timeHtml : ''}${!bm && isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${delBtnHtml} ${editBtnHtml}</div>` : ''}<span>${displaySender}${hiddenIcon}</span>${!bm && !isMine ? `<div class="fx-msg-actions">${replyBtnHtml} ${editBtnHtml} ${delBtnHtml}</div>` : ''}${!isMine ? timeHtml : ''}</div>`;
 
   const washedQuote = msg.replyTo && msg.replyTo.content ? fxWashEmojiTags(msg.replyTo.content) : '';
   const quoteDisplay = washedQuote ? (formatChatMediaSummary(washedQuote) || washedQuote) : '';
@@ -258,12 +258,24 @@ export function bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, onNe
       else p$('#fx-scroll-bottom-btn').removeClass('is-show');
       return;
     }
-    if (areaEl.scrollTop < 50 && scrollPagState.startIdx > 0 && !scrollPagState.loading && scrollPagState.charKey) {
+    if (
+      areaEl.scrollTop <= 8
+      && areaEl.scrollHeight > areaEl.clientHeight
+      && scrollPagState.startIdx > 0
+      && !scrollPagState.loading
+      && scrollPagState.charKey
+      && Date.now() >= (scrollPagState.cooldownUntil || 0)
+    ) {
       scrollPagState.loading = true;
       const targetChar = scrollPagState.charKey;
       p$('#fx-load-more').html('<i class="fa-solid fa-spinner fa-spin"></i>');
       const prevHeight = areaEl.scrollHeight;
-      scrollPagState.timer = setTimeout(() => { scrollPagState.timer = null; onNeedMore(targetChar, prevHeight); scrollPagState.loading = false; }, 100);
+      scrollPagState.timer = setTimeout(() => {
+        scrollPagState.timer = null;
+        onNeedMore(targetChar, prevHeight);
+        scrollPagState.loading = false;
+        scrollPagState.cooldownUntil = Date.now() + 320;
+      }, 100);
     }
     const dist = areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight;
     onBottomState(dist <= 100);
@@ -324,6 +336,12 @@ export function bindChatAreaClicks(areaEl, p$, disposables, ops) {
   disposables.listen(areaEl, 'click', (e) => {
     const target = asElement(e.target);
     if (!target) return;
+    const loadMoreEl = target.closest('.fx-load-more');
+    if (loadMoreEl) {
+      e.stopPropagation();
+      ops.onLoadMore?.();
+      return;
+    }
     const actEl = target.closest('[data-action]');
     if (actEl) { e.stopPropagation(); ops.onAction(actEl.getAttribute('data-action'), actEl.getAttribute('data-char'), actEl.getAttribute('data-msgid')); return; }
     const quoteEl = target.closest('.fx-msg-quote');
