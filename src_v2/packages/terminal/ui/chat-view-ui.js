@@ -35,6 +35,7 @@ import * as render from './chat-view-render.js';
 export { doForceScroll, triggerPokeShake, updateSendButtonIcon, fxRestoreDraftFromMessages };
 
 let fxWasNearBottom = true;
+let userScrollOverride = false;
 const scrollPagState = { charKey: '', startIdx: 0, loading: false, timer: null, suppressUntil: 0 };
 const activeTimeHideTimers = new Set();
 const pinBottomTimers = new Set();
@@ -55,6 +56,7 @@ function clearPinBottomSchedule() {
 
 function schedulePinChatToBottom(charKey) {
   clearPinBottomSchedule();
+  userScrollOverride = false;
   fxWasNearBottom = true;
   scrollPagState.suppressUntil = Date.now() + 240;
   doForceScroll();
@@ -104,7 +106,7 @@ function syncTypingRowInArea($area, charKey, animateLast) {
 }
 
 const hydrateNodesPhotos = (p$, nodes) => { if (p$ && nodes?.length) hydrateChatPhotos(p$(nodes)); };
-const snapshotNearBottom = (doc) => { const a = doc?.getElementById('fx-chat-area'); if (a) fxWasNearBottom = a.scrollHeight - a.scrollTop - a.clientHeight <= 100; };
+const snapshotNearBottom = (doc) => { const a = doc?.getElementById('fx-chat-area'); if (a) fxWasNearBottom = !userScrollOverride && a.scrollHeight - a.scrollTop - a.clientHeight <= 100; };
 
 export function fxSyncTypingBubbleUI(charKey, animateLast = true) {
   if (uiState.currentChatChar !== charKey) return;
@@ -265,7 +267,7 @@ export function bindChatViewEvents(disposables) {
   const $area = p$('#fx-chat-area'), areaEl = $area[0];
   const focusTimers = new Set();
   let resizeTimer = null;
-  registerRuntimeResettable('terminal:chat-scroll-pin', clearPinBottomSchedule, { scope: 'chat_changed' });
+  disposables.add(registerRuntimeResettable('terminal:chat-scroll-pin', clearPinBottomSchedule, { scope: 'chat_changed' }));
 
   disposables.add(() => {
     clearPinBottomSchedule();
@@ -277,13 +279,33 @@ export function bindChatViewEvents(disposables) {
   });
 
   if (areaEl) {
+    const stopFollowingBottom = () => {
+      userScrollOverride = true;
+      fxWasNearBottom = false;
+      clearPinBottomSchedule();
+    };
     disposables.listen(areaEl, 'wheel', (ev) => {
-      if (ev.deltaY < 0) {
-        if (areaEl.scrollHeight > areaEl.clientHeight) fxWasNearBottom = false;
-        clearPinBottomSchedule();
-      }
+      if (ev.deltaY < 0) stopFollowingBottom();
     }, { passive: true });
-    disposables.listen(areaEl, 'touchmove', () => clearPinBottomSchedule(), { passive: true });
+    disposables.listen(areaEl, 'touchmove', stopFollowingBottom, { passive: true });
+    disposables.listen(areaEl, 'pointerdown', (ev) => {
+      // 气泡和图片的普通点击不接管滚动，仅在按住原生滚动条时暂停补滚。
+      if (ev.target !== areaEl || ev.pointerType === 'touch' || !Number.isFinite(ev.clientX)) return;
+      const rect = areaEl.getBoundingClientRect();
+      const scale = areaEl.offsetWidth ? rect.width / areaEl.offsetWidth : 1;
+      const left = rect.left + (areaEl.clientLeft || 0) * scale;
+      const right = left + areaEl.clientWidth * scale;
+      if (areaEl.offsetWidth > areaEl.clientWidth && (ev.clientX < left || ev.clientX >= right)) stopFollowingBottom();
+    }, { passive: true });
+    disposables.listen(doc, 'keydown', (ev) => {
+      if (ev.defaultPrevented || !doc.getElementById('fx-view-chat')?.classList.contains('active')) return;
+      if (ev.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+      if (ev.key === ' ' && ev.target?.closest?.('button, a, [role="button"]')) return;
+      const upward = ['ArrowUp', 'PageUp', 'Home'].includes(ev.key) || (ev.key === ' ' && ev.shiftKey);
+      const downward = ['ArrowDown', 'PageDown', 'End', ' '].includes(ev.key);
+      const atBottom = areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight <= 2;
+      if (upward || (downward && !atBottom)) stopFollowingBottom();
+    });
     disposables.listen(areaEl, 'load', () => {
       if (fxWasNearBottom && !uiState.batchMode && uiState.currentChatChar) doForceScroll();
     }, true);
@@ -292,7 +314,11 @@ export function bindChatViewEvents(disposables) {
     render.bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, (targetChar) => {
       uiState.loadedCount[targetChar] = (uiState.loadedCount[targetChar] || uiState.pageSize) + uiState.pageSize;
       if (!prependChatHistory(targetChar)) renderChatMessages(targetChar, false, 1, false);
-    }, (nearBottom) => { fxWasNearBottom = nearBottom; });
+    }, (nearBottom) => {
+      // 主动翻阅后，接近底部不等于同意补滚；回到实际底部才恢复跟随。
+      if (userScrollOverride && areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight <= 2) userScrollOverride = false;
+      fxWasNearBottom = nearBottom && !userScrollOverride;
+    });
     render.bindChatAreaClicks(areaEl, p$, disposables, {
       onAction: (act, ck, mid) => {
         if (act === 'delete-msg') fxEnterBatchMode(ck, mid);
@@ -300,7 +326,7 @@ export function bindChatViewEvents(disposables) {
         else if (act === 'reply-msg') fxSetPendingReply(ck, mid);
         else if (act === 'reroll-proactive') fxRerollProactiveMessage(ck, mid);
       },
-      onQuote: fxJumpToQuotedMessage, onTimeFix: fxFixTime, onTimeEdit: fxEditTime, onBatchChange: updateBatchBarUI,
+      onQuote: (charKey, msgId) => { stopFollowingBottom(); fxJumpToQuotedMessage(charKey, msgId); }, onTimeFix: fxFixTime, onTimeEdit: fxEditTime, onBatchChange: updateBatchBarUI,
       onPayCard: (kind, msgId) => {
         const key = uiState.currentChatChar;
         if (key && msgId) { if (kind === 'transfer') openTransferActionModal(key, msgId); else if (kind === 'redpacket') openRedPacketModal(key, msgId); }
@@ -316,6 +342,7 @@ export function bindChatViewEvents(disposables) {
   const scrollBtnEl = doc.getElementById('fx-scroll-bottom-btn');
   if (scrollBtnEl) {
     disposables.listen(scrollBtnEl, 'click', () => {
+      userScrollOverride = false; fxWasNearBottom = true;
       if (areaEl) {
         if (typeof areaEl.scrollTo === 'function') areaEl.scrollTo({ top: areaEl.scrollHeight, behavior: 'smooth' });
         else areaEl.scrollTop = areaEl.scrollHeight;

@@ -383,6 +383,80 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
     }
     await new Promise((r) => setTimeout(r, 95));
     assert.equal(areaEl.scrollTop, 320, '用户主动上滚后不应被后续定时器或图片 load 拉回底部');
+
+    const fireLoad = () => {
+      for (const h of [...areaEl._l]) if (h.t === 'load' && h.cap) h.fn.call(areaEl, { type: 'load', target: areaEl });
+    };
+    const fireKey = (key, target = areaEl, shiftKey = false) => {
+      for (const h of [...doc._l]) if (h.t === 'keydown') h.fn({ key, target, shiftKey });
+    };
+    for (const input of ['wheel', 'touchmove', 'pointerdown', 'PageUp', 'Home', 'ArrowUp', ' ']) {
+      await chatViewUi.openChat('秧秧');
+      if (['PageUp', 'Home', 'ArrowUp', ' '].includes(input)) fireKey(input, areaEl, input === ' ');
+      else areaEl.dispatchEvent({ type: input, deltaY: -120, clientX: 350, pointerType: 'mouse' });
+      // 浏览器会把 scrollTop 限制在 scrollHeight - clientHeight；这里只上翻 80px。
+      areaEl.scrollTop = 820;
+      fireLoad();
+      assert.equal(areaEl.scrollTop, 820, `${input} 应立即阻止图片加载补滚`);
+      areaEl.dispatchEvent({ type: 'scroll' });
+      await new Promise((r) => setTimeout(r, 250));
+      fireLoad();
+      assert.equal(areaEl.scrollTop, 820, `${input} 后接近底部仍应保留阅读位置，包括 220ms 定时器`);
+      assert.equal(uiState.loadedCount['秧秧'], uiState.pageSize);
+    }
+
+    // 在输入框使用导航键不应抢占聊天滚动；没有主动上翻时继续跟随延迟图片。
+    await chatViewUi.openChat('秧秧');
+    areaEl.dispatchEvent({ type: 'pointerdown', clientX: 50, pointerType: 'mouse' });
+    areaEl.dispatchEvent({ type: 'pointerup', clientX: 50, pointerType: 'mouse' });
+    areaEl.scrollHeight = 1300;
+    fireLoad();
+    assert.equal(areaEl.scrollTop, 1300, '普通点击气泡不能关闭延迟图片贴底');
+    fireKey('Home', doc.getElementById('fx-input'));
+    areaEl.scrollHeight = 1400;
+    fireLoad();
+    assert.equal(areaEl.scrollTop, 1400);
+
+    // 手动翻阅后，回到实际底部（而非 100px 阈值内）才重新跟随。
+    areaEl.dispatchEvent({ type: 'touchmove' });
+    areaEl.scrollTop = 1100;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 30));
+    areaEl.scrollHeight = 1600;
+    fireLoad();
+    assert.equal(areaEl.scrollTop, 1600);
+
+    for (const key of ['End', 'ArrowDown', 'PageDown', ' ']) {
+      areaEl.scrollTop = areaEl.scrollHeight - areaEl.clientHeight;
+      fireKey(key);
+      areaEl.scrollHeight += 100;
+      fireLoad();
+      assert.equal(areaEl.scrollTop, areaEl.scrollHeight, `${key} 在底部不应关闭图片跟随`);
+    }
+
+    // 主动翻到顶部仍能分页，开场贴底限制不能吞掉此次滚动。
+    await chatViewUi.openChat('秧秧');
+    areaEl.dispatchEvent({ type: 'pointerdown', clientX: 350, pointerType: 'mouse' });
+    areaEl.scrollTop = 0;
+    areaEl.dispatchEvent({ type: 'scroll' });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(uiState.loadedCount['秧秧'] > uiState.pageSize);
+
+    await chatViewUi.openChat('秧秧');
+    const quotedRow = areaEl.querySelector(`[data-row-msgid="m-${totalMsgs}"]`);
+    assert.ok(quotedRow);
+    quotedRow.scrollIntoView = () => { areaEl.scrollTop = 320; areaEl.dispatchEvent({ type: 'scroll' }); };
+    const quote = new El('div', { class: 'fx-msg-quote', 'data-char': '秧秧', 'data-target-msgid': `m-${totalMsgs}` }, areaEl);
+    quote.dispatchEvent({ type: 'click' });
+    await new Promise((r) => setTimeout(r, 250));
+    fireLoad();
+    assert.equal(areaEl.scrollTop, 320, '引用定位后不应被开场补滚覆盖');
+
+    await chatViewUi.openChat('秧秧');
+    store.dispose();
+    areaEl.scrollTop = 200;
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(areaEl.scrollTop, 200, '销毁界面后不得残留贴底定时器');
   } finally {
     store.dispose();
   }
