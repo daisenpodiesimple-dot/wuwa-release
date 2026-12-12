@@ -330,7 +330,12 @@ export async function renderCurrentStatusVariableBlock(statData) {
   return `<status_current_variable>\n${fallback}\n</status_current_variable>`;
 }
 
-export async function readFallbackMvuRulesIfDisabled(statData) {
+// Preserve reference examples through MVU's ordinary-request UpdateVariable cleanup.
+export function formatOracleUpdateReference(text) {
+  return String(text || '').replace(/(^|\r?\n)(?=<UpdateVariable\b)/gi, '$1    ');
+}
+
+export async function readOracleMvuRules(statData) {
   const { entries } = await readBoundWorldbookEntries();
   const findPair = (keyword) => {
     const all = entries.filter((e) => String(e?.name || e?.comment || '').includes(keyword));
@@ -344,15 +349,15 @@ export async function readFallbackMvuRulesIfDisabled(statData) {
   const rulePair = findPair('[mvu_update]变量更新规则');
   const fmtPair = findPair('[mvu_update]变量输出格式');
   const parts = [];
-  if (!rulePair.enabled && rulePair.entry?.content) {
+  if (rulePair.entry?.content) {
     parts.push('【变量更新规则】\n' + (await renderWorldbookEjs(rulePair.entry.content, statData)));
   }
-  if (!fmtPair.enabled && fmtPair.entry?.content) {
+  if (fmtPair.entry?.content) {
     let fmtText = await renderWorldbookEjs(fmtPair.entry.content, statData);
     fmtText = fmtText.replace(/\n\s*7\.\s*禁词规避：[\s\S]*?(?=\n\s*<\/Analysis>)/, '');
     parts.push('【变量输出格式】\n' + fmtText);
   }
-  return parts.length ? `<card_mvu_rules>\n${parts.join('\n\n')}\n</card_mvu_rules>` : '';
+  return parts.length ? `<card_mvu_rules>\n以下条目提供本轮变量操作的字段定义、更新依据与补丁格式。请结合随后给出的当前状态，按后文已有的思维链和本轮任务格式完成处理。\n${formatOracleUpdateReference(parts.join('\n\n'))}\n</card_mvu_rules>` : '';
 }
 
 /**

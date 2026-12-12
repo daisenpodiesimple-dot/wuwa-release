@@ -18,7 +18,7 @@ import { isTaskInFlight, registerTaskHandler, registerTaskRuntimeReset } from '.
 import { getFeixunFrontPrompts, fxThinkingMessages } from './ai-generate.js';
 import {
   buildStoryOutlinePack, buildSystemInternalStateBlock, renderCurrentStatusVariableBlock,
-  readFallbackMvuRulesIfDisabled, readPersonaProEntryIfDisabled, getLatestRealUserFloorRef,
+  readOracleMvuRules, formatOracleUpdateReference, readPersonaProEntryIfDisabled, getLatestRealUserFloorRef,
 } from './oracle-worldbook.js';
 import { extractAndInspectPatch } from './oracle-mvu-patch.js';
 import {
@@ -109,38 +109,45 @@ function cleanReplyDisplayText(cleaned) {
 }
 
 async function buildOracleRequestSpec(task, { mode, userText, cfg, statData, internalBlock, manualKeys, persona, personaMsgs, historyMsgs }) {
+  const mvuRules = await readOracleMvuRules(statData);
+  if (isTaskCancelled(task)) return null;
+  const statusBlock = await renderCurrentStatusVariableBlock(statData);
+  if (isTaskCancelled(task)) return null;
+  const stateMsg = { role: 'system', content: `${statusBlock}\n\n${internalBlock}` };
+  const rulesMsgs = mvuRules ? [{ role: 'system', content: mvuRules }] : [];
+
   if (mode === 'check_plot') {
     const outline = await buildStoryOutlinePack(statData, {
       windowSize: cfg.versionWindow,
       manualKeys: manualKeys.length ? manualKeys : null,
     });
     if (isTaskCancelled(task)) return null;
-    const statusBlock = await renderCurrentStatusVariableBlock(statData);
-    if (isTaskCancelled(task)) return null;
     const floors = collectRecentStoryFloors(cfg.recentFloors);
     const floorText = floors
       .map((f, idx) => {
         const body = idx === floors.length - 1
-          ? f.text
+          ? formatOracleUpdateReference(f.text)
           : f.text.replace(/<UpdateVariable\b[^>]*>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/?>/gi, '').trim();
         return `--- 第 #${f.id} 楼（${f.name}）---\n${body}`;
       })
       .join('\n\n');
     const plotUserMsg =
       `【投喂的世界书剧情大纲（${outline.fedSummary}）】\n${outline.promptText}\n\n` +
-      `${internalBlock}\n\n${statusBlock}\n\n` +
-      `【最近 ${floors.length} 楼对话记录】\n${floorText || '（暂无对话记录）'}\n\n` +
-      '【本次任务】请对照上方大纲、内部状态与变量，回答系统提示中的 3 个问题；需要切章或改变量时附 <UpdateVariable>，需要纠偏或转场话术时附 <OracleSuggestions>。';
+      `【最近 ${floors.length} 楼对话记录】\n${floorText || '（暂无对话记录）'}`;
+    const plotTask = '【本次任务】请对照上方大纲、内部状态与变量，回答系统提示中的 3 个问题；需要切章或改变量时附 <UpdateVariable>，需要纠偏或转场话术时附 <OracleSuggestions>。';
     return {
       fedSummary: outline.fedSummary,
       orderedPrompts: [
         ...getFeixunFrontPrompts(),
+        ...historyMsgs,
+        { role: 'user', content: plotUserMsg },
+        ...rulesMsgs,
+        stateMsg,
         { role: 'user', content: ORACLE_PLOT_FORMAT_LOCK },
         { role: 'system', content: ORACLE_PLOT_SYSTEM_PROMPT },
         ...personaMsgs,
         { role: 'system', content: ORACLE_PLOT_COT },
-        ...historyMsgs,
-        { role: 'user', content: plotUserMsg },
+        { role: 'user', content: plotTask },
         ...fxThinkingMessages(),
       ],
     };
@@ -156,35 +163,38 @@ async function buildOracleRequestSpec(task, { mode, userText, cfg, statData, int
   const refParts = [];
   if (persona.triggerKeywords) refParts.push(`[当前神鱼人格：${persona.triggerKeywords}]`);
   if (latestUserRef) refParts.push(`【正文最新用户楼层（仅作参考与触发世界书）】\n${latestUserRef}`);
-  refParts.push(internalBlock);
   if (manualOutline) refParts.push(`【用户自选参考的剧情大纲】\n${manualOutline.promptText}`);
   const refPrefix = refParts.join('\n\n');
 
   const isDiagnose = mode === 'diagnose';
-  const statusBlock = isDiagnose ? await renderCurrentStatusVariableBlock(statData) : '';
-  if (isDiagnose && isTaskCancelled(task)) return null;
-  const fallbackRules = isDiagnose ? await readFallbackMvuRulesIfDisabled(statData) : '';
-  if (isDiagnose && isTaskCancelled(task)) return null;
+  const latestUpdate = isDiagnose ? extractLatestUpdateBlock() : '';
+  const updateMsgs = isDiagnose ? [{ role: 'user', content:
+    `=== 最新一楼的更新区块（供对照，以当前状态为准）===\n${formatOracleUpdateReference(latestUpdate) || '（最新一条 AI 回复中未找到 <UpdateVariable> 区块）'}`,
+  }] : [];
 
   const userInput = isDiagnose
-    ? `${refPrefix}\n\n${statusBlock}\n\n=== 最新一楼的更新区块（供对照，以当前状态为准）===\n${extractLatestUpdateBlock() || '（最新一条 AI 回复中未找到 <UpdateVariable> 区块）'}\n\n【本次核查要求】\n${userText || '请按前文 <cot> 完成本轮变量核查，并按变量诊断格式交付结果。'}`
-    : `${refPrefix}\n\n【用户提问】\n${userText || '请帮我分析一下当前剧情和状态。'}`;
+    ? `【本次核查要求】\n${userText || '请按前文 <cot> 完成本轮变量核查，并按变量诊断格式交付结果。'}`
+    : `【用户提问】\n${userText || '请帮我分析一下当前剧情和状态。'}`;
 
   return {
     fedSummary,
     maxChatHistory: cfg.recentFloors,
     userInput,
+    injects: refPrefix ? [{ role: 'system', content: refPrefix, position: 'none', depth: 0, should_scan: true }] : [],
     orderedPrompts: [
       ...getFeixunFrontPrompts(),
       ...WORLD_PROMPT_SLOTS,
       ...(personaProText ? [{ role: 'system', content: personaProText }] : []),
       'chat_history',
-      ...(fallbackRules ? [{ role: 'system', content: fallbackRules }] : []),
+      ...historyMsgs,
+      ...(refPrefix ? [{ role: 'user', content: refPrefix }] : []),
+      ...rulesMsgs,
+      stateMsg,
+      ...updateMsgs,
       { role: 'user', content: isDiagnose ? ORACLE_DIAGNOSE_FORMAT_LOCK : ORACLE_CHAT_FORMAT_LOCK },
       { role: 'system', content: isDiagnose ? ORACLE_DIAGNOSE_SYSTEM_PROMPT : ORACLE_CHAT_SYSTEM_PROMPT },
       ...personaMsgs,
       { role: 'system', content: isDiagnose ? ORACLE_DIAGNOSE_COT : ORACLE_CHAT_COT },
-      ...historyMsgs,
       'user_input',
       ...fxThinkingMessages(),
     ],
@@ -225,6 +235,7 @@ export async function processOracleTask(task) {
       orderedPrompts: reqSpec.orderedPrompts,
       ...(reqSpec.userInput !== undefined ? { userInput: reqSpec.userInput } : {}),
       ...(reqSpec.maxChatHistory !== undefined ? { maxChatHistory: reqSpec.maxChatHistory } : {}),
+      ...(reqSpec.injects ? { injects: reqSpec.injects } : {}),
       onRetry: ({ attempt, maxRetries }) => {
         sharedQueue.currentTaskDesc = `故事神鱼生成异常，重试 (${attempt}/${maxRetries})...`;
         uiHooks.updateGlobalBannerUI?.();
