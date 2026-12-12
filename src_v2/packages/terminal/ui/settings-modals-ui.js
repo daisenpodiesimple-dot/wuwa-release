@@ -81,6 +81,7 @@ function registerCoreDomUiHooks() {
     setBatchBarVisible: (visible) => {
       const p$ = getJQ();
       if (!p$) return;
+      p$('#fx-chat-area').toggleClass('fx-batch-mode', Boolean(visible));
       if (visible) { p$('#fx-batch-bar').css('display', 'flex'); p$('#fx-batch-delete').text('删除').prop('disabled', false); }
       else p$('#fx-batch-bar').hide();
     },

@@ -295,7 +295,8 @@
 .fx-mention-item:hover { background: rgba(0,0,0,0.05); }
 .fx-load-more { text-align: center; padding: 10px; font-size: 12px; color: var(--fx-time); cursor: pointer; }
 .fx-load-more:hover { color: #4a9eff; }
-#fx-scroll-bottom-btn { position: absolute; bottom: 72px; right: 20px; width: 36px; height: 36px; border-radius: 50%; background: var(--fx-input-field); border: 1px solid var(--fx-border); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: var(--fx-z-scroll-btn, 44); color: var(--fx-text); transition: opacity 0.2s; }
+#fx-scroll-bottom-btn { position: absolute; bottom: 72px; right: 20px; width: 36px; height: 36px; border-radius: 50%; background: var(--fx-input-field); border: 1px solid var(--fx-border); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: var(--fx-z-scroll-btn, 44); color: var(--fx-text); transition: opacity 0.2s, bottom 0.2s ease; }
+#fx-chat-area.fx-batch-mode + #fx-scroll-bottom-btn { bottom: 124px; }
 #fx-scroll-bottom-btn:hover { color: #4a9eff; }
 #fx-main-panel .fx-msg-hidden-tag { font-size: 9px; opacity: 0.4; margin-left: 5px; color: var(--fx-time); cursor: help; flex-shrink: 0; }
 #fx-chat-area .fx-msg-sender > .fx-msg-hidden-tag,
