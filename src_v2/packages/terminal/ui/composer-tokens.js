@@ -101,6 +101,16 @@ export function registerLocationToken(place) {
   return { id, text: `[位置#${id}: ${label}]` };
 }
 
+export function registerShareToken(shareData) {
+  const id = String(++tokenSeq);
+  const s = shareData && typeof shareData === 'object' ? shareData : {};
+  const rawLabel = s.kind === 'forum' ? s.title || s.sourceLabel : s.snippet || s.authorName;
+  const label = sanitizeLabel(rawLabel || '分享内容', 14) || '分享';
+  const meta = { kind: 'share', share: { ...s } };
+  tokenRegistry.set(id, meta);
+  return { id, text: `[分享#${id}: ${label}]` };
+}
+
 export function getRegisteredToken(id) {
   return tokenRegistry.get(String(id)) || null;
 }
@@ -108,7 +118,7 @@ export function getRegisteredToken(id) {
 export function hasRegisteredInlineTokens(text) {
   const val = String(text || '');
   if (!val) return false;
-  const re = /\[(回复|照片|位置)#(\d+):[^\[\]\n]+\]/g;
+  const re = /\[(回复|照片|位置|分享)#(\d+):[^\[\]\n]+\]/g;
   let m;
   while ((m = re.exec(val)) !== null) {
     if (tokenRegistry.has(m[2])) return true;
@@ -117,7 +127,7 @@ export function hasRegisteredInlineTokens(text) {
 }
 
 /**
- * 扫描输入文本中全部 5 类可高亮/整块删除的令牌区间（按 start 升序且互不重叠）
+ * 扫描输入文本中全部可高亮/整块删除的令牌区间（按 start 升序且互不重叠）
  * @param {string} text
  * @param {string[]} [mentionNames]
  */
@@ -126,12 +136,12 @@ export function scanAllComposerTokens(text, mentionNames = []) {
   if (!val) return [];
   const rawMatches = [];
 
-  const structRe = /\[(回复|照片|位置)#(\d+):[^\[\]\n]+\]/g;
+  const structRe = /\[(回复|照片|位置|分享)#(\d+):[^\[\]\n]+\]/g;
   let m;
   while ((m = structRe.exec(val)) !== null) {
     const entry = tokenRegistry.get(m[2]);
     if (!entry) continue;
-    const expectedKind = m[1] === '回复' ? 'reply' : m[1] === '照片' ? 'photo' : 'location';
+    const expectedKind = m[1] === '回复' ? 'reply' : m[1] === '照片' ? 'photo' : m[1] === '分享' ? 'share' : 'location';
     if (entry.kind !== expectedKind) continue;
     rawMatches.push({
       start: m.index,
@@ -189,6 +199,7 @@ const MIRROR_CLASS_MAP = {
   reply: 'fx-tok-hi is-reply',
   photo: 'fx-tok-hi is-photo',
   location: 'fx-tok-hi is-loc',
+  share: 'fx-tok-hi is-share',
 };
 
 export function renderComposerMirror(inputEl, mirrorEl, mentionNames = []) {
@@ -219,15 +230,17 @@ export function renderComposerMirror(inputEl, mirrorEl, mentionNames = []) {
 }
 
 /**
- * 为动态 / 论坛等输入控件统一挂载表情令牌镜像高亮与 Backspace/Delete 整块删除
+ * 为动态 / 论坛等输入控件统一挂载表情与可选 @提及 令牌镜像高亮及 Backspace/Delete 整块删除
  */
-export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
+export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null, opts = null) {
   if (!inputEl) return null;
   pruneDisconnectedTokenInputs();
+  const getMentionNames = typeof opts?.getMentionNames === 'function' ? opts.getMentionNames : null;
   if (typeof inputEl._fxTokCleanup === 'function') {
     if (
       inputEl.dataset?.fxTokBound === '1' &&
       inputEl._fxTokDisposables === disposables &&
+      inputEl._fxTokGetMentions === getMentionNames &&
       (!mirrorEl || inputEl._fxTokMirror === mirrorEl)
     ) {
       return inputEl._fxTokCleanup;
@@ -238,8 +251,9 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
   registerRuntimeResettable('terminal:composer-token-bindings', disposeComposerTokenBindings, { scope: 'teardown' });
   if (inputEl.dataset) inputEl.dataset.fxTokBound = '1';
   const mirror = mirrorEl || inputEl.parentElement?.querySelector('.fx-tok-mirror') || null;
+  const resolveMentions = () => (getMentionNames ? getMentionNames(String(inputEl.value || '')) : []);
   const sync = () => {
-    if (mirror) renderComposerMirror(inputEl, mirror, []);
+    if (mirror) renderComposerMirror(inputEl, mirror, resolveMentions());
   };
   const store = new DisposableStore();
   store.listen(inputEl, 'input', sync);
@@ -249,7 +263,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
     mirror.scrollLeft = inputEl.scrollLeft;
   });
   store.listen(inputEl, 'keydown', (e) => {
-    handleComposerTokenKeydown(e, inputEl, [], sync);
+    handleComposerTokenKeydown(e, inputEl, resolveMentions(), sync);
   });
 
   const cleanup = () => {
@@ -260,6 +274,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
       delete inputEl._fxTokCleanup;
       delete inputEl._fxTokDisposables;
       delete inputEl._fxTokMirror;
+      delete inputEl._fxTokGetMentions;
     }
   };
   cleanup._fxEl = inputEl;
@@ -267,6 +282,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null) {
   inputEl._fxTokCleanup = cleanup;
   inputEl._fxTokDisposables = disposables;
   inputEl._fxTokMirror = mirrorEl;
+  inputEl._fxTokGetMentions = getMentionNames;
   tokenInputStores.add(cleanup);
   if (disposables?.add) disposables.add(cleanup);
 

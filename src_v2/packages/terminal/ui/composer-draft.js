@@ -14,10 +14,16 @@ import { getDisplayName, fxWashEmojiTags } from '../core/time-quote.js';
 import { saveMomentMediaBlob } from '../core/moments-media.js';
 import { makeUniqueMomentId } from '../core/moments-store.js';
 import {
+  formatFeixunShareTag,
+  normalizeShareMeta,
+  resolveChatShareMeta,
+} from '../core/chat-share-format.js';
+import {
   resetComposerTokens,
   registerReplyToken,
   registerPhotoToken,
   registerLocationToken,
+  registerShareToken,
   getRegisteredToken,
 } from './composer-tokens.js';
 
@@ -71,10 +77,18 @@ export function parseComposerDraft(rawText, pendingAttachment = null, pendingRep
       if (r) part.replyTo = r;
       parts.push(part);
     }
+  } else if (pendingAttachment && pendingAttachment.type === 'share') {
+    const share = normalizeShareMeta(pendingAttachment.share);
+    if (share) {
+      const part = { type: 'share', content: formatFeixunShareTag(share), share };
+      const r = takeTopReply();
+      if (r) part.replyTo = r;
+      parts.push(part);
+    }
   }
 
   const lines = String(rawText || '').split('\n');
-  const structRe = /\[(回复|照片|位置)#(\d+):[^\[\]\n]+\]/g;
+  const structRe = /\[(回复|照片|位置|分享)#(\d+):[^\[\]\n]+\]/g;
 
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -104,7 +118,7 @@ export function parseComposerDraft(rawText, pendingAttachment = null, pendingRep
 
     while ((m = structRe.exec(line)) !== null) {
       const entry = getRegisteredToken(m[2]);
-      const expectedKind = m[1] === '回复' ? 'reply' : m[1] === '照片' ? 'photo' : 'location';
+      const expectedKind = m[1] === '回复' ? 'reply' : m[1] === '照片' ? 'photo' : m[1] === '分享' ? 'share' : 'location';
       if (!entry || entry.kind !== expectedKind) continue;
 
       pushTextSegment(line.slice(cursor, m.index));
@@ -142,6 +156,14 @@ export function parseComposerDraft(rawText, pendingAttachment = null, pendingRep
         const r = takeEffectiveReply();
         if (r) item.replyTo = r;
         parts.push(item);
+      } else if (expectedKind === 'share' && entry.share) {
+        const share = normalizeShareMeta(entry.share);
+        if (share) {
+          const item = { type: 'share', content: formatFeixunShareTag(share), share };
+          const r = takeEffectiveReply();
+          if (r) item.replyTo = r;
+          parts.push(item);
+        }
       }
     }
 
@@ -183,6 +205,13 @@ export async function materializeComposerParts(parts) {
       };
       if (part.replyTo) cleanPart.replyTo = { ...part.replyTo };
       out.push(cleanPart);
+    } else if (part.type === 'share' && part.share) {
+      const share = normalizeShareMeta(part.share);
+      if (share) {
+        const cleanPart = { type: 'share', content: part.content || formatFeixunShareTag(share), share };
+        if (part.replyTo) cleanPart.replyTo = { ...part.replyTo };
+        out.push(cleanPart);
+      }
     } else if (part.content) {
       const cleanPart = { type: 'text', content: String(part.content).trim() };
       if (part.replyTo) cleanPart.replyTo = { ...part.replyTo };
@@ -310,6 +339,14 @@ export function buildRestoredDraftFromMessages(userMessages, survivingMsgIdSet) 
         topAttachment: { type: 'location', place: locMeta.place },
       };
     }
+    const shareMeta = resolveChatShareMeta(item);
+    if (shareMeta) {
+      return {
+        text: '',
+        topReply: reply,
+        topAttachment: { type: 'share', share: shareMeta },
+      };
+    }
     return { text: String(item.content || ''), topReply: reply, topAttachment: null };
   }
 
@@ -339,6 +376,12 @@ export function buildRestoredDraftFromMessages(userMessages, survivingMsgIdSet) 
       : parseFeixunLocationTag(item.content);
     if (locMeta && locMeta.place) {
       const tok = registerLocationToken(locMeta.place);
+      lines.push(`${prefix}${tok.text}`);
+      continue;
+    }
+    const shareMeta = resolveChatShareMeta(item);
+    if (shareMeta) {
+      const tok = registerShareToken(shareMeta);
       lines.push(`${prefix}${tok.text}`);
       continue;
     }

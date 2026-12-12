@@ -118,11 +118,29 @@
 .fx-mom-notif-pill i { font-size: 10px; opacity: 0.65; }
 .fx-mom-compose { padding: 12px 16px 14px; background: var(--fx-mom-card-bg); max-height: 70vh; max-height: 70dvh; overflow-y: auto; overscroll-behavior: contain; contain: layout style; }
 .fx-mom-compose-audience { margin-top: 8px; }
+.fx-mom-compose-acl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #fx-main-panel .fx-mom-aud-toggle {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; margin: 0;
-  border: none; border-radius: 6px; background: transparent; color: var(--fx-time); font-size: 11.5px; cursor: pointer; font-family: inherit;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; margin: 0; max-width: 100%;
+  border: 1px solid var(--fx-border); border-radius: 999px; background: var(--fx-input-field); color: var(--fx-time); font-size: 11.5px; cursor: pointer; font-family: inherit;
 }
-#fx-main-panel .fx-mom-aud-toggle:hover { background: var(--fx-mom-act-hover); color: var(--fx-text); }
+#fx-main-panel .fx-mom-aud-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+#fx-main-panel .fx-mom-aud-toggle:hover,
+#fx-main-panel .fx-mom-aud-toggle.is-active { border-color: rgba(74, 158, 255, 0.5); color: #4a9eff; background: rgba(74, 158, 255, 0.1); }
+#fx-main-panel .fx-mom-aud-toggle .fx-mom-at-ico { font-weight: 700; font-size: 12px; line-height: 1; }
+#fx-main-panel .fx-mom-aud-preview-btn {
+  width: 24px; height: 24px; padding: 0; margin: 0; border: none; border-radius: 50%;
+  background: transparent; color: var(--fx-time); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+#fx-main-panel .fx-mom-aud-preview-btn:hover { background: var(--fx-mom-act-hover); color: var(--fx-text); }
+.fx-mom-acl-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.fx-mom-acl-tab {
+  padding: 7px 8px; border-radius: 8px; border: 1px solid var(--fx-border); background: var(--fx-input-field);
+  color: var(--fx-text-sub); font-size: 12.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.fx-mom-acl-tab.is-on { border-color: #4a9eff; background: rgba(74, 158, 255, 0.14); color: #4a9eff; }
+.fx-mom-acl-picker-wrap { padding: 8px 8px 6px; }
+.fx-mom-reminds { margin-top: 6px; font-size: calc(11.5px * var(--fx-font-scale, 1)); color: var(--fx-time); line-height: 1.45; }
+.fx-mom-acl-tag { display: inline-flex; align-items: center; gap: 3px; font-size: calc(11px * var(--fx-font-scale, 1)); color: var(--fx-mom-link); opacity: 0.85; }
 .fx-mom-aud-arrow { font-size: 9px; transition: transform 0.2s ease; }
 .fx-mom-compose-audience.is-expanded .fx-mom-aud-arrow { transform: rotate(180deg); }
 .fx-mom-aud-list { display: none; margin-top: 5px; padding: 7px 9px; border-radius: 7px; background: var(--fx-input-bg); border: 1px solid var(--fx-border); font-size: 11.5px; color: var(--fx-time); line-height: 1.6; word-break: break-word; }
@@ -195,12 +213,24 @@
   border: 1px solid var(--fx-border); background: var(--fx-input-bg);
   color: var(--fx-text); font-size: calc(12.5px * var(--fx-font-scale, 1)); font-family: inherit; outline: none;
 }
+#fx-main-panel .fx-mom-reply-at-btn,
 #fx-main-panel .fx-mom-reply-emoji-btn {
   width: 30px; height: 30px; padding: 0; margin: 0; flex-shrink: 0;
   border: 1px solid var(--fx-border); border-radius: 7px; background: var(--fx-input-bg);
   color: var(--fx-time); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  font-family: inherit; font-size: 13.5px; font-weight: 600; line-height: 1;
 }
+#fx-main-panel .fx-mom-reply-at-btn:hover,
+#fx-main-panel .fx-mom-reply-at-btn.is-active,
 #fx-main-panel .fx-mom-reply-emoji-btn:hover { color: #4a9eff; border-color: #4a9eff; }
+#fx-main-panel .fx-mom-reply-at-btn.is-active { background: rgba(74, 158, 255, 0.12); }
+#fx-main-panel #fx-mom-mention-panel {
+  position: absolute; left: 12px; width: calc(100% - 24px); max-height: 188px; padding: 6px;
+  border-radius: 12px; background: var(--fx-bg); border: 1px solid var(--fx-border);
+  box-shadow: var(--fx-panel-shadow); flex-direction: column; gap: 2px;
+  overflow-y: auto; overscroll-behavior: contain; z-index: var(--fx-z-mention, 118);
+}
+.fx-mom-c-mention { color: var(--fx-mom-link); font-weight: 500; }
 #fx-main-panel .fx-mom-reply-send {
   padding: 6px 12px; margin: 0; border: none; border-radius: 7px;
   background: #4a9eff; color: #fff; font-size: calc(12px * var(--fx-font-scale, 1)); font-weight: 600; cursor: pointer; flex-shrink: 0;

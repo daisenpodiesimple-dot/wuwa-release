@@ -24,7 +24,8 @@ import {
 } from './chat-actions-ui.js';
 import { resetComposerTokens } from './composer-tokens.js';
 import { openCharTagsModal } from './char-tags-modal.js';
-import { hydrateChatPhotos } from './chat-media-render.js';
+import { hydrateChatPhotos, resolveChatShareMeta } from './chat-media-render.js';
+import { jumpToSharedTarget } from './chat-share-modal.js';
 import { advancePendingRedPackets } from '../core/payment-engine.js';
 import { openTransferActionModal, openRedPacketModal } from './payment-ui.js';
 import { resetMentionState, closeMentionPopup, handleMentionKeydown, bindChatMentionEvents } from './chat-mention-ui.js';
@@ -254,6 +255,12 @@ export function bindChatViewEvents(disposables) {
       onPayCard: (kind, msgId) => {
         const key = uiState.currentChatChar;
         if (key && msgId) { if (kind === 'transfer') openTransferActionModal(key, msgId); else if (kind === 'redpacket') openRedPacketModal(key, msgId); }
+      },
+      onShareCard: (msgId) => {
+        const key = uiState.currentChatChar;
+        const msg = key && msgId ? (getFeixunLogs()[key] || []).find((m) => m.msgId === msgId) : null;
+        const meta = resolveChatShareMeta(msg);
+        if (meta) jumpToSharedTarget(meta);
       },
       onAvatarDblClick: (name) => {
         if (sharedQueue.isQueueRunning) { showToast('后台任务处理中，请稍后再戳。', { type: 'warning' }); return; }

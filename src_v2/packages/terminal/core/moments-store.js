@@ -173,11 +173,20 @@ export async function markMomentNotificationsRead() {
   });
 }
 
-export async function addPlayerMomentPost({ text, place = '', regionTag = '', imageId = '', imageCaption = '', scene = '', audience = [] }) {
+export async function addPlayerMomentPost({
+  text, place = '', regionTag = '', imageId = '', imageCaption = '', scene = '',
+  audience = null, remindFriends = [], customAcl = false,
+}) {
   const cleanText = String(text || '').trim().slice(0, 1200);
   const cleanImgId = String(imageId || '').trim();
   const cleanScene = cleanImgId ? '' : String(scene || '').trim().slice(0, 160);
   if (!cleanText && !cleanImgId && !cleanScene) throw new Error('请输入动态内容或添加配图');
+  const normAudience = Array.isArray(audience)
+    ? audience.filter((k) => typeof k === 'string' && k.trim())
+    : null;
+  const cleanReminds = Array.from(new Set(Array.isArray(remindFriends) ? remindFriends : []))
+    .filter((k) => k && k !== MOMENTS_PLAYER_TOKEN && (!normAudience || normAudience.includes(k)))
+    .slice(0, 3);
   const post = {
     id: makeUniqueMomentId('mom'),
     author: MOMENTS_PLAYER_TOKEN,
@@ -190,7 +199,9 @@ export async function addPlayerMomentPost({ text, place = '', regionTag = '', im
     time: getCurrentGameTime(),
     timestamp: Date.now(),
     floorId: Math.max(0, apiGetLastMessageId()),
-    audience: Array.isArray(audience) ? audience : [],
+    audience: normAudience,
+    ...(cleanReminds.length > 0 ? { remindFriends: cleanReminds } : {}),
+    ...(customAcl ? { customAcl: true } : {}),
     excludeFromMainline: false,
     likes: [],
     comments: [],

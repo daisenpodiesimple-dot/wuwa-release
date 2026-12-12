@@ -7,8 +7,8 @@
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
 - **`ui/styles/chat-appearance.css` (345L, 15.6 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:42`；类 `.fx-msg-*, .fx-has-*`
-- **`ui/styles/chat-composer.css` (371L, 10.7 KB)**：区块 `方案 A 底部输入栏、…:1, 底部输入区重构：左 +…:3`；类 `.fx-tok-*, .fx-input-*`
-- **`ui/styles/chat-media-cards.css` (183L, 6.2 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
+- **`ui/styles/chat-composer.css` (376L, 10.9 KB)**：区块 `方案 A 底部输入栏、…:1, 底部输入区重构：左 +…:3`；类 `.fx-tok-*, .fx-input-*`
+- **`ui/styles/chat-media-cards.css` (214L, 8.0 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
 - **`ui/styles/contact-list.css` (208L, 6.7 KB)**：区块 `飞讯一级界面：What…:1, 置顶行叠加极淡区分底色…:41`；@kf `fxCiTypingRing:73`；类 `.fx-ci-*, .fx-contact-*`
 - **`ui/styles/contact-profile.css` (280L, 15.0 KB)**：区块 `飞讯「角色资料」极简社…:1, 角色资料名片卡（兼容独…:3`；类 `.fx-prof-*, .fx-ctag-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
@@ -17,7 +17,7 @@
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (197L, 13.3 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:110`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
 - **`ui/styles/modals-settings.css` (322L, 26.3 KB)** **[DENSE: 26.3 KB]**：区块 `抽离自 panel.h…:228, 刷新确认抽屉复用单次生…:274`；类 `.fx-set-*, .fx-modal-*`
-- **`ui/styles/moments.css` (265L, 18.8 KB)** **[DENSE: 18.8 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
+- **`ui/styles/moments.css` (295L, 21.2 KB)** **[DENSE: 21.2 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
 - **`ui/styles/motion.css` (337L, 14.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:7, fxPanelFadeDown:8`；类 `.fx-me-*, .fx-set-*`
 - **`ui/styles/oracle.css` (336L, 12.4 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-msg-*`
 - **`ui/styles/payment-detail.css` (213L, 10.4 KB)**：区块 `微信拆红包大弹窗、红包…:1, 微信拆红包大弹窗（收编…:3`；@kf `fxRpSpin:52`；类 `.fx-rpd-*, .fx-wallet-*`

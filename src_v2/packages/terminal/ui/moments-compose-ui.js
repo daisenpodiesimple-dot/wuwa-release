@@ -10,7 +10,7 @@ import { uiState } from '../core/state.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { makeUniqueMomentId, getMomentsConfig, getMomentsStore, addPlayerMomentPost } from '../core/moments-store.js';
-import { getUnlockedMomentFriends, resolveMomentActorName } from '../core/moments-planner.js';
+import { getUnlockedMomentFriends, resolveMomentActorName, resolveMomentPostAudience } from '../core/moments-planner.js';
 import { compressLocalImageFile, saveMomentMediaBlob, saveMomentsCoverFile, clearMomentsCover } from '../core/moments-media.js';
 import { requestMomentReactions } from '../core/moments-engine.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
@@ -21,6 +21,10 @@ import { showToast } from './kit/toast.js';
 import {
   buildRefreshRegionSheetHtml, buildComposePlaceSheetHtml, openMomentsDigestDialog, openMomentsNotifDialog,
 } from './moments-tab-helpers.js';
+import {
+  ensureComposeAclResetRegistered, resetComposeAclState, syncComposeAclUI,
+  resolveComposeAudienceAndReminds, openComposeAclModal, openComposeRemindModal,
+} from './moments-compose-acl-ui.js';
 
 let pendingPhotoBlob = null;
 let pendingPhotoPreviewUrl = '';
@@ -140,10 +144,7 @@ export function openComposePlaceSheet() {
 }
 
 export function updateComposeAudienceUI(friends) {
-  const p$ = getJQ();
-  if (!p$) return;
-  p$('#fx-mom-aud-summary').text(friends.length > 0 ? `可见好友 ${friends.length} 位` : '暂无已解锁好友');
-  p$('#fx-mom-aud-list').text(friends.length > 0 ? friends.map(resolveMomentActorName).join('、') : '解锁好友后，发布动态时大家就能看到。');
+  syncComposeAclUI(friends);
 }
 
 export function toggleComposeDrawer(forceOpen) {
@@ -152,6 +153,7 @@ export function toggleComposeDrawer(forceOpen) {
   const $shell = p$('#fx-mom-compose-shell');
   const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !$shell.hasClass('is-open');
   if (nextOpen) {
+    syncComposeAclUI();
     openSheet($shell, {
       disposables: composeStore,
       onClose: () => {
@@ -169,6 +171,8 @@ function clearAndCloseComposeDrawer(p$) {
   clearPendingPhoto();
   clearPendingScene();
   resetComposePlace();
+  resetComposeAclState();
+  syncComposeAclUI();
   p$('#fx-mom-compose-text').val('')[0]?.dispatchEvent?.(new Event('input', { bubbles: true }));
   toggleComposeDrawer(false);
 }
@@ -300,8 +304,11 @@ export function bindMomentsComposeAndOverlays({
     });
   }
 
+  ensureComposeAclResetRegistered();
   onIdClick('fx-mom-notif-pill', () => openMomentsNotifDialog({ p$, renderMomentsView, parentStore: store }));
-  onIdClick('fx-mom-aud-toggle', () => p$('#fx-mom-compose-audience').toggleClass('is-expanded'));
+  onIdClick('fx-mom-aud-toggle', () => openComposeAclModal(store));
+  onIdClick('fx-mom-aud-preview-btn', () => p$('#fx-mom-compose-audience').toggleClass('is-expanded'));
+  onIdClick('fx-mom-remind-btn', () => openComposeRemindModal(store));
   onIdClick('fx-mom-compose-cancel', () => clearAndCloseComposeDrawer(p$));
   onIdClick('fx-mom-pick-photo', () => doc.getElementById('fx-mom-photo-input')?.click?.());
   onIdClick('fx-mom-pick-scene', () => {
@@ -335,17 +342,24 @@ export function bindMomentsComposeAndOverlays({
     const imageCaption = String(p$('#fx-mom-photo-caption').val() || '').trim();
     const scene = pendingPhotoBlob ? '' : String(p$('#fx-mom-scene-input').val() || '').trim();
     if (!text && !pendingPhotoBlob && !scene) { showToast('请填写动态内容或添加配图', { type: 'warning' }); return; }
+    const acl = resolveComposeAudienceAndReminds();
+    if (acl.visibilityMode !== 'all' && acl.audience.length === 0) {
+      showToast('请至少保留 1 位可见好友', { type: 'warning' });
+      return;
+    }
     try {
       const imageId = pendingPhotoBlob ? makeUniqueMomentId('img') : '';
       if (pendingPhotoBlob) await saveMomentMediaBlob(imageId, pendingPhotoBlob);
       const place = composePlaceText || composeRegionTag || '';
       const post = await addPlayerMomentPost({
         text, place, regionTag: composeRegionTag || inferRegionFromPlace(place),
-        imageId, imageCaption, scene, audience: getUnlockedMomentFriends(),
+        imageId, imageCaption, scene,
+        audience: acl.visibilityMode === 'all' ? null : acl.audience,
+        remindFriends: acl.remindFriends, customAcl: acl.customAcl,
       });
       clearAndCloseComposeDrawer(p$);
       syncMomentsToWorldbookIfNeeded().catch(() => {}); uiState.momentsStatusText = '动态已发布'; renderMomentsView();
-      if (getMomentsConfig().auto_react_player && post.audience.length > 0) {
+      if (getMomentsConfig().auto_react_player && resolveMomentPostAudience(post).length > 0) {
         setCardReactBusyInPlace(post.id, true);
         await requestMomentReactions(post.id, { force: true });
       }
