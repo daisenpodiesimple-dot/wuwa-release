@@ -115,7 +115,7 @@ export async function cleanDirtyFeixunData(fromSync = false) {
   return runSerializedPhysicalOp(() => cleanDirtyFeixunDataCore(false));
 }
 
-export function formatConsolidatedRecordsText(recordsMap) {
+export function formatConsolidatedRecordsText(recordsMap, snapshot = null) {
   const userName = getPlayerName();
   const safeAttr = String(userName || '漂泊者').replace(/"/g, String.fromCharCode(38) + 'quot;');
   const privateSections = [];
@@ -129,7 +129,7 @@ export function formatConsolidatedRecordsText(recordsMap) {
     const isGroup = charKey.startsWith('group_');
     let header = `[私聊|${getDisplayName(charKey)}]`;
     if (isGroup) {
-      const groupInfo = getFeixunGroups()[charKey];
+      const groupInfo = (snapshot?.groups || getFeixunGroups())[charKey];
       const gName = groupInfo?.name || '未知群聊';
       const members = Array.isArray(groupInfo?.members) && groupInfo.members.length > 0
         ? `|成员:${groupInfo.members.map((m) => getDisplayName(m)).join(',')}`
@@ -138,7 +138,7 @@ export function formatConsolidatedRecordsText(recordsMap) {
     }
 
     const liveByGlobalId = new Map();
-    (getFeixunLogs()?.[charKey] || []).forEach((m) => { if (m?.globalMsgId) liveByGlobalId.set(m.globalMsgId, m); });
+    ((snapshot?.logs || getFeixunLogs())?.[charKey] || []).forEach((m) => { if (m?.globalMsgId) liveByGlobalId.set(m.globalMsgId, m); });
 
     const lines = [header];
     records.forEach((r) => {

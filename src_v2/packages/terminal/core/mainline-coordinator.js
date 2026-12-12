@@ -23,11 +23,12 @@ import {
 } from './mainline-parser.js';
 import {
   ensureMainlineCharsUnlocked, applyMainlineGroups, reconcileMainlineWindow,
-  importMainlineMessages, readMainlineContextForPrompt, syncMainlineWorldbookToggle,
+  importMainlineMessages, backfillMainlineMessages, readMainlineContextForPrompt, syncMainlineWorldbookToggle,
 } from './mainline-sync-store.js';
 import { createIncomingTransfer } from './payment-engine.js';
 import { syncMvuOnSceneNpcContacts } from './contact-unlock.js';
 import { maybeEnqueueAutoOracleCheck } from './oracle-engine.js';
+import { captureMainlineChatScope, assertMainlineChatScope, isMainlineChatScopeCurrent, invalidateMainlineChatScope } from './mainline-chat-scope.js';
 
 export { syncMainlineWorldbookToggle };
 
@@ -35,6 +36,7 @@ const activeAppointmentKeys = new Set();
 let [settleTimer, mainSafetyTimer, mvuSettleTimer] = [null, null, null];
 let [generationWasStopped, pendingPostGenSettle, isSettling, pendingFullReconcile] = [false, false, false, false];
 let [lastSettledSignature, lastSettledFloorId] = ['', -1];
+let settleRetryCount = 0;
 
 function refreshContactListIfVisible() {
   if (uiState.disposed || uiState.currentChatChar) return;
@@ -193,6 +195,7 @@ export async function deleteCheckpointById(apptKey) {
 }
 
 async function executePostTurnSettle() {
+  const scope = captureMainlineChatScope();
   if (uiState.disposed || sharedQueue.isMainGenerating || generationWasStopped || isSettling) return false;
   const latestId = apiGetLastMessageId();
   if (latestId < 0) return false;
@@ -202,9 +205,13 @@ async function executePostTurnSettle() {
 
   const rawText = String(latestMsg.message || '');
   const curTime = getCurrentGameTime();
-  const sig = `${latestId}::${computeMainlineHash(rawText)}::${curTime}`;
-  if (sig === lastSettledSignature) return false;
-  lastSettledSignature = sig;
+  const identityData = extractFloorStatData(latestMsg);
+  const identitySig = JSON.stringify([
+    identityData?.['玩家'], identityData?.['世界']?.['NPC漂泊者'],
+    Object.entries(identityData?.['角色'] || {}).map(([k, v]) => [k, v?.['性别']]),
+  ]);
+  const sig = `${latestId}::${computeMainlineHash(rawText)}::${curTime}::${computeMainlineHash(identitySig)}`;
+  if (sig === lastSettledSignature && !sharedQueue.pendingMainlineBackfill) return false;
 
   isSettling = true;
   const isPostGenTurn = pendingPostGenSettle;
@@ -221,6 +228,10 @@ async function executePostTurnSettle() {
       return false;
     }
 
+    if (sig === lastSettledSignature) {
+      await backfillMainlineMessages();
+      return false;
+    }
     const needsFullReconcile = pendingFullReconcile || (lastSettledFloorId >= 0 && latestId <= lastSettledFloorId);
     pendingFullReconcile = false;
     lastSettledFloorId = Math.max(lastSettledFloorId, latestId);
@@ -228,6 +239,7 @@ async function executePostTurnSettle() {
 
     const statData = extractFloorStatData(latestMsg);
     await syncMvuOnSceneNpcContacts(statData);
+    assertMainlineChatScope(scope);
     syncedContacts = true;
     refreshContactListIfVisible();
     const floorTime = statData?.['世界']?.['当前时间'] || statData?.['当前时间'] || curTime;
@@ -238,6 +250,8 @@ async function executePostTurnSettle() {
 
     const parsed = parseMainlineProtocols(rawText, { floorId: latestId, statData, anchorTimeStr: floorTime });
     const { incomingCount } = await importMainlineMessages(parsed.messages);
+    assertMainlineChatScope(scope);
+    if (sharedQueue.pendingMainlineBackfill) await backfillMainlineMessages();
     if (parsed.transfers?.length > 0) {
       await ensureMainlineCharsUnlocked(parsed.transfers.map((t) => t.charKey));
       for (const tx of parsed.transfers) {
@@ -276,12 +290,19 @@ async function executePostTurnSettle() {
       await checkAutoForumTrigger(latestId);
       await checkAutoBountyTrigger(latestId);
     }
+    lastSettledSignature = sig;
+    settleRetryCount = 0;
     return syncedContacts;
   } catch (err) {
+    if (err?.code === 'FX_CHAT_CHANGED' || !isMainlineChatScopeCurrent(scope)) return false;
     console.warn('[终端] 正文联动回合结算异常', err);
+    if (!uiState.disposed && settleRetryCount++ < 2) {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => { settleTimer = null; executePostTurnSettle(); }, 1500);
+    }
     return syncedContacts;
   } finally {
-    isSettling = false;
+    if (isMainlineChatScopeCurrent(scope)) isSettling = false;
   }
 }
 
@@ -367,9 +388,12 @@ export function initMainlineCoordinator(disposables, registerHostEvent, myProact
     .forEach((evName) => registerHostEvent(evName, scheduleReconcile, disposables));
 
   registerHostEvent(te.CHAT_CHANGED || 'chat_id_changed', () => {
+    invalidateMainlineChatScope();
     clearTimers();
     lastSettledSignature = ''; lastSettledFloorId = -1; pendingFullReconcile = false;
     generationWasStopped = false; pendingPostGenSettle = false; isSettling = false;
+    sharedQueue.pendingMainlineBackfill = false;
+    settleRetryCount = 0;
     setTimeout(() => { if (!uiState.disposed) syncMvuOnSceneNpcContacts(null, { silent: true }).catch(() => {}); }, 120);
     activeAppointmentKeys.clear(); sharedQueue.firedMainlineHashes = [];
     scheduleReconcile();

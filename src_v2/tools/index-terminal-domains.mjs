@@ -65,6 +65,7 @@ const FEIXUN_CHAT_PREFIXES = [
   'generation-stop',
   'group-',
   'mvu-role-resolver',
+  'rover-contact-',
   'physical-',
   'poke-runner',
   'proactive-',

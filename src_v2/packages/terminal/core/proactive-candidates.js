@@ -184,12 +184,13 @@ export function buildProactiveCandidates(config) {
   });
 }
 
-export async function ensureMvuContactTrue(charKeys) {
+export async function ensureMvuContactTrue(charKeys, { isCurrent = () => true } = {}) {
   const list = (Array.isArray(charKeys) ? charKeys : [charKeys]).filter(
     (k) => k && !String(k).startsWith('group_')
   );
   if (list.length === 0) return false;
   const res = await mutateMvu((statData) => {
+    if (!isCurrent()) return false;
     const roles = statData['角色'];
     if (!roles || typeof roles !== 'object') return false;
     let changed = false;
@@ -202,6 +203,7 @@ export async function ensureMvuContactTrue(charKeys) {
     }
     return changed ? true : false;
   });
+  if (!res.ok && res.reason === 'write_failed') throw res.error || new Error('飞讯联系方式保存失败');
   return Boolean(res.ok && res.committed);
 }
 

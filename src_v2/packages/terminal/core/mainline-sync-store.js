@@ -3,7 +3,7 @@
  * @description 正文联动数据同步层：消息入库、双向幂等对账与联动导出汇总
  */
 
-import { generateUUID, getNextMsgId, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
+import { generateUUID, getNextMsgId, apiGetChatMessages, apiGetLastMessageId, apiInsertOrAssignVariables, resolveApiFn } from './host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock, isWatchingChat } from './state.js';
 import {
   getFxGlobalConfig, getFeixunLogs, saveFeixunLogs, getFeixunGroups, saveFeixunGroups,
@@ -16,6 +16,7 @@ import { handleMainlineBountyDones, reconcileReadyBounties } from './bounty-engi
 import { extractFloorStatData, parseMainlineGroups, parseMainlineProtocols } from './mainline-parser.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
 import { enqueueForumSeeds, reconcileForumSeeds } from './forum-mutations.js';
+import { captureMainlineChatScope, assertMainlineChatScope, isMainlineChatScopeCurrent } from './mainline-chat-scope.js';
 import {
   syncMainlineWorldbookToggle, ensureMainlineCharsUnlocked, applyMainlineGroups, readMainlineContextForPrompt,
 } from './mainline-sync-helpers.js';
@@ -25,36 +26,35 @@ export {
 };
 
 export async function importMainlineMessages(messages, { silentUnread = false } = {}) {
+  const scope = captureMainlineChatScope();
   if (!Array.isArray(messages) || messages.length === 0) return { importedCount: 0, incomingCount: 0 };
+  if (!resolveApiFn('insertOrAssignVariables')) throw new Error('飞讯消息保存接口尚未就绪');
   const charsToUnlock = [];
-  messages.forEach((m) => { if (m.fromChar) charsToUnlock.push(m.fromChar); if (m.toChar) charsToUnlock.push(m.toChar); });
-  await ensureMainlineCharsUnlocked(charsToUnlock);
-  ensureMvuContactTrue(charsToUnlock).catch(() => {});
+  messages.filter((m) => m.threadKey && m.direction !== 'third_party').forEach((m) => {
+    if (m.fromChar) charsToUnlock.push(m.fromChar);
+    if (m.toChar) charsToUnlock.push(m.toChar);
+  });
+  await ensureMainlineCharsUnlocked(charsToUnlock, scope);
+  assertMainlineChatScope(scope);
 
   let importedCount = 0;
   let incomingCount = 0;
   const unreadDelta = {};
 
   await withStoreLock(async () => {
-    const allLogs = getFeixunLogs();
+    assertMainlineChatScope(scope);
+    const allLogs = structuredClone(getFeixunLogs());
     for (const m of messages) {
       if (!m.threadKey || m.direction === 'third_party') continue;
       if (!allLogs[m.threadKey]) allLogs[m.threadKey] = [];
       const arr = allLogs[m.threadKey];
       if (arr.some((x) => x && x.sourceHash === m.hash)) continue;
 
-      const normBody = fxWashEmojiTags(m.content).trim();
-      const isEcho = arr.slice(-15).some(
-        (x) => x && x.type !== 'poke' && Boolean(x.isUser) === Boolean(m.isUser) &&
-          String(x.senderName || '') === String(m.senderName || '') && fxWashEmojiTags(x.content).trim() === normBody
-      );
-      if (isEcho) continue;
-
       arr.push({
         msgId: getNextMsgId(arr), globalMsgId: generateUUID(), timestamp: Date.now(),
         gameTime: m.gameTime || getCurrentGameTime(), isUser: Boolean(m.isUser), senderName: m.senderName,
         content: m.content, type: 'text', isInjected: true, injectedFloorId: m.floorId,
-        source: 'main', sourceFloor: m.floorId, sourceHash: m.hash,
+        source: 'main', sourceFloor: m.floorId, sourceHash: m.hash, sourceSeq: m.seq,
       });
       importedCount++;
       if (!m.isUser && !silentUnread) {
@@ -62,13 +62,16 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
         if (!isWatchingChat(m.threadKey)) unreadDelta[m.threadKey] = (unreadDelta[m.threadKey] || 0) + 1;
       }
     }
-    if (importedCount > 0) await saveFeixunLogs(allLogs);
+    if (importedCount > 0) {
+      const unreads = { ...getUnreadCounts() };
+      for (const [key, count] of Object.entries(unreadDelta)) unreads[key] = (Number(unreads[key]) || 0) + count;
+      await apiInsertOrAssignVariables({ feixun_logs: allLogs, fx_unread: unreads }, { type: 'chat' });
+    }
   });
+  assertMainlineChatScope(scope);
 
   if (Object.keys(unreadDelta).length > 0) {
-    const unreads = getUnreadCounts();
-    for (const [k, add] of Object.entries(unreadDelta)) unreads[k] = (unreads[k] || 0) + add;
-    await saveUnreadCounts(unreads);
+    assertMainlineChatScope(scope);
     uiHooks.updateFloatingBallBadge();
     const latestIn = [...messages].reverse().find((m) => !m.isUser && unreadDelta[m.threadKey]);
     if (latestIn) {
@@ -93,6 +96,8 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
       uiHooks.markTabsDirty?.('feixun');
     }
   }
+  await ensureMvuContactTrue(charsToUnlock, { isCurrent: () => isMainlineChatScopeCurrent(scope) });
+  assertMainlineChatScope(scope);
   return { importedCount, incomingCount };
 }
 
@@ -235,4 +240,29 @@ export async function reconcileMainlineWindow(windowSize = 14, options = {}) {
       uiHooks.markTabsDirty?.('feixun');
     }
   }
+}
+
+/** 强解只补通讯消息，不重放转账、约定、论坛种子或 AI 任务。 */
+export async function backfillMainlineMessages(windowSize = 14) {
+  const scope = captureMainlineChatScope();
+  if (getFxGlobalConfig().mainline_linkage?.enabled === false) return false;
+  if (sharedQueue.isMainGenerating) {
+    sharedQueue.pendingMainlineBackfill = true;
+    return false;
+  }
+  const lastId = apiGetLastMessageId();
+  if (lastId < 1) return true;
+  const floors = apiGetChatMessages(`${Math.max(1, lastId - windowSize)}-${lastId}`, {
+    role: 'all', hide_state: 'all', include_swipes: false,
+  }) || [];
+  for (const floor of floors) {
+    assertMainlineChatScope(scope);
+    if (floor.role !== 'assistant') continue;
+    const statData = extractFloorStatData(floor);
+    const parsed = parseMainlineProtocols(floor.message || '', { floorId: floor.message_id, statData });
+    await importMainlineMessages(parsed.messages, { silentUnread: true });
+  }
+  assertMainlineChatScope(scope);
+  sharedQueue.pendingMainlineBackfill = false;
+  return true;
 }

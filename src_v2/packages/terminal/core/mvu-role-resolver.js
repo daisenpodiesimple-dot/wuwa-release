@@ -14,7 +14,22 @@ const ROVER_ROLE_TOKENS = new Set([
   ROVER_KEY_FEMALE,
   '漂泊者(男)',
   '漂泊者(女)',
+  '男漂泊者',
+  '女漂泊者',
 ]);
+
+export function getRoverTokenGender(rawKey) {
+  const token = String(rawKey || '').trim();
+  if (['男漂泊者', ROVER_KEY_MALE, '漂泊者(男)'].includes(token)) return '男';
+  if (['女漂泊者', ROVER_KEY_FEMALE, '漂泊者(女)'].includes(token)) return '女';
+  return '';
+}
+
+export function isIndependentRoverContact(rawKey) {
+  const key = String(rawKey || '').trim();
+  return key !== ROVER_KEY_MALE && key !== ROVER_KEY_FEMALE &&
+    Object.hasOwn(FEIXUN_DB.characters, key) && FEIXUN_DB.characters[key]?.autoFromMvu !== true;
+}
 
 export function isRoverRoleToken(rawKey) {
   return ROVER_ROLE_TOKENS.has(String(rawKey || '').trim());
@@ -34,9 +49,7 @@ export function resolveBuiltinRoverKeyFromMvu(rawKey, roleObj = null, statData =
   if (npcRover?.['是否存在'] === false) return null;
   if (isPlayerRover && !npcRover?.['是否存在']) return null;
 
-  let explicitGender = '';
-  if (token === ROVER_KEY_MALE || token === '漂泊者(男)') explicitGender = '男';
-  else if (token === ROVER_KEY_FEMALE || token === '漂泊者(女)') explicitGender = '女';
+  const explicitGender = getRoverTokenGender(token);
 
   const npcGender =
     npcRover?.['性别'] === '男' || npcRover?.['性别'] === '女' ? npcRover['性别'] : '';
@@ -64,6 +77,7 @@ export function resolveMvuRoleKey(rolesObj, charKey, statData = null) {
   if (
     nick &&
     nick !== key &&
+    (!isRoverRoleToken(key) || !isIndependentRoverContact(nick)) &&
     Object.prototype.hasOwnProperty.call(rolesObj, nick) &&
     rolesObj[nick] &&
     typeof rolesObj[nick] === 'object'
@@ -73,12 +87,12 @@ export function resolveMvuRoleKey(rolesObj, charKey, statData = null) {
 
   if (key === ROVER_KEY_MALE || key === ROVER_KEY_FEMALE) {
     const targetGender = key === ROVER_KEY_MALE ? '男' : '女';
-    const halfKey = targetGender === '男' ? '漂泊者(男)' : '漂泊者(女)';
-    if (Object.prototype.hasOwnProperty.call(rolesObj, halfKey) && rolesObj[halfKey] && typeof rolesObj[halfKey] === 'object') {
-      return halfKey;
-    }
+    const aliasKey = Object.keys(rolesObj).find((k) =>
+      getRoverTokenGender(k) === targetGender && !isIndependentRoverContact(k) && rolesObj[k] &&
+      resolveBuiltinRoverKeyFromMvu(k, rolesObj[k], statData) === key);
+    if (aliasKey) return aliasKey;
     const bareRole = rolesObj['漂泊者'];
-    if (bareRole && typeof bareRole === 'object') {
+    if (bareRole && typeof bareRole === 'object' && !isIndependentRoverContact('漂泊者')) {
       if (statData && typeof statData === 'object') {
         const npcRover = statData['世界']?.['NPC漂泊者'];
         if (npcRover?.['是否存在'] === false) return null;

@@ -735,7 +735,7 @@ test('build.mjs / R2 产物校验：5 个核心脚本包均含各自 verifyToken
   }
 });
 
-test('1A 瘦身红线：R2 产物 feixun.*.js Raw 体积 <= 1,850 KB', () => {
+test('R2 终端包体预算：包含正文联系人修复与旧档迁移，Raw <= 1,865 KB', () => {
   const manifestPath = path.join(REPO_ROOT, 'dist_r2/v2-beta/scripts/manifest.json');
   if (!fs.existsSync(manifestPath)) {
     throw new Error('缺少 dist_r2/v2-beta/scripts/manifest.json，请先运行 npm run v2:build（或直接运行 npm run v2:check）');
@@ -745,7 +745,7 @@ test('1A 瘦身红线：R2 产物 feixun.*.js Raw 体积 <= 1,850 KB', () => {
   assert.ok(feixunFile, 'manifest.json 缺少 feixun 入口');
   const feixunBytes = fs.statSync(path.join(REPO_ROOT, 'dist_r2/v2-beta/scripts', feixunFile)).size;
   assert.ok(
-    feixunBytes <= 1850 * 1024,
-    `${feixunFile} 1A 瘦身后 Raw 体积应 <= 1,850 KB，当前 ${(feixunBytes / 1024).toFixed(1)} KB`
+    feixunBytes <= 1865 * 1024,
+    `${feixunFile} Raw 体积应 <= 1,865 KB，当前 ${(feixunBytes / 1024).toFixed(1)} KB`
   );
 });

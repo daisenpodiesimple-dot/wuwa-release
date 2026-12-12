@@ -3,16 +3,17 @@
 > 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## JS 模块 (22)
+## JS 模块 (23)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/economy-wallet.js` (367L) | 贝币原子读写、MVU 只读账本 `_贝币账本` 滚动维护、本地完整流水… | `applyWalletTransaction:66, emitTerminalMvuUpdated:39, ensureTerminalMvuUpdatedListener:20, getPlayerBalance:43, getPlayerDebts:47, getWalletLedger:52, grantBountyBonusItems:287, rollbackAndEraseLedgerEntries:194` (+2) | shared:contracts/economy-constants |
-| `core/mainline-coordinator.js` (378L) | 正文 ↔ 飞讯联动总协调器（生命周期监听、同楼先建群后入库、独立 剧情… | `checkAndFireDueCheckpoints:135, deleteCheckpointById:190, dispatchDirectedFeixunTask:75, initMainlineCoordinator:296, publishMainlineBridge:288, syncMainlineWorldbookToggle:32, triggerCheckpointNow:169` | shared:contracts/feixun-mainline |
-| `core/mainline-parser.js` (321L) | 酒馆正文 ↔ 飞讯终端联动标签解析器（<fx_msg> / <fx_c… | `computeMainlineHash:40, decodeXmlEntities:18, extractFloorStatData:67, formatMinutesToSolaris:16, isPlayerIdentity:85, normalizeSolarisMsgTime:16, parseMainlineGroups:148, parseMainlineProtocols:174` (+5) | — |
-| `core/mainline-sms-cards.js` (309L) | 酒馆正文 <fx_msg> 内联飞讯对话卡编排与监听（同对象邻接合并、… | `initMainlineSmsCardObserver:223, renderAllMainlineSmsCards:186` | shared:utils/dom |
+| `core/mainline-chat-scope.js` (28L) | 正文联动异步工作绑定原生聊天身份，切聊天或重载后取消旧工作。 | `assertMainlineChatScope:21, captureMainlineChatScope:9, invalidateMainlineChatScope:8, isMainlineChatScopeCurrent:16` | — |
+| `core/mainline-coordinator.js` (402L) | 正文 ↔ 飞讯联动总协调器（生命周期监听、同楼先建群后入库、独立 剧情… | `checkAndFireDueCheckpoints:137, deleteCheckpointById:192, dispatchDirectedFeixunTask:77, initMainlineCoordinator:317, publishMainlineBridge:309, syncMainlineWorldbookToggle:33, triggerCheckpointNow:171` | shared:contracts/feixun-mainline |
+| `core/mainline-parser.js` (326L) | 酒馆正文 ↔ 飞讯终端联动标签解析器（<fx_msg> / <fx_c… | `computeMainlineHash:41, decodeXmlEntities:19, extractFloorStatData:68, formatMinutesToSolaris:17, isPlayerIdentity:86, normalizeSolarisMsgTime:17, parseMainlineGroups:152, parseMainlineProtocols:178` (+6) | — |
+| `core/mainline-sms-cards.js` (310L) | 酒馆正文 <fx_msg> 内联飞讯对话卡编排与监听（同对象邻接合并、… | `initMainlineSmsCardObserver:224, renderAllMainlineSmsCards:187` | shared:utils/dom |
 | `core/mainline-sms-render.js` (245L) | 正文 <fx_msg> / <fx_transfer> / <fx_b… | `createBountyDonePill:48, createTransferPill:32, invalidateRenderedSlot:17, renderCardGroup:177, renderInlineBubbleHtml:164, upgradeRawEconomyNodes:57, upgradeRawFxMsgNodes:122` | shared:utils/dom,contracts/economy-constants,contracts/economy-icons |
-| `core/mainline-sync-helpers.js` (228L) | 正文联动世界书开关、联系人解锁、自动建群与正文注入上下文构建辅助 | `applyMainlineGroups:85, ensureMainlineCharsUnlocked:40, readMainlineContextForPrompt:157, syncMainlineWorldbookToggle:24` | — |
-| `core/mainline-sync-store.js` (239L) | 正文联动数据同步层：消息入库、双向幂等对账与联动导出汇总 | `applyMainlineGroups:23, ensureMainlineCharsUnlocked:23, importMainlineMessages:27, readMainlineContextForPrompt:23, reconcileMainlineWindow:99, syncMainlineWorldbookToggle:23` | — |
+| `core/mainline-sync-helpers.js` (253L) | 正文联动世界书开关、联系人解锁、自动建群与正文注入上下文构建辅助 | `applyMainlineGroups:110, ensureMainlineCharsUnlocked:42, readMainlineContextForPrompt:182, syncMainlineWorldbookToggle:26` | — |
+| `core/mainline-sync-store.js` (269L) | 正文联动数据同步层：消息入库、双向幂等对账与联动导出汇总 | `applyMainlineGroups:24, backfillMainlineMessages:246, ensureMainlineCharsUnlocked:24, importMainlineMessages:28, readMainlineContextForPrompt:24, reconcileMainlineWindow:104, syncMainlineWorldbookToggle:24` | — |
 | `core/mainline-time.js` (242L) | 索拉里斯历法分钟换算、正文消息时间补全与时间检查点相对/绝对时间解析 | `formatMinutesToSolaris:15, normalizeSolarisMsgTime:56, parsePlotAppointments:203, resolveCheckpointDueTime:95` | — |
 | `core/payment-engine.js` (29L) | 转账与群聊红包引擎统一出口 | `advancePendingRedPackets:21, applyAiTransferActions:6, cancelOutgoingTransfer:6, claimIncomingRedPacket:21, clearRedPacketTimersForGroup:14, createIncomingGroupRedPacket:21, createIncomingTransfer:6, disposePaymentTimers:14` (+7) | — |
 | `core/redpacket-claim-task.js` (137L) | 群聊红包主队列领取任务调度（可唤醒等待、统一停止/清理、AI 支付标签… | `clearRedPacketTimersForGroup:30, disposePaymentTimers:25, enqueueRedPacketClaimTask:52, extractAiRedPacketTags:121, extractAiTransferTags:107, processRedPacketClaimTask:82, wakeAllRedPacketClaimTasks:18, wakeRedPacketClaimTask:13` | — |

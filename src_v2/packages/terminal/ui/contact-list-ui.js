@@ -15,6 +15,7 @@ import {
   fxResolveSignature, getRoverStatus, getDisplayName, fxWashEmojiTags,
 } from '../core/time-quote.js';
 import { isCharContactUnlocked } from '../core/contact-unlock.js';
+import { forceUnlockContact } from '../core/contact-ops.js';
 import { switchSubView, updateCurrentTimeBarUI } from './shell-layout.js';
 import { bindToggleSearchBar } from './kit/overlay.js';
 import { confirmDialog } from './kit/dialog.js';
@@ -347,10 +348,7 @@ export function bindContactAndAddCharEvents(disposables = null) {
           title: '提前解锁联系人', message: warnMsg, confirmText: '解锁', cancelText: '取消', disposables: store,
         });
         if (confirmed) {
-          const chatVars = apiGetVariables({ type: 'chat' }) || {};
-          const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
-          if (!forcedUnlocks.includes(charKey)) forcedUnlocks.push(charKey);
-          await apiInsertOrAssignVariables({ fx_forced_unlocks: forcedUnlocks }, { type: 'chat' });
+          await forceUnlockContact(charKey);
           uiState.chatReturnTarget = null;
           uiHooks.openChat(charKey);
         }

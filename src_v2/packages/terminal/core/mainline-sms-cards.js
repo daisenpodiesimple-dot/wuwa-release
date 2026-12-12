@@ -14,7 +14,7 @@ import { fxEmojiImgLoadHandler, fxEmojiImgErrorHandler, fxEmojiManualRetry } fro
 import { getCurrentGameTime, fxParseGameTime, getDisplayName, fxResolveAvatar } from './time-quote.js';
 import {
   extractFloorStatData, isPlayerIdentity,
-  resolveFeixunCharKey, resolveFeixunGroupKey, normalizeSolarisMsgTime,
+  resolveFeixunCharKey, resolveMainlineContactKey, resolveFeixunGroupKey, normalizeSolarisMsgTime,
 } from './mainline-parser.js';
 import {
   upgradeRawEconomyNodes, upgradeRawFxMsgNodes, renderCardGroup, invalidateRenderedSlot,
@@ -53,9 +53,10 @@ function resolveSlotModel(slotEl, statData, playerName, baseTimeStr) {
 
   const fromIsPlayer = isPlayerIdentity(raw.from, statData, playerName);
   const toIsPlayer = isPlayerIdentity(raw.to, statData, playerName);
-  const fromChar = fromIsPlayer ? null : resolveFeixunCharKey(raw.from, statData);
-  const toChar = toIsPlayer ? null : resolveFeixunCharKey(raw.to, statData);
-  const toGroup = !toIsPlayer && !toChar ? resolveFeixunGroupKey(raw.to) : null;
+  const knownToChar = toIsPlayer ? null : resolveFeixunCharKey(raw.to, statData);
+  const toGroup = !toIsPlayer && !knownToChar ? resolveFeixunGroupKey(raw.to) : null;
+  const fromChar = fromIsPlayer ? null : (toIsPlayer || toGroup ? resolveMainlineContactKey : resolveFeixunCharKey)(raw.from, statData);
+  const toChar = knownToChar || (toIsPlayer || toGroup ? null : (fromIsPlayer ? resolveMainlineContactKey : resolveFeixunCharKey)(raw.to, statData));
   const fullTime = normalizeSolarisMsgTime(raw.time, '', baseTimeStr);
 
   if (toIsPlayer && (fromChar || raw.from)) {

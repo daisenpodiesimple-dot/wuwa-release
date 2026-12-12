@@ -137,7 +137,10 @@ before(async () => {
     localStorage: storage, SillyTavern: { getContext: () => ({ name1: env.playerName }) }, toastr: { info() {}, success() {}, warning() {}, error() {} },
     getVariables: (o) => (o?.type === 'chat' ? env.chatVars : o?.type === 'global' ? env.globalVars : clone(env.mvuData)),
     insertOrAssignVariables: async (p, o) => { Object.assign(o?.type === 'global' ? env.globalVars : env.chatVars, clone(p)); },
-    updateVariablesWith: async (fn, o) => { const t = o?.type === 'global' ? env.globalVars : env.chatVars; fn(t); return true; },
+    updateVariablesWith: async (fn, o) => {
+      const key = o?.type === 'global' ? 'globalVars' : 'chatVars';
+      env[key] = fn(env[key]); return env[key];
+    },
     Mvu: { getMvuData: () => clone(env.mvuData), replaceMvuData: async (n) => { env.mvuData = clone(n); } },
   });
   ({ FEIXUN_DB } = await import('../packages/terminal/data/feixun-db.js'));

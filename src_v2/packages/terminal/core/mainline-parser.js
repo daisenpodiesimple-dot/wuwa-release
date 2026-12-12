@@ -7,6 +7,7 @@ import { FEIXUN_DB } from '../data/feixun-db.js';
 import { getPlayerName, apiGetVariables } from './host-env.js';
 import { getFeixunGroups } from './storage-config.js';
 import { getCurrentGameTime } from './time-quote.js';
+import { isRoverRoleToken, getRoverTokenGender, isIndependentRoverContact, resolveBuiltinRoverKeyFromMvu } from './mvu-role-resolver.js';
 import {
   formatMinutesToSolaris,
   normalizeSolarisMsgTime,
@@ -88,43 +89,36 @@ export function isPlayerIdentity(rawName, statData = null, playerName = '') {
   const lower = token.toLowerCase();
   if (lower === 'user' || lower === '{{user}}' || token === '玩家' || token === '我') return true;
   const pName = cleanActorToken(playerName || getPlayerName());
-  if (pName && token === pName) return true;
-  if (token === '漂泊者') {
+  if (isRoverRoleToken(token) && isIndependentRoverContact(token)) return Boolean(pName && token === pName);
+  if (isRoverRoleToken(token)) {
     const npcRover = statData?.['世界']?.['NPC漂泊者'];
     const isPlayerRover = statData?.['玩家']?.['是否是漂泊者'];
-    if (isPlayerRover !== false && !npcRover?.['是否存在']) return true;
+    if (isPlayerRover === false) return false;
+    const gender = getRoverTokenGender(token);
+    if (npcRover?.['是否存在']) {
+      return Boolean(gender && gender !== npcRover['性别'] && gender === statData?.['玩家']?.['性别']);
+    }
+    return !gender || gender === statData?.['玩家']?.['性别'] || token === pName;
   }
-  return false;
+  return Boolean(pName && token === pName);
 }
 
 export function resolveFeixunCharKey(rawName, statData = null) {
   const token = cleanActorToken(rawName);
-  if (!token) return null;
-  if (
-    token === '漂泊者' ||
-    token === '漂泊者（男）' ||
-    token === '漂泊者（女）' ||
-    token === '漂泊者(男)' ||
-    token === '漂泊者(女)'
-  ) {
-    const npcRover = statData?.['世界']?.['NPC漂泊者'];
-    if (npcRover?.['是否存在']) {
-      return npcRover['性别'] === '女' ? '漂泊者（女）' : '漂泊者（男）';
-    }
-    return null;
-  }
-  if (FEIXUN_DB.characters && FEIXUN_DB.characters[token]) return token;
+  if (!token || ['__proto__', 'constructor', 'prototype'].includes(token)) return null;
+  if (isRoverRoleToken(token) && !isIndependentRoverContact(token)) return resolveBuiltinRoverKeyFromMvu(token, statData?.['角色']?.[token], statData);
+  if (Object.hasOwn(FEIXUN_DB.characters || {}, token)) return token;
   for (const [k, v] of Object.entries(FEIXUN_DB.characters || {})) {
     if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
   }
   try {
     const cCustom = apiGetVariables({ type: 'chat' })?.fx_custom_chars;
-    if (cCustom && cCustom[token]) return token;
+    if (cCustom && Object.hasOwn(cCustom, token)) return token;
     for (const [k, v] of Object.entries(cCustom || {})) {
       if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
     }
     const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars;
-    if (gCustom && gCustom[token]) return token;
+    if (gCustom && Object.hasOwn(gCustom, token)) return token;
     for (const [k, v] of Object.entries(gCustom || {})) {
       if (v && typeof v.nickname === 'string' && v.nickname.trim() === token) return k;
     }
@@ -132,6 +126,16 @@ export function resolveFeixunCharKey(rawName, statData = null) {
     // ignore
   }
   return null;
+}
+
+/** 实际通讯中的新 NPC 使用原名建联系人；漂泊者身份冲突不得退化成新 NPC。 */
+export function resolveMainlineContactKey(rawName, statData = null) {
+  const token = cleanActorToken(rawName);
+  const known = resolveFeixunCharKey(token, statData);
+  if (known) return known;
+  if (!token || token.length > 120 || isRoverRoleToken(token) ||
+      ['__proto__', 'constructor', 'prototype'].includes(token) || token.startsWith('group_')) return null;
+  return token;
 }
 
 export function resolveFeixunGroupKey(rawGroup) {
@@ -202,9 +206,10 @@ export function parseMainlineProtocols(rawText, opts = {}) {
     const toIsPlayer = isPlayerIdentity(rawTo, statData, pName);
     if (fromIsPlayer && toIsPlayer) continue;
 
-    const fromChar = fromIsPlayer ? null : resolveFeixunCharKey(rawFrom, statData);
-    const toChar = toIsPlayer ? null : resolveFeixunCharKey(rawTo, statData);
-    const toGroup = !toIsPlayer && !toChar ? resolveFeixunGroupKey(rawTo) : null;
+    const knownToChar = toIsPlayer ? null : resolveFeixunCharKey(rawTo, statData);
+    const toGroup = !toIsPlayer && !knownToChar ? resolveFeixunGroupKey(rawTo) : null;
+    const fromChar = fromIsPlayer ? null : (toIsPlayer || toGroup ? resolveMainlineContactKey : resolveFeixunCharKey)(rawFrom, statData);
+    const toChar = knownToChar || (toIsPlayer || toGroup ? null : (fromIsPlayer ? resolveMainlineContactKey : resolveFeixunCharKey)(rawTo, statData));
     const gameTime = normalizeSolarisMsgTime(attrs.time || attrs.t || '', attrs.date || attrs.d || '', baseTime);
 
     let direction = 'third_party';

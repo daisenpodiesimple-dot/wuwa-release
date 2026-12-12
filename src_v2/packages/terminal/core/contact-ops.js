@@ -4,6 +4,7 @@
  */
 
 import { FEIXUN_DB } from '../data/feixun-db.js';
+import { captureMainlineChatScope, assertMainlineChatScope } from './mainline-chat-scope.js';
 import {
   notify,
   resolveApiFn,
@@ -82,13 +83,21 @@ export async function toggleBottomContact(charKey) {
 
 export async function forceUnlockContact(charKey) {
   if (!charKey) return false;
-  const chatVars = apiGetVariables({ type: 'chat' }) || {};
-  const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
-  if (!forcedUnlocks.includes(charKey)) {
-    forcedUnlocks.push(charKey);
-    await apiInsertOrAssignVariables({ fx_forced_unlocks: forcedUnlocks }, { type: 'chat' });
-  }
+  const scope = captureMainlineChatScope();
+  await withStoreLock(async () => {
+    assertMainlineChatScope(scope);
+    const chatVars = apiGetVariables({ type: 'chat' }) || {};
+    const forcedUnlocks = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
+    if (!forcedUnlocks.includes(charKey)) {
+      forcedUnlocks.push(charKey);
+      await apiInsertOrAssignVariables({ fx_forced_unlocks: forcedUnlocks }, { type: 'chat' });
+    }
+  });
+  assertMainlineChatScope(scope);
   notify('success', `已强制解锁：${getDisplayName(charKey)}`);
+  const { backfillMainlineMessages } = await import('./mainline-sync-store.js');
+  assertMainlineChatScope(scope);
+  await backfillMainlineMessages();
   return true;
 }
 

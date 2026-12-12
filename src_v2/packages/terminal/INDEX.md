@@ -45,13 +45,13 @@
 
 | 子域 | 索引文档 | 文件数 | 总行数 | 职责范围 |
 |---|---|---:|---:|---|
-| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 47 | 12318L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
+| `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 49 | 12541L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
 | `forum` | [./index/forum.md](./index/forum.md) | 18 | 4876L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
 | `moments` | [./index/moments.md](./index/moments.md) | 12 | 3610L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
 | `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5497L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2117L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
-| `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 22 | 4877L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
+| `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 23 | 4990L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2672L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
 | `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 50 | 12177L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
 | `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7140L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
@@ -88,6 +88,7 @@
 - `src_v2/tests/terminal-font-settings.test.mjs` (73L)
 - `src_v2/tests/terminal-fonts.test.mjs` (104L)
 - `src_v2/tests/terminal-konata-prompts.test.mjs` (160L)
+- `src_v2/tests/terminal-mainline-contact-repair.test.mjs` (337L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (397L)
 - `src_v2/tests/terminal-perf-motion.test.mjs` (559L)
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)
@@ -97,7 +98,7 @@
 - `src_v2/tests/terminal-radio-unification.test.mjs` (263L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
 - `src_v2/tests/terminal-regression.test.mjs` (325L)
-- `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (301L)
+- `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (304L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
 - `src_v2/tests/terminal-transfer-actions.test.mjs` (64L)
 - `src_v2/tests/terminal-ui-kit.test.mjs` (427L)

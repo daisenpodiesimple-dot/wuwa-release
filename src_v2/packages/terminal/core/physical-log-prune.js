@@ -285,6 +285,7 @@ function buildTargetMatcher(target, { charKey, playerName, playerAttr, displayNa
       [
         getDisplayName(target.senderName),
         target.senderName,
+        ...(target.legacySenderNames || []),
         !charKey.startsWith('group_') ? displayName : '',
         !charKey.startsWith('group_') ? charKey : '',
       ].forEach((s) => {
@@ -303,6 +304,7 @@ function buildTargetMatcher(target, { charKey, playerName, playerAttr, displayNa
       [
         rawQSender ? getDisplayName(rawQSender) : '',
         rawQSender,
+        ...(target.replyTo.legacySenderNames || []),
         isPlayerQuoteSender ? playerName : '',
         isPlayerQuoteSender ? playerAttr : '',
       ]
@@ -353,7 +355,9 @@ export function pruneDamagedFeixunLogText(rawMessage, opts) {
   }
   const { charKey, targetMsgs = [], playerName = '', displayName = '', groupName = '' } = opts || {};
   const matchingSections = parsed.sections.filter((sec) =>
-    doesSectionMatchCharKey(sec, charKey, displayName, groupName)
+    doesSectionMatchCharKey(sec, charKey, displayName, groupName) ||
+    (sec.type === 'private' && !charKey.startsWith('group_') &&
+      targetMsgs.some((m) => m.legacyContactNames?.includes(sec.name)))
   );
   if (matchingSections.length === 0) {
     return { changed: false, text: rawMessage, consumedIndices: new Set() };

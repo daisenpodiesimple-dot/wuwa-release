@@ -20,6 +20,8 @@ import { parsePlotAppointments } from './mainline-time.js';
 import { resolveFeixunGroupKey } from './mainline-parser.js';
 import { isCharContactUnlocked } from './contact-unlock.js';
 import { getMvuRoleEntry, isCustomCharStoryUnlock } from './mvu-role-resolver.js';
+import { readMvuSnapshot } from './services/mvu-bridge.js';
+import { captureMainlineChatScope, assertMainlineChatScope } from './mainline-chat-scope.js';
 
 export async function syncMainlineWorldbookToggle(enabled) {
   try {
@@ -37,49 +39,72 @@ export async function syncMainlineWorldbookToggle(enabled) {
   } catch { /* ignore */ }
 }
 
-export async function ensureMainlineCharsUnlocked(charKeys) {
-  const validKeys = Array.from(new Set((charKeys || []).filter((k) => k && FEIXUN_DB.characters[k])));
-  if (validKeys.length === 0) return false;
-  const mvuStat = apiGetVariables({ type: 'message', message_id: -1 })?.stat_data || {};
-  const roles = mvuStat['角色'] || {};
-  const plotW = getCurrentPlotWeight();
-  const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
-  const chatVars = apiGetVariables({ type: 'chat' }) || {};
-  const cCustom = chatVars.fx_custom_chars || {};
-  const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-  const forced = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
-  let changed = false;
+export async function ensureMainlineCharsUnlocked(charKeys, scope = captureMainlineChatScope()) {
+  return withStoreLock(async () => {
+    assertMainlineChatScope(scope);
+    const mvuStat = readMvuSnapshot().statData || {};
+    const initialChat = apiGetVariables({ type: 'chat' }) || {};
+    const custom = { ...(initialChat.fx_custom_chars || {}) };
+    const created = [];
+    for (const key of new Set(charKeys || [])) {
+      if (typeof key !== 'string' || !key.trim() || key.length > 120 ||
+          ['__proto__', 'constructor', 'prototype'].includes(key) || key.startsWith('group_')) continue;
+      if (!key || Object.hasOwn(FEIXUN_DB.characters, key)) continue;
+      const role = getMvuRoleEntry(mvuStat['角色'], key, mvuStat);
+      custom[key] = {
+        name: key, gender: ['女', '男'].includes(role?.['性别']) ? role['性别'] : '未知',
+        avatar: getDefaultAvatarBase64(), signature: '', plotWeight: 0, autoFromMvu: true,
+      };
+      created.push(key);
+    }
+    if (created.length) {
+      await apiInsertOrAssignVariables({ fx_custom_chars: custom }, { type: 'chat' });
+      assertMainlineChatScope(scope);
+      created.forEach((key) => { FEIXUN_DB.characters[key] = custom[key]; });
+    }
+    const validKeys = Array.from(new Set((charKeys || []).filter((k) => k && Object.hasOwn(FEIXUN_DB.characters, k))));
+    if (validKeys.length === 0) return false;
+    const roles = mvuStat['角色'] || {};
+    const plotW = getCurrentPlotWeight();
+    const isRoverPlayer = mvuStat['玩家']?.['是否是漂泊者'] !== false;
+    const chatVars = apiGetVariables({ type: 'chat' }) || {};
+    const cCustom = chatVars.fx_custom_chars || {};
+    const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
+    const forced = Array.isArray(chatVars.fx_forced_unlocks) ? chatVars.fx_forced_unlocks.slice() : [];
+    let changed = false;
 
-  for (const key of validKeys) {
-    const data = FEIXUN_DB.characters[key];
-    const contact = getMvuRoleEntry(roles, key, mvuStat)?.['联系方式'];
-    const isCustom = Boolean(cCustom[key] || gCustom[key]);
-    const customNeedsStory = isCustom && isCustomCharStoryUnlock(key, data);
-    const already =
-      contact === true ||
-      forced.includes(key) ||
-      (isCustom && !customNeedsStory) ||
-      (!isCustom && contact !== false && isRoverPlayer && data && plotW > (data.plotWeight || 0));
-    if (!already) {
-      forced.push(key);
-      changed = true;
+    for (const key of validKeys) {
+      const data = FEIXUN_DB.characters[key];
+      const contact = getMvuRoleEntry(roles, key, mvuStat)?.['联系方式'];
+      const isCustom = Boolean(cCustom[key] || gCustom[key]);
+      const customNeedsStory = isCustom && isCustomCharStoryUnlock(key, data);
+      const already =
+        contact === true ||
+        forced.includes(key) ||
+        (isCustom && !customNeedsStory) ||
+        (!isCustom && contact !== false && isRoverPlayer && data && plotW > (data.plotWeight || 0));
+      if (!already) {
+        forced.push(key);
+        changed = true;
+      }
     }
-  }
-  if (changed) {
-    await apiInsertOrAssignVariables({ fx_forced_unlocks: forced }, { type: 'chat' });
-    if (!uiState.currentChatChar) uiHooks.buildContactList();
-    const newest = validKeys[validKeys.length - 1];
-    if (newest) {
-      uiHooks.showBallNotify?.({
-        kind: 'contact',
-        title: '新增联系人',
-        body: `已添加「${getDisplayName(newest)}」到飞讯`,
-        targetType: 'chat',
-        targetKey: newest,
-      });
+    if (changed) {
+      await apiInsertOrAssignVariables({ fx_forced_unlocks: forced }, { type: 'chat' });
+      assertMainlineChatScope(scope);
+      if (!uiState.currentChatChar) uiHooks.buildContactList();
+      const newest = validKeys[validKeys.length - 1];
+      if (newest) {
+        uiHooks.showBallNotify?.({
+          kind: 'contact',
+          title: '新增联系人',
+          body: `已添加「${getDisplayName(newest)}」到飞讯`,
+          targetType: 'chat',
+          targetKey: newest,
+        });
+      }
     }
-  }
-  return changed;
+    return changed || created.length > 0;
+  });
 }
 
 export async function applyMainlineGroups(groupItems, gameTime) {

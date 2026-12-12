@@ -12,6 +12,8 @@ import {
 } from './host-env.js';
 import { uiState, uiHooks, withStoreLock } from './state.js';
 import { getFeixunLogs } from './storage-config.js';
+import { migrateAutoRoverContacts } from './rover-contact-migration.js';
+import { captureMainlineChatScope, assertMainlineChatScope } from './mainline-chat-scope.js';
 import { getStoryWeight, readMvuSnapshot } from './services/mvu-bridge.js';
 import {
   getMvuRoleEntry,
@@ -115,7 +117,11 @@ function findCustomKeyByNickname(charName, cCustom, gCustom) {
  * 2. 对内置角色、自定义角色与新入库 NPC 统一做「联系方式 === true」差量比对，新增好友时弹出悬浮球气泡提醒。
  */
 export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silent = false } = {}) {
+  const scope = captureMainlineChatScope();
+  await migrateAutoRoverContacts(statDataOverride || readMvuSnapshot().statData);
+  assertMainlineChatScope(scope);
   return withStoreLock(async () => {
+    assertMainlineChatScope(scope);
     try {
       const statData = statDataOverride || readMvuSnapshot().statData || null;
       const roles = statData?.['角色'];
@@ -131,14 +137,6 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
       const playerName = String(getPlayerName() || '').trim();
       const cCustom = { ...(chatVars.fx_custom_chars || {}) };
       const gCustom = apiGetVariables({ type: 'global' })?.fx_custom_chars || {};
-      let cleanedAutoRover = false;
-      if (cCustom['漂泊者']?.autoFromMvu === true && !gCustom['漂泊者']) {
-        delete cCustom['漂泊者'];
-        if (FEIXUN_DB.characters['漂泊者']?.autoFromMvu === true) {
-          delete FEIXUN_DB.characters['漂泊者'];
-        }
-        cleanedAutoRover = true;
-      }
 
       const mergedCustom = { ...gCustom, ...cCustom };
       const notifiedSet = new Set(hasBaseline ? chatVars.fx_notified_contacts : []);
@@ -227,14 +225,15 @@ export async function syncMvuOnSceneNpcContacts(statDataOverride = null, { silen
       }
 
       const patch = {};
-      if (addedNpcNames.length > 0 || cleanedAutoRover) patch.fx_custom_chars = cCustom;
+      if (addedNpcNames.length > 0) patch.fx_custom_chars = cCustom;
       if (!hasBaseline || newlyNotified.length > 0 || addedNpcNames.length > 0) {
         patch.fx_notified_contacts = Array.from(notifiedSet);
       }
       if (Object.keys(patch).length > 0) {
         await apiInsertOrAssignVariables(patch, { type: 'chat' });
+        assertMainlineChatScope(scope);
       }
-      if ((addedNpcNames.length > 0 || newlyNotified.length > 0 || cleanedAutoRover) && !uiState.currentChatChar) {
+      if ((addedNpcNames.length > 0 || newlyNotified.length > 0) && !uiState.currentChatChar) {
         uiHooks.buildContactList();
       }
       if (!silent && newlyNotified.length > 0 && typeof uiHooks.showBallNotify === 'function') {
