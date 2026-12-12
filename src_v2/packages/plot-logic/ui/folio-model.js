@@ -51,7 +51,6 @@ export function resolveFolioModel(focusTarget, activeInfo, companionList, roverV
       eyebrow: `v${verStr} · ${questType === 'side' ? displayTitle : cInfo.character} · ${kindLabel}${parts.length > 1 ? `（第 ${actIdx + 1}/${parts.length} 幕）` : ''}`,
       regionName: `${getRegionMeta(regionId).name} · v${verStr}`,
       place: partObj.place || cat.place || '',
-      date: partObj.date || cat.date || '',
       summary: partObj.summary || cat.summary || '',
       originNote: cInfo.completed
         ? '已完成此支线，相关回忆已解锁，可在后日谈中重新体验。'
@@ -82,7 +81,6 @@ export function resolveFolioModel(focusTarget, activeInfo, companionList, roverV
     eyebrow: `v${row?.version || ''} · 第 ${row?.p || 1} 幕`,
     regionName: regMeta.name,
     place: row?.place || '',
-    date: row?.date || '',
     summary: row?.summary || stripSceneColon(row?.scenes?.[0]) || row?.title || '',
     originNote: '',
     cast: row?.cast || [],

@@ -149,12 +149,11 @@ export function renderFolioView({
 
   const meta = el(doc, 'div', 'folio-meta');
   if (model.place) meta.append(el(doc, 'span', '', model.place));
-  if (model.date) meta.append(el(doc, 'span', '', model.date));
   if (model.openings.length > 0) {
     const opDet = el(doc, 'details');
     opDet.append(el(doc, 'summary', '', '关联开场剧情'));
     for (const op of model.openings) {
-      opDet.append(el(doc, 'p', '', `${op.名称} · ${op.时间}${op.后日谈 ? ' · 后日谈' : ''}`));
+      opDet.append(el(doc, 'p', '', `${op.名称}${op.后日谈 ? ' · 后日谈' : ''}`));
     }
     meta.append(opDet);
   }
@@ -177,7 +176,8 @@ export function renderFolioView({
     el(doc, 'h2', '', presentPeople !== null ? '在场人物' : '本篇登场人物'),
     peopleList.length > 0 ? buildCastList(doc, peopleList, roverVariant, isMinimal) : el(doc, 'p', 'record-empty', '当前暂无在场人物。')
   );
-  left.append(hero, meta, lead, whoSec);
+  if (meta.children.length > 0) left.append(hero, meta, lead, whoSec);
+  else left.append(hero, lead, whoSec);
 
   const plot = statData?.剧情 || {};
   const prog = plot.主线进度 || {};

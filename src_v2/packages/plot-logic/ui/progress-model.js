@@ -77,7 +77,6 @@ export function resolveCompanionActs(cInfo) {
       keyword: s.keyword || c.keyword || '',
       entryName: s.entryName || c.entryName || '',
       place: s.place || c.place || '',
-      date: s.date || c.date || '',
       summary: s.summary || c.summary || '',
       cast,
       art: s.art || c.art || '',

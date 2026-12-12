@@ -69,7 +69,6 @@ export function buildMainlineRows(storyMap, roverVariant) {
         kindLabel,
         place: catalog?.place || '',
         summary: catalog?.summary || '',
-        date: catalog?.date || '',
         cast: Array.isArray(catalog?.cast) ? catalog.cast : [],
         openings: Array.isArray(catalog?.openings) ? catalog.openings : [],
         scenes: Array.isArray(catalog?.scenes) ? catalog.scenes : [],

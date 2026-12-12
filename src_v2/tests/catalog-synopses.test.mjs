@@ -131,6 +131,11 @@ test('全部 id 唯一、全部 cast 有效映射至角色头像表、全部 ver
     assert.ok(getVersionTitle(ver).length > 0, `getVersionTitle(${ver}) 返回为空`);
     assert.equal(getRegionForVersion(ver).isFallback, undefined, `版本 ${ver} 未映射到四大正式地域`);
 
+    assert.equal(entry.date, undefined, `STORY_CATALOG[${id}] 不应包含静态 date 字段`);
+    assert.equal(entry.dateBasis, undefined, `STORY_CATALOG[${id}] 不应包含静态 dateBasis 字段`);
+    for (const op of entry.openings || []) {
+      assert.equal(op.时间, undefined, `STORY_CATALOG[${id}] openings 不应包含静态 时间 字段`);
+    }
     assert.ok(Array.isArray(entry.cast) && entry.cast.length > 0, `STORY_CATALOG[${id}] cast 不应为空`);
     for (const actor of entry.cast) {
       const hasAvatar = Boolean(getActorAvatarPath(actor, 'm')) || Object.hasOwn(ACTOR_AVATAR_PATHS, actor);
@@ -142,6 +147,12 @@ test('全部 id 唯一、全部 cast 有效映射至角色头像表、全部 ver
     assert.equal(comp.character, char, `COMPANION_CATALOG[${char}].character 与键名不一致`);
     assert.ok(Object.hasOwn(VERSION_TITLES, comp.sourceVer), `伴星 ${char} sourceVer(${comp.sourceVer}) 缺少 VERSION_TITLES`);
     assert.ok(Object.hasOwn(VERSION_TITLES, comp.unlockAtVer), `伴星 ${char} unlockAtVer(${comp.unlockAtVer}) 缺少 VERSION_TITLES`);
+    assert.equal(comp.date, undefined, `COMPANION_CATALOG[${char}] 不应包含静态 date 字段`);
+    assert.equal(comp.dateBasis, undefined, `COMPANION_CATALOG[${char}] 不应包含静态 dateBasis 字段`);
+    for (const part of comp.parts || []) {
+      assert.equal(part.date, undefined, `COMPANION_CATALOG[${char}] 分幕不应包含静态 date 字段`);
+      assert.equal(part.dateBasis, undefined, `COMPANION_CATALOG[${char}] 分幕不应包含静态 dateBasis 字段`);
+    }
     assert.ok(Array.isArray(comp.cast) && comp.cast.length > 0, `COMPANION_CATALOG[${char}] cast 不应为空`);
     for (const actor of comp.cast) {
       const hasAvatar = Boolean(getActorAvatarPath(actor, 'm')) || Object.hasOwn(ACTOR_AVATAR_PATHS, actor);
