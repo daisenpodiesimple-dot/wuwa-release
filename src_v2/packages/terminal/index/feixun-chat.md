@@ -47,7 +47,7 @@
 | `ui/chat-view-render.js` (384L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:289, bindChatAreaClicks:321` (+13) | sh:dom·act:delete-msg:107(+3) |
 | `ui/chat-view-ui.js` (416L) | 飞讯聊天会话视图：消息… | `appendChatMessage:161, bindChatViewEvents:261` (+9) | — |
 | `ui/composer-draft.js` (350L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:273, insertBlockTokenAtCaret:215` (+4) | sh:feixun-log-format |
-| `ui/composer-tokens.js` (339L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:224, getComposerTokenBindingCount:58` (+10) | sh:dom |
+| `ui/composer-tokens.js` (344L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:224, getComposerTokenBindingCount:58` (+10) | sh:dom |
 | `ui/contact-list-ui.js` (370L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:192, bindContactAndAddCharEvents:307` (+3) | sh:dom |
 | `ui/emoji-mgr-ui.js` (237L) | 飞讯表情包面板「+」手… | `bindEmojiImgEvents:26, buildEmojiSearchResults:33` (+2) | sh:dom |
 | `ui/emoji-panel-render.js` (235L) | 飞讯表情包面板纯模板、… | `EMOJI_LOCK_SVG:18, bindEmojiGridHoverAndClicks:192` (+7) | sh:dom |

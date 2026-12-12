@@ -10,7 +10,7 @@ import { uiState } from '../core/state.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { makeUniqueMomentId, getMomentsConfig, getMomentsStore, addPlayerMomentPost } from '../core/moments-store.js';
-import { getUnlockedMomentFriends, resolveMomentActorName } from '../core/moments-planner.js';
+import { getUnlockedMomentFriends, resolveMomentActorName, resolveMomentPostAudience } from '../core/moments-planner.js';
 import { compressLocalImageFile, saveMomentMediaBlob, saveMomentsCoverFile, clearMomentsCover } from '../core/moments-media.js';
 import { requestMomentReactions } from '../core/moments-engine.js';
 import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
@@ -345,7 +345,7 @@ export function bindMomentsComposeAndOverlays({
       });
       clearAndCloseComposeDrawer(p$);
       syncMomentsToWorldbookIfNeeded().catch(() => {}); uiState.momentsStatusText = '动态已发布'; renderMomentsView();
-      if (getMomentsConfig().auto_react_player && post.audience.length > 0) {
+      if (getMomentsConfig().auto_react_player && resolveMomentPostAudience(post).length > 0) {
         setCardReactBusyInPlace(post.id, true);
         await requestMomentReactions(post.id, { force: true });
       }

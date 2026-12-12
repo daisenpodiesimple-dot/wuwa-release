@@ -216,6 +216,7 @@ export async function processMomentsTask(task) {
     const participants = selectMomentsParticipants(plan.audience, {
       maxCount: cfg.max_participants,
       targetPost: plan.targetPost,
+      mentionedFriends: plan.mentionedFriends,
       recentPosts: plan.posts,
       genderFilter: mode === 'react' ? 'all' : cfg.gender_filter,
       postsPerRefresh,

@@ -32,6 +32,10 @@ import {
   openRefreshRegionSheet, updateComposeAudienceUI, applyMomentsSearchFilter, bindMomentsComposeAndOverlays,
 } from './moments-compose-ui.js';
 import { mountMomentsTemplate, handleMomentsStreamClick, computeMomentsBaseSig, refreshSyncChipsInPlace } from './moments-tab-helpers.js';
+import {
+  bindMomentsReplyInput, bindMomentsMentionOverlay, closeMomentsMentionPopup,
+  handleMomentsMentionKeydown, toggleMomentsMentionFromButton,
+} from './moments-mention-ui.js';
 
 export { updateDiscoverBadge, openMomentsDigestModal };
 
@@ -51,8 +55,8 @@ let lastMomQuery = '';
 let lastMomHasSearch = false;
 
 const resetMomentsRenderCache = () => { lastMomBaseSig = ''; lastMomLimit = 0; lastMomQuery = ''; lastMomHasSearch = false; };
-const disposeReplyDrawer = () => { replyDrawerStore?.dispose?.(); replyDrawerStore = null; };
-const disposeStreamInputs = () => { streamInputsStore?.dispose?.(); streamInputsStore = null; };
+const disposeReplyDrawer = () => { closeMomentsMentionPopup(); replyDrawerStore?.dispose?.(); replyDrawerStore = null; };
+const disposeStreamInputs = () => { closeMomentsMentionPopup(); streamInputsStore?.dispose?.(); streamInputsStore = null; };
 
 function ensureMomentsScrollbar() {
   if (!syncMomentsScrollbar && momentsMountStore) {
@@ -128,7 +132,7 @@ function setCardReplyDrawerState(postId, open, targetAuthor = '', commentId = ''
   const $wrap = $card.find(`.fx-mom-reply-wrap[data-reply-wrap="${postId}"]`);
   const $inner = $wrap.find('.fx-mom-reply-inner').html(buildReplyDrawerInnerHtml(postId, targetAuthor));
   replyDrawerStore = new DisposableStore();
-  bindEmojiTokenInput($inner.find('.fx-mom-reply-input')[0], null, replyDrawerStore);
+  bindMomentsReplyInput($inner.find('.fx-mom-reply-input')[0], replyDrawerStore);
   $card.find('[data-mom-action="comment"]').addClass('is-active');
   if (commentId) $card.find(`.fx-mom-comment-row[data-mom-comment-id="${commentId}"]`).addClass('is-replying');
   void $wrap[0]?.offsetHeight;
@@ -196,7 +200,7 @@ export function renderMomentsView() {
     disposeStreamInputs();
     streamInputsStore = new DisposableStore();
     $stream.html(buildMomentsStreamHtml(plan, { ...replyState, hasSearch }));
-    $stream.find('.fx-mom-reply-input').each(function () { bindEmojiTokenInput(this, null, streamInputsStore); });
+    $stream.find('.fx-mom-reply-input').each(function () { bindMomentsReplyInput(this, streamInputsStore); });
     hydrateMomentPhotos($stream);
     applyMomentsSearchFilter();
     lastMomBaseSig = baseSig; lastMomLimit = limit; lastMomQuery = q; lastMomHasSearch = hasSearch;
@@ -225,7 +229,7 @@ function appendMomentsPage() {
   const newCards = Array.from(streamEl.children).slice(prevChildCount).filter((el) => el.classList?.contains('fx-mom-card'));
   if (newCards.length) {
     if (!streamInputsStore) streamInputsStore = new DisposableStore();
-    newCards.forEach((card) => card.querySelectorAll('.fx-mom-reply-input').forEach((inp) => bindEmojiTokenInput(inp, null, streamInputsStore)));
+    newCards.forEach((card) => card.querySelectorAll('.fx-mom-reply-input').forEach((inp) => bindMomentsReplyInput(inp, streamInputsStore)));
     hydrateMomentPhotos(p$(newCards));
   }
   lastMomLimit = nextLimit;
@@ -314,6 +318,7 @@ export function mountAndBindMomentsUI(disposables = null) {
 
   mountMomentsTemplate(p$, doc);
   bindEmojiTokenInput(doc.getElementById('fx-mom-compose-text'), null, store);
+  bindMomentsMentionOverlay(store);
 
   const onIdClick = (id, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, 'click', fn); };
   onIdClick('fx-discover-open-moments', () => { openMomentsSubView().catch(() => {}); });
@@ -357,16 +362,20 @@ export function mountAndBindMomentsUI(disposables = null) {
     store.listen(streamEl, 'click', (ev) => handleMomentsStreamClick(ev, {
       p$, scrollEl, store, state: replyState, setCardReplyDrawerState, setCardReactBusyInPlace,
       refreshSyncChipsInPlace: () => refreshSyncChipsInPlace(p$), openSharedEmojiPicker, submitInlineReply,
+      toggleMomentsMentionFromButton, closeMomentsMentionPopup,
       renderMomentsView, appendMomentsPage, removeMomentCardInPlace, syncMomentsSig, showMomentsToast,
     }));
     store.listen(streamEl, 'keydown', (ev) => {
       const inp = asElement(ev.target)?.closest?.('.fx-mom-reply-input');
       if (!inp) return;
+      if (handleMomentsMentionKeydown(ev, inp)) return;
       if (ev.key === 'Enter' && !ev.shiftKey) {
         ev.preventDefault();
         const pid = inp.closest('.fx-mom-reply-box')?.getAttribute('data-post-id');
         if (pid) submitInlineReply(pid);
       } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
         setCardReplyDrawerState('', false);
       }
     });
