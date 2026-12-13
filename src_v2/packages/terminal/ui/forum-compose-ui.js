@@ -26,31 +26,6 @@ let pendingPhotoPreviewUrl = '';
 let composeStore = null;
 let refreshSliderHandle = null;
 
-const storeTimers = new WeakMap();
-
-/** 登记受 DisposableStore 托管的延时回调，并在触发后自清理集合引用 */
-function trackTimer(store, fn, ms) {
-  let timers = typeof store?.add === 'function' ? storeTimers.get(store) : null;
-  if (typeof store?.add === 'function' && !timers) {
-    timers = new Set();
-    storeTimers.set(store, timers);
-    let disposed = false;
-    store.add(() => {
-      disposed = true;
-      for (const id of timers) clearTimeout(id);
-      timers.clear();
-      storeTimers.delete(store);
-    });
-    if (disposed) return null;
-  }
-  const tid = setTimeout(() => {
-    timers?.delete(tid);
-    fn();
-  }, ms);
-  timers?.add(tid);
-  return tid;
-}
-
 export function openForumEmojiPicker(targetEl, triggerEl) {
   fxOpenScopedEmojiPicker({
     triggerEl,
@@ -147,8 +122,9 @@ export function openComposeSheet(activeForum = 'all') {
   if (activeForum !== 'all' && unlockedIds.includes(activeForum)) composeForum = activeForum;
   else if (!unlockedIds.includes(composeForum)) composeForum = unlockedIds[0];
   renderForumSheetOptions();
-  openSheet('#fx-frm-compose-sheet', { disposables: composeStore, onClose: () => fxCloseEmojiPanel(false) });
-  trackTimer(composeStore, () => { try { p$('#fx-frm-compose-title')[0]?.focus?.(); } catch { /* ignore */ } }, 200);
+  openSheet('#fx-frm-compose-sheet', {
+    disposables: composeStore, initialFocus: '#fx-frm-compose-title', onClose: () => fxCloseEmojiPanel(false),
+  });
 }
 
 async function submitComposePost({ onPostCreated }) {
@@ -304,7 +280,7 @@ export async function handleForumSheetAction(act, el, e, { activeForum, onPostCr
       clearPendingForumPhoto();
       $panel.css('display', 'flex');
       p$('#fx-frm-pick-scene').addClass('is-active');
-      trackTimer(composeStore, () => { try { p$('#fx-frm-scene-input')[0]?.focus?.(); } catch { /* ignore */ } }, 30);
+      p$('#fx-frm-scene-input')[0]?.focus?.();
     }
     return true;
   }

@@ -35,7 +35,7 @@
 | `ui/ball-notify-bubble.js` (274L) | 终端悬浮球侧边气泡通知… | `dismissBallNotify:101, dismissRedPacketToast:271` (+4) | sh:dom |
 | `ui/drag-tabs-helper.js` (57L) | 终端通用交互辅助：横向… | `applyMemberSearchFilter:16, bindHorizontalDragScroll:8` (+4) | — |
 | `ui/kit/avatar-media.js` (205L) | 终端公共头像渲染与兜底… | `DEFAULT_AVATAR_PALETTE:9, bindAvatarFallback:76` (+7) | sh:github-assets(+1) |
-| `ui/kit/dialog.js` (272L) | 终端统一主题浮层原语：… | `CLOSE_X_SVG:10, closeModal:98` (+6) | sh:dom·act:cancel:177(+8) |
+| `ui/kit/dialog.js` (300L) | 终端统一主题浮层原语：… | `CLOSE_X_SVG:10, closeModal:126` (+6) | sh:dom·act:cancel:205(+8) |
 | `ui/kit/emoji-anchor.js` (206L) | 表情面板自适应锚点定位… | `positionAnchoredEmojiPanel:42, startEmojiAnchorTracker:98` (+1) | sh:dom |
 | `ui/kit/emoji-preview.js` (296L) | 全局跨视图表情包悬浮 … | `bindGlobalEmojiPreview:86` | sh:dom |
 | `ui/kit/gestures.js` (257L) | 终端统一触控/鼠标手势… | `DEFAULT_NO_SWIPE_SELECTOR:9, bindHorizontalDragScroll:179` (+2) | sh:dom |

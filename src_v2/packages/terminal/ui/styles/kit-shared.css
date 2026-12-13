@@ -82,6 +82,12 @@
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity var(--fx-dur-base, 0.28s) ease, visibility 0s linear var(--fx-dur-mid, 0.32s);
 }
+/* 卡片退到屏幕外时，裁掉位移产生的溢出，保留抽屉正文与列表各自的滚动。 */
+#fx-view-forum > .fx-sheet-mask,
+#fx-view-moments > .fx-sheet-mask {
+  overflow: hidden;
+  overflow: clip;
+}
 .fx-sheet-mask.is-nested { z-index: var(--fx-z-sheet-nested, 106); }
 .fx-sheet-mask.is-open {
   opacity: 1; visibility: visible; pointer-events: auto;

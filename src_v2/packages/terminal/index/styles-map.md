@@ -13,7 +13,7 @@
 - **`ui/styles/contact-profile.css` (280L, 15.0 KB)**：区块 `飞讯「角色资料」极简社…:1, 角色资料名片卡（兼容独…:3`；类 `.fx-prof-*, .fx-ctag-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
 - **`ui/styles/forum.css` (251L, 13.9 KB)**：区块 `发现页「索拉论坛」沉浸…:1, 发现页入口样式已上提至…:68`；@kf `fxFrmCardIn:121, fxFrmPulse:122`；类 `.fx-frm-*, .fx-emoji-*`
-- **`ui/styles/kit-shared.css` (354L, 24.8 KB)** **[DENSE: 24.8 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
+- **`ui/styles/kit-shared.css` (360L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (197L, 13.3 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:110`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
 - **`ui/styles/modals-settings.css` (322L, 26.3 KB)** **[DENSE: 26.3 KB]**：区块 `抽离自 panel.h…:228, 刷新确认抽屉复用单次生…:274`；类 `.fx-set-*, .fx-modal-*`

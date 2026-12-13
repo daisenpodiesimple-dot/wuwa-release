@@ -47,14 +47,14 @@
 |---|---|---:|---:|---|
 | `feixun-chat` | [./index/feixun-chat.md](./index/feixun-chat.md) | 51 | 13257L | 私聊/群聊消息收发、联系人解锁、表情包、主动消息、外观与角色标签 |
 | `radio` | [./index/radio.md](./index/radio.md) | 27 | 8564L | 电台曲库、音频播放引擎、自动 BGM、歌词同步、灵动岛与播放页 |
-| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4909L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
+| `forum` | [./index/forum.md](./index/forum.md) | 18 | 4885L | 论坛帖子引擎、列表/详情/发帖/猜测弹窗与论坛设置 |
 | `moments` | [./index/moments.md](./index/moments.md) | 14 | 4476L | 朋友圈动态生成、媒体附件、评论互动与设置页 |
 | `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5552L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2117L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 23 | 5012L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
 | `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 13 | 2766L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 52 | 12912L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7221L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 52 | 12940L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7227L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (308L, 22.4 KB) `[DATA]`
@@ -62,7 +62,7 @@
 - `data/feixun-db.js` (161L, 14.1 KB) `[DATA]`
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
 - `ui/styles/forum-detail.css` (363L, 28.4 KB) `[DENSE]`
-- `ui/styles/kit-shared.css` (354L, 24.8 KB) `[DENSE]`
+- `ui/styles/kit-shared.css` (360L, 25.0 KB) `[DENSE]`
 - `ui/styles/modals-settings.css` (322L, 26.3 KB) `[DENSE]`
 - `ui/styles/moments.css` (295L, 21.2 KB) `[DENSE]`
 - `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
@@ -96,7 +96,7 @@
 - `src_v2/tests/terminal-perf-runtime.test.mjs` (752L)
 - `src_v2/tests/terminal-prompt-shield.test.mjs` (431L)
 - `src_v2/tests/terminal-r3-seams.test.mjs` (181L)
-- `src_v2/tests/terminal-r3-social.test.mjs` (249L)
+- `src_v2/tests/terminal-r3-social.test.mjs` (295L)
 - `src_v2/tests/terminal-radio-unification.test.mjs` (268L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
 - `src_v2/tests/terminal-regression.test.mjs` (648L)
