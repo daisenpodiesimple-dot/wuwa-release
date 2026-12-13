@@ -18,7 +18,7 @@
 | `ui/moments-render.js` (391L) | 好友动态流与局部增量 HTML 渲染（复用 list-widgets、… | `buildDigestModalContent:351, buildInteractBoxHtml:172, buildMainlineSyncChipHtml:264, buildMomentsSliceHtml:316, buildMomentsStreamHtml:338, buildNotifModalHtml:376, buildPlayerPhotoHtml:93, buildReplyDrawerInnerHtml:196` (+5) | shared:utils/dom |
 | `ui/moments-settings-ui.js` (163L) | 好友动态二级设置页（基于 settings-form 与 dialog… | `bindMomentsSettingsEvents:101, fillMomentsSettingsUI:84, openMomentsSettingsView:94` | shared:utils/dom |
 | `ui/moments-tab-helpers.js` (285L) | 好友动态模板挂载、地区抽屉 HTML、摘要/互动弹窗与动态流点击事件分发 | `buildComposePlaceSheetHtml:98, buildRefreshRegionSheetHtml:89, computeMomentsBaseSig:44, handleMomentsStreamClick:150, mountMomentsTemplate:53, openMomentsDigestDialog:111, openMomentsNotifDialog:121, refreshSyncChipsInPlace:28` | shared:utils/dom |
-| `ui/moments-tab-ui.js` (400L) | 「发现」入口挂载与「好友动态」沉浸式视图主控制器（UI Kit 浮层/… | `mountAndBindMomentsUI:317, openMomentsDigestModal:41, openMomentsSubView:257, renderDiscoverTab:43, renderMomentsView:153, updateDiscoverBadge:41` | shared:utils/dom |
+| `ui/moments-tab-ui.js` (405L) | 「发现」入口挂载与「好友动态」沉浸式视图主控制器（UI Kit 浮层/… | `mountAndBindMomentsUI:322, openMomentsDigestModal:41, openMomentsSubView:262, renderDiscoverTab:43, renderMomentsView:153, updateDiscoverBadge:41` | shared:utils/dom |
 ## HTML 模板 (1)
 - **`ui/templates/moments-view.html` (338L)**：#id 共 95 个（`#fx-mom*`×74, `#fx-moments*`×5, `#fx-tpl*`×4, `#fx-discover*`×3, `#fx-view*`×2, `#val-momposts*`×1）；区块 `#fx-tpl-discover-menu:2-25`, `#fx-tpl-moments-hdr-btns:27-41`, `#fx-moments-search-btn:28-33`, `#fx-moments-plus-btn:34-40`, `#fx-tpl-moments-popover:43-67`, `#fx-moments-popover:44-66`, `#fx-mom-pop-sort:45-49`, `#fx-mom-pop-digest:50-53`
 <!-- AUTO-GEN:END -->

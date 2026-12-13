@@ -195,6 +195,11 @@ export function renderMomentsView() {
   const canSkipAll = Boolean(streamEl?.children?.length && baseSig === lastMomBaseSig && hasSearch === lastMomHasSearch && (hasSearch || limit === lastMomLimit));
 
   if (canSkipAll) {
+    // 原地切换过的等待按钮也需同步，停止时动态内容可能完全未变。
+    $stream.find('[data-mom-action="react"]').each(function () {
+      const postId = p$(this).attr('data-post-id');
+      setCardReactBusyInPlace(postId, isTaskInFlight('moments', (t) => !t._finished && t.payload?.targetPostId === postId));
+    });
     if (q !== lastMomQuery) { lastMomQuery = q; applyMomentsSearchFilter(); }
   } else {
     disposeReplyDrawer();

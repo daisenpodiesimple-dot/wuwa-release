@@ -63,11 +63,12 @@ function createMiniEnv() {
   doc.querySelector = (s) => doc.documentElement.querySelector(s); doc.querySelectorAll = (s) => doc.documentElement.querySelectorAll(s); doc.getElementById = (id) => doc.documentElement.querySelector(`#${id}`);
   const panel = new El('div', { id: 'fx-main-panel' }, doc.body);
   const p$ = (arg) => {
-    const arr = !arg ? [] : typeof arg === 'string' ? doc.querySelectorAll(arg) : arg.nodeType ? [arg] : arg[0] ? [arg[0]] : [];
+    const arr = !arg ? [] : typeof arg === 'string' ? doc.querySelectorAll(arg) : arg.nodeType ? [arg] : Array.isArray(arg) ? arg : arg[0] ? [arg[0]] : [];
     const o = Object.assign([...new Set(arr.filter(Boolean))], {
       hasClass: (c) => o.some((e) => e.classList.contains(c)), addClass: (c) => (o.forEach((e) => String(c).split(/\s+/).forEach((k) => k && e.classList.add(k))), o),
       removeClass: (c) => (o.forEach((e) => String(c).split(/\s+/).forEach((k) => k && e.classList.remove(k))), o), toggleClass: (c, f) => (o.forEach((e) => e.classList.toggle(c, f)), o),
-      attr: (k, v) => (v === undefined ? o[0]?.getAttribute(k) : (o.forEach((e) => e.setAttribute(k, v)), o)), prop: (k) => Boolean(o[0]?.[k]),
+      attr: (k, v) => (v === undefined ? o[0]?.getAttribute(k) : (o.forEach((e) => e.setAttribute(k, v)), o)), prop: (k, v) => (v === undefined ? Boolean(o[0]?.[k]) : (o.forEach((e) => { e[k] = v; }), o)),
+      find: (sel) => p$(o.flatMap((e) => e.querySelectorAll(sel))), each: (fn) => (o.forEach((e, i) => fn.call(e, i, e)), o),
       text: (v) => (v === undefined ? (o[0]?.textContent ?? '') : (o.forEach((e) => { e.textContent = String(v); }), o)), html: (v) => (v === undefined ? (o[0]?.innerHTML ?? '') : (o.forEach((e) => { e.innerHTML = String(v); }), o)),
       val: (v) => (v === undefined ? (o[0]?.value ?? '') : (o.forEach((e) => { e.value = String(v); }), o)), css: () => o, empty: () => (o.forEach((e) => { e.textContent = ''; e.children = []; }), o),
       show: () => (o.forEach((e) => { e.style.display = ''; }), o), hide: () => (o.forEach((e) => { e.style.display = 'none'; }), o), toggle: (f) => (f === undefined ? o : (f ? o.show() : o.hide())),
@@ -188,4 +189,60 @@ test('compose sheets & P1-4: 关闭清理走 onClose 且清空输入派发原生
     assert.equal(/\.trigger\(\s*['"](?:input|change)['"]\s*\)/.test(src), false, `${name} 仍有残留 trigger`);
     assert.equal(src.includes('fx:closed'), false, `${name} 仍有残留 fx:closed`);
   }
+});
+
+
+test('好友动态停止回应后，即使内容缓存命中也恢复按钮；论坛停止后恢复回复按钮', async () => {
+  const { mk, mkIds } = createMiniEnv();
+  const { renderMomentsView } = await import('../packages/terminal/ui/moments-tab-ui.js');
+  const { renderForumDetail } = await import('../packages/terminal/ui/forum-detail-ui.js');
+  const { sharedQueue, uiState, uiHooks } = await import('../packages/terminal/core/state.js');
+  const { stopAllQueueTasks, stopTasksByType } = await import('../packages/terminal/core/generation-stop.js');
+  const { clearTaskRuntimeState } = await import('../packages/terminal/core/services/task-runner.js');
+  const { addPlayerMomentPost } = await import('../packages/terminal/core/moments-store.js');
+  const { addPlayerForumPost } = await import('../packages/terminal/core/forum-mutations.js');
+  clearTaskRuntimeState();
+  globalThis.stopGenerationById = async () => true;
+  mkIds('fx-view-moments', 'fx-mom-scroll', 'fx-frm-detail-scroll');
+  const stream = mk('div', { id: 'fx-mom-stream' });
+  const post = await addPlayerMomentPost({ text: '测试动态' });
+  const postId = post.id;
+  const card = mk('div', { class: 'fx-mom-card', 'data-post-id': postId }, stream);
+  const btn = mk('button', { 'data-mom-action': 'react', 'data-post-id': postId }, card);
+  const label = mk('span', {}, btn); const icon = mk('i', {}, btn);
+  const draft = mk('input', { class: 'fx-mom-reply-input' }, card); draft.value = '评论草稿';
+  uiState.activeRootTab = 'discover'; uiState.activeDiscoverSubView = 'moments'; uiState.activeOverlayView = null;
+  uiHooks.isPanelVisible = () => true;
+  uiHooks.renderMomentsView = renderMomentsView;
+  uiHooks.updateGlobalBannerUI = () => {};
+  uiHooks.updateDiscoverBadge = () => {};
+  renderMomentsView(); // 建立空闲状态的渲染缓存。
+  const htmlBefore = stream.innerHTML;
+  for (const stop of [() => stopAllQueueTasks({ silent: true }), () => stopTasksByType('moments')]) {
+    btn.classList.add('is-busy'); btn.disabled = true; label.textContent = '等待回应...';
+    const task = { type: 'moments', taskId: 'stop-mom', payload: { mode: 'react', targetPostId: postId } };
+    sharedQueue.generationQueue = [task]; sharedQueue.isQueueRunning = true; sharedQueue.activeTaskId = task.taskId;
+    await stop();
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.classList.contains('is-busy'), false);
+    assert.equal(label.textContent, '等回应');
+    assert.equal(icon.getAttribute('class'), 'fa-regular fa-comment-dots');
+    assert.equal(stream.innerHTML, htmlBefore, '无需重建动态卡片');
+    assert.equal(draft.value, '评论草稿');
+    clearTaskRuntimeState();
+  }
+  const forumPost = await addPlayerForumPost({ forum: 'huanglong', title: '测试', text: '测试正文' });
+  openPostDetail(forumPost.id);
+  uiState.activeDiscoverSubView = 'forum';
+  uiHooks.renderForumView = () => renderForumDetail(false);
+  const task = { type: 'forum', taskId: 'stop-forum', payload: { mode: 'post_replies', targetPostId: forumPost.id } };
+  sharedQueue.generationQueue = [task]; sharedQueue.isQueueRunning = true; sharedQueue.activeTaskId = task.taskId;
+  renderForumDetail(false);
+  assert.match(document.getElementById('fx-frm-detail-scroll').innerHTML, /等待回复/);
+  await stopAllQueueTasks({ silent: true });
+  const detailHtml = document.getElementById('fx-frm-detail-scroll').innerHTML;
+  assert.doesNotMatch(detailHtml, /等待回复/);
+  assert.match(detailHtml, /看看新回复/);
+  clearTaskRuntimeState();
+  delete globalThis.stopGenerationById;
 });
