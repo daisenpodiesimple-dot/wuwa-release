@@ -7,8 +7,8 @@
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
 - **`ui/styles/chat-appearance.css` (350L, 15.9 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:42`；类 `.fx-msg-*, .fx-has-*`
-- **`ui/styles/chat-composer.css` (376L, 11.3 KB)**：区块 `方案 A 底部输入栏、…:1, 底部输入区重构：左 +…:3`；类 `.fx-tok-*, .fx-input-*`
-- **`ui/styles/chat-media-cards.css` (214L, 8.2 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
+- **`ui/styles/chat-composer.css` (376L, 10.9 KB)**：区块 `方案 A 底部输入栏、…:1, 底部输入区重构：左 +…:3`；类 `.fx-tok-*, .fx-input-*`
+- **`ui/styles/chat-media-cards.css` (214L, 8.0 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
 - **`ui/styles/contact-list.css` (208L, 6.7 KB)**：区块 `飞讯一级界面：What…:1, 置顶行叠加极淡区分底色…:41`；@kf `fxCiTypingRing:73`；类 `.fx-ci-*, .fx-contact-*`
 - **`ui/styles/contact-profile.css` (280L, 15.0 KB)**：区块 `飞讯「角色资料」极简社…:1, 角色资料名片卡（兼容独…:3`；类 `.fx-prof-*, .fx-ctag-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
