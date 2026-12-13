@@ -7,7 +7,7 @@ import { uiState } from '../core/state.js';
 import { getFxGlobalConfig } from '../core/storage-config.js';
 import { showToast } from './kit/toast.js';
 import { hasAnyOpenOverlay } from './kit/overlay.js';
-import { getDefaultOverlayStack } from './kit/overlay-stack.js';
+import { getDefaultOverlayStack, ownsTerminalKey } from './kit/overlay-stack.js';
 import { ALL_CTX_HDR_BTNS_SEL } from './kit/view-routes.js';
 import { setHeaderState } from './shell/shell-header.js';
 
@@ -217,7 +217,7 @@ export function bindRadioAudioEvents({ audio, store, getDeps, isPanelVisible = (
 
 export function bindRadioKeyboardShortcuts({ doc, store, audio, isOpenOrExpanded, handleBack }) {
   store.listen(doc, 'keydown', (e) => {
-    if (isTypingTarget(doc?.activeElement) || isTypingTarget(e.target)) return;
+    if (!ownsTerminalKey(e) || isTypingTarget(doc?.activeElement) || isTypingTarget(e.target)) return;
     if (uiState.activeOverlayView || hasAnyOpenOverlay() || getDefaultOverlayStack().size() > 0) return;
     if (!isOpenOrExpanded()) return;
     if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); audio.togglePlay(); }

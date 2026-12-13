@@ -178,7 +178,10 @@ export function setHeaderState(state = {}) {
   }
   if (typeof state.showBack === 'boolean') p$('#fx-back-btn').css('display', state.showBack ? 'inline-flex' : 'none');
   renderDynamicActions(p$, state.actions);
-  if (typeof state.floatCloseVisible === 'boolean') p$('#fx-float-close-btn').css('display', state.floatCloseVisible ? 'inline-flex' : 'none');
+  if (typeof state.floatCloseVisible === 'boolean') {
+    const visible = state.floatCloseVisible || $panel.hasClass('fx-desktop');
+    p$('#fx-float-close-btn').css('display', visible ? 'inline-flex' : 'none');
+  }
   if (Array.isArray(state.searchPair) && state.searchPair.length >= 2) {
     p$(state.searchPair[0]).toggleClass('is-active', p$(state.searchPair[1]).hasClass('is-open'));
   }

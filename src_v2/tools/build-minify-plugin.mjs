@@ -104,7 +104,14 @@ export function createAssetMinifyPlugin({ minifyCss = true, minifyHtml = true } 
           if (path.basename(args.path) === 'cg-gallery.css' && res.code.indexOf('.cg-card') < Math.floor(res.code.length * 0.5)) {
             throw new Error(`cg-gallery.css 压缩后 .cg-card 切片位置异常 (${res.code.indexOf('.cg-card')}/${res.code.length})`);
           }
-          return { contents: res.code.trim(), loader: 'text' };
+          const css = res.code.trim();
+          // 飞讯把样式作为字符串内嵌。提取重复的面板选择器，加载时原样拼回，保留完整的 CSS 作用域。
+          const prefix = '#fx-main-panel';
+          if (args.path.includes(path.join('packages', 'terminal') + path.sep) && css.includes(prefix)) {
+            const parts = css.split(prefix);
+            if (parts.length > 4) return { contents: `export default ${JSON.stringify(parts)}.join('${prefix}')`, loader: 'js' };
+          }
+          return { contents: css, loader: 'text' };
         });
       }
       if (minifyHtml) {

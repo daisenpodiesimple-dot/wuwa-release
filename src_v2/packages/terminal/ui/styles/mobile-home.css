@@ -1,0 +1,305 @@
+/* 两端共用风车首页。桌面浮窗按 9:19.5 缩放，低矮窗口保留可阅读的最小宽度。 */
+#fx-main-panel.fx-desktop {
+  box-sizing: border-box;
+  width: clamp(304px, calc(var(--fx-panel-dvh, 90dvh) * 6 / 13), var(--fx-desktop-width, 420px));
+  max-height: calc(var(--fx-desktop-width, 420px) * 13 / 6);
+}
+#fx-main-panel.fx-desktop .fx-mobile-backdrop-setting { display: none; }
+#fx-main-panel.fx-desktop .fx-mobile-backdrop-setting + .fx-set-srow { border-top: 0; }
+
+.fx-phone:not(.fx-phone-settings) #fx-view-me :is(.fx-phone-tools, #fx-me-theme-row),
+.fx-phone-settings #fx-view-me :is(.fx-me-profile, .fx-phone-about, #fx-me-open-wallet),
+.fx-phone #fx-view-discover .fx-discover-oracle-group,
+.fx-phone #fx-bottom-tabs { display: none !important; }
+.fx-phone-settings .fx-phone-tools { order: -1; }
+.fx-phone-settings #fx-me-theme-row::before { display: none; }
+.fx-phone .fx-discover-list { display: flex; flex-direction: column; }
+.fx-phone .fx-discover-bounty-group { order: 1; }
+#fx-main-panel.fx-phone.fx-me-seamless .fx-header-main { min-height: 38px; }
+
+/* 首页独立配色，不覆盖聊天内容、用户壁纸或其他页的明暗主题。 */
+#fx-main-panel.fx-phone-home {
+  background: radial-gradient(120% 75% at 5% 0%, #223443, transparent 74%), #0b131e;
+  border-color: #4f626d;
+  color: #f2f6f7;
+}
+#fx-main-panel.fx-phone-home .fx-header {
+  color: #f2f6f7;
+  background: transparent;
+  border: 0;
+}
+#fx-main-panel.fx-phone-home :is(.fx-statusbar, .fx-status-icons, .fx-hdr-icon-btn, .fx-header-title) {
+  color: #f2f6f7;
+}
+.fx-phone-home .fx-header-main {
+  grid-template-columns: 46px minmax(0,1fr) 46px;
+  padding: 2px 10px 4px;
+}
+.fx-phone-home .fx-header-title {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: .28em;
+  padding-left: .28em;
+}
+.fx-phone-home .fx-header-center {
+  flex-direction: row;
+  gap: 12px;
+}
+.fx-phone-home .fx-header-center::before,
+.fx-phone-home .fx-header-center::after {
+  content: "";
+  width: 26%;
+  height: 7px;
+  background: linear-gradient(90deg, transparent, #bddae557 calc(100% - 9px), #f4d49a calc(100% - 7px));
+  clip-path: polygon(0 42%, calc(100% - 7px) 42%, calc(100% - 3.5px) 0, 100% 50%, calc(100% - 3.5px) 100%, calc(100% - 7px) 58%, 0 58%);
+  opacity: .78;
+}
+.fx-phone-home .fx-header-center::after { transform: scaleX(-1); }
+#fx-main-panel.fx-phone { transition: background .3s, color .3s, scale .13s ease-out; }
+#fx-main-panel.fx-phone.fx-anim-down { scale: .36; transition: scale .26s ease-in; }
+#fx-view-home { overflow-y: auto; }
+.fx-pinwheel {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+  margin: 5px 11px 14px;
+  container-type: size;
+  overflow: hidden;
+}
+.fx-seams, .fx-tile img, .fx-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+.fx-seams {
+  z-index: 2;
+  pointer-events: none;
+  stroke-linejoin: round;
+}
+.fx-seams > * { vector-effect: non-scaling-stroke; }
+#fx-main-panel .fx-tile {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #f2f6f7;
+  background: var(--sky);
+  outline: none;
+  box-shadow: none;
+  text-shadow: none;
+  filter: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: filter .16s;
+}
+#fx-main-panel .fx-tile:is(:hover, :focus-visible) { filter: brightness(1.13); }
+#fx-main-panel .fx-tile:focus-visible b { outline: 2px solid white; outline-offset: 3px; }
+#fx-main-panel .fx-tile:active { filter: brightness(1.3); }
+.fx-tile > * { position: absolute; pointer-events: none; }
+.fx-tile::before, .fx-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.fx-tile::before {
+  background: radial-gradient(#eef8ff65 0 .6px, transparent 1px) 8px 5px/41px 49px,
+    radial-gradient(#fff9c738 0 .7px, transparent 1px) 19px 16px/63px 77px;
+}
+.fx-tile::after {
+  background: linear-gradient(0deg, #07101be8, #08142386 17%, transparent 49%);
+}
+.fx-tile b {
+  z-index: 1;
+  font-size: clamp(15px, 4.8cqw, 19px);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .09em;
+  white-space: nowrap;
+  translate: -50% -50%;
+  text-shadow: 0 1px 6px #081623;
+}
+.fx-tile b::before {
+  content: "";
+  display: block;
+  margin: 0 auto 10px;
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+}
+
+.fx-tile:not(.has-image) > img,
+.fx-orbit:not(.has-image) > img,
+.fx-orbit.has-image > svg,
+.fx-tile.has-image :is(.fx-art, .fx-sender-fallback) { display: none; }
+
+/* 与 .fx-seams 共用首页百分比坐标。设置斜边从 (40,0) 经飞讯左上角 (24,16) 到 (0,40)。 */
+.fx-gear {
+  inset: 0 60% 60% 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  --sky: radial-gradient(at 40% 27%, #536671 0, transparent 48%), linear-gradient(138deg,#354956,#1a2a3c);
+}
+.fx-dial {
+  width: 18cqw;
+  height: 18cqh;
+  top: 10cqh;
+  left: 10.5cqw;
+  translate: -50% -50%;
+  color: #e1e4d6;
+}
+.fx-gear b { top: 21.5cqh; left: 8.5cqw; }
+
+.fx-scan {
+  inset: 0 0 66% 24%;
+  clip-path: polygon(16cqw 0, 100% 0, 100% 100%, 64cqw 31cqh, 0 16cqh);
+  --sky: radial-gradient(at 95% 10%, #765654, transparent 64%), linear-gradient(145deg,#122739,#314554);
+}
+.fx-scan::after {
+  background: linear-gradient(25deg,#0b1423 5%, #0b142380 38%, transparent 67%);
+}
+.fx-atlas {
+  inset: 76% 31% 0 0;
+  clip-path: polygon(0 0, 100% 0, 59cqw 100%, 0 100%);
+  --sky: linear-gradient(160deg, #537d94, #cbd5be 49%, #547d86);
+}
+.fx-atlas img { object-position: 50% 6%; }
+:is(.fx-scan,.fx-atlas) b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fx-scan b { top: 11.5cqh; left: 18cqw; }
+.fx-scan #fx-discover-badge { top: 0; right: -11px; border-color: #142231; }
+.fx-atlas b { bottom: 6%; left: 5cqw; translate: none; }
+:is(.fx-scan,.fx-atlas) b::before {
+  width: 6px; height: 6px; margin: 0;
+  transform: rotate(45deg);
+  background: #f4d49a;
+  box-shadow: 0 0 0 2px #132539, 0 0 0 3px #e1d7b899;
+}
+.fx-scan:not(.is-playing.has-image) .fx-signal { display: none; }
+.fx-signal { right: 14px; bottom: 26%; z-index: 1; }
+
+.fx-self {
+  inset: 31% 0 0 59%;
+  clip-path: polygon(29cqw 0, 100% 3cqh, 100% 100%, 0 100%, 10cqw 45cqh);
+  --sky: radial-gradient(at 60% 65%, #4a535c, transparent 62%), linear-gradient(36deg,#182636,#323a50);
+}
+/* 斜边左侧被裁掉，将卡面的中心对准右侧可见区域。 */
+.fx-self .fx-card-cover { object-position: min(0px, 50% + 7.5cqw) 50%; }
+.fx-self.has-image::after {
+  background: linear-gradient(0deg, #08111eef, #0b162890 34%, transparent 70%);
+}
+.fx-orbit {
+  z-index: 1;
+  width: min(20cqw, 22cqh);
+  aspect-ratio: 1;
+  top: 42cqh;
+  left: 26cqw;
+  translate: -50% -50%;
+  border-radius: 50%;
+  color: #dce9f3;
+  background: #172b3e;
+  border: 1px solid #bbcdd1;
+  box-shadow: 0 0 0 4px #1f3449, 0 0 0 5px #bddae557;
+}
+.fx-orbit::before, .fx-orbit::after {
+  content: "";
+  position: absolute;
+  inset: -36%;
+  transform: rotate(45deg);
+  border: 1px solid #bddae557;
+}
+.fx-orbit::after { inset: -65%; opacity: .5; }
+.fx-orbit > * { width: 100%; height: 100%; border-radius: 50%; }
+.fx-self b { top: 59cqh; left: 26cqw; }
+
+.fx-core {
+  inset: 16% 12% 24% 0;
+  clip-path: polygon(24cqw 0, 100% 15cqh, 69cqw 100%, -36cqw 100%);
+  --sky: radial-gradient(at 50% 46%, #c9ab79, transparent 62%), linear-gradient(155deg, #a58962, #4d5159 60%, #152031);
+}
+.fx-core::after {
+  background: linear-gradient(0deg,#101522f5 9%, #111c2aa1 23%, transparent 47%);
+}
+.fx-core img {
+  object-position: 49% 26%;
+  top: 3%;
+}
+.fx-core b {
+  font-size: clamp(20px,6.6cqw,26px);
+  color: #ffedcc;
+  letter-spacing: .14em;
+  top: 46cqh;
+  left: 44cqw;
+}
+.fx-core b::before { display: none; }
+.fx-sender-fallback { top: 28cqh; left: 44cqw; translate: -50% -50%; font-size: 32px; }
+.fx-home-count {
+  top: 19.5cqh;
+  left: calc(44cqw + min(19cqw, 10.5cqh) + 2px);
+  translate: -50% -50%;
+  min-width: 25px;
+  padding: 0 6px;
+  height: 25px;
+  box-sizing: border-box;
+  background: #f4d49a;
+  white-space: nowrap;
+  font: 700 13px/25px system-ui, sans-serif;
+  color: #172437;
+  border-radius: 13px;
+  z-index: 2;
+}
+.fx-core.is-unread {
+  --sky: radial-gradient(at 50% 42%, #cba46b 0, #715539 38%, #342e2f 70%, #182332);
+}
+.fx-core.is-unread img {
+  inset: 28cqh auto auto 44cqw;
+  translate: -50% -50%;
+  width: min(43cqw, 23cqh);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #ffe0a9;
+  box-shadow: 0 0 0 4px #372a25, 0 0 0 5px #dbba8088, 0 0 0 14px #ffd78516;
+}
+.fx-core.is-unread::after { background: linear-gradient(0deg,#0f1623e8,transparent 40%); }
+
+/* 短屏上让“设置”避开斜边。 */
+@container (min-aspect-ratio: 3/5) {
+  .fx-dial { top: 8cqh; left: 9cqw; height: 26cqh; }
+  .fx-gear b { top: 19cqh; }
+  .fx-gear b::before { display: none; }
+}
+
+/* 横屏高度有限，把飞讯标题挪到立绘左侧，避免挡住脸。 */
+@container (min-aspect-ratio: 1/1) {
+  .fx-tile b { font-size: clamp(14px, 7.8cqh, 18px); }
+  .fx-self b::before { display: none; }
+  .fx-scan b { top: 10cqh; left: 21cqw; }
+  .fx-atlas img { object-position: 50% 17%; }
+  .fx-core b { top: 29cqh; left: 22cqw; font-size: clamp(18px, min(10cqh, 7.5cqw), 25px); }
+  .fx-core:not(.is-unread) img {
+    object-fit: contain;
+    object-position: 68% top;
+    top: 10%;
+    height: 96%;
+  }
+  .fx-core.is-unread img,
+  .fx-sender-fallback { left: 45cqw; top: 30cqh; width: 26cqh; }
+  .fx-home-count { top: 26cqh; left: calc(45cqw + 13cqh + 10px); }
+  .fx-self .fx-card-cover { width: 138%; object-position: 50% 13%; }
+  .fx-orbit { top: 39cqh; left: 27cqw; }
+  .fx-self b { top: 59cqh; left: 27cqw; }
+}

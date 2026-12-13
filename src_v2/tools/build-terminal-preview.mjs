@@ -130,7 +130,7 @@ const PREVIEW_HOST_CSS = String.raw`
     .st-floor-head { font-size: 11px; color: #8b949e; margin-bottom: 4px; display: flex; justify-content: space-between; }
     #preview-toastr-stack { position: fixed; top: 92px; right: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
     .preview-toast { background: rgba(22, 27, 34, 0.94); border: 1px solid #388bfd; color: #f0f6fc; padding: 8px 12px; border-radius: 8px; font-size: 12px; max-width: 300px; box-shadow: 0 6px 20px rgba(0,0,0,0.45); }
-    #fx-main-panel { top: 96px !important; left: auto !important; right: 22px !important; margin: 0 !important; max-height: calc(100vh - 112px) !important; }
+    #fx-main-panel.fx-desktop { z-index: 10025; }
     body.pv-mobile-viewport #fx-main-panel {
       width: 390px !important; max-width: 390px !important;
       height: min(844px, calc(100vh - 112px)) !important; max-height: min(844px, calc(100vh - 112px)) !important;
@@ -141,7 +141,7 @@ const PREVIEW_HOST_CSS = String.raw`
       body { flex-direction: column; padding: 94px 12px 16px; }
       .st-mock-dock { width: 100%; max-height: none; z-index: 1; }
       .st-mock-chat-wrap, body.pv-mobile-viewport .st-mock-chat-wrap { width: 100%; min-width: 0; padding-right: 0; }
-      #fx-main-panel, body.pv-mobile-viewport #fx-main-panel {
+      #fx-main-panel:not(.fx-desktop), body.pv-mobile-viewport #fx-main-panel {
         top: 86px !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
         width: 100% !important; max-width: 100% !important;
         height: calc(100vh - 86px) !important; max-height: calc(100vh - 86px) !important;
@@ -640,7 +640,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
   <header class="pv-topbar" aria-label="开发者预览工具栏">
     <div class="pv-topbar-left">
       <span>终端离线预览</span>
-      <span class="pv-badge" id="pv-vp-badge">桌面 400×90vh</span>
+      <span class="pv-badge" id="pv-vp-badge">桌面浮窗</span>
       <button type="button" class="pv-badge is-ok" id="pv-error-badge" title="点击查看运行时诊断与 MVU 状态">0 错误</button>
     </div>
     <div class="pv-topbar-right">
@@ -657,7 +657,8 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
 
   <nav class="pv-viewbar" aria-label="快速跳转终端页面">
     <span class="pv-view-lbl">页面跳转</span>
-    <button type="button" class="pv-nav-btn is-active" data-pv-jump="feixun">飞讯</button>
+    <button type="button" class="pv-nav-btn is-active" data-pv-jump="home">首页</button>
+    <button type="button" class="pv-nav-btn" data-pv-jump="feixun">飞讯</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="cg">CG图鉴</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="discover">发现</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="moments">好友动态</button>
@@ -1194,6 +1195,10 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         markNavActive(target);
         const seq = ++jumpSeq;
         const panel = document.getElementById('fx-main-panel');
+        if (target === 'home') {
+          window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'home' } }));
+          return;
+        }
         if (!panel || getComputedStyle(panel).display === 'none') {
           window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'feixun' } }));
         }
@@ -1278,7 +1283,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         document.getElementById('pv-vp-desktop')?.classList.toggle('is-active', !isMobile);
         document.getElementById('pv-vp-mobile')?.classList.toggle('is-active', isMobile);
         const badge = document.getElementById('pv-vp-badge');
-        if (badge) badge.textContent = isMobile ? '手机 390×844' : '桌面 400×90vh';
+        if (badge) badge.textContent = isMobile ? '手机 390×844' : '桌面浮窗';
         requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
       }
       document.getElementById('pv-vp-desktop')?.addEventListener('click', () => setPreviewViewport('desktop'));
@@ -1345,7 +1350,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           tries++;
           const ready = Boolean(document.getElementById('fx-main-panel') && window.__WUWA_V2_RUNTIME__?.terminal);
           if (ready || tries > 30) {
-            window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'feixun' } }));
+            jumpToTerminalView('home');
             setTimeout(() => {
               const st = document.getElementById('pv-lifecycle-status');
               if (st) st.textContent = labelPrefix;

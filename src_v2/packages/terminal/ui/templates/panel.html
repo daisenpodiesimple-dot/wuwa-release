@@ -1,5 +1,5 @@
 <div id="fx-backdrop"></div>
-<div id="fx-main-panel" data-theme="light">
+<div id="fx-main-panel" class="fx-phone" data-theme="light">
   <div id="fx-unauth-mask" class="fx-lock-mask">
     <div class="fx-lock-ring"><i class="fa-solid fa-lock"></i></div>
     <div class="fx-lock-title-row">
@@ -275,7 +275,7 @@
         <label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label>
       </div>
     </div>
-    <div class="fx-me-group">
+    <div class="fx-me-group fx-phone-tools">
       <button type="button" class="fx-me-cell" id="fx-me-open-general">
         <span class="fx-me-ico is-blue" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span>
         <span class="fx-me-label">通用设置</span>
@@ -291,8 +291,12 @@
         <span class="fx-me-label">功能设置</span>
         <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <button type="button" class="fx-me-cell" id="fx-phone-oracle">
+        <span class="fx-me-ico is-indigo" aria-hidden="true"><i class="fa-solid fa-fish"></i></span>
+        <span class="fx-me-label">故事神鱼</span>
+      </button>
     </div>
-    <div class="fx-me-group">
+    <div class="fx-me-group fx-phone-about">
       <button type="button" class="fx-me-cell" id="fx-me-open-about">
         <span class="fx-me-ico is-slate" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span>
         <span class="fx-me-label">关于角色卡</span>
@@ -347,7 +351,6 @@
       <span class="fx-bottom-tab-icon-wrap">
         <svg class="fx-tab-ico fx-tab-ico-outline" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.75" stroke="currentColor" stroke-width="1.65"/><polygon points="15.6,8.4 13.4,13.4 8.4,15.6 10.6,10.6" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/></svg>
         <svg class="fx-tab-ico fx-tab-ico-solid" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor"/><polygon points="15.8,8.2 13.5,13.5 8.2,15.8 10.5,10.5" class="fx-tab-ico-cutout"/></svg>
-        <span id="fx-discover-badge"></span>
       </span>
       <span class="fx-bottom-tab-label">发现</span>
     </button>

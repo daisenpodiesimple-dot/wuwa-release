@@ -5,7 +5,7 @@
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { asElement } from '../../../shared/utils/dom.js';
-import { byId, getHostDocument, hostRaf, q, qa } from './dom-scope.js';
+import { byId, getHostDocument, q, qa } from './dom-scope.js';
 import { cleanInputText } from './options-parser.js';
 import { dispatchOpenPlotTrail } from './plot-entry.js';
 import { saveSettings, state } from './state-settings.js';
@@ -15,13 +15,13 @@ import * as mvuPlot from './mvu-editors-plot.js';
 import * as mvuChar from './mvu-editors-char.js';
 import * as profile from './profile-store.js';
 import { toggleHeaderEnv } from '../ui/header-dock.js';
-import { onSwitchPortrait, renderCharDetail, retryPortrait, switchCharSubTab, togglePortraitFocus } from '../ui/tab-chars.js';
+import { onSwitchPortrait, renderCharDetail, retryPortrait, switchCharSubTab, toggleCharNav, togglePortraitFocus } from '../ui/tab-chars.js';
 import * as optSettings from '../ui/tab-opt-settings.js';
 import * as customPanel from '../ui/custom-portrait-panel.js';
 
 const d = (el, key, def = '') => el?.dataset?.[key] || def;
 const HEADER_IGNORE_SEL =
-  '.ww-quick-btn, .header-expand-btn, .header-env-pill, #head-env-toggle, .ww-party-chip, .party-chip, .gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover, [data-action]';
+  '.header-expand-btn, .header-env-pill, #head-env-toggle, .gear-btn, .glass-toggle, .help-btn, .tag-input, .mini-reset-btn, .help-popover, [data-action]';
 
 let headClickTimer = null;
 let lastTapField = '';
@@ -99,26 +99,13 @@ function handleSelectChar(el) {
   if (!charName) return;
   const detail = byId('char-detail');
   if (state.currentActiveChar === charName && detail?.children?.length) return;
-  for (const p of qa('#char-nav .char-pill')) p.classList.remove('active');
-  el.classList.add('active');
+  for (const p of qa('#char-nav .char-pill')) {
+    p.classList.toggle('active', p === el);
+    p.setAttribute('aria-pressed', String(p === el));
+  }
   state.currentActiveChar = charName;
   const sd = mvuMain.getData();
   void renderCharDetail(charName, sd?.角色?.[charName]);
-}
-
-function handleExpandCharNav(e, el) {
-  e?.stopPropagation?.();
-  state.isCharNavExpanded = !state.isCharNavExpanded;
-  byId('char-nav-shell')?.classList.toggle('is-expanded', state.isCharNavExpanded);
-  const total = qa('#char-nav .char-pill').length;
-  el.setAttribute('title', state.isCharNavExpanded ? '收起角色列表' : (total > 0 ? `展开全部角色（共 ${total} 人）` : '展开角色列表'));
-  const nav = byId('char-nav');
-  if (!nav) return;
-  hostRaf(() => {
-    const overflow = nav.scrollWidth > nav.clientWidth + 2;
-    nav.classList.toggle('is-overflowing', overflow && !state.isCharNavExpanded);
-    el.hidden = !(overflow || state.isCharNavExpanded);
-  });
 }
 
 function handlePickOption(e, el) {
@@ -147,9 +134,8 @@ function handlePickOption(e, el) {
 export function createActionDelegates(ctx) {
   const click = {
     'switch-tab': (_e, el) => ctx.switchTab(d(el, 'tab', 'page-user'), el, d(el, 'theme', 'theme-blue')),
-    'jump-char': (e, el) => { e?.stopPropagation?.(); ctx.jumpToChar?.(d(el, 'char')); },
     'select-char': (_e, el) => handleSelectChar(el),
-    'expand-char-nav': (e, el) => handleExpandCharNav(e, el),
+    'expand-char-nav': () => { toggleCharNav(); ctx.syncHostVisualFlags(); },
     'pick-option': (e, el) => handlePickOption(e, el),
     'open-plot-trail': (e, el) => {
       e?.stopPropagation?.();
@@ -181,7 +167,7 @@ export function createActionDelegates(ctx) {
   ]) click[act] = (e, el) => fn(e, d(el, 'trigger'));
 
   for (const [act, fn] of [
-    ['open-settings', ctx.openSettings], ['open-feixun', ctx.openFeixun], ['toggle-float-hud', ctx.toggleFloatHud],
+    ['open-settings', ctx.openSettings], ['toggle-float-hud', ctx.toggleFloatHud],
     ['toggle-portrait-focus', togglePortraitFocus], ['switch-portrait', onSwitchPortrait], ['retry-portrait', retryPortrait],
     ['toggle-minimal-help', optSettings.toggleMinimalHelp], ['toggle-minimal-mode', optSettings.toggleMinimalMode],
     ['toggle-inj-help', optSettings.toggleInjHelp], ['toggle-injection', optSettings.toggleInjection],

@@ -21,15 +21,12 @@ function safeStr(obj) {
 }
 
 export function computeHeaderSignature(sd) {
-  const chars = sd?.角色 && typeof sd.角色 === 'object' ? sd.角色 : {};
-  const here = Object.keys(chars).filter((k) => String(chars[k]?.是否在场) === 'true');
   return safeStr({
     w: sd?.世界 || null,
     c: sd?.玩家?.贝币 ?? null,
     p: sd?.剧情 || null,
     s: sd?._storyState || null,
     cmd: sd?.指令?.推进剧情 ?? null,
-    here,
   });
 }
 
@@ -75,6 +72,7 @@ export function computeTabSignature(tabId, sd) {
   if (tabId === 'page-chars') {
     return safeStr({
       r: sd?.角色 || null,
+      expanded: state.isCharNavExpanded,
       sub: state.charSubTab,
       cur: state.currentActiveChar,
       show: Boolean(state.showCharPortrait),

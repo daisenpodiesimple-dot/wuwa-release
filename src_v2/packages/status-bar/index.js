@@ -8,7 +8,6 @@ import { WUWA_EVENTS, dispatchHostEvent } from '../../shared/contracts/events.js
 import { getHostWindow, mountSingletonRuntime, publishGlobalContract, unpublishGlobalContract } from '../../shared/bridge/host.js';
 import { bindRuntimeUnload } from '../../shared/bridge/lifecycle.js';
 import { DisposableStore } from '../../shared/utils/dom.js';
-import { isBondChar } from './data/portraits.js';
 import { attachImageRetryGuard } from '../../shared/utils/cdn-image.js';
 import { getShadowRoot, getSbRoot, getHostDocument, hostRaf, q, qa, byId } from './core/dom-scope.js';
 import { createFloorInjector } from './core/floor-injector.js';
@@ -189,18 +188,6 @@ function jumpToTab(tabId, theme) {
   return true;
 }
 
-function jumpToChar(charName) {
-  if (!charName) return false;
-  const role = getData()?.角色?.[charName];
-  if (!role || typeof role !== 'object') return false;
-  state.charSubTabUserPicked = true;
-  state.charSubTab = isBondChar(role) ? 'bond' : 'companion';
-  state.currentActiveChar = charName;
-  state.tabRendered['page-chars'] = false;
-  switchTab('page-chars', null, state.charSubTab === 'companion' ? 'theme-slate' : 'theme-pink', { forceExpand: true });
-  return true;
-}
-
 export function teardown() {
   isDisposed = true;
   mountSeq++;
@@ -244,6 +231,7 @@ export async function mount() {
       if (isDisposed || (!chatChanged && visible !== false)) return;
       state.currentActiveChar = null;
       state.charSubTabUserPicked = false;
+      state.isCharNavExpanded = false;
       if (chatChanged) resetRenderSignatures();
       q('.tide-card')?.classList.remove('portrait-focus');
       floatingHud?.close();
@@ -263,7 +251,7 @@ export async function mount() {
 
   const root = /** @type {HTMLElement | null} */ (getSbRoot() || getShadowRoot());
   if (root) {
-    const delegates = createActionDelegates({ switchTab, openSettings, openFeixun: handleOpenFeixun, openPlotTrail: (view, e) => { e?.stopPropagation?.(); return dispatchOpenPlotTrail(view); }, toggleFloatHud, syncHostVisualFlags: () => syncHostVisualFlags(floatingHud), updateFloatingHud: () => floatingHud?.update(getData()), jumpToChar });
+    const delegates = createActionDelegates({ switchTab, openSettings, openPlotTrail: (view, e) => { e?.stopPropagation?.(); return dispatchOpenPlotTrail(view); }, toggleFloatHud, syncHostVisualFlags: () => syncHostVisualFlags(floatingHud), updateFloatingHud: () => floatingHud?.update(getData()) });
     for (const ev of ['click', 'input', 'change']) store.delegateActions(root, ev, delegates[ev]);
   }
   bindPortraitResize(store);

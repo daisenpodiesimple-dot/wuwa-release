@@ -1358,10 +1358,9 @@ test('header-dock.js 地域风物识别与去红大头针检查', async () => {
     const headEnvChips = createDomNode('DIV', { id: 'head-env-chips', ownerDocument: doc });
     const headEnvToggle = createDomNode('BUTTON', { id: 'head-env-toggle', ownerDocument: doc });
     metaRow.append(headTime, headEnvChips, headEnvToggle);
-    const headParty = createDomNode('DIV', { id: 'head-party', ownerDocument: doc });
     const rightEl = createDomNode('DIV', { className: 'header-right', ownerDocument: doc, offsetWidth: 240 });
     rightEl.appendChild(createDomNode('DIV', { id: 'head-credits', ownerDocument: doc }));
-    header.append(row1, metaRow, headParty, rightEl);
+    header.append(row1, metaRow, rightEl);
     sbRoot.appendChild(header);
 
     const host = createDomNode('DIV', { id: 'wuwa-live-statusbar', ownerDocument: doc });
@@ -2565,7 +2564,7 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
       const { setShadowRoot, byId, qa } = await import('../packages/status-bar/core/dom-scope.js');
       const { attachSwipeFirewall } = await import('../packages/status-bar/core/floor-injector.js');
       const { state, loadSettings } = await import('../packages/status-bar/core/state-settings.js');
-      const { renderCharsTab, disposeCharsTab } = await import('../packages/status-bar/ui/tab-chars.js');
+      const { renderCharsTab, disposeCharsTab, toggleCharNav, switchCharSubTab } = await import('../packages/status-bar/ui/tab-chars.js');
 
       const prevState = {
         portraitOverlayOpacity: state.portraitOverlayOpacity,
@@ -2658,7 +2657,8 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
         setShadowRoot(sr);
         const roles = {
           守岸人: { 归属: '牵绊', 性别: '女', 身份: '守岸人', 是否在场: true, 对主角关系: { 好感度: 80, 信任度: 80, 亲密度: 60 } },
-          今汐: { 归属: '牵绊', 性别: '女', 身份: '今州令尹', 是否在场: true, 对主角关系: { 好感度: 75, 信任度: 70, 亲密度: 50 } },
+          长离: { 归属: '牵绊', 是否在场: false },
+          今汐: { 归属: '同伴', 性别: '女', 身份: '今州令尹', 是否在场: 'true', 对主角关系: { 好感度: 75, 信任度: 70, 亲密度: 50 } },
         };
         globalThis.getAllVariables = () => ({ stat_data: { 角色: roles } });
         state.showCharPortrait = false;
@@ -2670,7 +2670,11 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
         renderCharsTab({ 角色: roles });
         const nav = byId('char-nav');
         const pills = qa('#char-nav .char-pill');
-        assert.equal(pills.length, 2);
+        const names = () => qa('#char-nav .char-pill').map((p) => p.getAttribute('data-char-name'));
+        assert.deepEqual(names(), ['守岸人', '今汐']);
+        assert.equal(qa('.char-subtab-bar').length, 0);
+        assert.equal(byId('char-nav-expand-btn').getAttribute('aria-expanded'), 'false');
+        assert.equal(qa('#char-nav .heart-icon').length, 0);
         nav.clientWidth = 200;
         pills[1].offsetLeft = 240;
         pills[1].offsetWidth = 80;
@@ -2689,6 +2693,26 @@ test('Neon XHigh JS 回归：attachSwipeFirewall 隔离键盘冒泡、loadSettin
         assert.equal(state.currentActiveChar, '今汐');
         assert.equal(scrollIntoViewCalls, 0);
         assert.deepEqual(scrollToCalls, [{ left: 180, behavior: 'smooth' }]);
+
+        // 展开定位到当前在场角色的分组，离场角色只在完整名单里出现。
+        toggleCharNav();
+        assert.equal(byId('char-nav-expand-btn').getAttribute('aria-expanded'), 'true');
+        assert.equal(qa('.char-subtab-btn').length, 2);
+        assert.deepEqual(names(), ['今汐']);
+        switchCharSubTab('bond');
+        assert.deepEqual(names(), ['守岸人', '长离']);
+        state.currentActiveChar = '长离';
+        toggleCharNav();
+        assert.equal(state.currentActiveChar, '守岸人');
+        assert.deepEqual(names(), ['守岸人', '今汐']);
+        roles.守岸人.是否在场 = false;
+        roles.今汐.是否在场 = false;
+        renderCharsTab({ 角色: roles });
+        assert.deepEqual(names(), []);
+        assert.equal(state.currentActiveChar, null);
+        assert.ok(byId('char-nav-expand-btn'));
+        toggleCharNav();
+        assert.deepEqual(names(), ['守岸人', '长离']);
       } finally {
         disposeCharsTab();
         setShadowRoot(null);
@@ -3119,7 +3143,7 @@ test('Round 8 顶栏溢出检测与设置折叠隔离：envOverflow / timeOverfl
   );
 });
 
-test('顶栏在场行点击空白区与「在场」标签正常展开收起，点击角色胶囊不触发折叠', async () => {
+test('顶栏移除重复在场名单，空白区域可折叠，设置按钮不触发折叠', async () => {
   const env = setupGlobalEnv();
   const doc = createMiniDocument();
   env.hostWin.document = doc;
@@ -3135,15 +3159,11 @@ test('顶栏在场行点击空白区与「在场」标签正常展开收起，�
       populateNodeFromHtml(sr, tpl, doc);
 
       const headerEl = sr.querySelector('.tide-header');
-      const partyEl = sr.getElementById('head-party');
-      const labelEl = createDomNode('SPAN', { className: 'ww-party-label', textContent: '在场', ownerDocument: doc });
-      const chipEl = createDomNode('BUTTON', {
-        className: 'ww-party-chip',
-        attrs: { 'data-action': 'jump-char', 'data-char': '长离' },
-        textContent: '长离',
-        ownerDocument: doc,
-      });
-      partyEl.append(labelEl, chipEl);
+      assert.equal(sr.getElementById('head-party'), null);
+      const metaRow = sr.getElementById('head-meta-row');
+      const compass = sr.querySelector('.ww-compass');
+      const settingsBtn = sr.getElementById('gear-settings-btn');
+      assert.ok(settingsBtn);
 
       const { DisposableStore } = await import('../shared/utils/dom.js');
       const { setShadowRoot } = await import('../packages/status-bar/core/dom-scope.js');
@@ -3161,24 +3181,24 @@ test('顶栏在场行点击空白区与「在场」标签正常展开收起，�
           onToggleExpand: () => { toggleCount++; },
         });
 
-        // 点击在场行容器空白区 → 触发展开/收起
-        headerEl.dispatchEvent({ type: 'click', target: partyEl, stopPropagation() {} });
+        // 点击时间行空白区 → 触发展开/收起
+        headerEl.dispatchEvent({ type: 'click', target: metaRow, stopPropagation() {} });
         assert.equal(toggleCount, 1);
 
-        // 点击「在场」非交互标签 → 触发展开/收起
-        headerEl.dispatchEvent({ type: 'click', target: labelEl, stopPropagation() {} });
+        // 点击罗盘 → 触发展开/收起
+        headerEl.dispatchEvent({ type: 'click', target: compass, stopPropagation() {} });
         assert.equal(toggleCount, 2);
 
-        // 点击文本节点（nodeType 3，parentElement 为 labelEl）→ 触发展开/收起
+        // 点击文本节点（nodeType 3，parentElement 为 compass）→ 触发展开/收起
         headerEl.dispatchEvent({
           type: 'click',
-          target: { nodeType: 3, parentElement: labelEl },
+          target: { nodeType: 3, parentElement: compass },
           stopPropagation() {},
         });
         assert.equal(toggleCount, 3);
 
-        // 点击角色胶囊（.ww-party-chip / data-action="jump-char"）→ 不触发展开/收起
-        headerEl.dispatchEvent({ type: 'click', target: chipEl, stopPropagation() {} });
+        // 点击设置按钮 → 不触发展开/收起
+        headerEl.dispatchEvent({ type: 'click', target: settingsBtn, stopPropagation() {} });
         assert.equal(toggleCount, 3);
       } finally {
         clearHeaderInteractionState();

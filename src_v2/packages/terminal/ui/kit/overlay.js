@@ -5,7 +5,7 @@
 
 import { canHandlePanelKeyboard } from '../../../../shared/utils/panel-keyboard.js';
 import { getHostDoc, getJQ } from '../../core/host-env.js';
-import { getDefaultOverlayStack, bindOverlayStackEscape } from './overlay-stack.js';
+import { getDefaultOverlayStack, bindOverlayStackEscape, bindTerminalKeyScope, ownsTerminalKey } from './overlay-stack.js';
 import { CLOSE_X_SVG, openModal, closeModal, openSheet, closeSheet } from './dialog.js';
 
 export { CLOSE_X_SVG };
@@ -143,10 +143,12 @@ export function bindGlobalOverlayHandlers(disposables, { closeEmojiPanel = null,
   disposables.add(() => { registeredCloseEmoji = null; registeredCloseMention = null; clearAllSearchTimers(); });
   disposables.listen(doc, 'click', (ev) => {
     if (!p$('.fx-hdr-popover.is-open').length || p$(ev.target).closest('.fx-hdr-popover, [data-popover-target]').length) return;
-    closeAllHdrPopovers(false); ev.preventDefault(); ev.stopPropagation();
+    closeAllHdrPopovers(false);
+    if (ev.target?.closest?.('#fx-main-panel')) { ev.preventDefault(); ev.stopPropagation(); }
   }, true);
+  bindTerminalKeyScope(disposables, doc);
   bindOverlayStackEscape(disposables, {
-    doc, isActive: () => p$('#fx-main-panel').is(':visible') && !p$('#cg-viewer').hasClass('open') && canHandlePanelKeyboard(p$('#fx-main-panel')[0]),
+    doc, isActive: ev => ownsTerminalKey(ev) && p$('#fx-main-panel').is(':visible') && !p$('#cg-viewer').hasClass('open') && canHandlePanelKeyboard(p$('#fx-main-panel')[0]),
     onBeforeEscape: () => closeUnmigratedLightbox(p$),
     onFallbackEscape: () => closeTopOverlay({ includeTransient: true }) || Boolean(navigateBack?.()),
   });

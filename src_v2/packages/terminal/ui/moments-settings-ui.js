@@ -125,6 +125,7 @@ export function bindMomentsSettingsEvents(disposables = null) {
   bindIdClick('fx-mom-set-cover', () => doc.getElementById('fx-mom-cover-input')?.click?.());
   bindIdClick('fx-mom-reset-cover', async () => {
     await clearMomentsCover();
+    uiHooks.updateHomeRecord?.();
     const coverEl = doc.getElementById('fx-mom-cover-img');
     if (coverEl) { coverEl.setAttribute('src', ''); coverEl.style.display = 'none'; }
     refreshCoverSettingPreview();

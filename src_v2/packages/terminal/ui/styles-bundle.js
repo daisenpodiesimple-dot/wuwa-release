@@ -12,6 +12,7 @@ import chatAppearanceCss from './styles/chat-appearance.css';
 import contactListCss from './styles/contact-list.css';
 import contactProfileCss from './styles/contact-profile.css';
 import wechatNavCss from './styles/wechat-nav.css';
+import mobileHomeCss from './styles/mobile-home.css';
 import meTabCss from './styles/me-tab.css';
 import modalsSettingsCss from './styles/modals-settings.css';
 import settingsTabsExtraCss from './styles/settings-tabs-extra.css';
@@ -42,6 +43,7 @@ const CORE_CSS_CHUNKS = [
   contactListCss,
   contactProfileCss,
   wechatNavCss,
+  mobileHomeCss,
   meTabCss,
   modalsSettingsCss,
   settingsTabsExtraCss,

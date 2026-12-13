@@ -4,8 +4,10 @@
  */
 
 import { asElement } from '../../../shared/utils/dom.js';
-import { getHostWin, getHostDoc, getJQ, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { readStorageJson, writeStorageJson } from '../../../shared/bridge/host.js';
+import { getHostWin, getHostDoc, getJQ, isPhoneViewport, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
+import { fxBallViewport, fxClampPanelPos, fxGetDefaultPanelPos, panelBounds, syncDesktopWidth } from './shell/panel-geometry.js';
+import { uiState, uiHooks } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts } from '../core/storage-config.js';
 import { cgState } from '../core/cg-store.js';
 import { resolveTerminalIconItem } from '../data/terminal-icons.js';
@@ -101,16 +103,8 @@ export function updateFloatingBallBadge() {
     const label = total > 99 ? '99+' : String(total);
     if (uiState.floatingBall) syncBadgeEl(uiState.floatingBall.find('.fx-ball-badge'), total, label);
     if (p$) syncBadgeEl(p$('#fx-tab-unread-badge'), total, label);
+    if (uiState.activeRootTab === 'home') uiHooks.updateHomeMessages?.();
   } catch { /* ignore */ }
-}
-
-function fxBallViewport() {
-  const hw = getHostWin();
-  try {
-    const vv = hw.visualViewport;
-    if (vv?.width) return { w: Math.round(vv.width), h: Math.round(vv.height) };
-  } catch { /* ignore */ }
-  return { w: hw.innerWidth || 800, h: hw.innerHeight || 600 };
 }
 
 export function fxClampBall(opt) {
@@ -131,9 +125,12 @@ export function fxClampBall(opt) {
   placeBallNotifyBubble({ left: nl, top: nt, size: sz, vp });
 }
 
+// 桌面坐标跟随此浏览器，避免手机和不同分辨率的电脑互相覆盖。
+const DESKTOP_POSITION = 'wuwa.feixun.desktop-position.v1';
+
 function fxLoadPanelPos() {
   try {
-    const p = apiGetVariables({ type: 'global' })?.fx_panel_position;
+    const p = isPhoneViewport() ? apiGetVariables({ type: 'global' })?.fx_panel_position : readStorageJson(DESKTOP_POSITION, null);
     if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) {
       return (uiState.panelCustomPos = { left: Math.round(p.left), top: Math.round(p.top) });
     }
@@ -143,29 +140,8 @@ function fxLoadPanelPos() {
 
 function fxSavePanelPos(pos) {
   uiState.panelCustomPos = pos ? { left: Math.round(pos.left), top: Math.round(pos.top) } : null;
-  apiInsertOrAssignVariables({ fx_panel_position: uiState.panelCustomPos }, { type: 'global' }).catch(() => {});
-}
-
-function fxGetPanelSize($panel) {
-  const vp = fxBallViewport();
-  const vhPct = Math.max(55, Math.min(100, getFxGlobalConfig().panel_height_vh || 90)) / 100;
-  const vis = $panel?.is(':visible');
-  return {
-    w: vis && $panel.outerWidth() > 0 ? Math.round($panel.outerWidth()) : Math.min(400, Math.round(vp.w * 0.95)),
-    h: vis && $panel.outerHeight() > 0 ? Math.round($panel.outerHeight()) : Math.round(vp.h * vhPct),
-    vp,
-  };
-}
-
-function fxGetDefaultPanelPos($panel) {
-  const { w, h, vp } = fxGetPanelSize($panel);
-  return { left: Math.max(0, Math.round((vp.w - w) / 2)), top: Math.max(0, Math.min(Math.max(0, vp.h - 48), Math.round((vp.h - h) / 2))) };
-}
-
-function fxClampPanelPos(left, top, $panel) {
-  const { w, vp } = fxGetPanelSize($panel);
-  const keepX = Math.min(80, Math.max(48, Math.round(w * 0.25)));
-  return { left: Math.round(Math.max(-(w - keepX), Math.min(left, vp.w - keepX))), top: Math.round(Math.max(0, Math.min(top, Math.max(0, vp.h - 48)))) };
+  if (isPhoneViewport()) apiInsertOrAssignVariables({ fx_panel_position: uiState.panelCustomPos }, { type: 'global' }).catch(() => {});
+  else writeStorageJson(DESKTOP_POSITION, uiState.panelCustomPos);
 }
 
 function applyPanelPosCss($panel, pos) {
@@ -177,7 +153,7 @@ export function fxSyncResetPill(forceHide, overrideFloat) {
   const $pill = p$ ? p$('#fx-panel-reset-pill') : null;
   if (!$pill?.length) return;
   const $panel = p$('#fx-main-panel');
-  const isFloatMode = typeof overrideFloat === 'boolean' ? overrideFloat : Boolean(getFxGlobalConfig().hide_backdrop);
+  const isFloatMode = !isPhoneViewport() || (overrideFloat ?? getFxGlobalConfig().hide_backdrop);
   if (!forceHide && !isFloatMode && uiState.panelCustomPos && $panel.length && $panel.is(':visible')) {
     $pill.addClass('fx-reset-show');
     const vp = fxBallViewport();
@@ -192,11 +168,11 @@ export function fxApplyPanelPosition(opt) {
   const p$ = getJQ();
   const $panel = p$ ? p$('#fx-main-panel') : null;
   if (!$panel?.length) return;
+  syncDesktopWidth($panel[0]);
   if (opt?.reload) fxLoadPanelPos();
   let target;
   if (uiState.panelCustomPos) {
     target = fxClampPanelPos(uiState.panelCustomPos.left, uiState.panelCustomPos.top, $panel);
-    if (target.left !== uiState.panelCustomPos.left || target.top !== uiState.panelCustomPos.top) fxSavePanelPos(target);
   } else target = fxGetDefaultPanelPos($panel);
   applyPanelPosCss($panel, target);
   fxSyncResetPill(false, typeof opt?.hideBackdrop === 'boolean' ? opt.hideBackdrop : undefined);
@@ -279,12 +255,10 @@ function bindPanelHeaderDrag($panel, disposables) {
     disposables, handleEl: headerEl, targetEl: panelEl,
     canStart: (ev) => !isInteractive(ev.target),
     getStartState: () => {
-      const [rect, vp] = [panelEl.getBoundingClientRect(), fxBallViewport()];
-      const panelW = Math.round(rect.width) || Math.min(400, Math.round(vp.w * 0.95));
-      const keepX = Math.min(80, Math.max(48, Math.round(panelW * 0.25)));
+      const rect = panelEl.getBoundingClientRect();
       return {
         originLeft: Math.round(rect.left), originTop: Math.round(rect.top),
-        minLeft: -(panelW - keepX), maxLeft: vp.w - keepX, minTop: 0, maxTop: Math.max(0, vp.h - 48),
+        ...panelBounds($panel),
       };
     },
     onStartDrag: () => { panelEl.classList.remove('fx-anim-up', 'fx-anim-down', 'fx-panel-snapping'); panelEl.classList.add('fx-panel-dragging'); },
@@ -348,7 +322,7 @@ function createFloatingBall(p$, openPanelFn, disposables) {
   disposables.listen(ballEl, 'click', () => {
     if (isDragging || (uiState.activeOverlayView === 'set-general' && p$('#fx-main-panel').is(':visible'))) return;
     dismissBallNotify();
-    openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
+    openPanelFn();
   });
   p$('body').append($ball);
   uiState.floatingBall = $ball;
@@ -370,6 +344,14 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       if ($panel.length && $panel.is(':visible')) fxApplyPanelPosition();
     }, 120);
   };
+  const chat = doc.getElementById?.('sheld');
+  if (chat && hw.ResizeObserver) {
+    const observer = new hw.ResizeObserver(() => {
+      if (!isPhoneViewport() && $panel.is(':visible')) fxApplyPanelPosition();
+    });
+    observer.observe(chat);
+    disposables.add(() => observer.disconnect());
+  }
   disposables.listen(hw, 'resize', handleResize, { passive: true });
   if (hw.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
   disposables.add(() => {

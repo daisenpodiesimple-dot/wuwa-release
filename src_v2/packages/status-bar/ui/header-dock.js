@@ -7,17 +7,15 @@ import { resolvePlayerShellCredits, formatShellCredits } from '../../../shared/c
 import { renderShellCreditIconImg } from '../../../shared/contracts/economy-icons.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { getSbRoot, q, byId } from '../core/dom-scope.js';
-import { getPlotTrailEntrySummary } from '../core/plot-entry.js';
 import { state } from '../core/state-settings.js';
-import { updateHeadLoc, updateHeadEnv, updateHeadParty } from './header-diff.js';
+import { updateHeadLoc, updateHeadEnv } from './header-diff.js';
 
 let lastCreditsValue = null;
 let lastCreditsEl = null;
 let layoutRafId = null;
-let lastCompactAvailW = 0;
 let cachedDiff = {
-  loc: '', combat: null, env: '', partySig: '', partyActive: '',
-  creditsText: '', time: '', dockDot: null, inj: null, floatOpen: null,
+  loc: '', combat: null, env: '',
+  creditsText: '', time: '', inj: null,
 };
 const dockTimers = { pulse: null, ripple: null };
 
@@ -60,10 +58,9 @@ export function resetHeaderDockState() {
   }
   lastCreditsValue = null;
   lastCreditsEl = null;
-  lastCompactAvailW = 0;
   cachedDiff = {
-    loc: '', combat: null, env: '', partySig: '', partyActive: '',
-    creditsText: '', time: '', dockDot: null, inj: null, floatOpen: null,
+    loc: '', combat: null, env: '',
+    creditsText: '', time: '', inj: null,
   };
 }
 
@@ -158,7 +155,6 @@ export function syncHeaderLayoutMode() {
     row1?.classList.contains('is-expanded')
   );
   const wasTwoRow = header.classList.contains('is-two-row');
-  const wasCompact = header.classList.contains('is-compact-actions');
   const hasEnvChips = Boolean(envBox && envBox.childElementCount > 0);
   const win = header.ownerDocument?.defaultView || getHostWindow();
   const cs = win?.getComputedStyle?.(header);
@@ -166,17 +162,10 @@ export function syncHeaderLayoutMode() {
   const compass = header.querySelector('.ww-compass');
   const compassW = compass ? (compass.offsetWidth || 0) + 12 : 0;
   const creditsEl = byId('head-credits');
-  const creditsValEl = creditsEl?.querySelector?.('.credits-badge-val');
   const quickEl = rightEl.querySelector?.('.ww-quick-actions');
   const naturalPartsW = (creditsEl?.offsetWidth || 0) + (quickEl?.offsetWidth || 0);
   const rightW = wasTwoRow && naturalPartsW > 0 ? naturalPartsW + 8 : (rightEl.offsetWidth || 0);
   const headerOverflow = header.scrollWidth > header.clientWidth + 2;
-  const rightScrollW = rightEl.scrollWidth || 0, rightClientW = rightEl.clientWidth || 0;
-  const creditsOverflow = Boolean(
-    (creditsEl && creditsEl.scrollWidth > creditsEl.clientWidth + 1) ||
-    (creditsValEl && creditsValEl.scrollWidth > creditsValEl.clientWidth + 1) ||
-    (rightScrollW > rightClientW + 1)
-  );
   const locOverflow = hasOverflow(locBox) || hasOverflow(locBox.querySelector?.('.loc-place-item')) || hasOverflow(locBox.querySelector?.('.txt-gradient'));
   const envChips = envBox && !envBox.hidden ? Array.from(envBox.querySelectorAll?.('.env-chip') || []) : [];
   const envOverflow = Boolean(envBox && !envBox.hidden && (hasOverflow(envBox) || envChips.some(hasOverflow)));
@@ -185,11 +174,6 @@ export function syncHeaderLayoutMode() {
 
   // Phase 2: 纯计算目标状态
   const needTwoRow = availW > 0 && (availW < 540 || (!wasTwoRow && headerOverflow) || rightW + compassW + 170 > availW);
-  const uncompactSafe = wasCompact && availW > 0 && lastCompactAvailW > 0 && availW > lastCompactAvailW + 110;
-  const needCompact = Boolean(creditsOverflow || (needTwoRow && availW > 0 && rightScrollW > availW + 1) || (wasCompact && !uncompactSafe));
-  if (needCompact && !wasCompact) lastCompactAvailW = availW;
-  else if (!needCompact) lastCompactAvailW = 0;
-
   const collapseEnv = Boolean(needTwoRow && hasEnvChips);
   const showToggle = Boolean(locOverflow || envOverflow || timeOverflow || collapseEnv);
   const nextExpanded = showToggle ? wasEnvExpanded : false;
@@ -197,7 +181,6 @@ export function syncHeaderLayoutMode() {
 
   // Phase 3: 统一写入 DOM
   header.classList.toggle('is-two-row', needTwoRow);
-  header.classList.toggle('is-compact-actions', needCompact);
   header.dataset.collapseEnv = collapseEnv ? '1' : '0';
   header.classList.toggle('is-env-expanded', nextExpanded);
   row1?.classList.toggle('is-expanded', nextExpanded);
@@ -215,7 +198,7 @@ export function syncHeaderLayoutMode() {
 }
 
 /**
- * 渲染顶栏地点、战斗状态、天气/环境胶囊、在场角色速览、贝币与时间（细粒度 DOM Diff）
+ * 渲染顶栏地点、战斗状态、天气/环境胶囊、贝币与时间（细粒度 DOM Diff）
  * @param {Record<string, any>} sd
  */
 export function renderHeader(sd) {
@@ -235,7 +218,6 @@ export function renderHeader(sd) {
 
   updateHeadLoc(byId('head-loc'), locText, isCombat, cachedDiff);
   updateHeadEnv(byId('head-env-chips'), weatherText, envText, cachedDiff);
-  updateHeadParty(byId('head-party'), data.角色 && typeof data.角色 === 'object' ? data.角色 : {}, tideCard, cachedDiff);
 
   const headCredits = byId('head-credits');
   if (headCredits) {
@@ -277,19 +259,6 @@ export function renderHeader(sd) {
 
   const injVal = Boolean(state.isInjectionEnabled);
   if (cachedDiff.inj !== injVal) { cachedDiff.inj = injVal; byId('inj-toggle-btn')?.classList.toggle('active', injVal); }
-  const floatVal = Boolean(state.isFloatHudOpen);
-  if (cachedDiff.floatOpen !== floatVal) { cachedDiff.floatOpen = floatVal; byId('btn-toggle-float')?.classList.toggle('active', floatVal); }
-
-  const plotSummary = getPlotTrailEntrySummary(data);
-  if (cachedDiff.dockDot !== plotSummary.showDockDot) {
-    cachedDiff.dockDot = plotSummary.showDockDot;
-    const plotDockBtn = byId('btn-open-plot-trail-dock'), plotDockDot = byId('dock-plot-trail-dot');
-    if (plotDockBtn) {
-      plotDockBtn.classList.toggle('has-notice', plotSummary.showDockDot);
-      plotDockBtn.setAttribute('data-has-notice', plotSummary.showDockDot ? '1' : '0');
-    }
-    if (plotDockDot) plotDockDot.hidden = !plotSummary.showDockDot;
-  }
 
   scheduleHeaderLayoutSync();
 }

@@ -17,6 +17,7 @@ import { fxRenderEmojiPanel, fxRestoreEmojiPanelToChat, fxOpenAnchoredEmojiPanel
 import { refreshGroupHeaderUI } from './group-modals-ui.js';
 import { updateChatRelBarUI } from './chat-rel-bar-ui.js';
 import { showToast } from './kit/toast.js';
+import { ownsTerminalKey } from './kit/overlay-stack.js';
 import { bindImageRetryHandler } from './kit/avatar-media.js';
 import { setHeaderSubtitle } from './shell/shell-header.js';
 import {
@@ -310,7 +311,7 @@ export function bindChatViewEvents(disposables) {
       if (areaEl.offsetWidth > areaEl.clientWidth && (ev.clientX < left || ev.clientX >= right)) stopFollowingBottom();
     }, { passive: true });
     disposables.listen(doc, 'keydown', (ev) => {
-      if (ev.defaultPrevented || !doc.getElementById('fx-view-chat')?.classList.contains('active')) return;
+      if (ev.defaultPrevented || !doc.getElementById('fx-view-chat')?.classList.contains('active') || !ownsTerminalKey(ev)) return;
       if (ev.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       if (ev.key === ' ' && ev.target?.closest?.('button, a, [role="button"]')) return;
       const upward = ['ArrowUp', 'PageUp', 'Home'].includes(ev.key) || (ev.key === ' ' && ev.shiftKey);
