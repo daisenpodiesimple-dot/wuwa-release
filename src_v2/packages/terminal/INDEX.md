@@ -58,15 +58,15 @@
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (308L, 22.4 KB) `[DATA]`
-- `data/cg-embedded-map.js` (79L, 5.5 KB) `[DATA]`
-- `data/feixun-db.js` (161L, 14.3 KB) `[DATA]`
+- `data/cg-embedded-map.js` (79L, 5.4 KB) `[DATA]`
+- `data/feixun-db.js` (161L, 14.1 KB) `[DATA]`
 - `data/radio-curated-catalog.js` (482L, 120.3 KB) `[DATA]`
-- `ui/styles/forum-detail.css` (363L, 28.8 KB) `[DENSE]`
+- `ui/styles/forum-detail.css` (363L, 28.4 KB) `[DENSE]`
 - `ui/styles/kit-shared.css` (360L, 25.0 KB) `[DENSE]`
 - `ui/styles/modals-settings.css` (322L, 26.3 KB) `[DENSE]`
 - `ui/styles/moments.css` (295L, 21.2 KB) `[DENSE]`
-- `ui/styles/radio-library.css` (260L, 19.3 KB) `[DENSE]`
-- `ui/styles/radio-now-playing.css` (363L, 29.4 KB) `[DENSE]`
+- `ui/styles/radio-library.css` (260L, 19.1 KB) `[DENSE]`
+- `ui/styles/radio-now-playing.css` (363L, 29.1 KB) `[DENSE]`
 - `ui/styles/shell-chat.css` (376L, 48.5 KB) `[DENSE]`
 
 ### 关联单测

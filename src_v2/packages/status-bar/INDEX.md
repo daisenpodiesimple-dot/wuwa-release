@@ -87,13 +87,13 @@
 - **`ui/template.html` (284L)**：#id 共 50 个（`#custom-char*`×3, `#head-env*`×2, `#btn-open*`×2, `#viewport-height*`×2, `#overlay-opacity*`×2, `#ui-offset*`×2）；区块 `#sb-root:1-283`, `#tide-card:3-281`；`data-action`：`toggle-header-env:9`, `open-feixun:21`, `open-plot-trail:28`, `toggle-float-hud:36`, `open-settings:43`, `toggle-day-night:84` (+30)
 
 ### CSS 样式 (7)
-- **`ui/styles/00-tokens-theme.css` (300L, 20.1 KB)** **[DENSE: 20.1 KB]**：区块 `默认页签色系（them…:42, 日间模式：清透粉彩瓷白…:82`；@kf `ww-sweep:283, ww-compass-spin:284`；类 `.sb-root-*, .ww-float-*`
-- **`ui/styles/01-dock-header.css` (300L, 27.1 KB)** **[DENSE: 27.1 KB]**：区块 `主容器：外框切角单层毛…:5, 顶栏（罗盘 + 地点/…:26`；类 `.tide-header-*, .ww-quick-*`
-- **`ui/styles/02-panels-content.css` (287L, 26.3 KB)** **[DENSE: 26.3 KB]**：区块 `顶栏环境胶囊与双击提示:11, 单层模糊预算：内部卡片…:18`；@kf `ww-tab-enter:8`；类 `.sb-root-*, .story-trail-*`
-- **`ui/styles/02b-panels-chars.css` (165L, 17.6 KB)** **[DENSE: 17.6 KB]**：区块 `角色页：iOS 分段切…:5, 角色在场状态、心理引用…:113`；类 `.sb-root-*, .char-nav-*`
-- **`ui/styles/03-portrait-stage.css` (205L, 16.6 KB)** **[DENSE: 16.6 KB]**：区块 `分层立绘遮罩：窄屏纵向…:43, 宽屏无立绘占位罗盘底纹…:54`；类 `.tide-card-*, .char-portrait-*`
-- **`ui/styles/04-edit-modal.css` (310L, 20.5 KB)** **[DENSE: 20.5 KB]**：区块 `弹窗主体卡片（单层毛玻…:75, 表单字段、输入控件与胶…:123`；类 `.ww-modal-*, .ww-chip-*`
-- **`ui/styles/05-floating-hud.css` (131L, 12.1 KB)**：区块 `迷你胶囊态（40px …:108`；类 `.ww-float-*, .ww-trace-*`
+- **`ui/styles/00-tokens-theme.css` (300L, 19.8 KB)** **[DENSE: 19.8 KB]**：区块 `默认页签色系（them…:42, 日间模式：清透粉彩瓷白…:82`；@kf `ww-sweep:283, ww-compass-spin:284`；类 `.sb-root-*, .ww-float-*`
+- **`ui/styles/01-dock-header.css` (300L, 26.8 KB)** **[DENSE: 26.8 KB]**：区块 `主容器：外框切角单层毛…:5, 顶栏（罗盘 + 地点/…:26`；类 `.tide-header-*, .ww-quick-*`
+- **`ui/styles/02-panels-content.css` (287L, 26.0 KB)** **[DENSE: 26.0 KB]**：区块 `顶栏环境胶囊与双击提示:11, 单层模糊预算：内部卡片…:18`；@kf `ww-tab-enter:8`；类 `.sb-root-*, .story-trail-*`
+- **`ui/styles/02b-panels-chars.css` (165L, 17.4 KB)** **[DENSE: 17.4 KB]**：区块 `角色页：iOS 分段切…:5, 角色在场状态、心理引用…:113`；类 `.sb-root-*, .char-nav-*`
+- **`ui/styles/03-portrait-stage.css` (205L, 16.4 KB)** **[DENSE: 16.4 KB]**：区块 `分层立绘遮罩：窄屏纵向…:43, 宽屏无立绘占位罗盘底纹…:54`；类 `.tide-card-*, .char-portrait-*`
+- **`ui/styles/04-edit-modal.css` (310L, 20.2 KB)** **[DENSE: 20.2 KB]**：区块 `弹窗主体卡片（单层毛玻…:75, 表单字段、输入控件与胶…:123`；类 `.ww-modal-*, .ww-chip-*`
+- **`ui/styles/05-floating-hud.css` (131L, 12.0 KB)**：区块 `迷你胶囊态（40px …:108`；类 `.ww-float-*, .ww-trace-*`
 
 ### 关联单测
 - `src_v2/tests/actor-identity-avatar.test.mjs` (218L)

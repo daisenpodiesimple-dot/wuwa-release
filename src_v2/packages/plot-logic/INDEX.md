@@ -90,17 +90,17 @@
 | `ui/version-stack-view.js` (351L) | 主线相册叠卡、原位展开… | `buildVersionGroups:33, formatStackCountLabel:86` (+1) | — |
 
 ### CSS 样式 (11)
-- **`ui/styles/00-chrome-layers.css` (246L, 7.4 KB)**：区块 `裂图占位与点击重试:157`；@kf `img-shimmer:158`；类 `.notice-strip-*, .heading*`
-- **`ui/styles/00-tokens-theme.css` (207L, 8.4 KB)**：@kf `atlas-beacon:193, breathe:194`；类 `.scene*, .terrain*`
-- **`ui/styles/01-atlas-region.css` (338L, 23.5 KB)** **[DENSE: 23.5 KB]**：区块 `总览页轻量矢量液态海浪…:21, 卡片通用骨架与独立 t…:53`；类 `.scene*, .territory*`
-- **`ui/styles/01-region-mobile.css` (340L, 11.3 KB)**：区块 `主线竖轴：按圆点中心(…:81, 右侧缩进支线分支树：统…:205`；类 `.scene*, .column*`
-- **`ui/styles/01-route-tree.css` (304L, 10.4 KB)**：区块 `通用矢量节点铭牌、声波…:5, 桌面路线分支树 SVG…:100`；类 `.scene*, .route-branch-*`
-- **`ui/styles/02-folio-dock.css` (307L, 11.8 KB)**：区块 `卷宗实体磨砂表面容器（…:106, Layer 0：纯色小…:205`；@kf `folio-enter:18`；类 `.folio-hero-*, .effect-form-*`
-- **`ui/styles/03-companions.css` (220L, 8.4 KB)**：区块 `简洁模式：无头像紧凑列表:192`；类 `.comp-card-*, .companions-inner-*`
-- **`ui/styles/04-dialogs-mobile.css` (258L, 9.5 KB)**：@kf `dialog-pop:5, sheet-up:9`；类 `.advance-confirm-*, .confirm-buttons-*`
-- **`ui/styles/05-stack-minimal.css` (241L, 19.0 KB)** **[DENSE: 19.0 KB]**：区块 `同版本多幕相册叠卡（折…:5, 向下展开共享内部排版:86`；@kf `stack-expand-x:57, stack-expand-y:58`；类 `.version-group-*, .expanded-anchor-*`
-- **`ui/styles/06-chrome-command-tour.css` (271L, 17.8 KB)** **[DENSE: 17.8 KB]**：区块 `Z=0 双缓冲背景、降…:5, 极简顶栏分段导航与无框…:54`；@kf `toast-reveal:137, tour-ring-breathe:156`；类 `.scene*, .guide-card-*`
-- **`ui/styles/07-minimal-mode.css` (200L, 18.1 KB)** **[DENSE: 18.1 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
+- **`ui/styles/00-chrome-layers.css` (246L, 7.2 KB)**：区块 `裂图占位与点击重试:157`；@kf `img-shimmer:158`；类 `.notice-strip-*, .heading*`
+- **`ui/styles/00-tokens-theme.css` (207L, 8.2 KB)**：@kf `atlas-beacon:193, breathe:194`；类 `.scene*, .terrain*`
+- **`ui/styles/01-atlas-region.css` (338L, 23.2 KB)** **[DENSE: 23.2 KB]**：区块 `总览页轻量矢量液态海浪…:21, 卡片通用骨架与独立 t…:53`；类 `.scene*, .territory*`
+- **`ui/styles/01-region-mobile.css` (340L, 11.0 KB)**：区块 `主线竖轴：按圆点中心(…:81, 右侧缩进支线分支树：统…:205`；类 `.scene*, .column*`
+- **`ui/styles/01-route-tree.css` (304L, 10.1 KB)**：区块 `通用矢量节点铭牌、声波…:5, 桌面路线分支树 SVG…:100`；类 `.scene*, .route-branch-*`
+- **`ui/styles/02-folio-dock.css` (307L, 11.5 KB)**：区块 `卷宗实体磨砂表面容器（…:106, Layer 0：纯色小…:205`；@kf `folio-enter:18`；类 `.folio-hero-*, .effect-form-*`
+- **`ui/styles/03-companions.css` (220L, 8.2 KB)**：区块 `简洁模式：无头像紧凑列表:192`；类 `.comp-card-*, .companions-inner-*`
+- **`ui/styles/04-dialogs-mobile.css` (258L, 9.3 KB)**：@kf `dialog-pop:5, sheet-up:9`；类 `.advance-confirm-*, .confirm-buttons-*`
+- **`ui/styles/05-stack-minimal.css` (241L, 18.7 KB)** **[DENSE: 18.7 KB]**：区块 `同版本多幕相册叠卡（折…:5, 向下展开共享内部排版:86`；@kf `stack-expand-x:57, stack-expand-y:58`；类 `.version-group-*, .expanded-anchor-*`
+- **`ui/styles/06-chrome-command-tour.css` (271L, 17.5 KB)** **[DENSE: 17.5 KB]**：区块 `Z=0 双缓冲背景、降…:5, 极简顶栏分段导航与无框…:54`；@kf `toast-reveal:137, tour-ring-breathe:156`；类 `.scene*, .guide-card-*`
+- **`ui/styles/07-minimal-mode.css` (200L, 17.9 KB)** **[DENSE: 17.9 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
 
 ### 关联单测
 - `src_v2/tests/actor-identity-avatar.test.mjs` (218L)
