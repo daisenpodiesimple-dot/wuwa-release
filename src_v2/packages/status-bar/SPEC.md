@@ -18,6 +18,7 @@
 | **跨脚本联动锁** | `markUserNpcRoverEdit` / `markUserIdentityEdit` / `markUserBondEdit` | 编辑 `NPC漂泊者`、`身份与额外设定`、调整关系或切换角色 `牵绊/同伴` 归属时自动触发，放行剧情逻辑防篡改拦截 |
 | **全局设置存储** | `getVariables({ type: 'global' }).statusBarSettings` | 通过 `saveSettings()`（250ms 尾缘防抖 + 串行写队列）与 `flushSettings()`（卸载落盘）整份 `replaceVariables` 写回全部 14 个设置字段 |
 | **聊天变量档案** | `getVariables({ type: 'chat' }).主角档案` | 与开场白自设档案互通；`profileCache` 按 `getCurrentTargetKey({ includeChatId: true })` 会话级隔离，提供 `invalidateProfileCache()` 与 `resetProfileStore()`，编辑弹窗统一接入 `ui/edit-modal.js` (`openFormModal`) |
+| **官方立绘阶段** | `shared/contracts/character-appearance.js`、`getPortraitStage(name, weight)` | 秧秧的剧情权重大于 3502 时默认显示新版。手动轮换官方图会保存当前阶段与所选形态到 `portraitStageChoice`，只在对应阶段生效。漂泊行迹通过现有状态栏接口读取形态编号，不读取自定义图片。 |
 | **IndexedDB 立绘库** | DB `'portraitCacheDB'` (v1), Store `'images'` | 下载链路复用 `shared/utils/cdn-image.js` 的 `buildAssetFallbackChain()`；新写入直接存 `Blob`（读时兼容旧 `string` DataURL），`countCachedPortraits()` 排除 `custom_*` 键；支持 `closePortraitDB()` 与 `abortAllPortraitCaching()` |
 | **楼层原文抓取** | `options-parser.js` -> `parseOptions()` | 优先 `getChatMessages(state.targetMessageId)`，回退最新 `assistant` 楼层；纯正则/实体解码提取纯文本 `text`，严禁将 AI 原文塞入宿主 `innerHTML` |
 | **宿主输入框与提示** | `#send_textarea` / `showHostToast` | 提示词注入与行动选项写入宿主输入框并触发 `input`；`toast` 复用 `shared/bridge/tavern-api.js` 单次传参 |
@@ -29,7 +30,7 @@
 
 - `data/portraits.js`：47 位内置角色立绘映射 `PORTRAIT_MAP`、`OFFICIAL_ALT_PORTRAITS`、`PF_ATTR_OPTIONS`、`THEME_LIST`、`isBondChar`、`findAltPortrait`、`getAttitudeTag`
 - `core/dom-scope.js`：Shadow DOM 作用域容器（`setShadowRoot`/`getShadowRoot`/`getSbRoot`/`q`/`qa`/`byId`）、`getUserName()` 与复用的 `getHostDocument`/`resolveApiFn`/`hostRaf`/`hostCancelRaf`
-- `core/state-settings.js`：运行状态、14 项全局设置防抖串行持久化（`saveSettings`/`flushSettings`）、`#sb-root` 样式变量应用、`toast` 与 `injectChangePrompt`
+- `core/state-settings.js`：运行状态、15 项全局设置防抖串行持久化（`saveSettings`/`flushSettings`）、`#sb-root` 样式变量应用、`toast` 与 `injectChangePrompt`
 - `core/mvu-service.js`：统一 MVU 串行锁读写、派生同步、三轴钳制与共享 `injTip`/`injSub`/`pickDiffs` 工具
 - `core/mvu-editors.js` / `mvu-editors-economy.js` / `mvu-editors-plot.js` / `mvu-editors-char.js` / `mvu-editors-char-private.js`：全量 MVU 状态栏编辑、增删改查、重置与强制提示词注入动作
 - `core/portrait-db.js` & `core/portrait-custom-db.js`：IndexedDB `portraitCacheDB` Blob 读写、`buildAssetFallbackChain` 回退下载、自定义立绘存取、`closePortraitDB`、`abortAllPortraitCaching`

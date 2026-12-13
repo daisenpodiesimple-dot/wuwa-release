@@ -3,6 +3,7 @@
  * @description Atlas 地区总览声波轨道、Route 路线分支树调度与简洁模式零头图视图分发
  */
 
+import { resolveWeightPartNum } from '../core/story-step-engine.js';
 import { getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
 import { REGIONS, getRegionForVersion } from '../data/catalog.js';
 import { buildRegionProgressStats, buildUnifiedSideQuestList } from './branch-tree-model.js';
@@ -50,6 +51,7 @@ export function buildMainlineRows(storyMap, roverVariant) {
 
   storyMap.forEach((verObj, vi) => {
     const version = String(verObj?.version || '');
+    const [major, minor] = version.replace(/^v/i, '').split('.').map(Number);
     const parts = Array.isArray(verObj?.parts) ? verObj.parts : [];
     const regionId = getRegionForVersion(version)?.id || 'extra';
     parts.forEach((rawTitle, pi) => {
@@ -59,6 +61,8 @@ export function buildMainlineRows(storyMap, roverVariant) {
       const kindLabel = sanitizeKindLabel(catalog?.kindLabel || catalog?.kind || '');
       rows.push({
         id,
+        appearanceWeight: Number.isFinite(major + minor)
+          ? major * 1000 + minor * 100 + resolveWeightPartNum(verObj, pi) : null,
         version,
         p,
         vi,

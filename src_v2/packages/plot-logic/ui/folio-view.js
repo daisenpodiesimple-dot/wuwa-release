@@ -3,6 +3,7 @@
  * @description 全屏卷宗阅读态（题图裂图重试、人物头像、进度事实、联动 ledger 与底部操作栏）
  */
 
+import { readAppearanceWeight } from '../../../shared/contracts/character-appearance.js';
 import { resolveAssetUrl } from '../../../shared/utils/cdn-image.js';
 import { btn, cleanChapterTitle, cleanLedgerDisplayValue, createStatePill, el, formatSolarisTime, stripSceneColon } from './dom-kit.js';
 import { buildChapterDock } from './folio-dock.js';
@@ -24,12 +25,14 @@ function appendFacts(doc, rows) {
   return dl;
 }
 
-function buildCastList(doc, people, roverVariant, isMinimal = false) {
+function buildCastList(doc, people, roverVariant, isMinimal, weight, hostWin) {
   const ul = el(doc, 'ul', 'cast-list');
   for (const person of people) {
     const li = el(doc, 'li');
     if (!isMinimal) {
-      const avatarPath = resolveActorAvatarRelPath(person.name, roverVariant);
+      const avatarPath = resolveActorAvatarRelPath(
+        person.avatarKey ?? person.name, person.avatarVariant ?? roverVariant, weight, hostWin
+      );
       li.append(
         createRetryableImgSlot(doc, avatarPath, {
           slotClass: 'img-slot cast-face',
@@ -169,12 +172,14 @@ export function renderFolioView({
     if (model.originNote) lead.append(el(doc, 'small', '', model.originNote));
   }
 
-  const presentPeople = model.isLive ? extractPresentCast(statData) : null;
+  const presentPeople = model.isLive ? extractPresentCast(statData, hostWin) : null;
+  const castWeight = !model.isLive && model.row?.appearanceWeight != null
+    ? model.row.appearanceWeight : readAppearanceWeight(statData);
   const peopleList = presentPeople !== null ? presentPeople : model.cast.map((name) => ({ name }));
   const whoSec = el(doc, 'section', 'folio-cast folio-surface');
   whoSec.append(
     el(doc, 'h2', '', presentPeople !== null ? '在场人物' : '本篇登场人物'),
-    peopleList.length > 0 ? buildCastList(doc, peopleList, roverVariant, isMinimal) : el(doc, 'p', 'record-empty', '当前暂无在场人物。')
+    peopleList.length > 0 ? buildCastList(doc, peopleList, roverVariant, isMinimal, castWeight, model.isLive ? hostWin : null) : el(doc, 'p', 'record-empty', '当前暂无在场人物。')
   );
   if (meta.children.length > 0) left.append(hero, meta, lead, whoSec);
   else left.append(hero, lead, whoSec);

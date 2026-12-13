@@ -10,11 +10,12 @@ import {
   retryAllBrokenImages,
 } from '../../../shared/utils/cdn-image.js';
 import {
-  ACTOR_AVATAR_PATHS,
   JOURNEY_ART_PATHS,
   getActorAvatarPath,
   getChapterArtPath,
 } from '../data/journey-assets.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
+import { findAppearance, storyPortraitStage } from '../../../shared/contracts/character-appearance.js';
 import { REGIONS } from '../data/catalog.js';
 import { btn, el } from './dom-kit.js';
 
@@ -57,13 +58,14 @@ export function resolveRegionRomanPath(regionId) {
   return JOURNEY_ART_PATHS[key] || '';
 }
 
-export function resolveActorAvatarRelPath(name, roverVariant) {
-  if (!name) return '';
-  if (name === '漂泊者') {
-    const key = roverVariant === 'f' ? 'rover-f' : 'rover-m';
-    return JOURNEY_ART_PATHS[key] || ACTOR_AVATAR_PATHS['漂泊者'] || 'Avatars/rovermale.webp';
+export function resolveActorAvatarRelPath(name, roverVariant, weight = 0, hostWin = null) {
+  const appearance = findAppearance(name);
+  if (appearance) {
+    const manual = hostWin?.[ALLOWED_GLOBAL_KEYS.WUWA_STATUS_BAR_READY]?.getPortraitStage?.(name, weight);
+    const stage = manual === 0 || manual === 1 ? manual : storyPortraitStage(name, weight);
+    return appearance.avatars[stage];
   }
-  return getActorAvatarPath(name, roverVariant) || ACTOR_AVATAR_PATHS[name] || '';
+  return getActorAvatarPath(name, roverVariant ?? 'neutral');
 }
 
 const sessionLazyObservers = new Set();
