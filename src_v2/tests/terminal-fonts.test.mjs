@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { TERMINAL_FONTS } from '../packages/terminal/data/terminal-fonts.js';
 
 test('GitHub 字体清单的字节数和版本哈希与实际入库文件一致', async () => {
-  for (const font of TERMINAL_FONTS.filter(f => f.url).flatMap(f => f.variants || [f])) {
+  for (const font of TERMINAL_FONTS.filter(f => f.url && f.format !== 'css').flatMap(f => f.variants || [f])) {
     const name = new URL(font.url).pathname.split('/').at(-1);
     const data = await readFile(new URL(`../../Fonts/${name}`, import.meta.url));
     assert.equal(data.length,font.bytes,name);
@@ -17,10 +17,10 @@ test('GitHub 字体清单的字节数和版本哈希与实际入库文件一致'
 const bytes = new TextEncoder().encode('verified-font-data');
 const item = { id: 'test', family: 'TestFont', bytes: bytes.length,
   hash: createHash('sha256').update(bytes).digest('hex'), url: 'https://example.test/font.woff2' };
-function fixture({ brokenCache = false, writeFails = false, request: customRequest } = {}) {
-  const entries = new Map(brokenCache ? [[`test:400:${item.hash}`, new Uint8Array(bytes.length).buffer]] : []);
+function fixture({ brokenCache = false, writeFails = false, initialEntries = [], request: customRequest } = {}) {
+  const entries = new Map(brokenCache ? [[`test:400:${item.hash}`, new Uint8Array(bytes.length).buffer]] : initialEntries);
   const added = new Set(); let requests = 0;
-  const cache = { get: async k => entries.get(k), put: async (k,v) => {
+  const cache = { getAllKeys: async () => [...entries.keys()], get: async k => entries.get(k), put: async (k,v) => {
     if (writeFails) throw Error('quota'); entries.set(k,v); return true;
   }, delete: async k => entries.delete(k), clear: async () => { entries.clear(); return true; } };
   const host = { crypto: webcrypto, document: { fonts: { add: f => added.add(f), delete: f => added.delete(f) } },
@@ -101,3 +101,23 @@ for (const action of ['abort', 'clear', 'dispose']) {
     assert.equal(f.added.size,0); assert.equal(f.entries.size,0); f.loader.dispose();
   });
 }
+
+
+test('启动即删除两款思源整包缓存，保留其他字体且不再下载整包', async () => {
+  const entries = new Map();
+  const fonts = TERMINAL_FONTS.filter(font => font.id.startsWith('source-han-'));
+  for (const font of fonts) {
+    entries.set(`${font.id}:400:legacy-hash`, bytes.buffer);
+    entries.set(`${font.id}:legacy-hash`, bytes.buffer);
+  }
+  entries.set('ios:150 700:keep', bytes.buffer);
+  entries.set('fangxinshu:400:keep', bytes.buffer);
+  const f = fixture({ initialEntries: entries });
+  await new Promise(setImmediate);
+  assert.equal(f.entries.size, 2, '使用系统字体也清理两款思源的旧缓存');
+  assert.ok(f.entries.has('ios:150 700:keep'));
+  assert.ok(f.entries.has('fangxinshu:400:keep'));
+  assert.equal(f.requestCount(), 0);
+  assert.deepEqual(fonts.map(font => [font.format, font.weight]), [['css', '100 900'], ['css', '200 900']]);
+  f.loader.dispose();
+});

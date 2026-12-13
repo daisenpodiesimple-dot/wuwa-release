@@ -83,6 +83,7 @@ const ME_SETTINGS_FILES = new Set([
   'ui/templates/settings-views.html',
   'core/storage-config.js',
   'core/font-loader.js',
+  'core/font-web-loader.js',
   'data/terminal-fonts.js',
   'ui/font-settings-ui.js',
   'ui/terminal-icon-settings-ui.js',

@@ -5,14 +5,25 @@
 import { getHostWin } from './host-env.js';
 import { openIdbStore } from './services/idb-kit.js';
 import { fetchBlob, buildJsDelivrMirrors } from './services/http-cache.js';
+import { TERMINAL_FONTS } from '../data/terminal-fonts.js';
+import { createWebFontLoader } from './font-web-loader.js';
 
 export const FONT_CACHE_SPEC = Object.freeze({ dbName: 'wuwaTerminalFonts', version: 1, storeName: 'fonts' });
 
 /** 每个运行实例独立持有 FontFace；所有浏览器对象由宿主窗口创建。 */
 export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FONT_CACHE_SPEC), request = fetchBlob } = {}) {
   const faces = new Map();
+  const webFonts = createWebFontLoader(host);
   let disposed = false;
   let generation = 0;
+  // 启动即清理两款思源字体的过期版本，使用系统字体时也会执行。
+  const cleanup = (async () => {
+    const updated = TERMINAL_FONTS.filter((f) => f.id === 'source-han-sans' || f.id === 'source-han-serif');
+    const keys = await cache.getAllKeys();
+    await Promise.all(keys.filter((key) => typeof key === 'string' &&
+      updated.some((f) => key.startsWith(`${f.id}:`))
+    ).map((key) => cache.delete(key)));
+  })().catch(() => {});
   const assertActive = (signal) => {
     if (disposed || signal?.aborted) throw new Error('font_cancelled');
   };
@@ -37,6 +48,8 @@ export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FON
       const key = `${item.id}:${item.weight || 400}:${item.hash}`;
       if (faces.has(key)) return faces.get(key);
       let face;
+      await cleanup;
+      check();
       const saved = await cache.get(key).catch(() => null);
       check();
       if (saved) {
@@ -63,6 +76,11 @@ export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FON
   }
   return {
     async load(item, { signal, onProgress = () => {} } = {}) {
+      if (item.format === 'css') {
+        await cleanup;
+        assertActive(signal);
+        return webFonts.load(item, { signal });
+      }
       const epoch = generation;
       const check = () => { assertActive(signal); if (epoch !== generation) throw new Error('font_cache_cleared'); };
       const variants = item.variants?.length ? item.variants.map(v => ({ ...item, ...v, variants: undefined })) : [item];
@@ -86,6 +104,7 @@ export function createFontLoader({ host = getHostWin(), cache = openIdbStore(FON
     async clear() { generation++; return cache.clear(); },
     dispose() {
       disposed = true;
+      webFonts.dispose();
       for (const face of faces.values()) host.document.fonts.delete(face);
       faces.clear();
     },

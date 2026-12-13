@@ -3,13 +3,14 @@
 > 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## JS 模块 (11)
+## JS 模块 (12)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/font-loader.js` (94L) | 字体按需下载、解码校验与独立 IndexedDB 缓存。 | `FONT_CACHE_SPEC:9, createFontLoader:12` | — |
+| `core/font-loader.js` (113L) | 字体按需下载、解码校验与独立 IndexedDB 缓存。 | `FONT_CACHE_SPEC:11, createFontLoader:14` | — |
+| `core/font-web-loader.js` (75L) | 思源网页字体样式按需挂载，字形分片由浏览器加载与缓存。 | `createWebFontLoader:5` | — |
 | `core/storage-config.js` (411L) | 飞讯聊天记录、乐观待落盘队列、群聊、未读数、全局配置与记忆摘要存储读写 | `buildMsgCountLimit:333, buildMsgCountLine:329, calcMsgCount:320, createDefaultGlobalConfig:166, fxAppendLogsOptimistic:80, fxDecodeKey:162, fxEncodeKey:158, fxPurgePendingLogs:119` (+23) | — |
 | `core/summary-engine.js` (266L) | 飞讯记忆归档自愈清道夫、队列内联归档与后台 4s 限流归档处理器 | `checkAndEnqueueSummaries:18, fxExecuteSummaryChunk:98, fxRunInlineSummariesIfNeeded:189, startSummaryProcessor:226` | — |
-| `data/terminal-fonts.js` (49L) | 终端可选字体清单与精确文件版本，字体文件存放于 GitHub Font… | `SYSTEM_FONT_STACK:6, TERMINAL_FONTS:8` | — |
+| `data/terminal-fonts.js` (49L) | 终端可选字体清单与精确文件版本，本地下载字体与按字形分片加载的网页字体。 | `SYSTEM_FONT_STACK:6, TERMINAL_FONTS:8` | — |
 | `data/terminal-icons.js` (41L) | 终端悬浮球二维扁平图标清单（存储于 GitHub TerminalIc… | `DEFAULT_TERMINAL_ICON_ID:33, TERMINAL_ICONS:21, resolveTerminalIconItem:35` | — |
 | `ui/api-summary-modals-ui.js` (317L) | 飞讯独立自定义 API 设置视图与预设管理（记忆归档弹窗已拆至 sum… | `bindApiAndSummaryModalsEvents:73, bindSummaryModalEvents:40, clearThinkPolling:40, openApiSettingsView:47, openSummaryModal:40, renderSummaryList:40` | shared:utils/dom |
 | `ui/font-settings-ui.js` (91L) | 通用设置字体选择、下载进度、重试与取消过期切换。 | `bindFontSettings:12` | shared:bridge/host |

@@ -52,7 +52,7 @@
 | `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5552L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2117L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 23 | 5012L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
-| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 12 | 2672L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
+| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 13 | 2766L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
 | `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 52 | 12912L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
 | `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 28 | 7221L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
@@ -86,7 +86,7 @@
 - `src_v2/tests/terminal-core-services.test.mjs` (379L)
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)
 - `src_v2/tests/terminal-font-settings.test.mjs` (73L)
-- `src_v2/tests/terminal-fonts.test.mjs` (104L)
+- `src_v2/tests/terminal-fonts.test.mjs` (124L)
 - `src_v2/tests/terminal-konata-prompts.test.mjs` (160L)
 - `src_v2/tests/terminal-mainline-contact-repair.test.mjs` (337L)
 - `src_v2/tests/terminal-moments-mention.test.mjs` (295L)
@@ -107,5 +107,6 @@
 - `src_v2/tests/terminal-tool-call.test.mjs` (471L)
 - `src_v2/tests/terminal-transfer-actions.test.mjs` (64L)
 - `src_v2/tests/terminal-ui-kit.test.mjs` (427L)
+- `src_v2/tests/terminal-web-fonts.test.mjs` (68L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

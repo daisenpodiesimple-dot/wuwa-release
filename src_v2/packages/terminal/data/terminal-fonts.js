@@ -1,6 +1,6 @@
 /**
  * @file terminal-fonts.js
- * @description 终端可选字体清单与精确文件版本，字体文件存放于 GitHub Fonts/。
+ * @description 终端可选字体清单与精确文件版本，本地下载字体与按字形分片加载的网页字体。
  */
 
 export const SYSTEM_FONT_STACK = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -32,17 +32,17 @@ export const TERMINAL_FONTS = Object.freeze([
   {
     "id": "source-han-sans",
     "name": "思源黑体",
-    "family": "WuWaSourceHanSans",
-    "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/source-han-sans-sc.woff2?v=b3b895346760",
-    "bytes": 6193428,
-    "hash": "b3b8953467601bc96bac328d72b1514759413c31c2ee57834c7764ce7efe0c57"
+    "family": "Noto Sans SC",
+    "url": "https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@100..900&display=swap",
+    "format": "css",
+    "weight": "100 900"
   },
   {
     "id": "source-han-serif",
     "name": "思源宋体",
-    "family": "WuWaSourceHanSerif",
-    "url": "https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/Fonts/source-han-serif-sc.woff2?v=ff2c08d96cef",
-    "bytes": 8441212,
-    "hash": "ff2c08d96cef010be4ee2ad3691f3c160065ce89f7695a311c90727167e5a7d8"
+    "family": "Noto Serif SC",
+    "url": "https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@200..900&display=swap",
+    "format": "css",
+    "weight": "200 900"
   }
 ]);
