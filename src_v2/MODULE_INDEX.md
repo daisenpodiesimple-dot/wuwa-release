@@ -16,13 +16,13 @@
 | `regex-opening` | regex | `[开场白]鸣潮开场.txt` | Swipe 1 开局大厅、16 预设与 AI 生成 |
 | `regex-feixun-phone` | regex | `[美化]飞讯记录小手机.txt` | `<feixun_log>` 解析与折叠小手机 |
 
-## 2. `src_v2/shared/` 公共底座（23 文件）
+## 2. `src_v2/shared/` 公共底座（26 文件）
 
 | 文件 | 核心导出 |
 |---|---|
 | `shared/bridge/host.js` `🔒` | `getHostWindow, readStorageJson, writeStorageJson, mountSingletonRuntime, publishGlobalContract` (+5) |
 | `shared/bridge/lifecycle.js` | `listenTavernEvent, bindRuntimeUnload, hostRaf, hostCancelRaf` |
-| `shared/bridge/tavern-api.js` | `getHostDoc, resolveTavernFn, showHostToast, callHostPopup, getCurrentCharIdentity, isSameCharIdentity, enqueueWorldbookWrite` (+7) |
+| `shared/bridge/tavern-api.js` | `getHostDoc, getUserName, resolveTavernFn, showHostToast, callHostPopup, getCurrentCharIdentity, isSameCharIdentity, enqueueWorldbookWrite` (+7) |
 | `shared/utils/dom.js` `🔒` | `escHtml, asElement, isImgElement, DisposableStore` |
 | `shared/utils/cdn-image.js` | `CDN_MIRRORS, resolveAssetUrl, buildAssetFallbackChain, attachImageRetryGuard` (+4) |
 | `shared/utils/github-assets.js` | `GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl, buildGithubAssetUrls, getGithubAssetProviders, ensureGithubAssetRouting, reportGithubAssetResult` |
@@ -32,6 +32,7 @@
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |
 | `shared/contracts/events.js` | `WUWA_EVENTS, dispatchHostEvent, listenHostEvent` |
 | `shared/contracts/mvu-keys.js` `🔒` | `STATUS_BAR_GLOBAL_SETTINGS_KEY, CHAT_PROTAGONIST_PROFILE_KEY, markUserNpcRoverEdit, markUserIdentityEdit, markUserBondEdit, beginOracleMvuPatch, applyHostStoryLogic, writeMvuData` (+7) |
+| `shared/contracts/character-appearance.js` | `readAppearanceWeight, findAppearance, storyPortraitStage`（状态栏与行迹的官方形态） |
 | `shared/contracts/companion.js` `🔒` | `BUILTIN_COMPANIONS, isCompanionCompleted, computeAutoCompletedCompanions` (+10) |
 | `shared/contracts/economy-constants.js` `🔒` | `DEFAULT_SHELL_CREDITS, clampShellCredits, resolvePlayerShellCredits, formatShellCredits` (+2) |
 | `shared/contracts/economy-icons.js` `🔒` | `SHELL_CREDIT_ICON_URL, renderShellCreditMonoSvg, renderShellCreditIconImg` |

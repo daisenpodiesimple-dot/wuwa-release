@@ -93,7 +93,7 @@ export async function renderUserTab(sd) {
   const userName = getUserName();
 
   const sexHtml = buildSexMonitorHtml(u, chars, userName);
-  const uGender = u.性别 || '男';
+  const uGender = u.性别 || '未知';
   const isDrifter = String(u.是否是漂泊者) === 'true';
   const isUSex = String(u.性爱状态?.是否正在性爱) === 'true';
   const npc = w.NPC漂泊者 || {};

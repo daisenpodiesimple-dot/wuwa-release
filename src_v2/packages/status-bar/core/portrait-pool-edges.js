@@ -3,6 +3,8 @@
  * @description 立绘候选池匹配/轮切与 Blob URL / 纹理预解码生命周期管理（并重导出舞台边缘工具）
  */
 
+import { readAppearanceWeight, storyPortraitStage } from '../../../shared/contracts/character-appearance.js';
+import { getData } from './mvu-service.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { PORTRAIT_MAP, findAltPortrait } from '../data/portraits.js';
 import { state, saveSettings } from './state-settings.js';
@@ -93,7 +95,24 @@ export function getPortraitCountSync(name) {
 
 export const hasPortraitSync = (name) => getPortraitCountSync(name) > 0;
 
-export async function getPortraitPool(name) {
+// 仅暴露官方形态编号，不把玩家自定义图片或存储内容传给行迹。
+export function getPortraitStage(name, weight) {
+  const stage = storyPortraitStage(name, weight);
+  const choice = state.portraitStageChoice[name];
+  if (stage === null || state.customPortraitConfig[name]) return stage;
+  if (choice?.stage === stage && (choice.index === 0 || choice.index === 1)) return choice.index;
+  return stage;
+}
+
+function selectedIndex(name, pool, weight) {
+  const index = Math.min(state.portraitSwitchIndex[name] || 0, pool.length - 1);
+  const stage = getPortraitStage(name, weight);
+  if (stage === null || pool[index]?.local) return index;
+  const official = pool.findIndex((item) => item.stage === stage);
+  return official < 0 ? index : official;
+}
+
+export async function getPortraitPool(name, weight = readAppearanceWeight(getData())) {
   const pool = [];
   for (const trigger of matchCustomTriggers(name)) {
     const arr = await getCustomPortraitArray(trigger);
@@ -101,20 +120,27 @@ export async function getPortraitPool(name) {
   }
   const builtin = Object.entries(PORTRAIT_MAP).find(([k]) => name.includes(k));
   if (builtin) {
-    pool.push({ remote: builtin[1] });
+    const alt = findAltPortrait(name);
     const customArr = state.customPortraitConfig[name] ? await getCustomPortraitArray(name) : null;
-    if (customArr?.length) customArr.forEach((img) => pool.push({ local: img }));
-    else if (findAltPortrait(name)) pool.push({ remote: findAltPortrait(name) });
+    if (customArr?.length) {
+      const useAlt = alt && storyPortraitStage(name, weight) === 1;
+      pool.push({ remote: useAlt ? alt : builtin[1] });
+      customArr.forEach((img) => pool.push({ local: img }));
+    } else {
+      pool.push({ remote: builtin[1], stage: 0 });
+      if (alt) pool.push({ remote: alt, stage: 1 });
+    }
   }
   return pool;
 }
 
-export async function getPortraitCount(name) { return (await getPortraitPool(name)).length; }
+export async function getPortraitCount(name) { return (await getPortraitPool(name, 0)).length; }
 
-export async function matchPortrait(name) {
-  const pool = await getPortraitPool(name);
+export async function matchPortrait(name, sd) {
+  const weight = readAppearanceWeight(sd ?? getData());
+  const pool = await getPortraitPool(name, weight);
   if (!pool.length) return '';
-  const cand = pool[Math.min(state.portraitSwitchIndex[name] || 0, pool.length - 1)];
+  const cand = pool[selectedIndex(name, pool, weight)];
   return cand.remote ? await fetchAndCachePortrait(cand.remote) : cand.local;
 }
 
@@ -128,10 +154,17 @@ export async function precacheAllPortraits(name) {
   await Promise.all(tasks);
 }
 
-export async function switchPortraitIndex(name) {
-  const count = await getPortraitCount(name);
-  if (count <= 1) return false;
-  state.portraitSwitchIndex[name] = ((state.portraitSwitchIndex[name] || 0) + 1) % count;
+export async function switchPortraitIndex(name, sd) {
+  const weight = readAppearanceWeight(sd ?? getData());
+  const pool = await getPortraitPool(name, weight);
+  if (pool.length <= 1) return false;
+  const next = (selectedIndex(name, pool, weight) + 1) % pool.length;
+  state.portraitSwitchIndex[name] = next;
+  const stage = storyPortraitStage(name, weight);
+  if (stage !== null) {
+    if (pool[next].remote && pool[next].stage != null) state.portraitStageChoice[name] = { stage, index: pool[next].stage };
+    else delete state.portraitStageChoice[name];
+  }
   saveSettings();
   return true;
 }

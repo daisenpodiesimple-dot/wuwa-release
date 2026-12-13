@@ -3,6 +3,7 @@
  * @description 顶栏 / 当前激活页签 / 悬浮窗轻量切片签名脏检查，避免数据无变化时重复 DOM 重建
  */
 
+import { readAppearanceWeight } from '../../../shared/contracts/character-appearance.js';
 import { getUserName } from './dom-scope.js';
 import { escapeRegex, getOptionsSourceText } from './options-parser.js';
 import { getProfileRevision, state } from './state-settings.js';
@@ -79,6 +80,8 @@ export function computeTabSignature(tabId, sd) {
       cur: state.currentActiveChar,
       show: Boolean(state.showCharPortrait),
       sw: state.portraitSwitchIndex,
+      weight: readAppearanceWeight(sd),
+      stage: state.portraitStageChoice,
       cfg: state.customPortraitConfig,
       add: state.customAddedPortraits,
     });

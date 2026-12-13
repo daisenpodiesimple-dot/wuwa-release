@@ -208,6 +208,7 @@ export async function resetAllSettingsBtn(e) {
   disposePortraitCache();
   state.customPortraitCache = {};
   state.customPortraitConfig = {};
+  state.portraitStageChoice = {};
   state.customAddedPortraits = {};
   state.tabRendered['page-chars'] = false;
   invalidateTabSignature('page-chars');
