@@ -186,6 +186,11 @@ export function commitComposerAttachment(p$, type, attPayload, tokenMaker, opts 
 
 export function commitShareAttachment(sharePayload) {
   if (!sharePayload) return;
+  const inputEl = getJQ()?.('#fx-input')[0];
+  if (inputEl) {
+    const end = String(inputEl.value || '').length;
+    try { inputEl.setSelectionRange(end, end); } catch { /* ignore */ }
+  }
   commitComposerAttachment(
     getJQ(),
     'share',

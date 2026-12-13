@@ -115,9 +115,11 @@ export function fxSyncTypingBubbleUI(charKey, animateLast = true) {
   if ($area?.length && syncTypingRowInArea($area, charKey, animateLast) && $area[0]) $area[0].scrollTop = $area[0].scrollHeight;
 }
 
-export async function openChat(charKey) {
+export async function openChat(charKey, { preserveDraft = false } = {}) {
   const p$ = getJQ();
   if (!p$) return;
+  const keepDraft = preserveDraft && uiState.composerCharKey === charKey;
+  registerRuntimeResettable('terminal:composer-owner', () => { uiState.composerCharKey = null; });
   uiState.currentChatChar = charKey;
   uiState.loadedCount[charKey] = uiState.pageSize;
   scrollPagState.cooldownUntil = 0;
@@ -131,8 +133,12 @@ export async function openChat(charKey) {
 
   uiState.activeEmojiTabId = null; uiState.emojiManageMode = false;
   p$('#fx-emoji-panel').empty().hide();
-  closePlusDrawer(); clearPendingAttachment(); fxClearPendingReply(); resetComposerTokens(); resetMentionState();
-  p$('#fx-input').val('').css('height', 'auto');
+  closePlusDrawer(); resetMentionState();
+  if (!keepDraft) {
+    clearPendingAttachment(); fxClearPendingReply(); resetComposerTokens();
+    p$('#fx-input').val('').css('height', 'auto');
+  }
+  uiState.composerCharKey = charKey;
   fxWasNearBottom = true;
   updateChatRelBarUI(charKey); updateSendButtonIcon(); renderChatMessages(charKey, false, 1, true);
   schedulePinChatToBottom(charKey);

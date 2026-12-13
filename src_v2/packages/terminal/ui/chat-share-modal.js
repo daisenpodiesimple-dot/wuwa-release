@@ -130,7 +130,7 @@ export function openShareToChatModal(rawPayload, chatOpts = {}) {
     const targetKey = String(pickBtn.getAttribute('data-char-key') || '').trim();
     closeModal(modalId, { remove: true });
     if (!targetKey) return;
-    await uiHooks.openTerminalToChat(targetKey, chatOpts || {});
+    await uiHooks.openTerminalToChat(targetKey, { ...chatOpts, preserveDraft: true });
     commitShareAttachment(sharePayload);
     try { getJQ()?.('#fx-input')[0]?.focus?.(); } catch { /* ignore */ }
   });

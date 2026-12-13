@@ -90,6 +90,7 @@ export const uiState = {
   /** 覆盖式设置子页：null | 'set-general' | 'set-features' | 'set-feixun' | 'set-moments' | 'set-forum' | 'set-bounty' | 'set-oracle' | 'set-radio' | 'api' | 'about' */
   activeOverlayView: null,
   currentChatChar: null,
+  composerCharKey: null,
   pageSize: 20,
   loadedCount: {},
   batchMode: false,

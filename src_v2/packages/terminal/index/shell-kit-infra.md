@@ -22,7 +22,7 @@
 | `core/services/text-id-kit.js` (131L) | 终端通用基础纯函数：F… | `buildEmojiPromptLine:121, clampInt:42` (+5) | sh:dom |
 | `core/services/time-kit.js` (206L) | 索拉里斯历法统一解析、… | `SOLARIS_MONTH_DAYS:7, SOLARIS_TIME_REGEX:6` (+9) | — |
 | `core/services/worldbook-ejs.js` (340L) | 终端统一世界书读取、短… | `getBoundWorldbookNames:104, invalidateWorldbookCache:56` (+5) | — |
-| `core/state.js` (185L) | 终端全局运行时状态中心… | `FeixunShared:50, isWatchingChat:175` (+6) | sh:registry(+1)·gk:WUWA_V2_RUNTIME |
+| `core/state.js` (186L) | 终端全局运行时状态中心… | `FeixunShared:50, isWatchingChat:176` (+6) | sh:registry(+1)·gk:WUWA_V2_RUNTIME |
 | `core/task-queue.js` (227L) | 飞讯后台生成任务队列调… | `cancelGroupQueueTasks:27, enqueueTask:38` (+6) | — |
 | `core/task-runners.js` (140L) | 飞讯任务处理器兼容门面… | `FX_MEDIA_RULE_TEXT:26, enqueueTask:26` (+8) | — |
 | `core/tool-call-bridge.js` (266L) | 终端专属「工具调用」模… | `CONTEXT_TOOL_NAME:16, TERMINAL_REPLY_TOOL_NAME:16` (+12) | — |
@@ -48,7 +48,7 @@
 | `ui/kit/toast.js` (123L) | 终端面板内统一轻提示胶… | `createToastController:14, hideToast:121` (+2) | sh:dom |
 | `ui/kit/view-routes.js` (161L) | 终端声明式视图路由注册… | `ALL_CTX_HDR_BTNS_SEL:27, OVERLAY_VIEW_MAP:10` (+2) | — |
 | `ui/shell-drag-ball.js` (380L) | 终端可拖拽悬浮球、未读… | `fxApplyPanelPosition:191, fxApplyTerminalIcon:50` (+6) | sh:dom |
-| `ui/shell-layout.js` (342L) | 终端主面板外壳控制：明… | `applyUnifiedTheme:82, bindShellDragAndBall:322` (+20) | — |
+| `ui/shell-layout.js` (343L) | 终端主面板外壳控制：明… | `applyUnifiedTheme:82, bindShellDragAndBall:323` (+20) | — |
 | `ui/shell-statusbar.js` (188L) | 终端顶部状态栏（当前游… | `cleanupStatusBarListeners:76, fxEditGlobalCurrentTime:140` (+3) | sh:dom |
 | `ui/shell/lazy-mount.js` (237L) | 终端首屏静态 DOM … | `createLazyMountController:60` | sh:dom |
 | `ui/shell/shell-header.js` (242L) | 终端顶部栏（.fx-h… | `bindShellHeader:227, invokeHeaderBackOverride:205` (+5) | sh:dom |

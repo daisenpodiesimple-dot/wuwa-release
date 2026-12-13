@@ -293,8 +293,9 @@ export async function openTerminalToChat(targetKey, opts = {}) {
   if (!targetKey.startsWith('group_')) await ensureMainlineCharsUnlocked([targetKey]);
   uiState.chatReturnTarget = opts?.returnToMoments ? { type: 'moments', scrollTop: Math.max(0, Number(opts.momentsScrollTop) || 0) }
     : opts?.returnToForum ? { type: 'forum', listScrollTop: Math.max(0, Number(opts.forumListScrollTop) || 0), detailPostId: opts.forumDetailPostId || null, detailScrollTop: Math.max(0, Number(opts.forumDetailScrollTop) || 0) } : null;
+  const preserveDraft = opts?.preserveDraft === true && uiState.composerCharKey === targetKey;
   openTerminalPanel({ tab: 'feixun', skipUnauth: false });
-  await uiHooks.openChat(targetKey);
+  await uiHooks.openChat(targetKey, { preserveDraft });
 }
 
 export async function executeCloseTerminal() {
