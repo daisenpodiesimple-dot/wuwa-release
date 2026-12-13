@@ -204,7 +204,7 @@ export function isYangyangXuanling(rawName, plotWeight = 0) {
  * 3. 基础名归一命中（剥离外层成对引号与尾部括号副标题，如 `「心」` -> `心`、`秧秧（玄翎）` -> `秧秧`）
  * 4. 秧秧玄翎别名兜底（如 `玄翎` -> `秧秧`）
  *
- * 故意禁用无边界的 `name.includes(k)` 子串匹配，避免「天演溯心」误命中「心」、「莉莉贝」误命中「莉莉」、「露西尔」误命中「露西」。
+ * 故意禁用无边界的 `name.includes(k)` 子串匹配，避免「天演溯心」误命中「心」、「莉莉贝」误命中「莉莉」。
  * @param {string} rawName
  * @param {Record<string, any> | null | undefined} assetMap
  * @returns {string}

@@ -103,7 +103,7 @@
 - **`ui/styles/07-minimal-mode.css` (200L, 17.9 KB)** **[DENSE: 17.9 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
 
 ### 关联单测
-- `src_v2/tests/actor-identity-avatar.test.mjs` (218L)
+- `src_v2/tests/actor-identity-avatar.test.mjs` (219L)
 - `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/catalog-synopses.test.mjs` (173L)
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)

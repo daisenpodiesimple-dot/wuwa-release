@@ -153,6 +153,7 @@ test('plot-logic avatar resolver: handles 女漂泊者, dual-Rover NPC female, Y
   assert.equal(resolveActorAvatarRelPath('“心”', 'm'), 'Avatars/xinyuehu.webp');
   assert.equal(resolveActorAvatarRelPath('「心」（心月狐）', 'm'), 'Avatars/xinyuehu.webp');
   assert.equal(resolveActorAvatarRelPath('鉴心', 'm'), 'Avatars/jianxin.webp');
+  assert.equal(resolveActorAvatarRelPath('露希尔', 'm'), 'Avatars/luxier.webp');
 });
 
 test('plot-logic progress-model: extractPresentCast preserves character gender for live Rover disambiguation', () => {
@@ -182,7 +183,7 @@ test('terminal mvu-role-resolver: re-exports shared Rover identity contract clea
   );
 });
 
-test('status-bar portraits: uses shared actor-identity and prevents 天演溯心 / 莉莉贝 / 露西尔 substring false positives', async () => {
+test('status-bar portraits: uses shared actor-identity and prevents 天演溯心 / 莉莉贝 / 露西娅 substring false positives', async () => {
   // 防止无边界 includes 子串误匹配
   assert.equal(resolveCanonicalActorKey('天演溯心', PORTRAIT_MAP), '');
   assert.equal(findBuiltinPortraitKey('天演溯心'), '');
@@ -191,7 +192,7 @@ test('status-bar portraits: uses shared actor-identity and prevents 天演溯心
   assert.deepEqual(await getPortraitPool('天演溯心'), []);
 
   assert.equal(findBuiltinPortraitKey('莉莉贝'), '');
-  assert.equal(findBuiltinPortraitKey('露西尔'), '');
+  assert.equal(findBuiltinPortraitKey('露西娅'), '');
   assert.equal(findBuiltinPortraitKey('大椿树'), '');
 
   // 正常精确名、引号包裹、括号副标题、漂泊者别名与秧秧玄翎均正常命中

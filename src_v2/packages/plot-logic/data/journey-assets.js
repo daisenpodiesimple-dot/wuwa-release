@@ -182,7 +182,7 @@ export const ACTOR_AVATAR_PATHS = Object.freeze({
   璇情: 'Avatars/xuanqing.webp',
   安娜: 'Avatars/anna.webp',
   IRIS: 'Avatars/iris.png',
-  露西尔: 'Avatars/luxier.webp',
+  露希尔: 'Avatars/luxier.webp',
 });
 
 function normalizeVariant(roverVariant) {

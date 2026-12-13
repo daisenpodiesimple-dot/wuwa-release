@@ -70,7 +70,7 @@
 - `ui/styles/shell-chat.css` (376L, 48.5 KB) `[DENSE]`
 
 ### 关联单测
-- `src_v2/tests/actor-identity-avatar.test.mjs` (218L)
+- `src_v2/tests/actor-identity-avatar.test.mjs` (219L)
 - `src_v2/tests/asset-cg-reliability.test.mjs` (108L)
 - `src_v2/tests/asset-render-routing.test.mjs` (22L)
 - `src_v2/tests/asset-terminal-proxy.test.mjs` (245L)
