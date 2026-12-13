@@ -147,6 +147,52 @@ test('forum-tab-helpers: 热议芯片与展开点击生效且 wireHotChipsBar �
   parentStore.dispose();
 });
 
+test('发帖与动态抽屉只在本次入场完成后聚焦，关闭、重开、手动选框时不抢焦点', async () => {
+  const { doc, mk, mkIds } = createMiniEnv();
+  mkIds('fx-frm-refresh-body', 'fx-frm-compose-forums');
+  const store = new DisposableStore();
+  bindForumComposeEvents(store);
+  bindMomentsComposeAndOverlays({ renderMomentsView() {}, setCardReactBusyInPlace() {}, disposables: store });
+  for (const [sheetId, fieldId, open] of [
+    ['fx-frm-compose-sheet', 'fx-frm-compose-title', () => openComposeSheet('huanglong')],
+    ['fx-mom-compose-shell', 'fx-mom-compose-text', () => toggleComposeDrawer(true)],
+  ]) {
+    const sheet = mk('div', { id: sheetId, class: 'fx-sheet-mask' });
+    const card = mk('div', { class: 'fx-sheet-card' }, sheet);
+    const field = mk('input', { id: fieldId }, card);
+    const calls = [];
+    field.focus = (options) => calls.push(options);
+    let motion = Promise.withResolvers();
+    card.getAnimations = () => [{ transitionProperty: 'transform', finished: motion.promise }];
+    open();
+    closeSheet(sheet);
+    const oldMotion = motion;
+    motion = Promise.withResolvers();
+    open();
+    oldMotion.resolve();
+    await tick(0);
+    assert.deepEqual(calls, [], '关闭后旧回调不能聚焦重新打开的抽屉');
+    motion.resolve();
+    await tick(0);
+    assert.deepEqual(calls, [{ preventScroll: true }]);
+    closeSheet(sheet);
+    motion = Promise.withResolvers();
+    open();
+    doc.activeElement = mk('textarea', {}, card);
+    motion.resolve();
+    await tick(0);
+    assert.equal(calls.length, 1, '用户已选择其他输入框');
+    closeSheet(sheet);
+    doc.activeElement = doc.body;
+    card.getAnimations = () => [];
+    open();
+    await tick(0);
+    assert.equal(calls.length, 2, '关闭动画时仍能聚焦');
+    closeSheet(sheet);
+  }
+  store.dispose();
+});
+
 test('compose sheets & P1-4: 关闭清理走 onClose 且清空输入派发原生 input', async () => {
   const { mk, mkIds } = createMiniEnv();
   const emojiPanel = mk('div', { id: 'fx-emoji-panel' });

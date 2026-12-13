@@ -58,13 +58,41 @@ function pushExistingTarget(target, opts, defaultKind) {
     store, el, stack, id, opts.closeOnBackdrop,
     defaultKind === 'sheet' ? '[data-dialog-close], [data-close-fx-sheet]' : '[data-dialog-close], [data-close-fx-modal]'
   );
-  return stack.push({
+  const handle = stack.push({
     id, el, kind: defaultKind,
     layer: opts.layer || (defaultKind === 'sheet' ? (isNested ? 'sheet-nested' : 'sheet') : 'modal'),
     zIndex: opts.zIndex, dismissible: opts.dismissible !== false, closeOnBackdrop: opts.closeOnBackdrop !== false,
     removeOnClose: Boolean(opts.removeOnClose || el.dataset?.fxDynamic === '1'),
     disposables: store, onClose: opts.onClose, onDismiss: opts.onDismiss,
   });
+  if (defaultKind === 'sheet' && opts.initialFocus) {
+    focusOnSheetEntry(el, opts.initialFocus, stack, store);
+  }
+  return handle;
+}
+
+// 等待本次入场，退场与重开会销毁本次 store。尊重用户先选中的输入框。
+async function focusOnSheetEntry(el, selector, stack, store) {
+  const doc = el.ownerDocument;
+  const previous = doc.activeElement;
+  const card = el.querySelector('.fx-sheet-card');
+  const slide = card?.getAnimations?.().find((a) => a.transitionProperty === 'transform');
+  if (slide) {
+    try { await slide.finished; } catch { return; }
+  }
+  if (store._disposed || !el.isConnected || !el.classList.contains('is-open') || stack.getTop()?.el !== el) return;
+  if (doc.activeElement !== previous || el.contains(doc.activeElement)) return;
+  const input = el.querySelector(selector);
+  if (!input) return;
+  // 矮屏重开时正文可能仍停在底部，只在抽屉内部把输入框移回可见区域。
+  const pane = input.closest('.fx-sheet-card > *');
+  if (pane && pane.scrollHeight > pane.clientHeight) {
+    const box = pane.getBoundingClientRect();
+    const field = input.getBoundingClientRect();
+    if (field.top < box.top) pane.scrollTop += field.top - box.top;
+    else if (field.bottom > box.bottom) pane.scrollTop += field.bottom - box.bottom;
+  }
+  input.focus({ preventScroll: true });
 }
 
 /** 打开或动态创建统一模态弹窗 */

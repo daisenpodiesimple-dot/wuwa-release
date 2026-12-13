@@ -156,12 +156,12 @@ export function toggleComposeDrawer(forceOpen) {
     syncComposeAclUI();
     openSheet($shell, {
       disposables: composeStore,
+      initialFocus: '#fx-mom-compose-text',
       onClose: () => {
         p$('#fx-mom-compose-audience').removeClass('is-expanded');
         fxCloseEmojiPanel(false);
       },
     });
-    trackTimer(composeStore, () => { try { p$('#fx-mom-compose-text')[0]?.focus?.(); } catch { /* ignore */ } }, 180);
   } else {
     closeSheet($shell);
   }
@@ -316,7 +316,7 @@ export function bindMomentsComposeAndOverlays({
     if ($panel.is(':visible')) clearPendingScene();
     else {
       clearPendingPhoto(); $panel.css('display', 'flex'); p$('#fx-mom-pick-scene').addClass('is-active');
-      trackTimer(store, () => { try { doc.getElementById('fx-mom-scene-input')?.focus?.(); } catch { /* ignore */ } }, 30);
+      doc.getElementById('fx-mom-scene-input')?.focus?.();
     }
   });
   onIdClick('fx-mom-scene-remove', () => clearPendingScene());
