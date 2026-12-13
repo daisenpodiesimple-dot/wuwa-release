@@ -14,8 +14,11 @@ import {
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { renderShellCreditMonoSvg } from '../../../shared/contracts/economy-icons.js';
 import { loadMomentMediaUrl } from '../core/moments-media.js';
+import { resolveChatShareMeta, parseFeixunShareTag } from '../core/chat-share-format.js';
 import { hydrateMediaImages } from './kit/media.js';
 import { buildWechatRedPacketSvg, buildWechatTransferSvg } from './payment-icons.js';
+
+export { resolveChatShareMeta };
 
 /**
  * 判断消息对象对应的照片元数据（兼容结构化 entry.photo 与纯文本 [照片: ...]）
@@ -217,6 +220,29 @@ export function buildChatLocationCardHtml(meta) {
   );
 }
 
+export function buildChatShareCardHtml(meta, msgId) {
+  const isForum = meta.kind === 'forum';
+  const headTitle = isForum
+    ? meta.title || '无标题帖子'
+    : `${meta.authorName || '好友'}的动态`;
+  const snippet = meta.snippet || (isForum ? `来自 ${meta.sourceLabel || '索拉论坛'}` : '点击查看动态详情');
+  const footLeft = isForum ? (meta.sourceLabel || '索拉论坛') : '好友动态';
+  const footRight = meta.targetId ? (isForum ? '查看原帖' : '查看动态') : '';
+  const iconCls = isForum ? 'fa-comments' : 'fa-compass';
+  return (
+    `<div class="fx-share-card${meta.targetId ? ' is-clickable' : ''}" data-share-card="${escHtml(meta.kind)}" data-msgid="${escHtml(msgId || '')}">` +
+      `<div class="fx-share-card-body">` +
+        `<div class="fx-share-card-main">` +
+          `<div class="fx-share-card-title">${escHtml(headTitle)}</div>` +
+          `<div class="fx-share-card-desc">${escHtml(snippet)}</div>` +
+        `</div>` +
+        `<span class="fx-share-card-ico is-${escHtml(meta.kind)}"><i class="fa-solid ${iconCls}"></i></span>` +
+      `</div>` +
+      `<div class="fx-share-card-foot"><span>${escHtml(footLeft)}</span>${footRight ? `<span class="fx-share-card-jump">${escHtml(footRight)}</span>` : ''}</div>` +
+    `</div>`
+  );
+}
+
 /**
  * 异步加载聊天流内所有本地真实照片（复用 moments-media.js IndexedDB）
  * @param {any} $root
@@ -226,7 +252,7 @@ export function hydrateChatPhotos($root) {
 }
 
 /**
- * 格式化联系人列表或引用条中的照片/位置简短预览
+ * 格式化联系人列表或引用条中的照片/位置/分享简短预览
  * @param {string} rawText
  * @returns {string | null}
  */
@@ -238,6 +264,12 @@ export function formatChatMediaSummary(rawText) {
   }
   const loc = parseFeixunLocationTag(rawText);
   if (loc) return `[位置] ${loc.place}`;
+  const share = parseFeixunShareTag(rawText);
+  if (share) {
+    const label = share.kind === 'forum' ? share.title : share.snippet;
+    const shortTxt = label && label.length > 18 ? `${label.slice(0, 18)}…` : (label || '');
+    return share.kind === 'forum' ? `[帖子] ${shortTxt}` : `[动态] ${shortTxt}`;
+  }
   const tx = parseFeixunTransferTag(rawText);
   if (tx) return `[转账] ${formatShellCredits(tx.amount)} 贝币`;
   const rp = parseFeixunRedPacketTag(rawText);

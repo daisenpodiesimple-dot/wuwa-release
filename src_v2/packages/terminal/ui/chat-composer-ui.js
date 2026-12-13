@@ -12,7 +12,10 @@ import { compressLocalImageFile, loadMomentMediaUrl } from '../core/moments-medi
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
 import { closeMentionPopup } from './chat-mention-ui.js';
-import { registerReplyToken, registerPhotoToken, registerLocationToken, hasRegisteredInlineTokens } from './composer-tokens.js';
+import {
+  registerReplyToken, registerPhotoToken, registerLocationToken,
+  registerShareToken, hasRegisteredInlineTokens,
+} from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
 import { openTransferPage, openRedPacketPage } from './payment-ui.js';
 import { COMPOSER_TRANSFER_SVG, buildWechatRedPacketSvg } from './payment-icons.js';
@@ -76,6 +79,11 @@ export function renderPendingAttachmentBar() {
     thumbHtml = '<span class="fx-att-thumb-ico is-loc"><i class="fa-solid fa-location-dot"></i></span>';
     titleText = '位置';
     subText = att.place || '';
+  } else if (att.type === 'share' && att.share) {
+    const isForum = att.share.kind === 'forum';
+    thumbHtml = `<span class="fx-att-thumb-ico is-share"><i class="fa-solid ${isForum ? 'fa-comments' : 'fa-compass'}"></i></span>`;
+    titleText = isForum ? `帖子 · ${att.share.sourceLabel || '索拉论坛'}` : `动态 · ${att.share.authorName || '好友动态'}`;
+    subText = isForum ? `《${att.share.title || '帖子'}》` : (att.share.snippet || '分享了一条动态');
   }
 
   $bar
@@ -131,7 +139,11 @@ export function demoteTopBarsIntoInput() {
 
   let prepend = '';
   if (att) {
-    const tok = att.type === 'photo' ? registerPhotoToken(att) : registerLocationToken(att.place || '');
+    const tok = att.type === 'photo'
+      ? registerPhotoToken(att)
+      : att.type === 'share'
+        ? registerShareToken(att.share)
+        : registerLocationToken(att.place || '');
     clearPendingAttachment(true);
     prepend = `${replyPrefix}${tok.text}${val.startsWith('\n') ? '' : '\n'}`;
   } else if (replyPrefix) {
@@ -146,30 +158,41 @@ export function demoteTopBarsIntoInput() {
   return true;
 }
 
-function shouldUseTopAttachBar(targetType) {
+function shouldUseTopAttachBar(targetType, { allowReplaceSameType = true } = {}) {
   const p$ = getJQ();
-  if (!p$) return false;
+  if (!p$ || !p$('#fx-input')[0]) return false;
   const val = String(p$('#fx-input').val() || '');
   if (val.trim() || hasRegisteredInlineTokens(val)) return false;
   const ck = uiState.currentChatChar;
   const cur = uiState.pendingAttachment && (!uiState.pendingAttachment.charKey || uiState.pendingAttachment.charKey === ck) ? uiState.pendingAttachment : null;
-  return !cur || cur.type === targetType;
+  return !cur || (allowReplaceSameType && cur.type === targetType);
 }
 
-function commitComposerAttachment(p$, type, attPayload, tokenMaker) {
-  if (shouldUseTopAttachBar(type)) {
+export function commitComposerAttachment(p$, type, attPayload, tokenMaker, opts = {}) {
+  const jq = p$ || getJQ();
+  const inputEl = jq ? jq('#fx-input')[0] : null;
+  if (!inputEl || shouldUseTopAttachBar(type, opts)) {
     setPendingAttachment(attPayload);
     return;
   }
   demoteTopBarsIntoInput();
-  const inputEl = p$('#fx-input')[0];
   const tok = tokenMaker();
-  if (inputEl) {
-    insertBlockTokenAtCaret(inputEl, tok.text);
-    if (typeof inputEl.dispatchEvent === 'function') {
-      inputEl.dispatchEvent(typeof Event === 'function' ? new Event('input', { bubbles: true }) : { type: 'input', bubbles: true });
-    }
+  insertBlockTokenAtCaret(inputEl, tok.text);
+  if (typeof inputEl.dispatchEvent === 'function') {
+    inputEl.dispatchEvent(typeof Event === 'function' ? new Event('input', { bubbles: true }) : { type: 'input', bubbles: true });
   }
+  uiHooks.updateSendButtonIcon?.();
+}
+
+export function commitShareAttachment(sharePayload) {
+  if (!sharePayload) return;
+  commitComposerAttachment(
+    getJQ(),
+    'share',
+    { type: 'share', share: sharePayload },
+    () => registerShareToken(sharePayload),
+    { allowReplaceSameType: false }
+  );
 }
 
 export function openChatPhotoModal() {
