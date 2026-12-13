@@ -3,6 +3,16 @@
  * @description 漂泊行迹插画路径映射表与人物头像路径映射表（全量引用 GitHub 静态文件，零内联 Base64）
  */
 
+import {
+  isRoverActorAlias,
+  isYangyangXuanling,
+  normalizeGenderToVariant,
+  resolveCanonicalActorKey,
+  resolveRoverAvatarVariant,
+} from '../../../shared/contracts/actor-identity.js';
+
+export const YANGYANG_XUANLING_AVATAR_PATH = 'Avatars/yangyang_new.webp';
+
 export const JOURNEY_ART_PATHS = Object.freeze({
   'atlas-f': 'JourneyArt/atlas/atlas_rover_f.webp',
   'atlas-m': 'JourneyArt/atlas/atlas_rover_m.webp',
@@ -217,21 +227,28 @@ export function getChapterArtPath(meta, roverVariant = 'm', regionFallbackKey = 
 }
 
 /**
- * 根据登场人物名称与漂泊者性别变体解析头像相对路径
+ * 根据登场人物名称、漂泊者性别变体与可选上下文（角色自身性别、NPC漂泊者性别、剧情权重）解析头像相对路径
  * @param {string} name
  * @param {'m' | 'f' | 'neutral'} [roverVariant='m']
+ * @param {{ actorGender?: string, npcRoverGender?: string, plotWeight?: number } | null} [opts=null]
  * @returns {string}
  */
-export function getActorAvatarPath(name, roverVariant = 'm') {
+export function getActorAvatarPath(name, roverVariant = 'm', opts = null) {
   const actor = String(name || '').trim();
   if (!actor) return '';
-  if (actor === '漂泊者（男）') return JOURNEY_ART_PATHS['rover-m'];
-  if (actor === '漂泊者（女）') return JOURNEY_ART_PATHS['rover-f'];
-  if (actor === '玩家' || actor === '漂泊者' || actor === 'NPC漂泊者') {
-    const variant = normalizeVariant(roverVariant);
+  if (isRoverActorAlias(actor)) {
+    const variant = resolveRoverAvatarVariant(actor, {
+      actorGender: opts?.actorGender,
+      npcRoverGender: opts?.npcRoverGender,
+      fallbackVariant: normalizeGenderToVariant(roverVariant),
+    });
     if (variant === 'f') return JOURNEY_ART_PATHS['rover-f'];
     if (variant === 'm') return JOURNEY_ART_PATHS['rover-m'];
     return '';
   }
-  return Object.hasOwn(ACTOR_AVATAR_PATHS, actor) ? ACTOR_AVATAR_PATHS[actor] : '';
+  if (isYangyangXuanling(actor, opts?.plotWeight)) {
+    return YANGYANG_XUANLING_AVATAR_PATH;
+  }
+  const matchedKey = resolveCanonicalActorKey(actor, ACTOR_AVATAR_PATHS);
+  return matchedKey ? ACTOR_AVATAR_PATHS[matchedKey] : '';
 }

@@ -51,7 +51,7 @@
 | `core/v1-migration-flow.js` (140L) | 剧情控制台侧 V1 →… | `runV1AutoMigration:53` | sh:v1-to-v2(+1) |
 | `data/attitude-prompts.js` (227L) | 三轴关系复合态度派生、… | `TERM_COND_ADVANCE:84, TERM_COND_JUMP:87` (+14) | — |
 | `data/catalog.js` (1201L) `[DATA]` | 鸣潮全量章节静态百科目… | `COMPANION_CATALOG:924, REGIONS:9` (+6) | sh:common |
-| `data/journey-assets.js` (238L) `[DATA]` | 漂泊行迹插画路径映射表… | `ACTOR_AVATAR_PATHS:100, JOURNEY_ART_PATHS:6` (+2) | — |
+| `data/journey-assets.js` (255L) `[DATA]` | 漂泊行迹插画路径映射表… | `ACTOR_AVATAR_PATHS:110, JOURNEY_ART_PATHS:16` (+3) | sh:actor-identity |
 | `data/story-db.js` (297L) | 鸣潮主线与伴星章节数据… | `LOCAL_COMPANION_MAP:155, LOCAL_STORY_MAP:154` (+13) | sh:host(+3)·gk:WUWA_SHARED |
 | `index.js` (257L) | `plot-logic… | `bootPlotLogicRuntime:53` | sh:host(+5)·ev:WORLDBOOK_SYNCED(+2) |
 | `ui/advance-actions.js` (201L) | 主线/支线推进、后日谈… | `executePlotCommand:43, promptAdvanceLive:88` (+4) | sh:companion |
@@ -60,21 +60,21 @@
 | `ui/bg-stage-controller.js` (285L) | 双缓冲背景舞台控制器（… | `disposeBgStage:274, ensureBgState:20` (+6) | sh:cdn-image |
 | `ui/branch-tree-model.js` (314L) | 统一 14 项支线（9… | `buildRegionProgressStats:237, buildUnifiedSideQuestList:61` (+3) | sh:companion(+1) |
 | `ui/command-dock.js` (246L) | 底侧一级焦点指令舱（当… | `renderCommandDock:171, resolveCommandDockModel:19` | sh:companion |
-| `ui/companions-view.js` (302L) | 统一支线目录视图（14… | `renderCompanionsView:212` | — |
+| `ui/companions-view.js` (305L) | 统一支线目录视图（14… | `renderCompanionsView:214` | sh:actor-identity |
 | `ui/confirm-dialog.js` (243L) | 嵌套确认弹窗（推进/后… | `createWbSyncBox:46, mountConfirmDialog:85` (+3) | sh:companion(+1) |
 | `ui/dom-kit.js` (123L) | 漂泊行迹通用 DOM/… | `SVG_NS:6, btn:16` (+15) | — |
 | `ui/folio-dock.js` (188L) | 卷宗底部固定操作栏 `… | `buildChapterDock:87` | — |
 | `ui/folio-ledger.js` (188L) | 卷宗右栏剧情账本（5 … | `appendChoiceHints:9, buildJournalSection:127` (+1) | sh:registry·gk:WUWA_STATUS_BAR_READY |
 | `ui/folio-model.js` (119L) | 卷宗详情数据模型归一化… | `resolveAdjacentFolioTarget:101, resolveFolioModel:12` | sh:companion |
-| `ui/folio-view.js` (268L) | 全屏卷宗阅读态（题图裂… | `renderFolioView:55, resolveAdjacentFolioTarget:14` | sh:cdn-image |
+| `ui/folio-view.js` (287L) | 全屏卷宗阅读态（题图裂… | `renderFolioView:64, resolveAdjacentFolioTarget:19` | sh:actor-identity(+2) |
 | `ui/interaction-utils.js` (211L) | 桌面鼠标惯性横滑、滚轮… | `applyDialogSwipeShield:22, wireHorizontalDrag:49` | — |
 | `ui/jump-companion-actions.js` (254L) | 跨版本/跨幕跳转衔接闭… | `executeClearTempSummaries:23, executeJumpWithHandoff:50` (+6) | sh:companion |
 | `ui/jump-handoff-dialog.js` (237L) | 跨版本跳转过渡衔接弹窗… | `openJumpHandoffDialog:102` | sh:dom |
 | `ui/jump-picker-dialog.js` (152L) | 全版本章节快速跳转选择… | `openJumpModalDialog:16` | sh:dom |
-| `ui/media-loader.js` (220L) | 漂泊行迹图床路径解析、… | `applyReliableBgVar:120, bindShadowImageGuard:205` (+11) | sh:cdn-image |
+| `ui/media-loader.js` (218L) | 漂泊行迹图床路径解析、… | `applyReliableBgVar:118, bindShadowImageGuard:203` (+11) | sh:cdn-image |
 | `ui/minimal-views.js` (298L) | 简洁模式（Minima… | `renderMinimalAtlasView:137, renderMinimalRouteView:211` | — |
 | `ui/plot-trail-shell.js` (320L) | 「漂泊行迹」全屏 Sh… | `closePlotTrail:284, destroyPlotTrail:319` (+4) | sh:dom |
-| `ui/progress-model.js` (196L) | 漂泊行迹主/支线进度解… | `DISPLAY_MODE_STORAGE_KEY:11, TOUR_SEEN_STORAGE_KEY:12` (+12) | sh:host(+1) |
+| `ui/progress-model.js` (197L) | 漂泊行迹主/支线进度解… | `DISPLAY_MODE_STORAGE_KEY:11, TOUR_SEEN_STORAGE_KEY:12` (+12) | sh:host(+1) |
 | `ui/skeleton-dom.js` (122L) | Shadow DOM … | `buildSkeletonDom:43` | — |
 | `ui/spotlight-tour.js` (287L) | 5 步交互式聚光灯新手… | `TOUR_STEPS:19, bindTourRuntime:216` (+6) | sh:dom·act:toggle-display-mode:152(+1) |
 | `ui/tour-geometry.js` (179L) | 5 步交互式聚光灯引导… | `TOUR_STEPS:6, clamp:14` (+6) | act:open-companions:144(+1) |
@@ -90,19 +90,20 @@
 | `ui/version-stack-view.js` (351L) | 主线相册叠卡、原位展开… | `buildVersionGroups:33, formatStackCountLabel:86` (+1) | — |
 
 ### CSS 样式 (11)
-- **`ui/styles/00-chrome-layers.css` (246L, 7.2 KB)**：区块 `裂图占位与点击重试:157`；@kf `img-shimmer:158`；类 `.notice-strip-*, .heading*`
-- **`ui/styles/00-tokens-theme.css` (207L, 8.2 KB)**：@kf `atlas-beacon:193, breathe:194`；类 `.scene*, .terrain*`
-- **`ui/styles/01-atlas-region.css` (338L, 23.2 KB)** **[DENSE: 23.2 KB]**：区块 `总览页轻量矢量液态海浪…:21, 卡片通用骨架与独立 t…:53`；类 `.scene*, .territory*`
-- **`ui/styles/01-region-mobile.css` (340L, 11.0 KB)**：区块 `主线竖轴：按圆点中心(…:81, 右侧缩进支线分支树：统…:205`；类 `.scene*, .column*`
-- **`ui/styles/01-route-tree.css` (304L, 10.1 KB)**：区块 `通用矢量节点铭牌、声波…:5, 桌面路线分支树 SVG…:100`；类 `.scene*, .route-branch-*`
-- **`ui/styles/02-folio-dock.css` (307L, 11.5 KB)**：区块 `卷宗实体磨砂表面容器（…:106, Layer 0：纯色小…:205`；@kf `folio-enter:18`；类 `.folio-hero-*, .effect-form-*`
-- **`ui/styles/03-companions.css` (220L, 8.2 KB)**：区块 `简洁模式：无头像紧凑列表:192`；类 `.comp-card-*, .companions-inner-*`
-- **`ui/styles/04-dialogs-mobile.css` (258L, 9.3 KB)**：@kf `dialog-pop:5, sheet-up:9`；类 `.advance-confirm-*, .confirm-buttons-*`
-- **`ui/styles/05-stack-minimal.css` (241L, 18.7 KB)** **[DENSE: 18.7 KB]**：区块 `同版本多幕相册叠卡（折…:5, 向下展开共享内部排版:86`；@kf `stack-expand-x:57, stack-expand-y:58`；类 `.version-group-*, .expanded-anchor-*`
-- **`ui/styles/06-chrome-command-tour.css` (271L, 17.5 KB)** **[DENSE: 17.5 KB]**：区块 `Z=0 双缓冲背景、降…:5, 极简顶栏分段导航与无框…:54`；@kf `toast-reveal:137, tour-ring-breathe:156`；类 `.scene*, .guide-card-*`
-- **`ui/styles/07-minimal-mode.css` (200L, 17.9 KB)** **[DENSE: 17.9 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
+- **`ui/styles/00-chrome-layers.css` (246L, 7.4 KB)**：区块 `裂图占位与点击重试:157`；@kf `img-shimmer:158`；类 `.notice-strip-*, .heading*`
+- **`ui/styles/00-tokens-theme.css` (207L, 8.4 KB)**：@kf `atlas-beacon:193, breathe:194`；类 `.scene*, .terrain*`
+- **`ui/styles/01-atlas-region.css` (338L, 23.5 KB)** **[DENSE: 23.5 KB]**：区块 `总览页轻量矢量液态海浪…:21, 卡片通用骨架与独立 t…:53`；类 `.scene*, .territory*`
+- **`ui/styles/01-region-mobile.css` (340L, 11.3 KB)**：区块 `主线竖轴：按圆点中心(…:81, 右侧缩进支线分支树：统…:205`；类 `.scene*, .column*`
+- **`ui/styles/01-route-tree.css` (304L, 10.4 KB)**：区块 `通用矢量节点铭牌、声波…:5, 桌面路线分支树 SVG…:100`；类 `.scene*, .route-branch-*`
+- **`ui/styles/02-folio-dock.css` (307L, 11.8 KB)**：区块 `卷宗实体磨砂表面容器（…:106, Layer 0：纯色小…:205`；@kf `folio-enter:18`；类 `.folio-hero-*, .effect-form-*`
+- **`ui/styles/03-companions.css` (220L, 8.4 KB)**：区块 `简洁模式：无头像紧凑列表:192`；类 `.comp-card-*, .companions-inner-*`
+- **`ui/styles/04-dialogs-mobile.css` (258L, 9.5 KB)**：@kf `dialog-pop:5, sheet-up:9`；类 `.advance-confirm-*, .confirm-buttons-*`
+- **`ui/styles/05-stack-minimal.css` (241L, 19.0 KB)** **[DENSE: 19.0 KB]**：区块 `同版本多幕相册叠卡（折…:5, 向下展开共享内部排版:86`；@kf `stack-expand-x:57, stack-expand-y:58`；类 `.version-group-*, .expanded-anchor-*`
+- **`ui/styles/06-chrome-command-tour.css` (271L, 17.8 KB)** **[DENSE: 17.8 KB]**：区块 `Z=0 双缓冲背景、降…:5, 极简顶栏分段导航与无框…:54`；@kf `toast-reveal:137, tour-ring-breathe:156`；类 `.scene*, .guide-card-*`
+- **`ui/styles/07-minimal-mode.css` (200L, 18.1 KB)** **[DENSE: 18.1 KB]**：区块 `地区章节艺术分割标（左…:5, 简洁模式（零头图纯文字…:22`；类 `.scene*, .region-divider-*`
 
 ### 关联单测
+- `src_v2/tests/actor-identity-avatar.test.mjs` (218L)
 - `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/catalog-synopses.test.mjs` (173L)
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)

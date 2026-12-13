@@ -4,7 +4,7 @@
  */
 
 import { getHostWindow } from '../../../shared/bridge/host.js';
-import { PORTRAIT_MAP, findAltPortrait } from '../data/portraits.js';
+import { PORTRAIT_MAP, findBuiltinPortraitKey, findAltPortrait } from '../data/portraits.js';
 import { state, saveSettings } from './state-settings.js';
 import { fetchAndCachePortrait, getCustomPortraitArray } from './portrait-db.js';
 import {
@@ -82,9 +82,15 @@ export function getPortraitCountSync(name) {
     const cached = state.customPortraitCache?.[trigger];
     total += Array.isArray(cached) ? cached.length : 1;
   }
-  if (Object.keys(PORTRAIT_MAP).some((k) => name.includes(k))) {
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) {
     total += 1;
-    const customArr = state.customPortraitConfig?.[name] ? state.customPortraitCache?.[name] : null;
+    const customKey = state.customPortraitConfig?.[name]
+      ? name
+      : state.customPortraitConfig?.[builtinKey]
+        ? builtinKey
+        : '';
+    const customArr = customKey ? state.customPortraitCache?.[customKey] : null;
     if (Array.isArray(customArr) && customArr.length > 0) total += customArr.length;
     else if (findAltPortrait(name)) total += 1;
   }
@@ -99,10 +105,15 @@ export async function getPortraitPool(name) {
     const arr = await getCustomPortraitArray(trigger);
     if (arr?.length) arr.forEach((img) => pool.push({ local: img }));
   }
-  const builtin = Object.entries(PORTRAIT_MAP).find(([k]) => name.includes(k));
-  if (builtin) {
-    pool.push({ remote: builtin[1] });
-    const customArr = state.customPortraitConfig[name] ? await getCustomPortraitArray(name) : null;
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) {
+    pool.push({ remote: PORTRAIT_MAP[builtinKey] });
+    const customKey = state.customPortraitConfig?.[name]
+      ? name
+      : state.customPortraitConfig?.[builtinKey]
+        ? builtinKey
+        : '';
+    const customArr = customKey ? await getCustomPortraitArray(customKey) : null;
     if (customArr?.length) customArr.forEach((img) => pool.push({ local: img }));
     else if (findAltPortrait(name)) pool.push({ remote: findAltPortrait(name) });
   }
@@ -120,9 +131,8 @@ export async function matchPortrait(name) {
 
 export async function precacheAllPortraits(name) {
   const tasks = [];
-  for (const [keyword, url] of Object.entries(PORTRAIT_MAP)) {
-    if (name.includes(keyword)) { tasks.push(fetchAndCachePortrait(url)); break; }
-  }
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) tasks.push(fetchAndCachePortrait(PORTRAIT_MAP[builtinKey]));
   const altUrl = findAltPortrait(name);
   if (altUrl) tasks.push(fetchAndCachePortrait(altUrl));
   await Promise.all(tasks);

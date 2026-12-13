@@ -76,7 +76,7 @@ function presentCastSig(stat) {
     const flag = c?.是否在场 ?? c?.在场;
     if (flag !== '是' && toSmartBool(flag, false) !== true) continue;
     count += 1;
-    out += `${name}:${c?.当前活动 || ''}:${c?.心情 || ''};`;
+    out += `${name}:${c?.性别 || ''}:${c?.当前活动 || ''}:${c?.心情 || ''};`;
   }
   return `${count}|${out}`;
 }
