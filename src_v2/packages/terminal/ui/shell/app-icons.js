@@ -2,6 +2,8 @@
  * @file app-icons.js
  * @description 手机应用桌面、图标选项和壁纸预览共用的图案。只替换图形，保留按钮和未读角标。
  */
+import { loadReliableBgUrl } from '../../../../shared/utils/cdn-image.js';
+import { APP_ICON_PACKS } from './app-icon-packs.js';
 import { appLayout, DEFAULT_LAYOUT, GRID_SIZE } from './app-layout.js';
 
 const classic = {
@@ -59,11 +61,28 @@ const tactical = {
     </g>`,
 };
 
-// 新增图标组时在这里登记，缺图的应用沿用原版。
+// 内置矢量图和扩展图片包共用选项、应用键和保存逻辑。
 const styles = {
   classic: { label: '原版', glyphs: classic, size: 32 },
   tactical: { label: '战术橙', glyphs: tactical, size: 100, frame: dial },
 };
+const sampleKeys = ['feixun', 'radio', 'settings'];
+const iconPath = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:png|webp|svg|avif|jpe?g)$/i;
+
+/** 只登记仓库图片，不接受可执行模板。无效或重复的包不覆盖已有风格。 */
+export function registerAppIconPack(pack) {
+  const { id, label, icons, preview = [] } = pack ?? {};
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(id) || id in styles) return false;
+  if (typeof label !== 'string' || !label.trim() || !icons || typeof icons !== 'object' || Array.isArray(icons)) return false;
+  const keys = Object.keys(icons);
+  if (!keys.length || keys.some(k => !Object.hasOwn(classic, k) || typeof icons[k] !== 'string' || !iconPath.test(icons[k]))) return false;
+  if (!Array.isArray(preview) || preview.some(k => !keys.includes(k))) return false;
+  const samples = [...new Set([...preview, ...keys, ...sampleKeys])].slice(0, 3);
+  styles[id] = { label: label.trim(), icons: { ...icons }, samples };
+  return true;
+}
+
+for (const pack of APP_ICON_PACKS) registerAppIconPack(pack);
 
 export function iconStyle(value) {
   return typeof value === 'string' && Object.hasOwn(styles, value) ? value : 'classic';
@@ -74,23 +93,66 @@ function symbol(id, style) {
   return `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${frame}${glyphs[id]}</svg>`;
 }
 
-function samples(ids, style) {
-  return ids.map(id => {
-    if (!id) return '<i></i>';
-    const key = styles[style].glyphs[id] ? style : 'classic';
-    return `<i class="fx-app-icon" data-glyph="${id}" data-style="${key}">${symbol(id, key)}</i>`;
-  }).join('');
+async function loadPackImage(icon, file, fallback) {
+  const doc = icon.ownerDocument;
+  const path = 'TerminalIcons/' + file;
+  try {
+    // 直接打开 dist_card/terminal-preview.html 时可以预览尚未推送的本地图片。
+    const url = doc.location?.protocol === 'file:' ? '../' + path : await loadReliableBgUrl(path);
+    if (!url || fallback.parentElement !== icon) return;
+    const image = doc.createElement('img');
+    image.alt = '';
+    image.draggable = false;
+    image.src = url;
+    await image.decode();
+    // 切换风格或关闭后，旧请求不得覆盖新图标。
+    if (!icon.isConnected || fallback.parentElement !== icon) return;
+    fallback.replaceWith(image);
+    icon.dataset.style = 'image';
+  } catch { /* 无法加载时保留原版图标 */ }
+}
+
+function paintIcon(icon, id, style) {
+  const entry = styles[style];
+  const key = entry.glyphs?.[id] ? style : 'classic';
+  icon.dataset.glyph = id;
+  icon.dataset.style = key;
+  icon.querySelector('svg, img')?.remove();
+  icon.insertAdjacentHTML('afterbegin', symbol(id, key));
+  if (entry.icons?.[id]) void loadPackImage(icon, entry.icons[id], icon.firstElementChild);
+}
+
+function samples(parent, ids, style) {
+  for (const id of ids) {
+    const node = parent.ownerDocument.createElement('i');
+    parent.append(node);
+    if (!id) continue;
+    node.className = 'fx-app-icon';
+    paintIcon(node, id, style);
+  }
+}
+
+function fillOptions(options) {
+  const entries = Object.entries(styles);
+  if (options.childElementCount === entries.length) return;
+  options.replaceChildren();
+  options.classList.toggle('fx-many-packs', entries.length > 2);
+  for (const [key, pack] of entries) {
+    const label = options.ownerDocument.createElement('label');
+    label.innerHTML = '<input type="radio" name="fx-app-icons"><span><span aria-hidden="true"></span><span></span></span>';
+    label.firstElementChild.value = key;
+    const card = label.lastElementChild;
+    card.lastElementChild.textContent = pack.label;
+    options.append(label);
+    samples(card.firstElementChild, pack.samples || sampleKeys, key);
+  }
 }
 
 export function syncIconOptions(panel) {
+  if (panel?.dataset.phoneHome !== 'apps') return;
   const options = panel?.querySelector?.('#fx-app-icon-options');
-  if (!options) return;
-  if (!options.childElementCount) {
-    options.innerHTML = Object.entries(styles).map(([key, { label }]) =>
-      `<label><input type="radio" name="fx-app-icons" value="${key}"><span>
-        <span aria-hidden="true">${samples(['feixun', 'radio', 'settings'], key)}</span>${label}
-      </span></label>`).join('');
-  }
+  if (!options?.ownerDocument) return;
+  fillOptions(options);
   const style = iconStyle(panel.dataset.appIcons);
   for (const radio of options.querySelectorAll('input')) radio.checked = radio.value === style;
   const layout = panel.dataset.appLayout;
@@ -99,7 +161,9 @@ export function syncIconOptions(panel) {
   const preview = panel.querySelector('.fx-paper-icons');
   if (preview && (preview.dataset.style !== style || preview.dataset.layout !== layout)) {
     const cells = appLayout(layout);
-    preview.innerHTML = `<div>${samples(cells.slice(0, GRID_SIZE), style)}</div><div>${samples(cells.slice(GRID_SIZE), style)}</div>`;
+    preview.innerHTML = '<div></div><div></div>';
+    samples(preview.firstElementChild, cells.slice(0, GRID_SIZE), style);
+    samples(preview.lastElementChild, cells.slice(GRID_SIZE), style);
     preview.dataset.style = style;
     preview.dataset.layout = layout;
   }
@@ -112,11 +176,7 @@ export function paintAppIcons(apps, value) {
     const { homeApp, appTab } = icon.parentElement.dataset;
     const id = homeApp || appTab;
     if (!Object.hasOwn(classic, id)) continue;
-    const key = styles[style].glyphs[id] ? style : 'classic';
-    icon.dataset.glyph = id;
-    icon.dataset.style = key;
-    icon.querySelector('svg')?.remove();
-    icon.insertAdjacentHTML('afterbegin', symbol(id, key));
+    paintIcon(icon, id, style);
   }
   apps.dataset.style = style;
 }

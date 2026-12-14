@@ -76,7 +76,10 @@ function savePreference(key, value) {
 
 export function setPhoneHome(panel, value, persist = true) {
   panel.dataset.phoneHome = value === 'apps' ? 'apps' : 'wind';
-  if (persist) savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
+  if (persist) {
+    savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
+    syncIconOptions(panel);
+  }
 }
 
 export function setAppIcons(panel, value, persist = true) {

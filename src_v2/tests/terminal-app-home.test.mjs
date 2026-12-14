@@ -95,7 +95,7 @@ test('十个应用可成套换图，保留角标，重复刷新不重画', () =>
     parentElement: { dataset: i < 6 ? { homeApp: id } : { appTab: id } },
     dataset: {}, badge: '4', svg: '',
     querySelector(selector) {
-      assert.equal(selector, 'svg');
+      assert.equal(selector, 'svg, img');
       return this.svg ? { remove: () => { this.svg = ''; } } : null;
     },
     insertAdjacentHTML(where, svg) {

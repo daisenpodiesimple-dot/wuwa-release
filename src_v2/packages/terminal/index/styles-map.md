@@ -4,7 +4,7 @@
 
 <!-- AUTO-GEN:START -->
 ## CSS 样式 (31)
-- **`ui/styles/app-home.css` (191L, 11.3 KB)**：区块 `手机桌面是本机显示偏好…:1, 壁纸只影响应用桌面，预…:155`；类 `.fx-app-*, .fx-paper-*`
+- **`ui/styles/app-home.css` (197L, 11.8 KB)**：区块 `手机桌面是本机显示偏好…:1, 壁纸只影响应用桌面，预…:161`；类 `.fx-app-*, .fx-paper-*`
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
 - **`ui/styles/chat-appearance.css` (360L, 16.2 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:52`；类 `.fx-msg-*, .fx-has-*`
