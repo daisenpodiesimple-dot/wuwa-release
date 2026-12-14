@@ -3,6 +3,7 @@
  * @description 飞讯表情包面板「+」手动解锁管理页与强制解锁确认弹窗
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, asElement, escHtml } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
@@ -222,6 +223,7 @@ export function renderEmojiManagerBody(
         }, 150);
       });
       store.listen(searchInp, 'keydown', (ev) => {
+        if (isComposingKey(ev)) return;
         if (ev.key !== 'Enter') return;
         ev.preventDefault();
         clearMgrSearchTimer();

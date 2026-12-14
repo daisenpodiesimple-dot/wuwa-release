@@ -3,6 +3,7 @@
  * @description 发现页「索拉论坛」前端主控（shell-header/router、UI Kit 轻提示/滚动加载与生命周期）
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore } from '../../../shared/utils/dom.js';
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
@@ -379,6 +380,7 @@ export function mountAndBindForumUI(disposables = null) {
   if (replyEl) {
     store.listen(replyEl, 'input', () => resizeForumReplyInput());
     store.listen(replyEl, 'keydown', (e) => {
+      if (isComposingKey(e)) return;
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitDetailReply({ onToast: showForumToast }); }
     });
   }

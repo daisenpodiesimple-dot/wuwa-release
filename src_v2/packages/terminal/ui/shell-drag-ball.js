@@ -17,6 +17,8 @@ const INTERACTIVE_HDR_SEL =
 
 let snapTimer = null;
 let ballDragTimer = null;
+// 旋屏和软键盘只改变显示位置，用户拖动时才保存新坐标。
+let ballAnchor = null;
 
 function rafFns() {
   const hw = getHostWin();
@@ -108,12 +110,15 @@ function fxBallViewport() {
   const hw = getHostWin();
   try {
     const vv = hw.visualViewport;
-    if (vv?.width) return { w: Math.round(vv.width), h: Math.round(vv.height) };
+    if (vv?.width && vv.height) return {
+      w: Math.round(vv.width), h: Math.round(vv.height),
+      x: Math.round(vv.offsetLeft || 0), y: Math.round(vv.offsetTop || 0),
+    };
   } catch { /* ignore */ }
-  return { w: hw.innerWidth || 800, h: hw.innerHeight || 600 };
+  return { w: hw.innerWidth || 800, h: hw.innerHeight || 600, x: 0, y: 0 };
 }
 
-export function fxClampBall(opt) {
+export function fxClampBall() {
   const $ball = uiState.floatingBall;
   const ballEl = $ball?.[0];
   if (!ballEl) return;
@@ -121,12 +126,13 @@ export function fxClampBall(opt) {
   const sz = ballEl.offsetWidth || getFloatingBallSize();
   const l = parseFloat(ballEl.style.left || $ball.css('left')) || 0;
   const t = parseFloat(ballEl.style.top || $ball.css('top')) || 0;
-  const nl = Math.round(Math.max(0, Math.min(l, Math.max(0, vp.w - sz))));
-  const nt = Math.round(Math.max(0, Math.min(t, Math.max(0, vp.h - sz))));
+  const { left, top } = ballAnchor || { left: l, top: t };
+  const nl = Math.round(Math.max(vp.x, Math.min(left, vp.x + vp.w - sz)));
+  const nt = Math.round(Math.max(vp.y, Math.min(top, vp.y + vp.h - sz)));
+  ballAnchor = nl === left && nt === top ? null : { left, top };
   if (nl !== Math.round(l) || nt !== Math.round(t)) {
-    ballEl.style.left = `${nl}px`;
-    ballEl.style.top = `${nt}px`;
-    if (opt?.save) apiInsertOrAssignVariables({ fx_ball_position: { top: nt, left: nl } }, { type: 'global' }).catch(() => {});
+    ballEl.style.left = nl + 'px';
+    ballEl.style.top = nt + 'px';
   }
   placeBallNotifyBubble({ left: nl, top: nt, size: sz, vp });
 }
@@ -159,13 +165,16 @@ function fxGetPanelSize($panel) {
 
 function fxGetDefaultPanelPos($panel) {
   const { w, h, vp } = fxGetPanelSize($panel);
-  return { left: Math.max(0, Math.round((vp.w - w) / 2)), top: Math.max(0, Math.min(Math.max(0, vp.h - 48), Math.round((vp.h - h) / 2))) };
+  return { left: vp.x + Math.max(0, Math.round((vp.w - w) / 2)), top: vp.y + Math.max(0, Math.round((vp.h - h) / 2)) };
 }
 
 function fxClampPanelPos(left, top, $panel) {
-  const { w, vp } = fxGetPanelSize($panel);
+  const { w, h, vp } = fxGetPanelSize($panel);
   const keepX = Math.min(80, Math.max(48, Math.round(w * 0.25)));
-  return { left: Math.round(Math.max(-(w - keepX), Math.min(left, vp.w - keepX))), top: Math.round(Math.max(0, Math.min(top, Math.max(0, vp.h - 48)))) };
+  return {
+    left: Math.round(Math.max(vp.x - (w - keepX), Math.min(left, vp.x + vp.w - keepX))),
+    top: Math.round(Math.max(vp.y, Math.min(top, vp.y + Math.max(0, vp.h - h)))),
+  };
 }
 
 function applyPanelPosCss($panel, pos) {
@@ -192,11 +201,12 @@ export function fxApplyPanelPosition(opt) {
   const p$ = getJQ();
   const $panel = p$ ? p$('#fx-main-panel') : null;
   if (!$panel?.length) return;
+  // dvh 在软键盘弹出时可能仍等于布局视口。为面板边框预留空间。
+  $panel[0].style.maxHeight = Math.max(1, fxBallViewport().h - 2) + 'px';
   if (opt?.reload) fxLoadPanelPos();
   let target;
   if (uiState.panelCustomPos) {
     target = fxClampPanelPos(uiState.panelCustomPos.left, uiState.panelCustomPos.top, $panel);
-    if (target.left !== uiState.panelCustomPos.left || target.top !== uiState.panelCustomPos.top) fxSavePanelPos(target);
   } else target = fxGetDefaultPanelPos($panel);
   applyPanelPosCss($panel, target);
   fxSyncResetPill(false, typeof opt?.hideBackdrop === 'boolean' ? opt.hideBackdrop : undefined);
@@ -305,6 +315,7 @@ function bindPanelHeaderDrag($panel, disposables) {
 }
 
 function createFloatingBall(p$, openPanelFn, disposables) {
+  ballAnchor = null;
   const initSize = getFloatingBallSize();
   const $ball = p$('<div>').attr('id', 'fx-floating-ball')
     .html('<div class="fx-ball-inner"><img class="fx-ball-icon-img" src="" alt="终端" decoding="async"></div><div class="ball-ring"></div><div class="fx-unread-badge fx-ball-badge" style="display:none;"></div>')
@@ -316,6 +327,7 @@ function createFloatingBall(p$, openPanelFn, disposables) {
   const vp = fxBallViewport();
   let savedLeft = Number.isFinite(Number(pos?.left)) ? Number(pos.left) : -1;
   let savedTop = Number.isFinite(Number(pos?.top)) ? Number(pos.top) : 100;
+  if (savedLeft >= 0 && savedTop >= 0) ballAnchor = { left: savedLeft, top: savedTop };
   if (savedLeft < 0 || savedLeft > vp.w - initSize) savedLeft = Math.max(0, vp.w - initSize - 28);
   if (savedTop < 0 || savedTop > vp.h - initSize) savedTop = 100;
   $ball.css({ left: `${Math.round(savedLeft)}px`, top: `${Math.round(savedTop)}px` }).attr('data-theme', cgState.theme || 'light');
@@ -335,6 +347,7 @@ function createFloatingBall(p$, openPanelFn, disposables) {
     onStartDrag: () => { isDragging = true; },
     onFrameMove: (st) => placeBallNotifyBubble({ left: st.curLeft, top: st.curTop, size: st.sz, vp: st.vp }),
     onDrop: (st) => {
+      ballAnchor = null;
       ballEl.style.left = `${st.curLeft}px`;
       ballEl.style.top = `${st.curTop}px`;
       apiInsertOrAssignVariables({ fx_ball_position: { top: st.curTop, left: st.curLeft } }, { type: 'global' }).catch(() => {});
@@ -352,6 +365,7 @@ function createFloatingBall(p$, openPanelFn, disposables) {
   });
   p$('body').append($ball);
   uiState.floatingBall = $ball;
+  fxClampBall();
 }
 
 export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
@@ -366,12 +380,16 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
     if (resizeTimer) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
-      fxClampBall({ save: true });
+      fxClampBall();
       if ($panel.length && $panel.is(':visible')) fxApplyPanelPosition();
     }, 120);
   };
   disposables.listen(hw, 'resize', handleResize, { passive: true });
-  if (hw.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
+  if (hw.visualViewport) {
+    disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
+    disposables.listen(hw.visualViewport, 'scroll', handleResize, { passive: true });
+  }
+  disposables.listen(hw, 'pageshow', handleResize);
   disposables.add(() => {
     [snapTimer, ballDragTimer, resizeTimer].forEach((t) => { if (t) clearTimeout(t); });
     snapTimer = ballDragTimer = resizeTimer = null;

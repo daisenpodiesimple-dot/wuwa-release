@@ -3,6 +3,7 @@
  * @description 飞讯聊天会话视图：消息列表渲染、表情与引用渲染、委托事件绑定与批量操作栏
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { getHostWin, getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { sharedQueue, uiState } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
@@ -406,6 +407,7 @@ export function bindChatViewEvents(disposables) {
       updateSendButtonIcon();
     });
     disposables.listen(inputEl, 'keydown', (e) => {
+      if (isComposingKey(e)) return;
       if (handleMentionKeydown(e, inputEl)) return;
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); p$('#fx-send-btn').trigger('click'); }
     });

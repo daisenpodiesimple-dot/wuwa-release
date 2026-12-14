@@ -19,6 +19,8 @@ export const FX_IMG_DB_NAME = TERMINAL_IDB_STORES.FEIXUN_IMAGES.dbName;
 export const FX_IMG_STORE = TERMINAL_IDB_STORES.FEIXUN_IMAGES.storeName;
 const FX_IMG_MEM_LIMIT = 128;
 const FX_PRELOAD_CONCURRENCY = 5;
+const FX_PRELOAD_RETRY_MS = 30_000;
+let preloadRetryAt = 0;
 
 const fxImgStore = openIdbStore(TERMINAL_IDB_STORES.FEIXUN_IMAGES);
 const fxBlobPool = createManagedBlobUrlPool();
@@ -293,9 +295,10 @@ async function hydrateHitImages(hits, gen) {
   return invalid;
 }
 
-async function fxCacheAllImages(onProgress, preBatch) {
+async function fxCacheAllImages(onProgress, preBatch, priorityUrls) {
   const gen = cacheGeneration;
   const db = await fxImgStore.open();
+  if (gen !== cacheGeneration) return;
   if (!db) {
     console.warn('[终端] 图片缓存DB初始化失败');
     fxApplyCacheToDB();
@@ -305,17 +308,23 @@ async function fxCacheAllImages(onProgress, preBatch) {
   const { hits, missed } = preBatch || (await fxBatchReadKeys());
   const invalidHits = await hydrateHitImages(hits, gen);
   if (gen !== cacheGeneration) return;
-  const pending = [...new Set([...missed, ...invalidHits])];
-  let done = 0;
+  const missing = new Set([...missed, ...invalidHits]);
+  const pending = [...new Set([...priorityUrls.filter(url => missing.has(url)), ...missing])];
+  // 多个资源耗尽所有镜像仍失败时，停止分派后台任务。单图请求和手动刷新仍然可用。
+  let done = 0, failures = 0, paused = false;
   await runPool(pending, FX_PRELOAD_CONCURRENCY, async (url) => {
+    if (gen !== cacheGeneration || paused) return;
+    const result = await fxFetchAndCacheImage(url);
     if (gen !== cacheGeneration) return;
-    await fxFetchAndCacheImage(url);
+    failures = result === url ? failures + 1 : 0;
+    if (failures >= FX_PRELOAD_CONCURRENCY) paused = true;
     done++;
-    if (onProgress && gen === cacheGeneration) onProgress(done, pending.length);
+    onProgress?.(done, pending.length);
   });
   if (gen !== cacheGeneration) return;
   fxApplyCacheToDB();
-  fxImgCacheReady = true;
+  fxImgCacheReady = !paused;
+  preloadRetryAt = paused ? Date.now() + FX_PRELOAD_RETRY_MS : 0;
 }
 
 /** 仅移除一个失效素材的内存、Blob 与持久缓存，保留其他图片。 */
@@ -327,6 +336,7 @@ export async function fxDeleteCachedImage(url) {
 
 export async function fxClearImageCache() {
   cacheGeneration++;
+  preloadRetryAt = 0;
   for (const controller of activeImageDownloads) controller.abort();
   activeImageDownloads.clear();
   try { await fxImgStore.clear(); } catch { /* ignore */ }
@@ -338,6 +348,7 @@ export async function fxClearImageCache() {
 
 export function disposeImageCache() {
   cacheGeneration++;
+  preloadRetryAt = 0;
   for (const controller of activeImageDownloads) controller.abort();
   activeImageDownloads.clear();
   fxBlobPool.revokeAll();
@@ -348,11 +359,11 @@ export function disposeImageCache() {
   void fxImgStore.close().catch(() => {});
 }
 
-export function fxPreloadImages(force = false) {
+export function fxPreloadImages(force = false, priorityUrls = []) {
   if (fxImgPreloading && !force) return fxImgPreloading;
   const run = (async () => {
     await fxImgPreloadTail.catch(() => {});
-    if (fxImgCacheReady && !force) {
+    if (!force && (fxImgCacheReady || Date.now() < preloadRetryAt)) {
       const changed = fxApplyCacheToDB();
       if (changed && !uiState.currentChatChar) uiHooks.applyLiveAvatarSrc?.();
       return;
@@ -365,7 +376,7 @@ export function fxPreloadImages(force = false) {
     try {
       await fxCacheAllImages(
         hasProgress ? (done, total) => uiHooks.setImgProgressState?.({ visible: true, done, total }) : null,
-        batch
+        batch, priorityUrls
       );
       if (!uiState.currentChatChar) uiHooks.applyLiveAvatarSrc?.();
     } catch (e) {

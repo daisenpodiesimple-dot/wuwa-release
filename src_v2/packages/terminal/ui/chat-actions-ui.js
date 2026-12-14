@@ -3,6 +3,7 @@
  * @description 飞讯聊天区交互动作：滚动贴底、抖动动画、引用回复与定位高亮、单条时间修复与编辑
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock } from '../core/state.js';
@@ -282,7 +283,7 @@ export async function fxEditTime(charKey, msgId) {
   const btnEl = modal.el.querySelector('.fx-et-confirm');
   const inpEl = modal.el.querySelector('#fx-et-input');
   if (btnEl) modalStore.listen(btnEl, 'click', commit);
-  if (inpEl) modalStore.listen(inpEl, 'keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); commit(); } });
+  if (inpEl) modalStore.listen(inpEl, 'keydown', (ev) => { if (!isComposingKey(ev) && ev.key === 'Enter') { ev.preventDefault(); commit(); } });
 }
 
 export function bindChatSendAndBatchBar(doc, p$, disposables = null) {

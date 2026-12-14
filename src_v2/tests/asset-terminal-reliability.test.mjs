@@ -179,3 +179,30 @@ test('批量预加载发现坏 IndexedDB 头像后，本轮删除并重新下载
     URL.createObjectURL = previousCreate; URL.revokeObjectURL = previousRevoke;
   }
 });
+
+test('后台预取优先列表头像，连续失败后冷却，手动刷新可立即重试', async () => {
+  const cache = await import('../packages/terminal/core/image-cache.js');
+  const { closeAllIdbStores } = await import('../packages/terminal/core/services/idb-kit.js');
+  const previousIdb = globalThis.indexedDB, previousFetch = globalThis.fetch;
+  const urls = [...cache.fxAllImageUrls];
+  const sample = Array.from({ length: 32 }, (_, i) => 'https://example.test/avatar-' + i + '.webp');
+  const attempts = [];
+  cache.disposeImageCache(); closeAllIdbStores();
+  cache.fxAllImageUrls.splice(0, urls.length, ...sample);
+  globalThis.indexedDB = memoryIndexedDb(new Map());
+  globalThis.fetch = async url => { attempts.push(url); throw new Error('offline'); };
+  try {
+    await cache.fxPreloadImages(false, [sample[30], 'https://example.test/unknown']);
+    assert.equal(attempts[0], sample[30]);
+    const count = attempts.length;
+    assert.ok(count >= 5 && count <= 9, '停止新增任务，允许并发中的请求收尾');
+    await cache.fxPreloadImages();
+    assert.equal(attempts.length, count);
+    await cache.fxPreloadImages(true);
+    assert.ok(attempts.length > count);
+  } finally {
+    cache.disposeImageCache(); closeAllIdbStores();
+    cache.fxAllImageUrls.splice(0, sample.length, ...urls);
+    globalThis.indexedDB = previousIdb; globalThis.fetch = previousFetch;
+  }
+});

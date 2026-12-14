@@ -3,6 +3,7 @@
  * @description 飞讯表情包面板 UI（最近使用、全局收藏夹、全局解锁搜索、底部横向拖拽与向上展开抽屉）
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { FX_EMBEDDED_EMOJI_MAP } from '../data/feixun-db.js';
 import { getHostWin, getHostDoc, getJQ } from '../core/host-env.js';
@@ -228,6 +229,7 @@ function mountShellAndBind($panel, fxEmojiMap, activeList, tabsSignature) {
         searchDebounceTimer = setTimeout(() => { searchDebounceTimer = null; fxRenderEmojiPanel(activeChatKey, false); }, 150);
       });
       shellStore.listen(searchInpEl, 'keydown', (ev) => {
+        if (isComposingKey(ev)) return;
         if (ev.key !== 'Enter') return;
         ev.preventDefault(); clearSearchDebounce();
         uiState.emojiSearchQuery = String(searchInpEl.value || '').trim();

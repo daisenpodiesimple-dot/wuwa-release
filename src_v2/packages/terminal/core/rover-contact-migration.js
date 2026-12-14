@@ -2,6 +2,7 @@
  * @file rover-contact-migration.js
  * @description 自动误建漂泊者联系人的存档归并，保留手建角色、消息来源与旧摘要。
  */
+import { cloneJsonSafe } from '../../../shared/utils/common.js';
 import { FEIXUN_DB } from '../data/feixun-db.js';
 import { apiGetVariables, apiUpdateVariablesWith, resolveApiFn, apiGetChatMessages } from './host-env.js';
 import { sharedQueue, uiState, withStoreLock } from './state.js';
@@ -96,7 +97,7 @@ export async function migrateAutoRoverContacts(statData) {
       'fx_forced_unlocks', 'fx_pinned_chars', 'fx_bottom_chars', 'fx_notified_contacts'];
     const signature = (v) => JSON.stringify(fields.map((key) => v[key]));
     const before = signature(chat);
-    const next = structuredClone(chat);
+    const next = typeof structuredClone === 'function' ? structuredClone(chat) : cloneJsonSafe(chat);
       for (const [oldKey, targetKey] of pairs) {
         mergeLogs(next, oldKey, targetKey);
         if (next.fx_unread) {

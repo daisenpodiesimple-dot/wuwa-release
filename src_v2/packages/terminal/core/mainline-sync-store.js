@@ -3,6 +3,7 @@
  * @description 正文联动数据同步层：消息入库、双向幂等对账与联动导出汇总
  */
 
+import { cloneJsonSafe } from '../../../shared/utils/common.js';
 import { generateUUID, getNextMsgId, apiGetChatMessages, apiGetLastMessageId, apiInsertOrAssignVariables, resolveApiFn } from './host-env.js';
 import { sharedQueue, uiState, uiHooks, withStoreLock, isWatchingChat } from './state.js';
 import {
@@ -43,7 +44,8 @@ export async function importMainlineMessages(messages, { silentUnread = false } 
 
   await withStoreLock(async () => {
     assertMainlineChatScope(scope);
-    const allLogs = structuredClone(getFeixunLogs());
+    const logs = getFeixunLogs();
+    const allLogs = typeof structuredClone === 'function' ? structuredClone(logs) : cloneJsonSafe(logs);
     for (const m of messages) {
       if (!m.threadKey || m.direction === 'third_party') continue;
       if (!allLogs[m.threadKey]) allLogs[m.threadKey] = [];

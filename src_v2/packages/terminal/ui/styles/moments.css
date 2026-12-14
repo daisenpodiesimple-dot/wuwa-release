@@ -24,6 +24,11 @@
 #fx-main-panel.fx-no-hdr-trans .fx-hdr-icon-btn {
   transition: none !important;
 }
+/* 发布抽屉覆盖沉浸顶栏时，避免标题栏拦截右上角关闭按钮。 */
+#fx-main-panel.fx-moments-immersive.fx-mom-composing .fx-header {
+  visibility: hidden;
+  pointer-events: none;
+}
 #fx-main-panel.fx-moments-immersive .fx-header {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--fx-z-header, 32);
   background: transparent; border-bottom-color: transparent;
