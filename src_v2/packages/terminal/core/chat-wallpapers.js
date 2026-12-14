@@ -1,6 +1,6 @@
 /**
  * @file chat-wallpapers.js
- * @description 飞讯统一背景和独立背景。酒馆变量只存选项、图片链接或站内路径，不放图片内容。
+ * @description 飞讯聊天背景与应用桌面壁纸分别保存。酒馆变量只存选项、图片链接或站内路径。
  */
 import { apiGetVariables, apiUpdateVariablesWith, getHostWin, resolveApiFn } from './host-env.js';
 import { compressLocalImageFile, readFileAsDataUrl } from './moments-media.js';
@@ -8,6 +8,7 @@ import { resolveWallpaperItem } from '../data/feixun-skins.js';
 
 const GLOBAL = { type: 'global' };
 const FIELD = 'fx_chat_wallpapers';
+const APP_FIELD = 'fx_app_wallpaper';
 
 export function wallpaperLink(input) {
   const text = String(input || '').trim();
@@ -22,6 +23,33 @@ export function wallpaperLink(input) {
 function imagePath(input) {
   const path = String(input || '').replace(/^\/?/, '/');
   return /^\/user\/images\/wuwa-wallpapers\/[\w.-]+\.(?:webp|jpe?g|png)$/i.test(path) ? path : '';
+}
+
+// 桌面样式留在设备上，壁纸跟随酒馆账号。重置聊天背景也不会清掉它。
+export function appWallpaper(data) {
+  const clamp = (n, min, max, fallback) => Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+  const src = typeof data?.src === 'string' ? data.src : '';
+  return {
+    src: imagePath(src) || wallpaperLink(src),
+    brightness: clamp(data?.brightness, 20, 150, 100),
+    blur: clamp(data?.blur, 0, 20, 0),
+  };
+}
+
+export function readAppWallpaper() {
+  try { return appWallpaper(apiGetVariables(GLOBAL)?.[APP_FIELD]); }
+  catch { return appWallpaper(); }
+}
+
+export async function saveAppWallpaper(patch) {
+  let next;
+  await apiUpdateVariablesWith(vars => {
+    next = appWallpaper({ ...vars[APP_FIELD], ...patch });
+    return { ...vars, [APP_FIELD]: next };
+  }, GLOBAL);
+  const saved = readAppWallpaper();
+  if (!next || Object.keys(next).some(k => next[k] !== saved[k])) throw new Error('酒馆未能保存壁纸，请重试。');
+  return saved;
 }
 
 export function readWallpapers() {

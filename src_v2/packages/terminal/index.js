@@ -78,7 +78,7 @@ import { renderDiscoverTab, renderMomentsView, updateDiscoverBadge, openMomentsS
 import { renderForumView, handleForumBack, resetForumUiForChatChange, openForumSubView } from './ui/forum-tab-ui.js';
 import { openMomentsSettingsView } from './ui/moments-settings-ui.js';
 import { openForumSettingsView } from './ui/forum-settings-ui.js';
-import { renderWalletView } from './ui/payment-ui.js';
+import { openWalletView, renderWalletView } from './ui/payment-ui.js';
 import { renderBountyView, openBountySubView } from './ui/bounty-tab-ui.js';
 import { openBountySettingsView } from './ui/bounty-settings-ui.js';
 import { renderOracleView, handleOracleBack, refreshOracleDiscoverDot } from './ui/oracle-tab-ui.js';
@@ -104,7 +104,7 @@ registerTerminalUiHooks({
   setPendingAttachment, restoreDraftFromMessages: fxRestoreDraftFromMessages, renderEmojiPanel: fxRenderEmojiPanel,
   applyLiveAvatarSrc, renderCgTab, renderMeTab, renderDiscoverTab,
   renderMomentsView, renderForumView, renderBountyView, renderOracleView,
-  handleOracleBack, refreshOracleDiscoverDot, handleForumBack, updateDiscoverBadge, renderWalletView,
+  handleOracleBack, refreshOracleDiscoverDot, handleForumBack, updateDiscoverBadge, openWalletView, renderWalletView,
   openMomentsSubView: (opts) => { ensureApp('moments'); if (!isPanelVisible()) openTerminalPanel({ tab: 'discover', skipUnauth: true }); return openMomentsSubView(opts).catch(() => {}); },
   openForumSubView: (opts) => { ensureApp('forum'); if (!isPanelVisible()) openTerminalPanel({ tab: 'discover', skipUnauth: true }); return openForumSubView(opts).catch(() => {}); },
   openBountySubView: () => { ensureApp('bounty'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); openBountySubView(); },

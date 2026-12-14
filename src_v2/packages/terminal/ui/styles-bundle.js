@@ -13,6 +13,7 @@ import contactListCss from './styles/contact-list.css';
 import contactProfileCss from './styles/contact-profile.css';
 import wechatNavCss from './styles/wechat-nav.css';
 import mobileHomeCss from './styles/mobile-home.css';
+import appHomeCss from './styles/app-home.css';
 import desktopChatCss from './styles/desktop-chat.css';
 import meTabCss from './styles/me-tab.css';
 import modalsSettingsCss from './styles/modals-settings.css';
@@ -45,6 +46,7 @@ const CORE_CSS_CHUNKS = [
   contactProfileCss,
   wechatNavCss,
   mobileHomeCss,
+  appHomeCss,
   meTabCss,
   modalsSettingsCss,
   settingsTabsExtraCss,

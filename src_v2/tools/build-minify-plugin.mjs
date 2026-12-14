@@ -93,6 +93,27 @@ export function minifyHtmlAsset(rawHtml) {
   return out.replace(/\u0000WUWA_PRESERVE_(\d+)\u0000/g, (_, idx) => preserved[Number(idx)]).trim();
 }
 
+// 终端将样式内嵌为文本。每份样式只提取高频片段，载入时一次还原，不改变选择器或声明。
+function packTerminalCss(css) {
+  const phrases = [
+    '#fx-main-panel', '#fx-view-radio', 'align-items:center', 'display:flex', '[data-theme=dark]',
+    'var(--fx-', 'background:', 'border-radius:', 'font-size:', 'justify-content:center',
+  ];
+  if (/@\d/.test(css)) return null;
+  const dict = [];
+  let packed = css;
+  for (const phrase of phrases) {
+    if (dict.length === 10) break; // 还原时只读取 @ 后的一位数字
+    const parts = packed.split(phrase);
+    if (parts.length <= 5) continue;
+    packed = parts.join('@' + dict.length);
+    dict.push(phrase);
+  }
+  if (!dict.length) return null;
+  const contents = `const dict=${JSON.stringify(dict)};export default ${JSON.stringify(packed)}.replace(/@([0-9])/g,(_,i)=>dict[i]);`;
+  return contents.length < JSON.stringify(css).length ? { contents, loader: 'js' } : null;
+}
+
 export function createAssetMinifyPlugin({ minifyCss = true, minifyHtml = true } = {}) {
   return {
     name: 'wuwa-asset-minify',
@@ -105,11 +126,9 @@ export function createAssetMinifyPlugin({ minifyCss = true, minifyHtml = true } 
             throw new Error(`cg-gallery.css 压缩后 .cg-card 切片位置异常 (${res.code.indexOf('.cg-card')}/${res.code.length})`);
           }
           const css = res.code.trim();
-          // 飞讯把样式作为字符串内嵌。提取重复的面板选择器，加载时原样拼回，保留完整的 CSS 作用域。
-          const prefix = '#fx-main-panel';
-          if (args.path.includes(path.join('packages', 'terminal') + path.sep) && css.includes(prefix)) {
-            const parts = css.split(prefix);
-            if (parts.length > 4) return { contents: `export default ${JSON.stringify(parts)}.join('${prefix}')`, loader: 'js' };
+          if (args.path.includes(path.join('packages', 'terminal') + path.sep)) {
+            const packed = packTerminalCss(css);
+            if (packed) return packed;
           }
           return { contents: css, loader: 'text' };
         });

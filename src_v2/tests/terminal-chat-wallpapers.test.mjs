@@ -148,15 +148,19 @@ test('失效链接保留旧背景，切换或重置后忽略迟到的图片', as
   assert.equal(client.chat(), undefined);
 });
 
-test('终端样式提取重复前缀后与原压缩结果完全一致', async () => {
+test('全部终端样式提取高频片段后与原压缩结果逐字一致', async () => {
   const resolveDir = fileURLToPath(new URL('../packages/terminal/ui/styles/', import.meta.url));
-  const name = 'chat-appearance.css';
-  const raw = await fs.readFile(path.join(resolveDir, name), 'utf8');
-  const expected = await esbuild.transform(raw, { loader: 'css', minify: true, charset: 'utf8', legalComments: 'none' });
+  const names = (await fs.readdir(resolveDir)).filter(name => name.endsWith('.css'));
+  assert.ok(names.includes('chat-appearance.css') && names.includes('app-home.css'));
+  const contents = names.map((name, i) => `export {default as style${i}} from './${name}';`).join('\n');
   const result = await esbuild.build({
-    stdin: { contents: `import css from './${name}';export default css;`, resolveDir },
+    stdin: { contents, resolveDir },
     write: false, format: 'esm', bundle: true, minify: true, plugins: [createAssetMinifyPlugin()],
   });
   const compiled = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
-  assert.equal(compiled.default, expected.code.trim());
+  for (const [i, name] of names.entries()) {
+    const raw = await fs.readFile(path.join(resolveDir, name), 'utf8');
+    const expected = await esbuild.transform(raw, { loader: 'css', minify: true, charset: 'utf8', legalComments: 'none' });
+    assert.equal(compiled['style' + i], expected.code.trim(), name);
+  }
 });

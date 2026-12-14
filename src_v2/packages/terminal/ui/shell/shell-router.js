@@ -125,8 +125,9 @@ function ensureBaseFrame() {
   if (baseDef) routerState.navStack.push(makeFrame(baseDef));
 }
 
-// 神鱼从设置进入，其余发现子页都返回发现列表。
+// 从应用桌面直达的子页，返回时保留原入口。通过设置和发现进入的路径保持不变。
 function parentTab(def) {
+  if (def.rootTab === 'discover' && routerState.navStack[0]?.routeId === 'mobile:home') return 'mobile:home';
   if (def.id === 'discover:oracle') return 'mobile:settings';
   return def.rootTab === 'discover' ? 'discover:main' : 'feixun:list';
 }
