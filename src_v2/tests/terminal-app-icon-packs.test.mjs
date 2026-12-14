@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, stat } from 'node:fs/promises';
 import { APP_ICON_PACKS } from '../packages/terminal/ui/shell/app-icon-packs.js';
+import { DEFAULT_LAYOUT } from '../packages/terminal/ui/shell/app-layout.js';
 import { iconStyle, paintAppIcons, registerAppIconPack } from '../packages/terminal/ui/shell/app-icons.js';
 
 test('应用图标清单里的风格都能选中，图片路径与仓库文件的大小写一致', async () => {
-  const seen = new Set(['classic', 'tactical']);
+  const seen = new Set(['wuwa', 'classic', 'tactical']);
   for (const pack of APP_ICON_PACKS) {
     assert.ok(!seen.has(pack.id), '图标风格重名 ' + pack.id);
     assert.equal(iconStyle(pack.id), pack.id, '无法登记图标风格 ' + pack.id);
@@ -27,7 +28,7 @@ test('应用图标清单里的风格都能选中，图片路径与仓库文件�
 const example = { id: 'test-amber', label: '示例', icons: { feixun: '08_feixun.png' } };
 test('拒绝重名、未知应用、无效预览、外链和越界路径，不覆盖原版', () => {
   for (const patch of [
-    { id: 'classic' }, { id: 'tactical' }, { id: '__proto__' }, { id: 'bad name' },
+    { id: 'wuwa' }, { id: 'classic' }, { id: 'tactical' }, { id: '__proto__' }, { id: 'bad name' },
     { label: ' ' }, { icons: {} }, { icons: { wrong: 'f.png' } }, { preview: ['cg'] },
     ...['../avatar.png', '/a.jpg', 'https://example.org/x.svg', 'a.js', 'a.webp?x', 'a/../b.png']
       .map(feixun => ({ icons: { feixun } })),
@@ -53,6 +54,22 @@ function mockTile(homeApp, decode) {
     },
   };
 }
+
+test('鸣潮桌面十个图标都使用内置图案和银色描边，飞讯也无需加载外部图片', () => {
+  const requested = [];
+  const tiles = DEFAULT_LAYOUT.split(',').filter(Boolean).map(id => mockTile(id, () => requested.push(id)));
+  const apps = { dataset: {}, querySelectorAll: () => tiles };
+  paintAppIcons(apps);
+  assert.equal(apps.dataset.style, 'wuwa');
+  assert.deepEqual(requested, []);
+  assert.equal(tiles.length, 10);
+  assert.equal(new Set(tiles.map(t => t.firstElementChild.svg)).size, 10);
+  for (const tile of tiles) {
+    assert.equal(tile.dataset.style, 'wuwa');
+    assert.match(tile.firstElementChild.svg, /url\(#fx-ww-edge\)/);
+    assert.match(tile.firstElementChild.svg, /url\(#fx-ww-face\)/);
+  }
+});
 
 test('局部换图时未提供和加载失败的图保留原版，迟到的图片不覆盖新选择', async () => {
   const id = 'test-harbor';

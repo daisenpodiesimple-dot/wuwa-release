@@ -4,6 +4,7 @@
  */
 import { loadReliableBgUrl } from '../../../../shared/utils/cdn-image.js';
 import { APP_ICON_PACKS } from './app-icon-packs.js';
+import { wuwa } from './app-wuwa.js';
 import { appLayout, DEFAULT_LAYOUT, GRID_SIZE } from './app-layout.js';
 
 const classic = {
@@ -63,6 +64,7 @@ const tactical = {
 
 // 内置矢量图和扩展图片包共用选项、应用键和保存逻辑。
 const styles = {
+  wuwa,
   classic: { label: '原版', glyphs: classic, size: 32 },
   tactical: { label: '战术橙', glyphs: tactical, size: 100, frame: dial },
 };
@@ -85,6 +87,7 @@ export function registerAppIconPack(pack) {
 for (const pack of APP_ICON_PACKS) registerAppIconPack(pack);
 
 export function iconStyle(value) {
+  if (value == null) return 'wuwa';
   return typeof value === 'string' && Object.hasOwn(styles, value) ? value : 'classic';
 }
 
@@ -109,7 +112,7 @@ async function loadPackImage(icon, file, fallback) {
     if (!icon.isConnected || fallback.parentElement !== icon) return;
     fallback.replaceWith(image);
     icon.dataset.style = 'image';
-  } catch { /* 无法加载时保留原版图标 */ }
+  } catch { /* 无法加载时保留本地图标 */ }
 }
 
 function paintIcon(icon, id, style) {
@@ -136,7 +139,7 @@ function fillOptions(options) {
   const entries = Object.entries(styles);
   if (options.childElementCount === entries.length) return;
   options.replaceChildren();
-  options.classList.toggle('fx-many-packs', entries.length > 2);
+  options.classList.toggle('fx-many-packs', entries.length > 3);
   for (const [key, pack] of entries) {
     const label = options.ownerDocument.createElement('label');
     label.innerHTML = '<input type="radio" name="fx-app-icons"><span><span aria-hidden="true"></span><span></span></span>';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bindMobileHome, setAppLayout, updateHomeMessages } from '../packages/terminal/ui/shell/mobile-home.js';
+import { bindMobileHome, setAppIcons, setAppLayout, setPhoneHome, updateHomeMessages } from '../packages/terminal/ui/shell/mobile-home.js';
 import { paintAppIcons } from '../packages/terminal/ui/shell/app-icons.js';
 import { appLayout, DEFAULT_LAYOUT, GRID_SIZE, moveApp } from '../packages/terminal/ui/shell/app-layout.js';
 import { appWallpaper, readAppWallpaper, saveAppWallpaper, writeWallpaper } from '../packages/terminal/core/chat-wallpapers.js';
@@ -30,11 +30,14 @@ function mountHome(t) {
   return { panel, win, variables, bind, change, items };
 }
 
-test('桌面样式只保存到本机，默认风车，可切换、重开、恢复，电脑不会改写手机偏好', t => {
+test('手机默认显示应用桌面，已选的风车桌面会保留，电脑不会改写手机偏好', t => {
   const { panel, win, variables, bind, change, items } = mountHome(t);
   const mode = () => panel.dataset.phoneHome;
-  assert.equal(mode(), 'wind');
+  assert.equal(mode(), 'apps');
   assert.equal(items.size, 0);
+  change('wind');
+  bind();
+  assert.equal(mode(), 'wind');
   change('apps');
   assert.equal(mode(), 'apps');
   panel.dataset = {};
@@ -50,18 +53,20 @@ test('桌面样式只保存到本机，默认风车，可切换、重开、恢�
   assert.deepEqual(variables, {});
   win.localStorage.getItem = () => 'invalid';
   bind();
-  assert.equal(mode(), 'wind');
+  assert.equal(mode(), 'apps');
   win.localStorage.getItem = () => { throw new Error('storage disabled'); };
   bind();
-  assert.equal(mode(), 'wind');
+  assert.equal(mode(), 'apps');
 });
 
-test('手机图标独立记住风格，风车与电脑不改写，未知风格或禁用存储时沿用原版', t => {
+test('手机默认使用鸣潮图标，保留用户选择，移除的扩展包回退到原版', t => {
   const { panel, win, bind, change, variables, items } = mountHome(t);
   const icons = value => change(value, 'fx-app-icons');
-  icons('tactical');
-  assert.equal(panel.dataset.appIcons, 'classic');
+  assert.equal(panel.dataset.appIcons, 'wuwa');
   assert.equal(items.size, 0);
+  change('wind');
+  icons('tactical');
+  assert.equal(panel.dataset.appIcons, 'wuwa');
   change('apps');
   icons('tactical');
   change('wind');
@@ -85,7 +90,22 @@ test('手机图标独立记住风格，风车与电脑不改写，未知风格�
   }
   win.localStorage.getItem = () => { throw new Error('storage disabled'); };
   bind();
-  assert.equal(panel.dataset.appIcons, 'classic');
+  assert.equal(panel.dataset.appIcons, 'wuwa');
+});
+
+test('恢复默认后重开仍显示鸣潮应用桌面，实际存储返回 null 时也使用相同默认值', t => {
+  const { panel, win, items, bind, change } = mountHome(t);
+  win.localStorage.getItem = k => items.get(k) ?? null;
+  bind();
+  assert.equal(panel.dataset.appIcons, 'wuwa');
+  change('classic', 'fx-app-icons');
+  change('wind');
+  setPhoneHome(panel);
+  setAppIcons(panel);
+  panel.dataset = {};
+  bind();
+  assert.equal(panel.dataset.phoneHome, 'apps');
+  assert.equal(panel.dataset.appIcons, 'wuwa');
 });
 
 test('十个应用可成套换图，保留角标，重复刷新不重画', () => {
@@ -106,7 +126,7 @@ test('十个应用可成套换图，保留角标，重复刷新不重画', () =>
     },
   }));
   const root = { dataset: {}, querySelectorAll: () => icons };
-  for (const style of ['classic', 'tactical', 'classic']) {
+  for (const style of ['wuwa', 'classic', 'tactical', 'wuwa']) {
     paintAppIcons(root, style);
     paintAppIcons(root, style);
     assert.equal(new Set(icons.map(icon => icon.svg)).size, 10);
@@ -116,7 +136,7 @@ test('十个应用可成套换图，保留角标，重复刷新不重画', () =>
       assert.equal(icon.svg.includes('#ff790e'), style === 'tactical');
     }
   }
-  assert.equal(draws, 30);
+  assert.equal(draws, 40);
 });
 
 test('桌面图标可以拖到空位、跨栏互换、再拖回原位，越界或空位起拖不改布局', () => {

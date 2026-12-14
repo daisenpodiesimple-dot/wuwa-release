@@ -319,8 +319,8 @@ export function bindSettingsModalsEvents(disposables = null) {
     });
     if (isPhoneViewport()) {
       const panel = doc.getElementById('fx-main-panel');
-      setPhoneHome(panel, 'wind');
-      setAppIcons(panel, 'classic');
+      setPhoneHome(panel);
+      setAppIcons(panel);
       setAppLayout(panel);
     }
     fxResetPanelPosition(false);

@@ -1,5 +1,27 @@
 <div id="fx-backdrop">
 <div id="fx-main-panel" class="fx-phone" data-theme="light">
+  <!-- 桌面、设置选项和壁纸预览共用，同一时刻只挂载一套渐变。 -->
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+    <defs>
+      <linearGradient id="fx-ww-face" x1=".23" y1="0" x2=".74" y2="1">
+        <stop stop-color="#fff"/><stop offset=".4" stop-color="#edf3fd"/>
+        <stop offset=".43" stop-color="#e0e9f7"/><stop offset=".8" stop-color="#c6d3e7"/>
+        <stop offset="1" stop-color="#f0f6ff"/>
+      </linearGradient>
+      <linearGradient id="fx-ww-edge" x2=".55" y2="1">
+        <stop stop-color="#fff"/><stop offset=".48" stop-color="#dae6f9"/>
+        <stop offset=".68" stop-color="#a4b5d1"/><stop offset=".88" stop-color="#f6fbff"/>
+        <stop offset="1" stop-color="#91a3c0"/>
+      </linearGradient>
+      <linearGradient id="fx-ww-steel" x1=".1" x2=".95" y2=".65">
+        <stop stop-color="#889cb9"/><stop offset=".32" stop-color="#c4d4eb"/>
+        <stop offset=".57" stop-color="#a5b8d3"/><stop offset="1" stop-color="#7286a7"/>
+      </linearGradient>
+      <linearGradient id="fx-ww-ink" x2=".24" y2="1">
+        <stop stop-color="#4b607c"/><stop offset=".52" stop-color="#303e54"/><stop offset="1" stop-color="#172334"/>
+      </linearGradient>
+    </defs>
+  </svg>
   <div id="fx-unauth-mask" class="fx-lock-mask">
     <div class="fx-lock-ring"><i class="fa-solid fa-lock"></i></div>
     <div class="fx-lock-title-row">
