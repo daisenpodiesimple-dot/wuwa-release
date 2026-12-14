@@ -204,7 +204,7 @@ function mountFeixunPhoneCard() {
     // 忽略跨域异常
   }
 
-  disposables.listen(window, 'pagehide', () => disposables.dispose());
+  disposables.listen(window, 'pagehide', (event) => { if (!event.persisted) disposables.dispose(); });
 
   // 初始渲染（默认折叠时零消息/图片挂载）
   applyTheme(prefs.theme);

@@ -9,6 +9,7 @@
  *   node src_v2/tools/build.mjs --deploy-beta            # 全量构建 + 打包世界书/正则清单 + 上传 R2 v2-beta/
  */
 
+import { inlineLoaderCache } from './loader-cache.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -216,7 +217,7 @@ async function buildRegexPackage(pkg) {
       );
     }
 
-    cardHtml = fs.readFileSync(OPENING_SHELL_TEMPLATE_PATH, 'utf8').replace(/\r\n/g, '\n');
+    cardHtml = inlineLoaderCache(fs.readFileSync(OPENING_SHELL_TEMPLATE_PATH, 'utf8')).replace(/\r\n/g, '\n');
     cloudOpeningArtifacts = {
       hallFileName,
       hallBuf,

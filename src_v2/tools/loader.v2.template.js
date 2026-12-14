@@ -51,66 +51,9 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function closeDB(db) {
-    try {
-      if (db) db.close();
-    } catch (_) {}
-  }
-
-  function openCacheDB() {
-    return new Promise((resolve, reject) => {
-      const idb = (typeof indexedDB !== 'undefined' && indexedDB) || (window.parent && window.parent.indexedDB);
-      if (!idb) return resolve(null);
-      const req = idb.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => closeDB(db);
-        resolve(db);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  }
-
-  async function readCache() {
-    let db = null;
-    try {
-      db = await openCacheDB();
-      if (!db) return null;
-      return await new Promise((resolve) => {
-        let result = null;
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get(SCRIPT_KEY);
-        req.onsuccess = () => { result = req.result || null; };
-        tx.oncomplete = () => { closeDB(db); resolve(result); };
-        tx.onerror = () => { closeDB(db); resolve(null); };
-        tx.onabort = () => { closeDB(db); resolve(null); };
-      });
-    } catch (_) {
-      closeDB(db);
-      return null;
-    }
-  }
-
-  async function writeCache(record) {
-    let db = null;
-    try {
-      db = await openCacheDB();
-      if (!db) return;
-      await new Promise((resolve) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(record, SCRIPT_KEY);
-        tx.oncomplete = () => { closeDB(db); resolve(); };
-        tx.onerror = () => { closeDB(db); resolve(); };
-        tx.onabort = () => { closeDB(db); resolve(); };
-      });
-    } catch (_) {
-      closeDB(db);
-    }
-  }
+  /* __WUWA_LOADER_CACHE__ */
+  const readCache = () => accessLoaderCache(DB_NAME, STORE_NAME, SCRIPT_KEY);
+  const writeCache = (record) => accessLoaderCache(DB_NAME, STORE_NAME, SCRIPT_KEY, record);
 
   async function fetchWithTimeout(url, asJson, timeoutMs) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
