@@ -48,7 +48,7 @@ export function toggleHdrPopover($pop, $triggerBtn) {
   if (isOpen) { closeHdrPopover($pop, false); return; }
   const el = $pop[0];
   if (el._fxPopCloseTimer) { clearTimeout(el._fxPopCloseTimer); el._fxPopCloseTimer = null; }
-  const $hdr = $triggerBtn.closest('.fx-header-main');
+  const $hdr = $triggerBtn.closest('.fx-header-main, #fx-list-search-bar');
   if ($hdr.length && $triggerBtn[0].getBoundingClientRect) {
     const [hr, br] = [$hdr[0].getBoundingClientRect(), $triggerBtn[0].getBoundingClientRect()];
     if (hr.width > 0 && br.width > 0) {

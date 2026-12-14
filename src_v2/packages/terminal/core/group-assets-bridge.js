@@ -17,7 +17,8 @@ import {
 } from './host-env.js';
 import { createGlobalVarRepo, readStorageJson, writeStorageJson } from './services/store-kit.js';
 import { shuffleArray } from './services/text-id-kit.js';
-import { getFeixunGroups, getFxUserProfile } from './storage-config.js';
+import { getFeixunGroups, getFxUserProfile, saveFeixunGroups } from './storage-config.js';
+import { uiHooks, withStoreLock } from './state.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from './image-cache.js';
 import { fxResolveEmojiRenderSrc } from './emoji-loader.js';
 import {
@@ -49,6 +50,24 @@ export function extractMentions(text, groupMembers) {
     return uniqueNamed.concat(rest);
   }
   return uniqueNamed;
+}
+
+// 只替换对应群的头像。自动拼图可能晚于用户选图完成，不能覆盖已换好的头像。
+export async function setGroupAvatar(groupId, avatar, automatic = false) {
+  if (!avatar) return false;
+  return withStoreLock(async () => {
+    const groups = getFeixunGroups();
+    const group = groups[groupId];
+    if (!group || (automatic && group.avatar !== getDefaultAvatarBase64())) return false;
+    await saveFeixunGroups({ ...groups, [groupId]: { ...group, avatar } });
+    return true;
+  });
+}
+
+export function fillGroupAvatar(groupId, members) {
+  generateGroupAvatar(members).then(async avatar => {
+    if (avatar !== getDefaultAvatarBase64() && await setGroupAvatar(groupId, avatar, true)) uiHooks.buildContactList?.();
+  }).catch(() => {});
 }
 
 export async function generateGroupAvatar(memberKeys) {

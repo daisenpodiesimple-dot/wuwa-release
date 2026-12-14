@@ -1,9 +1,6 @@
 /* ===== 终端全局统一动效系统（舒展丝滑减速曲线、层级转场、全弹窗双向淡入淡出、平滑抽屉与轻触反馈） ===== */
 
 /* 主面板与遮罩：舒展轻缩放浮现 / 丝滑收起 */
-#fx-backdrop {
-  transition: opacity 0.32s ease, visibility 0.32s ease;
-}
 @keyframes fxPanelFadeUp { from { opacity: 0; transform: translateY(14px) scale(0.962); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxPanelFadeDown { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(12px) scale(0.968); } }
 .fx-anim-up { animation: fxPanelFadeUp 0.36s var(--fx-ease-out) forwards; }
@@ -31,10 +28,8 @@
 .fx-hdr-popover.is-closing { animation: fxPopCollapse 0.2s var(--fx-ease-exit, cubic-bezier(0.32, 0, 0.67, 0)) forwards; }
 .fx-top-search-bar { transition: grid-template-rows 0.3s var(--fx-ease-out), opacity 0.24s ease, border-color 0.24s ease; }
 
-/* 底部四 Tab 激活图标轻弹 + 平滑过渡 */
+/* 电台页签图标轻弹 */
 @keyframes fxTabIconPop { 0% { transform: scale(0.84); } 52% { transform: scale(1.1); } 100% { transform: scale(1); } }
-.fx-bottom-tab.active .fx-bottom-tab-icon-wrap { animation: fxTabIconPop 0.34s var(--fx-ease-out); }
-.fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
 
 /* 弹窗开关共用过渡；首帧隐藏态由浮层栈提交，避免入场动画截断淡出。 */
 .fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.32s; }
@@ -45,14 +40,11 @@
 /* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
 @keyframes fxStatusBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes fxBarRevealUp { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes fxPillRiseIn { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelIn { from { opacity: 0; transform: translateY(10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelDownIn { from { opacity: 0; transform: translateY(-10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelCenterIn { from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 #fx-global-status { animation: fxStatusBarIn 0.28s var(--fx-ease-out); }
 #fx-reply-bar, #fx-batch-bar { animation: fxBarRevealUp 0.26s var(--fx-ease-out); }
-#fx-panel-reset-pill.fx-reset-show { animation: fxPillRiseIn 0.28s var(--fx-ease-out); }
-#fx-panel-reset-pill:active { transform: scale(0.95) !important; }
 #fx-emoji-panel, #fx-mention-panel { transform-origin: bottom center; animation: fxFloatPanelIn 0.24s var(--fx-ease-out); }
 #fx-emoji-panel.is-below { transform-origin: top center; animation: fxFloatPanelDownIn 0.24s var(--fx-ease-out); }
 .fx-emoji-preview { animation: fxFloatPanelCenterIn 0.18s var(--fx-ease-out); }
@@ -299,17 +291,15 @@
   #fx-main-panel,
   #fx-main-panel :is(.fx-view, .fx-modal, .fx-modal-content, .fx-sheet-mask, .fx-sheet-card,
     .fx-toast-pill, .fx-lock-ring, .fx-fab-stack, .fx-fab-btn, .fx-fab-mini, .fx-msg-bubble,
-    .fx-mom-card, .fx-frm-card, .fx-bty-card, .cg-item, .fx-hdr-popover, .fx-bottom-tab-icon-wrap, .fx-slider),
+    .fx-mom-card, .fx-frm-card, .fx-bty-card, .cg-item, .fx-hdr-popover, .fx-slider),
   #fx-main-panel :is(.fx-lock-ring, .fx-frm-guess-q, .fx-frm-hero-avatar)::after,
   #fx-main-panel .fx-ci-avatar-wrap.is-typing::after,
   #fx-main-panel .fx-slider::before,
-  #fx-backdrop,
   #fx-floating-ball,
   #fx-floating-ball :is(.ball-ring, .fx-ball-inner, .fx-ball-icon-img, .fx-ball-notify),
   #dynamicIsland,
   #islandBackdrop,
-  #cg-viewer,
-  #fx-panel-reset-pill {
+  #cg-viewer {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

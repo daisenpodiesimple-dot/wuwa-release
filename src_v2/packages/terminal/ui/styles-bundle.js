@@ -13,6 +13,7 @@ import contactListCss from './styles/contact-list.css';
 import contactProfileCss from './styles/contact-profile.css';
 import wechatNavCss from './styles/wechat-nav.css';
 import mobileHomeCss from './styles/mobile-home.css';
+import desktopChatCss from './styles/desktop-chat.css';
 import meTabCss from './styles/me-tab.css';
 import modalsSettingsCss from './styles/modals-settings.css';
 import settingsTabsExtraCss from './styles/settings-tabs-extra.css';
@@ -49,6 +50,7 @@ const CORE_CSS_CHUNKS = [
   settingsTabsExtraCss,
   mainlineSmsCss,
   chatComposerCss,
+  desktopChatCss,
   chatMediaCardsCss,
   paymentCss,
   paymentDetailCss,
@@ -69,7 +71,7 @@ const SUB_APP_CSS_MAP = {
 const SUB_STYLE_ID_PREFIX = 'fx-style-sub-';
 
 const TERMINATE_DOM_SELECTOR =
-  '#fx-main-panel, #fx-backdrop, #fx-panel-reset-pill, .fx-modal, #fx-style, #fx-floating-ball, ' +
+  '#fx-main-panel, #fx-backdrop, .fx-modal, #fx-style, #fx-floating-ball, ' +
   '#cg-phone, .cg-shell, #cg-fx-style, .cg-fx-entry, #fx-view-radio, #dynamicIsland, #islandBackdrop';
 
 /**

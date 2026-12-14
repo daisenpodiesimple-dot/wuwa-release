@@ -4,7 +4,6 @@
  */
 
 import { uiState } from '../core/state.js';
-import { getFxGlobalConfig } from '../core/storage-config.js';
 import { showToast } from './kit/toast.js';
 import { hasAnyOpenOverlay } from './kit/overlay.js';
 import { getDefaultOverlayStack, ownsTerminalKey } from './kit/overlay-stack.js';
@@ -117,15 +116,12 @@ export function buildRadioStateSnapshot({ audio, catalogApi, configApi, libraryU
 
 export function syncRadioShellHeader({ title = '先约电台', animateTitle = false, isSearchActive = false, onSearch, onSettings } = {}) {
   if (uiState.activeOverlayView) return;
-  let hideBd = false;
-  try { hideBd = Boolean(getFxGlobalConfig().hide_backdrop); } catch { hideBd = false; }
   setHeaderState({
     title: title || '先约电台',
     subtitle: '',
     animateTitle: Boolean(animateTitle),
     allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
     visibleSelectors: ['#fx-back-btn'],
-    floatCloseVisible: hideBd,
     actions: getRadioHeaderActions({ isSearchActive, onSearch, onSettings }),
   });
 }

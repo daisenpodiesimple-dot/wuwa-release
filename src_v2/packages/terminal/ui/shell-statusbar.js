@@ -50,6 +50,7 @@ export function updateGlobalBannerUI() {
   } else if ($panel.hasClass('fx-has-global-status') || $bar[0]?.style?.display !== 'none' || $bar[0]?.firstChild) {
     $bar.empty().hide();
     $panel.removeClass('fx-has-global-status');
+    if ($panel.hasClass('fx-split') && uiState.currentChatChar) uiHooks.buildContactList?.();
   }
   syncPanelHeaderHeight();
 }

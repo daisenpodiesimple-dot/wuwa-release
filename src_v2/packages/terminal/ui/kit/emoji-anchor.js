@@ -60,6 +60,7 @@ export function positionAnchoredEmojiPanel(triggerEl, cachedMetrics = null) {
     const bRect = triggerEl.getBoundingClientRect();
     if (bRect.width === 0 && bRect.height === 0) return false;
     left = Math.max(pad, Math.min(hRect.width - pw - pad, bRect.left + bRect.width / 2 - hRect.left - pw / 2));
+    if (triggerEl.id === 'fx-emoji-toggle' && hostEl.classList.contains('fx-split')) left = bRect.left - hRect.left;
     const above = bRect.top - hRect.top - pad;
     const below = hRect.bottom - bRect.bottom - pad;
     isBelow = above < ph + gap && below > above;

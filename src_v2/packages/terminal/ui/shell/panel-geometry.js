@@ -1,6 +1,6 @@
 /**
  * @file panel-geometry.js
- * @description 终端窗口的可用空间、默认位置和拖动范围。桌面尽量贴在正文右边，手机仍居中。
+ * @description 终端窗口的可用空间、默认位置和拖动范围。桌面尽量贴在正文右边，手机占满可见区域。
  */
 import { getHostWin, getHostDoc, isPhoneViewport } from '../../core/host-env.js';
 import { getFxGlobalConfig } from '../../core/storage-config.js';
@@ -16,6 +16,15 @@ export function fxBallViewport() {
 
 // 右侧留给酒馆正文和屏幕边缘的间隔分别为 8px、12px。
 const DESKTOP_INSET = 12;
+
+// 拖动时对边不动，给联系人和聊天内容分别留出至少 218px、320px 和两侧边框。
+export function resizeChatWindow(rect, leftEdge, dx, viewportWidth) {
+  const available = leftEdge ? rect.right : viewportWidth - rect.left;
+  const width = Math.round(Math.min(1200, viewportWidth * .95, available,
+    Math.max(540, rect.width + (leftEdge ? -dx : dx))));
+  return { width, left: Math.max(0, Math.round(leftEdge ? rect.right - width : rect.left)) };
+}
+
 export function desktopPanelLimit(viewWidth, chatRight = 0) {
   return Math.max(304, Math.min(420, Math.floor(viewWidth - chatRight) - DESKTOP_INSET - 8));
 }
@@ -43,17 +52,15 @@ function fxGetPanelSize($panel) {
 
 export function fxGetDefaultPanelPos($panel) {
   const { w, h, vp } = fxGetPanelSize($panel);
-  const left = isPhoneViewport() ? Math.round((vp.w - w) / 2) : vp.w - w - DESKTOP_INSET;
+  if (isPhoneViewport()) return { left: 0, top: 0 };
+  const left = vp.w - w - DESKTOP_INSET;
   return { left: Math.max(0, left), top: Math.max(0, Math.round((vp.h - h) / 2)) };
 }
 
 export function panelBounds($panel) {
   const { w, h, vp } = fxGetPanelSize($panel);
-  if (!isPhoneViewport()) {
-    return { minLeft: 0, maxLeft: Math.max(0, vp.w - w), minTop: 0, maxTop: Math.max(0, vp.h - h) };
-  }
-  const keepX = Math.min(80, Math.max(48, Math.round(w * 0.25)));
-  return { minLeft: -(w - keepX), maxLeft: vp.w - keepX, minTop: 0, maxTop: Math.max(0, vp.h - 48) };
+  if (isPhoneViewport()) return { minLeft: 0, maxLeft: 0, minTop: 0, maxTop: 0 };
+  return { minLeft: 0, maxLeft: Math.max(0, vp.w - w), minTop: 0, maxTop: Math.max(0, vp.h - h) };
 }
 
 export function fxClampPanelPos(left, top, $panel) {

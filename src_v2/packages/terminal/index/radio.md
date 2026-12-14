@@ -17,7 +17,7 @@
 | `core/radio-wiring.js` (241L) | 先约电台运行时胶水层：后台音频/自动配乐与懒 UI 挂载分离、事件监听… | `mountRadioIntegration:19` | — |
 | `data/radio-auto-bgm-prompt.js` (284L) | 先约电台 AI 自动配乐精简提示词、对话去噪、场景提取、6 列紧凑索引… | `RADIO_AUTO_BGM_SYSTEM_PROMPT:8, buildAutoBgmUserPrompt:172, cleanDialogueFloorText:61, extractCompactSceneContext:84, formatCompactCatalogLines:150, parseAutoBgmSelection:208` | — |
 | `data/radio-curated-catalog.js` (482L) `[DATA]` | 先约电台精选曲库静态兜底数据（85 原专辑 / 165 曲目 / 21… | `RADIO_ALBUM_ACCENTS:10, RADIO_BLURRED_BGS:119, RADIO_CATALOG_VERSION:7, RADIO_CURATED_CATALOG:121` (+2) | — |
-| `ui/radio-controller-helpers.js` (250L) | 先约电台根控制器辅助：唯一顶栏状态同步、主题色计算与状态快照构造 | `applyRadioOpenMotion:57, applyTrackAccent:81, bindRadioAudioEvents:181, bindRadioKeyboardShortcuts:218, buildRadioStateSnapshot:93, detectRadioPanelVisible:43, getRadioHeaderActions:23, isTypingTarget:75` (+4) | — |
+| `ui/radio-controller-helpers.js` (246L) | 先约电台根控制器辅助：唯一顶栏状态同步、主题色计算与状态快照构造 | `applyRadioOpenMotion:56, applyTrackAccent:80, bindRadioAudioEvents:177, bindRadioKeyboardShortcuts:214, buildRadioStateSnapshot:92, detectRadioPanelVisible:42, getRadioHeaderActions:22, isTypingTarget:74` (+4) | — |
 | `ui/radio-controller.js` (380L) | 先约电台根控制器（导出 createRadioApp，接入唯一 .fx… | `createRadioApp:27` | shared:utils/dom |
 | `ui/radio-gestures.js` (372L) | 电台手势统一绑定（复用 ui/kit/gestures.js 与 Di… | `bindHorizontalDragScroll:277, bindNpScrubbers:344, bindRadioSheetGestures:164, bindScrubberDrag:110, bindVerticalDrag:30` | shared:utils/dom |
 | `ui/radio-home-ui.js` (135L) | 先约电台主页（快捷标签探索条、1:1 角色合集、地区漫游、标签精选、有… | `createRadioHomeUI:30` | shared:utils/dom · act:filter-by-tag:89 |

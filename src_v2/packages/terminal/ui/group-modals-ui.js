@@ -25,7 +25,8 @@ import { fxNormalizeEmojiName } from '../core/image-cache.js';
 import { isCharUnavailableToday, screenGroupAvailability } from '../core/availability-store.js';
 import { getCurrentGameTime, getDisplayName } from '../core/time-quote.js';
 import { togglePinContact, toggleBottomContact, dissolveGroupChat } from '../core/contact-ops.js';
-import { generateGroupAvatar } from '../core/group-assets-bridge.js';
+import { fillGroupAvatar, setGroupAvatar } from '../core/group-assets-bridge.js';
+import { cropSquareImageDataUrl } from './kit/media.js';
 import { enqueueTask } from '../core/task-queue.js';
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
@@ -170,14 +171,7 @@ export function bindGroupModalsEvents(disposables = null) {
       uiHooks.buildContactList();
       screenGroupAvailability(groupId).catch(() => {});
 
-      generateGroupAvatar(members).then(async (avatarBase64) => {
-        if (!avatarBase64 || avatarBase64 === groupData.avatar) return;
-        await withStoreLock(async () => {
-          const freshGroups = getFeixunGroups();
-          if (freshGroups[groupId]) { freshGroups[groupId].avatar = avatarBase64; await saveFeixunGroups(freshGroups); }
-        });
-        if (!uiState.currentChatChar) uiHooks.buildContactList();
-      }).catch(() => {});
+      fillGroupAvatar(groupId, members);
     } finally {
       $btn.prop('disabled', false);
     }
@@ -188,6 +182,24 @@ export function bindGroupModalsEvents(disposables = null) {
     openGroupMgrModal(uiState.currentChatChar);
   });
   listenSel('#fx-grm-close', 'click', () => closeModal('#fx-group-mgr-modal'));
+  listenSel('#fx-grm-avatar', 'change', async ({ target }) => {
+    const id = activeGrmGroupId;
+    const file = target.files?.[0];
+    if (!id || !file) return;
+    target.value = '';
+    target.disabled = true;
+    try {
+      const avatar = await cropSquareImageDataUrl(file);
+      if (activeGrmGroupId !== id || !await setGroupAvatar(id, avatar)) return;
+      if (activeGrmGroupId === id) renderGroupMgrProfile(p$, id);
+      uiHooks.buildContactList();
+      showToast('群头像已更新', { type: 'success' });
+    } catch {
+      showToast('群头像更换失败，请重新选图', { type: 'warning' });
+    } finally {
+      target.disabled = false;
+    }
+  });
 
   listenSel('#fx-grm-ops', 'click', async (e) => {
     const btn = asElement(e.target)?.closest('[data-grm-op]');

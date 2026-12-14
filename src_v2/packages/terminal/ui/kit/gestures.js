@@ -6,6 +6,66 @@
 import { DisposableStore, asElement } from '../../../../shared/utils/dom.js';
 import { getHostWin } from '../../core/host-env.js';
 
+function rafFns() {
+  const hw = getHostWin();
+  return {
+    raf: hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16)),
+    caf: hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout,
+  };
+}
+
+/** 入口球、手机退出球和桌面窗口共用，统一区分轻点和拖动。 */
+export function attachPointerTranslateDrag({ disposables, handleEl, targetEl, canStart, getStartState, onStartDrag, onFrameMove, onDrop, onTap }) {
+  const { raf, caf } = rafFns();
+  let [activePointerId, dragState, rafId] = [null, null, 0];
+  const cancelRaf = () => { if (rafId) { try { caf(rafId); } catch { /* ignore */ } rafId = 0; } };
+
+  disposables.listen(handleEl, 'pointerdown', (ev) => {
+    if ((ev.pointerType === 'mouse' && ev.button !== 0) || activePointerId !== null || (canStart && !canStart(ev))) return;
+    activePointerId = ev.pointerId;
+    try { handleEl.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+    const init = getStartState(ev);
+    dragState = { ...init, startX: ev.clientX, startY: ev.clientY, moved: false, curLeft: init.originLeft, curTop: init.originTop };
+  });
+
+  disposables.listen(handleEl, 'pointermove', (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const [dx, dy] = [ev.clientX - dragState.startX, ev.clientY - dragState.startY];
+    if (!dragState.moved) {
+      if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+      dragState.moved = true;
+      targetEl.style.willChange = 'transform';
+      onStartDrag?.(dragState);
+    }
+    dragState.curLeft = Math.round(Math.max(dragState.minLeft, Math.min(dragState.originLeft + dx, dragState.maxLeft)));
+    dragState.curTop = Math.round(Math.max(dragState.minTop, Math.min(dragState.originTop + dy, dragState.maxTop)));
+    if (!rafId) {
+      rafId = raf(() => {
+        rafId = 0;
+        if (!dragState) return;
+        targetEl.style.transform = `translate3d(${dragState.curLeft - dragState.originLeft}px, ${dragState.curTop - dragState.originTop}px, 0)`;
+        onFrameMove?.(dragState);
+      });
+    }
+  });
+
+  const finishDrag = (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const st = dragState;
+    dragState = null;
+    activePointerId = null;
+    cancelRaf();
+    try { if (handleEl.hasPointerCapture?.(ev.pointerId)) handleEl.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+    targetEl.style.willChange = '';
+    targetEl.style.transform = '';
+    if (st.moved) onDrop(st, ev); else onTap?.(ev);
+  };
+
+  disposables.listen(handleEl, 'pointerup', finishDrag);
+  disposables.listen(handleEl, 'pointercancel', finishDrag);
+  disposables.add(() => { dragState = null; activePointerId = null; cancelRaf(); });
+}
+
 /** 双指捏合时面板跟手缩小。松手才提交，手势取消或重新张开则复原。 */
 export function bindPinchClose(store, panel, canStart, close) {
   let start = 0, scale = 1;

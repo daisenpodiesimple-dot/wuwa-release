@@ -80,6 +80,7 @@ function createDom() {
     getAttribute(k) { return k === 'id' ? (this.id || null) : k === 'class' ? (this.className || null) : (k.startsWith('data-') && this.dataset[toCamel(k.slice(5))] !== undefined) ? this.dataset[toCamel(k.slice(5))] : (this._attrs.get(k) ?? null); }
     removeAttribute(k) { this._attrs.delete(k); }
     appendChild(c) { if (!c) return c; c.remove?.(); c.parentNode = this; this.children.push(c); return c; }
+    before(c) { c.remove(); c.parentNode = this.parentNode; const nodes = this.parentNode.children; nodes.splice(nodes.indexOf(this), 0, c); }
     remove() { const a = this.parentNode?.children; if (a) { const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); this.parentNode = null; } }
     contains(o) { for (let c = o; c; c = c.parentNode) if (c === this) return true; return false; }
     focus() { doc.activeElement = this; } click() { this.dispatchEvent({ type: 'click' }); }
@@ -118,6 +119,8 @@ function createDom() {
       html: (v) => (v === undefined ? (o[0]?.innerHTML ?? '') : (o.forEach((e) => { e.innerHTML = String(v); }), o)),
       css: (k, v) => (typeof k === 'object' ? (o.forEach((e) => Object.assign(e.style, k)), o) : typeof v === 'string' ? (o.forEach((e) => { e.style[k] = v; }), o) : (o[0]?.style?.[k] ?? '')),
       stop: () => o,
+      outerWidth: () => o[0]?.getBoundingClientRect().width,
+      outerHeight: () => o[0]?.getBoundingClientRect().height,
       toggle: (visible) => visible ? o.show() : o.hide(),
       show: () => (o.forEach((e) => { e.style.display = ''; }), o), hide: () => (o.forEach((e) => { e.style.display = 'none'; }), o),
       not: (s) => jq(o.filter((e) => !e.matches(s))), is: (s) => (s === ':visible' ? Boolean(o[0] && o[0].style.display !== 'none') : false),
@@ -236,6 +239,121 @@ test('NPC漂泊者与双漂泊者映射：杜绝自动新建自定义角色漂�
   assert.equal(parsed.messages.length, 1);
   assert.equal(parsed.messages[0].direction, 'incoming');
   assert.equal(parsed.messages[0].threadKey, '漂泊者（女）');
+});
+
+test('手动更换群头像不影响成员、群名和其他群，也不被迟到的自动拼图覆盖', async () => {
+  const { setGroupAvatar } = await import('../packages/terminal/core/group-assets-bridge.js');
+  const { getDefaultAvatarBase64 } = await import('../packages/terminal/data/feixun-db.js');
+  const first = { name: '今州小队', avatar: getDefaultAvatarBase64(), members: ['今汐', '长离'] };
+  const second = { name: '夜市', avatar: 'unchanged', members: ['秧秧'] };
+  env.chatVars.fx_groups = { group_one: first, group_two: second };
+  assert.equal(await setGroupAvatar('group_one', 'auto', true), true);
+  assert.equal(await setGroupAvatar('group_one', 'uploaded'), true);
+  assert.equal(await setGroupAvatar('group_one', 'late', true), false);
+  assert.equal(await setGroupAvatar('group_missing', 'uploaded'), false);
+  assert.equal(await setGroupAvatar('group_one', ''), false);
+  assert.deepEqual(storageCfg.getFeixunGroups(), { group_one: { ...first, avatar: 'uploaded' }, group_two: second });
+  assert.equal(timeQuote.fxResolveAvatar('group_one'), 'uploaded');
+});
+
+test('置顶的私聊和群聊始终排在普通未读之前，取消置顶后恢复原排序', () => {
+  const { doc, win, jq } = createDom();
+  Object.assign(globalThis, { window: win, document: doc, $: jq });
+  doc.body.innerHTML = panelHtml;
+  const group = 'group_night';
+  Object.assign(env.chatVars, {
+    fx_groups: { [group]: { name: '夜市', members: ['今汐', '长离'] } },
+    fx_forced_unlocks: ['今汐', '长离'],
+    fx_pinned_chars: [group, '今汐'],
+    fx_unread: { 长离: 3 },
+    feixun_logs: { 今汐: [{ timestamp: 2 }], [group]: [{ timestamp: 1 }], 长离: [{ timestamp: 3 }] },
+  });
+  const firstThree = () => {
+    contactListUi.buildContactList();
+    return doc.querySelectorAll('#fx-contact-container .fx-contact-item').slice(0, 3).map(r => r.dataset.char);
+  };
+  assert.deepEqual(firstThree(), ['今汐', group, '长离']);
+  env.chatVars.fx_unread[group] = 1;
+  assert.deepEqual(firstThree(), [group, '今汐', '长离']);
+  env.chatVars.fx_pinned_chars = ['今汐'];
+  assert.deepEqual(firstThree(), ['今汐', '长离', group]);
+});
+
+test('电脑联系人栏拖动有上限，拖窄收起，双击恢复宽度，搜索时自动展开', async () => {
+  const { bindContactDivider } = await import('../packages/terminal/ui/shell/desktop-chat.js');
+  const { doc } = createDom();
+  doc.body.innerHTML = panelHtml;
+  const panel = doc.getElementById('fx-main-panel');
+  panel.classList.add('fx-split');
+  const pages = panel.querySelector('.fx-thread-pages');
+  const grip = pages.querySelector('.fx-divider');
+  const list = pages.querySelector('#fx-view-list');
+  pages.clientWidth = 900;
+  let captured;
+  grip.setPointerCapture = id => { captured = id; };
+  grip.hasPointerCapture = id => id === captured;
+  bindContactDivider({ listen: (el, type, fn) => el.addEventListener(type, fn) }, panel);
+  const drag = dx => {
+    const pointer = { button: 0, pointerId: 1, isPrimary: true };
+    grip.dispatchEvent({ type: 'pointerdown', ...pointer, clientX: 520 });
+    grip.dispatchEvent({ type: 'pointermove', ...pointer, clientX: 520 + dx });
+    captured = null;
+  };
+  drag(600);
+  assert.equal(pages.style.getPropertyValue('--fx-left'), '432px');
+  drag(-60);
+  assert.equal(pages.style.getPropertyValue('--fx-left'), '260px');
+  list.offsetWidth = 260;
+  drag(-160);
+  assert.ok(pages.classList.contains('fx-compact'));
+  grip.dispatchEvent({ type: 'dblclick' });
+  assert.ok(!pages.classList.contains('fx-compact'));
+  assert.equal(pages.style.getPropertyValue('--fx-left'), '260px');
+  grip.dispatchEvent({ type: 'keydown', key: 'Enter' });
+  assert.ok(pages.classList.contains('fx-compact'));
+  pages.querySelector('#fx-search-input').dispatchEvent({ type: 'focus' });
+  assert.ok(!pages.classList.contains('fx-compact'));
+});
+
+test('电脑飞讯在左栏搜索和切换联系人，切到手机时还原导航按钮与筛选条件', async t => {
+  const { syncDesktopChat } = await import('../packages/terminal/ui/shell/desktop-chat.js');
+  const { doc } = createDom();
+  doc.body.innerHTML = panelHtml;
+  const panel = doc.getElementById('fx-main-panel');
+  const find = selector => panel.querySelector(selector);
+  const menu = find('#fx-plus-popover');
+  const back = find('#fx-back-btn');
+  const close = find('#fx-float-close-btn');
+  const oldKey = uiState.currentChatChar;
+  t.after(() => { uiState.currentChatChar = oldKey; });
+  const build = t.mock.method(uiHooks, 'buildContactList', () => {});
+  assert.equal(syncDesktopChat(panel, true), true);
+  assert.ok(panel.classList.contains('fx-split'));
+  assert.ok(menu.closest('#fx-list-search-bar'));
+  assert.ok(find('#fx-plus-photo-btn').closest('.fx-input-area'));
+  assert.ok(back.closest('.fx-statusbar') && close.closest('.fx-statusbar'));
+  assert.equal(build.mock.callCount(), 0);
+  find('#fx-view-list').classList.remove('active');
+  find('#fx-view-chat').classList.add('active');
+  uiState.currentChatChar = '今汐';
+  assert.equal(syncDesktopChat(panel, true), false);
+  syncDesktopChat(panel, true);
+  assert.equal(build.mock.callCount(), 1);
+  uiState.currentChatChar = '长离';
+  syncDesktopChat(panel, true);
+  assert.equal(build.mock.callCount(), 2);
+  assert.equal(find('#fx-plus-pay-lbl').textContent, '转账');
+  uiState.currentChatChar = 'group_test';
+  syncDesktopChat(panel, true);
+  assert.equal(find('#fx-plus-pay-lbl').textContent, '红包');
+  find('#fx-search-input').value = '长离';
+  assert.equal(syncDesktopChat(panel, false), true);
+  assert.ok(!panel.classList.contains('fx-split'));
+  assert.ok(find('#fx-list-search-bar').classList.contains('is-open'));
+  assert.ok(back.closest('.fx-header-left') && close.closest('.fx-header-right'));
+  assert.ok(menu.closest('.fx-header-main'));
+  assert.ok(find('#fx-plus-photo-btn').closest('#fx-plus-drawer'));
+  assert.equal(panel.querySelectorAll('#fx-header-plus-btn').length, 1);
 });
 
 test('自定义角色：二选一解锁（开局直接解锁 / 正文交换后解锁）、资料编辑与未解锁强制提前解锁', async () => {
