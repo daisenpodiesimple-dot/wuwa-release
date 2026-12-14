@@ -19,7 +19,7 @@
 | **10 项环境自检** | `Mvu`, `__wuwa_varstruct_loaded__`, `calculateStoryLogic`, `#wb-float-monitor`/`SWITCHER_CONFIG`, `#fx-global-status`, `openCGGallery`, `WuWaShared.STORY_MAP`, `EjsTemplate.enabled`, `worldbook`, `statusbar` | `core/env-restore.js` | `waitGlobalInitialized('Mvu')` + 10s/400ms 并行轮询 `pollUntil`，25s 超时兜底 `forceDepTimeout()` |
 | **AI 独立生成与防折叠** | `generateRaw` / `stopGenerationById` / `<think>`, `<selection>`, `<status>`, `` ``` `` | `core/ai-generator.js`、`data/constants.js` | P2 档案 JSON（`ww_profile_gen`）与 P3 场景 XML（`ww_scene_gen`）；敏感标签与三反引号必须经数组字符运行时拼接，严禁 `esbuild` 常量折叠 |
 | **预设开场白画廊** | `R2_OPENING_PRESETS_BASE` (`presets-manifest.json`) / `BUILTIN_OPENING_PRESETS` | `data/presets-catalog.js`、`ui/presets-gallery.js` | 优先拉取 R2 `presets-manifest.json`，失败回退内置 16 篇索引；追加新 swipe 至 `message_id: 0` 并附 `[data-opening-jump="2"]` 返回按钮 |
-| **主题、配乐与协议** | `localStorage['~ww_theme']`, `'~ww_theme_ghost'`, `'~ww_music'`, `'ww_agreement_accepted_v1'`, `'__PPX_TRIP'` | `ui/theme-agreement-begun.js`、`ui/music-player.js` | 9 套主题（甜心雪绒 5 连击解锁 `aimisi_ghost`）+ jsDelivr 9 首主题曲（`swapSeq` 防竞态、防盗静音）+ 滚底解锁协议窗 |
+| **主题、配乐与协议** | `localStorage['~ww_theme']`, `'~ww_theme_ghost'`, `'~ww_music'`, `'ww_agreement_accepted_v1'` | `ui/theme-agreement-begun.js`、`ui/music-player.js` | 9 套主题（甜心雪绒 5 连击解锁 `aimisi_ghost`）+ jsDelivr 9 首主题曲（`swapSeq` 防竞态、只读音量设备直接暂停）+ 滚底解锁协议窗 |
 
 ---
 
