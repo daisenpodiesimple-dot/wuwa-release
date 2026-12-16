@@ -76,7 +76,7 @@
 - `src_v2/tests/asset-terminal-proxy.test.mjs` (245L)
 - `src_v2/tests/asset-terminal-reliability.test.mjs` (209L)
 - `src_v2/tests/index-gen.test.mjs` (248L)
-- `src_v2/tests/mobile-compat.test.mjs` (140L)
+- `src_v2/tests/mobile-compat.test.mjs` (163L)
 - `src_v2/tests/oracle-sidequest-adapt.test.mjs` (942L)
 - `src_v2/tests/pr-audit-fixes.test.mjs` (316L)
 - `src_v2/tests/radio-shuffle-and-cover.test.mjs` (301L)

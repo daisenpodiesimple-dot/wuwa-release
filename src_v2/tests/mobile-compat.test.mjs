@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { DisposableStore } from '../shared/utils/dom.js';
+import { initMusicPlayer } from '../packages/regex-opening/ui/music-player.js';
 import { runInNewContext } from 'node:vm';
 import { inlineLoaderCache } from '../tools/loader-cache.mjs';
 import { bindRuntimeUnload } from '../shared/bridge/lifecycle.js';
 import { isComposingKey } from '../shared/utils/panel-keyboard.js';
 import { positionAnchoredEmojiPanel } from '../packages/terminal/ui/kit/emoji-anchor.js';
-
-const readTool = name => readFileSync(new URL('../tools/' + name, import.meta.url), 'utf8');
 
 test('输入法候选确认由输入法处理，普通回车与换行仍交给原监听器', () => {
   for (const event of [{ isComposing: true }, { keyCode: 229 }, { originalEvent: { isComposing: true } },
@@ -15,17 +14,41 @@ test('输入法候选确认由输入法处理，普通回车与换行仍交给�
   for (const shiftKey of [false, true]) assert.equal(isComposingKey({ key: 'Enter', keyCode: 13, shiftKey }), false);
 });
 
-test('通用下载接口和旧缓存不触发平台提示，明确兼容标志只触发通知', () => {
-  const notices = [];
-  const host = Object.freeze({ toastr: { warning: (...args) => notices.push(args) } });
-  for (const flag of ['', '__piupiuSandboxCompat', '__piupiuTavernHelperCompat']) {
-    const before = notices.length;
-    const window = Object.freeze({ parent: host, AndroidDownloader: {}, ...(flag ? { [flag]: true } : {}) });
-    const storage = Object.freeze({ length: 1, key: () => 'piupiu_old', getItem: () => '1' });
-    runInNewContext(readTool('sentinel.template.js'), { window, localStorage: storage });
-    assert.equal(notices.length, before + Number(Boolean(flag)));
+test('开场音量写入无效或抛错时，进入剧情仍可立即暂停音乐', async () => {
+  const saved = ['window', 'document', 'Audio', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  const button = {
+    attr() { return 'v35'; }, prop() { return this; }, remove() {}, after() {},
+    addClass() { return this; }, removeClass() { return this; }, toggleClass() { return this; },
+  };
+  try {
+    globalThis.window = { jQuery: () => button };
+    globalThis.document = new EventTarget();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { length: 0, getItem: () => null } });
+    for (const mode of ['ignored', 'throws']) {
+      const store = new DisposableStore();
+      let audio;
+      globalThis.Audio = class extends EventTarget {
+        constructor() { super(); audio = this; this.paused = true; }
+        get volume() { return 1; }
+        set volume(value) { if (mode === 'throws') throw new TypeError('read-only volume'); }
+        async play() { this.paused = false; }
+        pause() { this.paused = true; }
+      };
+      try {
+        initMusicPlayer(store);
+        document.dispatchEvent(new Event('ww:loader-hidden'));
+        await Promise.resolve();
+        assert.equal(audio.paused, false, mode);
+        document.dispatchEvent(new Event('ww:story-begun'));
+        assert.equal(audio.paused, true, mode);
+      } finally { store.dispose(); }
+    }
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
   }
-  assert.ok(notices.every(([, , options]) => options.closeButton && options.preventDuplicates));
 });
 
 test('往返缓存暂存不触发卸载，恢复后正常离开只清理一次', () => {

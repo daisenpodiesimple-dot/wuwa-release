@@ -48,7 +48,7 @@
 | `data/constants.js` (144L) | [开场白]鸣潮开场 静态配置表、枚举、存储键、破限指令与防常量折叠标签… | `ATTR_OPTIONS:7, FACTION_OPTIONS:10, MUSIC_TARGET_VOL:53, MVU_MINIMAL_CONFIRM_TEXT:81, POWER_OPTIONS:13, TUTORIAL_TEXT:69, WEAPON_TYPE_OPTIONS:16, WW_AGREEMENT_LS_KEY:34` (+16) | — |
 | `data/presets-catalog.js` (138L) | 云端精选角色固定开局默认内置索引（同时支持从 R2 presets-m… | `BUILTIN_OPENING_PRESETS:8, R2_OPENING_PRESETS_BASE:6` | — |
 | `index.js` (257L) | [开场白]鸣潮开场 V2 模块化装配入口（统一事件委托、环境检测启动流… | `setupViewportAndSloganHooks:69, wwMarkReady:89, bootOpeningApp:95` | shared:utils/dom,utils/cdn-image,contracts/economy-constants |
-| `ui/music-player.js` (249L) | 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动… | `initMusicPlayer:17` | shared:utils/dom |
+| `ui/music-player.js` (307L) | 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动… | `initMusicPlayer:17` | shared:utils/dom |
 | `ui/music-source.js` (42L) | 开场音乐逐源恢复；只在用户仍希望播放时重试。 | `createMusicSource:4` | shared:utils/github-assets |
 | `ui/pages-form.js` (494L) | 页面步骤条导航、wwExpand 折叠动画、口号自适应、P1 身份/性… | `addAttrRow:288, bindStoryControls:446, buildCompanionSwitchNote:402, delAttrRow:301, factionVal:309, goToPage:106, handleNavNext:138, handleNavPrev:132` (+15) | shared:utils/dom,contracts/companion · act:set-my-gender:205,attr-del:267 |
 | `ui/presets-gallery.js` (397L) | 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重… | `closePresetsGallery:270, handleFilterPresetRegion:278, handleLaunchPresetOpening:285, openPresetsGallery:256` | shared:contracts/mvu-keys,utils/dom · act:close-presets-gallery:189,filter-preset-region:233,launch-preset-opening:250 |
@@ -68,6 +68,7 @@
 
 ### 关联单测
 - `src_v2/tests/asset-opening-phone-proxy.test.mjs` (77L)
+- `src_v2/tests/mobile-compat.test.mjs` (163L)
 - `src_v2/tests/opening-companion-init.test.mjs` (184L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

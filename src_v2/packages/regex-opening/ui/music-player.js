@@ -1,6 +1,6 @@
 /**
  * @file music-player.js
- * @description 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动播放补播
+ * @description 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动播放补播与防盗联动
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
@@ -18,11 +18,43 @@ export function initMusicPlayer(disposables) {
   const $ = window.jQuery;
   const $btn = $('#ww-music-btn');
 
+  let ppxEnv = false;
+  let localPpxKilled = false;
+  const isPpxKilled = () => localPpxKilled || Boolean(window.__ppxKilled);
+
+  try {
+    for (let pi = 0; pi < localStorage.length; pi++) {
+      if (String(localStorage.key(pi) || '').indexOf('piupiu_') === 0) {
+        ppxEnv = true;
+        break;
+      }
+    }
+  } catch { /* ignore */ }
+  if (!ppxEnv) {
+    try { ppxEnv = Boolean(localStorage.getItem('__PPX_TRIP')); } catch { /* ignore */ }
+  }
+  if (!ppxEnv) {
+    try {
+      ppxEnv = Boolean(
+        window.AndroidDownloader ||
+          window.__piupiuSandboxCompat ||
+          window.__piupiuTavernHelperCompat
+      );
+    } catch { /* ignore */ }
+  }
+
   let musicOn = true;
   try { musicOn = localStorage.getItem(WW_MUSIC_LS_KEY) !== '0'; } catch { /* ignore */ }
   let curTheme = $('#ww-app').attr('data-theme') || 'v35';
   let stopped = false;
   let loaderDone = false;
+
+  if (ppxEnv) {
+    musicOn = false;
+    stopped = true;
+    try { localStorage.setItem(WW_MUSIC_LS_KEY, '0'); } catch { /* ignore */ }
+    try { $btn.hide(); } catch { /* ignore */ }
+  }
 
   const musicUrl = (t) =>
     WW_MUSIC_BASE + encodeURIComponent(WW_MUSIC_BY_THEME[t] || WW_MUSIC_BY_THEME.v35);
@@ -50,7 +82,7 @@ export function initMusicPlayer(disposables) {
   let swapSeq = 0;
   let disposed = false;
   const source = createMusicSource(audio, disposables, {
-    shouldPlay: () => !disposed && musicOn && !stopped && loaderDone,
+    shouldPlay: () => !disposed && musicOn && !stopped && loaderDone && !isPpxKilled(),
     resume: () => tryPlay(),
     onFailed: () => { swapping = false; swapInFlight = false; $btn.removeClass('on armed').prop('title', '加载失败，点击重新播放'); },
   });
@@ -68,7 +100,7 @@ export function initMusicPlayer(disposables) {
   }
   function armGesture() {
     clearKick();
-    kick = () => { clearKick(); if (musicOn && !stopped && !disposed) tryPlay(); };
+    kick = () => { clearKick(); if (musicOn && !stopped && !disposed && !isPpxKilled()) tryPlay(); };
     document.addEventListener('pointerdown', kick);
     document.addEventListener('keydown', kick);
   }
@@ -121,7 +153,7 @@ export function initMusicPlayer(disposables) {
   }
 
   function tryPlay() {
-    if (disposed || !musicOn || stopped || !loaderDone) return;
+    if (disposed || ppxEnv || isPpxKilled() || !musicOn || stopped || !loaderDone) return;
     const seq = swapSeq;
     setArmed();
     showNowPlaying();
@@ -194,6 +226,7 @@ export function initMusicPlayer(disposables) {
   };
 
   function toggleMusicButton() {
+    if (isPpxKilled() || ppxEnv) return;
     const playing = !audio.paused;
     musicOn = !playing;
     try { localStorage.setItem(WW_MUSIC_LS_KEY, playing ? '0' : '1'); } catch { /* ignore */ }
@@ -209,6 +242,30 @@ export function initMusicPlayer(disposables) {
       swapTrack(desiredFile);
     }
   }
+
+  const ppxTimer = setInterval(() => {
+    if (isPpxKilled()) return;
+    let tripped = false;
+    try { tripped = Boolean(localStorage.getItem('__PPX_TRIP')); } catch { /* ignore */ }
+    if (!tripped) {
+      try {
+        tripped = Boolean(
+          document.getElementById('__PPX_OV') || document.getElementById('__PPX_STAGE')
+        );
+      } catch { /* ignore */ }
+    }
+    if (!tripped) return;
+    localPpxKilled = true;
+    musicOn = false;
+    stopMusic();
+    swapSeq++;
+    swapping = false;
+    swapInFlight = false;
+    try { localStorage.setItem(WW_MUSIC_LS_KEY, '0'); } catch { /* ignore */ }
+    try { audio.pause(); } catch { /* ignore */ }
+    audio.volume = 0;
+    try { $btn.removeClass('on').removeClass('armed').prop('title', ''); } catch { /* ignore */ }
+  }, 800);
 
   disposables.listen(document, 'ww:story-begun', () => stopMusic());
   disposables.listen(document, 'ww:story-resume', () => {
@@ -234,6 +291,7 @@ export function initMusicPlayer(disposables) {
   disposables.add(() => {
     disposed = true;
     clearKick();
+    clearInterval(ppxTimer);
     clearInterval(fadeT);
     clearTimeout(swapT);
     clearTimeout(tagT);
