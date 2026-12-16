@@ -104,7 +104,7 @@ function applyOptimisticVirtSnapshot(snapshot, charName, wantOpen) {
 function syncCgHeader() {
   if (uiState.activeRootTab !== 'cg' || uiState.activeOverlayView || !uiHooks.isPanelVisible?.()) return;
   setHeaderState({
-    title: 'CG图鉴',
+    title: 'CG图鉴', showBack: true,
     visibleSelectors: ['#cg-header-search-btn', '#cg-header-plus-btn'],
     searchPair: ['#cg-header-search-btn', '#cg-search-bar'],
     suppressTransition: true,
