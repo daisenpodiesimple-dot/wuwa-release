@@ -128,7 +128,7 @@ function ensureBaseFrame() {
 // 从应用桌面直达的子页，返回时保留原入口。通过设置和发现进入的路径保持不变。
 function parentTab(def) {
   if (def.rootTab === 'discover' && routerState.navStack[0]?.routeId === 'mobile:home') return 'mobile:home';
-  if (def.id === 'discover:oracle') return 'mobile:settings';
+  if (def.id === 'discover:oracle' && routerState.navStack[0]?.routeId !== 'discover:main') return 'mobile:settings';
   return def.rootTab === 'discover' ? 'discover:main' : 'feixun:list';
 }
 

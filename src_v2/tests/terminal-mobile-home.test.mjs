@@ -416,6 +416,8 @@ test('电脑和手机从好友动态、论坛返回发现，从神鱼返回设�
     for (const phone of [true, false]) {
       globalThis.matchMedia = () => ({ matches: phone });
       for (const [sub, parent] of [['oracle', 'mobile:settings'], ['moments', 'discover:main'], ['forum', 'discover:main']]) {
+        // 明确从哪一页进入，避免第二轮沿用上一轮最后的「发现」页。
+        navigateTo(parent);
         navigateTo('discover:' + sub);
         assert.deepEqual(getNavStack().map(f => f.routeId), [parent, 'discover:' + sub]);
         assert.equal(goBack(), true);

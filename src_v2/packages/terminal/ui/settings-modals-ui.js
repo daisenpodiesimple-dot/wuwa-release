@@ -5,7 +5,7 @@
 
 import { DisposableStore } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ, isPhoneViewport } from '../core/host-env.js';
-import { setAppIcons, setAppLayout, setPhoneHome } from './shell/mobile-home.js';
+import { setAppIcons, setAppLayout, setDesktopHome, setPhoneHome } from './shell/mobile-home.js';
 import { syncIconOptions } from './shell/app-icons.js';
 import { bindAppWallpaper } from './shell/app-wallpaper.js';
 import { uiState, uiHooks, registerTerminalUiHooks } from '../core/state.js';
@@ -250,6 +250,9 @@ export function bindSettingsModalsEvents(disposables = null) {
     for (const input of doc.querySelectorAll('#fx-view-set-general input[name="fx-phone-home"]')) {
       input.checked = input.value === panel?.dataset.phoneHome;
     }
+    for (const input of doc.querySelectorAll('#fx-view-set-general input[name="fx-desktop-home"]')) {
+      input.checked = input.value === panel?.dataset.desktopHome;
+    }
     if (isPhoneViewport()) syncIconOptions(panel);
     generalBinder.sync(cfg);
     feixunBinder.sync(cfg);
@@ -317,12 +320,12 @@ export function bindSettingsModalsEvents(disposables = null) {
       panel_height_vh: def.panel_height_vh, panel_opacity: def.panel_opacity, ui_font_size: def.ui_font_size,
       terminal_icon: def.terminal_icon, terminal_icon_angle: def.terminal_icon_angle, terminal_ball_size: def.terminal_ball_size, terminal_ball_no_bg: def.terminal_ball_no_bg,
     });
+    const panel = doc.getElementById('fx-main-panel');
     if (isPhoneViewport()) {
-      const panel = doc.getElementById('fx-main-panel');
       setPhoneHome(panel);
       setAppIcons(panel);
       setAppLayout(panel);
-    }
+    } else setDesktopHome(panel);
     fxResetPanelPosition(false);
     await fontSettings.reset();
     initSettingsUI();

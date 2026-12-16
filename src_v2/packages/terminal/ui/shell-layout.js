@@ -18,7 +18,7 @@ import { resetOverlayStack } from './kit/overlay-stack.js';
 import { closeAllHdrPopovers, hasBlockingOverlay, closeTopOverlay } from './kit/overlay.js';
 import { OVERLAY_VIEW_MAP, ALL_CTX_HDR_BTNS_SEL, ensureTerminalRoutesRegistered } from './kit/view-routes.js';
 import { bindShellHeader, invokeHeaderBackOverride, setHeaderState } from './shell/shell-header.js';
-import { bindMobileHome, stopHomeMotion, unfoldHome } from './shell/mobile-home.js';
+import { bindMobileHome, stopHomeMotion, unfoldHome, usesClassicHome } from './shell/mobile-home.js';
 import { syncIconOptions } from './shell/app-icons.js';
 import { bindPhoneExit, releasePhoneScreen } from './shell/phone-screen.js';
 import { bindContactDivider, syncDesktopChat } from './shell/desktop-chat.js';
@@ -77,7 +77,7 @@ export function fxApplyAppearanceConfig(override) {
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
   el.style.backdropFilter = alpha < 1 ? 'blur(18px)' : 'none';
   el.style.webkitBackdropFilter = el.style.backdropFilter;
-  syncDesktopChat(el, desktop);
+  syncDesktopChat(el, desktop && !usesClassicHome(el, desktop));
   if ($panel.is(':visible')) fxApplyPanelPosition();
   fxApplyTerminalIcon(override);
 }
@@ -112,9 +112,11 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
   if (def.discoverSubView) dirtyTabs.delete(def.discoverSubView);
   const $panel = p$('#fx-main-panel');
   const desktop = !isPhoneViewport();
+  const classic = usesClassicHome($panel[0], desktop);
   const home = def.id === 'mobile:home';
   if (!home) stopHomeMotion();
   $panel.toggleClass('fx-desktop', desktop);
+  $panel.toggleClass('fx-classic', classic);
   $panel.toggleClass('fx-phone-home', home);
   $panel.toggleClass('fx-phone-settings', def.id === 'mobile:settings');
   const swipeDir = uiState.pendingTabSwipeDir;
@@ -141,12 +143,12 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
     title: typeof def.getTitle === 'function' ? def.getTitle() : def.title, hideTitle: Boolean(def.hideTitle),
     animateTitle: viewChanged, visibleSelectors: def.hdrBtns || [], allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
     actions: typeof def.getActions === 'function' ? def.getActions() : def.actions,
-    showBack: def.showTabs ? true : undefined,
+    showBack: def.showTabs ? !classic : undefined,
     searchPair: def.searchPair || null, immersiveCls: def.immersiveCls || '',
     panelCls: def.panelCls || '', inNarrowHeader: Boolean(def.inNarrowHeader),
   });
-  p$('#fx-bottom-tabs').hide();
-  if (syncDesktopChat($panel[0], desktop) && $panel.is(':visible')) fxApplyPanelPosition();
+  p$('#fx-bottom-tabs').css('display', classic && def.showTabs ? 'flex' : 'none');
+  if (syncDesktopChat($panel[0], desktop && !classic) && $panel.is(':visible')) fxApplyPanelPosition();
   if (home) uiHooks.renderMobileHome?.();
   if (typeof def.onRender === 'function') def.onRender(p$, current);
 }
@@ -186,8 +188,15 @@ export function handleHeaderBack() {
   if ((hasBlockingOverlay() && closeTopOverlay({ includeTransient: false })) || invokeHeaderBackOverride()) return;
   ensureRouterWired();
   const [prevRoute, hadOverlay] = [getCurrentRoute(), Boolean(uiState.activeOverlayView)];
-  if (!routerGoBack()) return switchRootTab('home');
+  const classic = usesClassicHome();
+  if (!routerGoBack()) {
+    if (classic && uiState.activeRootTab !== 'settings') return executeCloseTerminal();
+    return switchRootTab('home');
+  }
   const cur = getCurrentRoute();
+  // 两种桌面的设置入口不同。切换后直接回新首页，避免退到没有入口的旧页面。
+  if (prevRoute?.routeId === 'overlay:set-general' &&
+      cur?.routeId === (classic ? 'mobile:settings' : 'me:main')) return switchRootTab('home');
   if (hadOverlay && !uiState.activeOverlayView && uiState.activeRootTab === 'feixun') {
     if (uiState.activeSubView === 'chat' && uiState.currentChatChar) {
       const ck = uiState.currentChatChar;
@@ -258,6 +267,7 @@ function flushDirtyTabsOnOpen(activeTab, didRenderContactList) {
 }
 
 function validRootTab(tab) {
+  if (tab === 'home' && usesClassicHome()) return 'feixun';
   return ['home', 'settings', 'feixun', 'cg', 'discover', 'me'].includes(tab) ? tab : 'feixun';
 }
 
@@ -286,7 +296,7 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
   uiState.activeOverlayView = null;
   uiState.overlayReturnView = null;
   const targetTab = validRootTab(tab);
-  if (targetTab === 'home' || targetTab === 'settings') resetMobileSelection();
+  if (tab === 'home' || targetTab === 'settings') resetMobileSelection();
   uiState.activeRootTab = targetTab;
   const initialRoutes = { cg: 'cg:main', discover: 'discover:main', me: 'me:main', feixun: 'feixun:list', home: 'mobile:home', settings: 'mobile:settings' };
   uiHooks.ensureRouteMounted?.(initialRoutes[targetTab]);
@@ -357,7 +367,10 @@ export function bindShellDragAndBall(disposables) {
     // 两端共享导航。跨过宽度分界时只换外框和位置，保留当前会话与草稿。
     fxApplyAppearanceConfig();
     if (viewport.matches && uiState.activeOverlayView === 'set-general') syncIconOptions(p$('#fx-main-panel')[0]);
-    if (uiState.activeRootTab === 'home' && isPanelVisible()) uiHooks.renderMobileHome?.();
+    if (isPanelVisible() && !uiState.activeOverlayView) {
+      if (uiState.activeRootTab === 'home' && usesClassicHome(p$('#fx-main-panel')[0])) switchRootTab('home');
+      else if (getNavStack().length === 1) syncHeaderAndViews();
+    }
     if (isPanelVisible()) fxApplyPanelPosition({ reload: true });
   });
   fxApplyTerminalIcon();

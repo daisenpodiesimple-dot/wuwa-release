@@ -52,9 +52,9 @@
 | `bounty-oracle` | [./index/bounty-oracle.md](./index/bounty-oracle.md) | 20 | 5557L | 地区悬赏委托引擎与故事神谕支线推演/世界书安全写入 |
 | `cg-gallery` | [./index/cg-gallery.md](./index/cg-gallery.md) | 8 | 2126L | CG 解锁记录、图库预缓存、楼层图卡交互与全屏看图 |
 | `wallet-mainline` | [./index/wallet-mainline.md](./index/wallet-mainline.md) | 23 | 5025L | 贝币账本、转账、红包引擎、支付页与正文飞讯联动调度 |
-| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 13 | 2813L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
-| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 66 | 15078L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
-| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 32 | 7998L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
+| `me-settings` | [./index/me-settings.md](./index/me-settings.md) | 13 | 2800L | 「我」标签页、全局设置弹窗、图标管理、聊天总结与存储配置 |
+| `shell-kit-infra` | [./index/shell-kit-infra.md](./index/shell-kit-infra.md) | 68 | 15160L | 入口装配、Services、AI/任务队列、UI Kit、Shell 路由与 uiHooks 映射 |
+| `styles-map` | [./index/styles-map.md](./index/styles-map.md) | 32 | 8086L | 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查 |
 
 ### 高 Token 禁全读黑名单（请用行号切片或 `--find`）
 - `data/ai-prompts-data.js` (308L, 22.4 KB) `[DATA]`
@@ -82,7 +82,7 @@
 - `src_v2/tests/sidequest-rename-migration.test.mjs` (637L)
 - `src_v2/tests/terminal-advice-physical.test.mjs` (105L)
 - `src_v2/tests/terminal-ai-task.test.mjs` (377L)
-- `src_v2/tests/terminal-app-home.test.mjs` (259L)
+- `src_v2/tests/terminal-app-home.test.mjs` (293L)
 - `src_v2/tests/terminal-app-icon-packs.test.mjs` (95L)
 - `src_v2/tests/terminal-chat-mutation.test.mjs` (657L)
 - `src_v2/tests/terminal-chat-wallpapers.test.mjs` (145L)
@@ -94,7 +94,7 @@
 - `src_v2/tests/terminal-ios-home.test.mjs` (55L)
 - `src_v2/tests/terminal-konata-prompts.test.mjs` (160L)
 - `src_v2/tests/terminal-mainline-contact-repair.test.mjs` (337L)
-- `src_v2/tests/terminal-mobile-home.test.mjs` (453L)
+- `src_v2/tests/terminal-mobile-home.test.mjs` (455L)
 - `src_v2/tests/terminal-moments-mention.test.mjs` (295L)
 - `src_v2/tests/terminal-net-wb.test.mjs` (397L)
 - `src_v2/tests/terminal-oracle-mvu-context.test.mjs` (220L)

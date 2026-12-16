@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bindMobileHome, setAppIcons, setAppLayout, setPhoneHome, updateHomeMessages } from '../packages/terminal/ui/shell/mobile-home.js';
+import { bindMobileHome, setAppIcons, setAppLayout, setDesktopHome, setPhoneHome, updateHomeMessages, usesClassicHome } from '../packages/terminal/ui/shell/mobile-home.js';
 import { paintAppIcons } from '../packages/terminal/ui/shell/app-icons.js';
 import { appLayout, DEFAULT_LAYOUT, GRID_SIZE, moveApp } from '../packages/terminal/ui/shell/app-layout.js';
 import { appWallpaper, readAppWallpaper, saveAppWallpaper, writeWallpaper } from '../packages/terminal/core/chat-wallpapers.js';
@@ -61,6 +61,38 @@ test('手机默认显示 iOS 桌面，保留已选桌面，电脑不会改写手
   win.localStorage.getItem = () => { throw new Error('storage disabled'); };
   bind();
   assert.equal(mode(), 'ios');
+});
+
+test('经典桌面可分别在手机、电脑上选择，重开或恢复默认时互不覆盖', t => {
+  const { panel, win, bind, change, items } = mountHome(t);
+  let phone = true;
+  win.matchMedia = () => ({ matches: phone });
+  const classic = () => usesClassicHome(panel);
+  assert.equal(panel.dataset.desktopHome, 'wind');
+  change('classic', 'fx-desktop-home');
+  assert.equal(items.size, 0);
+  change('classic');
+  bind();
+  assert.equal(classic(), true);
+  phone = false;
+  assert.equal(classic(), false);
+  change('classic', 'fx-desktop-home');
+  change('wind');
+  panel.dataset = {};
+  bind();
+  assert.equal(classic(), true);
+  assert.equal(panel.dataset.phoneHome, 'classic');
+  setDesktopHome(panel);
+  bind();
+  assert.equal(panel.dataset.desktopHome, 'wind');
+  assert.equal(classic(), false);
+  phone = true;
+  assert.equal(classic(), true);
+  setPhoneHome(panel);
+  assert.equal(panel.dataset.phoneHome, 'ios');
+  items.set('wuwa.fx.desktopHome', 'unknown');
+  bind();
+  assert.equal(panel.dataset.desktopHome, 'wind');
 });
 
 test('应用桌面默认使用鸣潮图标，保留用户选择，移除的扩展包回退到原版', t => {
@@ -180,7 +212,7 @@ test('图标位置仅在本机保存，切换风格与风车桌面时保留，�
   assert.equal(items.get('wuwa.fx.appLayout'), positions);
   setAppLayout(panel);
   bind();
-  assert.deepEqual(panel.dataset, { phoneHome: 'apps', appIcons: 'tactical', appLayout: DEFAULT_LAYOUT });
+  assert.deepEqual(panel.dataset, { phoneHome: 'apps', desktopHome: 'wind', appIcons: 'tactical', appLayout: DEFAULT_LAYOUT });
   assert.deepEqual(variables, {});
 });
 
@@ -246,7 +278,9 @@ test('应用桌面直达子页后返回桌面，从原有入口进入时仍返�
   t.after(resetRouter);
   for (const app of ['moments', 'forum', 'oracle', 'bounty']) {
     const route = 'discover:' + app;
-    for (const start of ['mobile:home', app === 'oracle' ? 'mobile:settings' : 'discover:main']) {
+    const entries = ['mobile:home', 'discover:main'];
+    if (app === 'oracle') entries.push('mobile:settings');
+    for (const start of entries) {
       navigateTo(start);
       navigateTo(route);
       reconcileUiState();

@@ -4,7 +4,7 @@
 
 <!-- AUTO-GEN:START -->
 ## CSS 样式 (32)
-- **`ui/styles/app-home.css` (203L, 12.2 KB)**：区块 `手机桌面是本机显示偏好…:1, 壁纸只影响应用桌面，预…:167`；类 `.fx-app-*, .fx-paper-*`
+- **`ui/styles/app-home.css` (205L, 12.3 KB)**：区块 `手机和电脑独立记住桌面…:1, 壁纸只影响应用桌面，预…:169`；类 `.fx-app-*, .fx-paper-*`
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
 - **`ui/styles/chat-appearance.css` (360L, 16.2 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:52`；类 `.fx-msg-*, .fx-has-*`
@@ -35,5 +35,5 @@
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
 - **`ui/styles/shell-chat.css` (369L, 46.5 KB)** **[DENSE: 46.5 KB]**：区块 `悬浮球侧边通知气泡（默…:101, 首屏壳体初始隐藏与发现…:333`；@kf `fxPokeShake:2, fx-pulse-opacity:33`；类 `.fx-msg-*, .fx-emoji-*`
 - **`ui/styles/tokens.css` (167L, 5.1 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`；类 `.fx-modal-*`
-- **`ui/styles/wechat-nav.css` (241L, 7.5 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:18`；@kf `fxPopExpand:65, fxPopCollapse:66`；类 `.fx-hdr-*, .fx-header-*`
+- **`ui/styles/wechat-nav.css` (327L, 10.1 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:18`；@kf `fxPopExpand:65, fxPopCollapse:66`；类 `.fx-bottom-*, .fx-hdr-*`
 <!-- AUTO-GEN:END -->

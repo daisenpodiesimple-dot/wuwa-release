@@ -229,7 +229,7 @@ export function updateDiscoverBadge() {
   const postludeUnlocked = isPostludeModeActive();
   const bountyPending = postludeUnlocked ? getBountyPendingBadgeCount() : 0;
 
-  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  p$('#fx-discover-badge, #fx-classic-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
   setEntryBadge(p$, '#fx-app-moments-badge', count + notifCount, true);
   const $btyCell = p$('#fx-discover-open-bounty');
   if ($btyCell.length) $btyCell.toggleClass('is-locked', !postludeUnlocked);

@@ -1,9 +1,11 @@
-/* 手机桌面是本机显示偏好。电脑上隐藏选项和应用图标。 */
-#fx-main-panel.fx-desktop .fx-home-setting, .fx-app-home { display: none; }
+/* 手机和电脑独立记住桌面选择。 */
+#fx-main-panel.fx-desktop .fx-mobile-options,
+#fx-main-panel:not(.fx-desktop) .fx-desktop-options, .fx-app-home { display: none; }
 #fx-main-panel .fx-home-setting { flex-wrap: wrap; gap: 8px; }
 #fx-main-panel .fx-home-setting .lbl { min-width: 9em; }
 .fx-home-options {
-  display: flex; flex: 1 0 auto; background: var(--s-seg-bg); padding: 3px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 0 100%; min-width: 0; background: var(--s-seg-bg); padding: 3px;
   border-radius: 13px; gap: 3px; font-size: calc(12px * var(--fx-font-scale, 1));
 }
 .fx-home-options label { position: relative; flex: 1; margin: 0; cursor: pointer; }

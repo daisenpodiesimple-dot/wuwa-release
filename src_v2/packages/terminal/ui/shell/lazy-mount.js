@@ -19,6 +19,7 @@ import { bindGroupModalsEvents } from '../group-modals-ui.js';
 import { bindMeTabEvents } from '../me-tab-ui.js';
 import { mountAndBindMomentsUI, openMomentsSubView, updateDiscoverBadge } from '../moments-tab-ui.js';
 import mobileHomeHtml from './mobile-home.html';
+import classicTabsHtml from './classic-tabs.html';
 import { mountAndBindForumUI, openForumSubView } from '../forum-tab-ui.js';
 import { mountAndBindBountyUI, openBountySubView } from '../bounty-tab-ui.js';
 import { mountAndBindOracleUI, refreshOracleDiscoverDot } from '../oracle-tab-ui.js';
@@ -209,6 +210,9 @@ export function createLazyMountController({ disposables, radioWiring, syncHeader
   }
 
   const panelEl = getHostDoc()?.getElementById?.('fx-main-panel');
+  // 底栏也是各子页面的插入位置和未读角标的挂载点，切换桌面时只改变可见性。
+  const tabs = panelEl?.querySelector?.('#fx-bottom-tabs');
+  if (tabs && !tabs.firstElementChild) tabs.innerHTML = classicTabsHtml;
   if (panelEl && disposables) {
     disposables.listen(panelEl, 'click', (ev) => {
       const target = asElement(ev.target);

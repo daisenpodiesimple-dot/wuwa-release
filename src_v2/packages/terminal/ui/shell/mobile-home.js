@@ -23,6 +23,7 @@ import { loadMomentsCoverUrl } from '../../core/moments-media.js';
 
 const ROVER = 'StandingIllus/piaobozhe.webp';
 const PHONE_HOME_KEY = 'wuwa.fx.phoneHome';
+const DESKTOP_HOME_KEY = 'wuwa.fx.desktopHome';
 const APP_ICONS_KEY = 'wuwa.fx.appIcons';
 const APP_LAYOUT_KEY = 'wuwa.fx.appLayout';
 const OPENING_COVER = 'https://wuwaimages.dpdns.org/v2-beta/opening/cover.png';
@@ -76,11 +77,20 @@ function savePreference(key, value) {
 }
 
 export function setPhoneHome(panel, value, persist = true) {
-  panel.dataset.phoneHome = value === 'wind' || value === 'apps' ? value : 'ios';
+  panel.dataset.phoneHome = ['wind', 'apps', 'classic'].includes(value) ? value : 'ios';
   if (persist) {
     savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
     syncIconOptions(panel);
   }
+}
+
+export function setDesktopHome(panel, value, persist = true) {
+  panel.dataset.desktopHome = value === 'classic' ? 'classic' : 'wind';
+  if (persist) savePreference(DESKTOP_HOME_KEY, panel.dataset.desktopHome);
+}
+
+export function usesClassicHome(panel = getHostDoc()?.getElementById?.('fx-main-panel'), desktop = !isPhoneViewport()) {
+  return panel?.dataset?.[desktop ? 'desktopHome' : 'phoneHome'] === 'classic';
 }
 
 export function setAppIcons(panel, value, persist = true) {
@@ -145,14 +155,16 @@ export function unfoldHome(panel) {
 }
 
 export function bindMobileHome(store, panel, switchTab, close, editWorld) {
-  let mode, icons, layout;
+  let mode, desktopMode, icons, layout;
   try {
     const storage = safeLocalStorage();
     mode = storage?.getItem(PHONE_HOME_KEY);
+    desktopMode = storage?.getItem(DESKTOP_HOME_KEY);
     icons = storage?.getItem(APP_ICONS_KEY);
     layout = storage?.getItem(APP_LAYOUT_KEY);
-  } catch { /* 无法读取偏好时使用 iOS 桌面 */ }
+  } catch { /* 手机默认 iOS，电脑默认风车 */ }
   setPhoneHome(panel, mode, false);
+  setDesktopHome(panel, desktopMode, false);
   setAppIcons(panel, icons, false);
   panel.dataset.appLayout = appLayout(layout).join(',');
   bindIosHome(store, panel, switchTab, openHomeApp, editWorld, close);
@@ -160,7 +172,11 @@ export function bindMobileHome(store, panel, switchTab, close, editWorld) {
   cancelHomeDrag = cancel;
   store.add(() => { if (cancelHomeDrag === cancel) cancelHomeDrag = null; });
   store.listen(panel, 'change', ({ target }) => {
-    if (!target.checked || !isPhoneViewport()) return;
+    if (!target.checked) return;
+    if (!isPhoneViewport()) {
+      if (target.name === 'fx-desktop-home') setDesktopHome(panel, target.value);
+      return;
+    }
     if (target.name === 'fx-phone-home') setPhoneHome(panel, target.value);
     if (target.name === 'fx-app-icons' && panel.dataset.phoneHome === 'apps') setAppIcons(panel, target.value);
   });

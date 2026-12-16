@@ -46,10 +46,10 @@ html.fx-screen-open, html.fx-screen-open body { overflow: hidden !important; ove
 #fx-phone-exit:active svg { transform: scale(.9); }
 #fx-phone-exit:focus-visible svg { outline: 2px solid #54b4ff; outline-offset: 2px; }
 
-.fx-phone:not(.fx-phone-settings) #fx-view-me :is(.fx-phone-tools, #fx-me-theme-row),
+.fx-phone:not(.fx-phone-settings,.fx-classic) #fx-view-me :is(.fx-phone-tools, #fx-me-theme-row),
 .fx-phone-settings #fx-view-me :is(.fx-me-profile, .fx-phone-about, #fx-me-open-wallet),
-.fx-phone #fx-view-discover .fx-discover-oracle-group,
-.fx-phone #fx-bottom-tabs { display: none !important; }
+.fx-phone:not(.fx-classic) #fx-view-discover .fx-discover-oracle-group,
+.fx-classic #fx-phone-oracle { display: none !important; }
 .fx-phone-settings .fx-phone-tools { order: -1; }
 .fx-phone-settings #fx-me-theme-row::before { display: none; }
 .fx-phone .fx-discover-list { display: flex; flex-direction: column; }
