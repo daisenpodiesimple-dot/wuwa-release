@@ -20,7 +20,9 @@ export const syncGearActive = (active) =>
 
 export const syncFloatBtnActive = (isOpen) => {
   state.isFloatHudOpen = Boolean(isOpen);
-  byId('btn-toggle-float')?.classList.toggle('active', state.isFloatHudOpen);
+  const toggle = byId('float-hud-toggle-btn');
+  toggle?.classList.toggle('active', state.isFloatHudOpen);
+  toggle?.setAttribute('aria-checked', String(state.isFloatHudOpen));
 };
 
 export function syncHostVisualFlags(floatingHud) {
@@ -85,13 +87,6 @@ export function activateTabPage(id) {
 export function syncUiChromeState() {
   syncNavIndicator();
   syncPortraitActive();
-  const activeChar =
-    q('.tide-card')?.classList.contains('expanded') && byId('page-chars')?.classList.contains('active')
-      ? state.currentActiveChar
-      : null;
-  for (const c of qa('#head-party .ww-party-chip, #head-party .party-chip')) {
-    c.classList.toggle('is-active', Boolean(activeChar && c.dataset?.char === activeChar));
-  }
 }
 
 export function collapseCard(card) {

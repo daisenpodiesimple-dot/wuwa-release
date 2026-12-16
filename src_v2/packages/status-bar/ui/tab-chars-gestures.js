@@ -8,11 +8,17 @@ import { getHostWindow } from '../../../shared/bridge/host.js';
 import { q, qa, byId } from '../core/dom-scope.js';
 import { state } from '../core/state-settings.js';
 
-export const syncCharNavOverflow = (nav = byId('char-nav'), expandBtn = byId('char-nav-expand-btn')) => {
-  if (!nav) return;
-  const overflow = nav.scrollWidth > nav.clientWidth + 2;
-  nav.classList.toggle('is-overflowing', overflow && !state.isCharNavExpanded);
-  if (expandBtn) expandBtn.hidden = !(overflow || state.isCharNavExpanded);
+export const syncCharNavOverflow = (nav = byId('char-nav')) => {
+  if (!nav || state.isCharNavExpanded) return;
+  const fadeWidth = 18; // 与导航条右端渐隐区的 padding-right 一致
+  const inset = nav.classList.contains('is-overflowing') ? fadeWidth : 0;
+  const overflow = nav.scrollWidth - inset > nav.clientWidth + 2;
+  nav.classList.toggle('is-overflowing', overflow);
+  if (!overflow) return;
+  const active = nav.querySelector('.char-pill.active');
+  if (active && (active.offsetLeft < nav.scrollLeft || active.offsetLeft + active.offsetWidth > nav.scrollLeft + nav.clientWidth - fadeWidth)) {
+    nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+  }
 };
 
 export function bindCharSwipe(pageChars, cKeys, onSelectChar) {
@@ -41,8 +47,11 @@ export function bindCharSwipe(pageChars, cKeys, onSelectChar) {
     const nextKey = cKeys[nextIdx];
     if (!nextKey || nextKey === state.currentActiveChar) return;
     state.currentActiveChar = nextKey;
-    qa('#char-nav .char-pill').forEach((p, i) => p.classList.toggle('active', i === nextIdx));
-    const nav = byId('char-nav'), pill = qa('#char-nav .char-pill')[nextIdx];
+    const nav = byId('char-nav'), pills = qa('#char-nav .char-pill'), pill = pills[nextIdx];
+    pills.forEach((p, i) => {
+      p.classList.toggle('active', i === nextIdx);
+      p.setAttribute('aria-pressed', String(i === nextIdx));
+    });
     if (nav && pill) nav.scrollTo?.({ left: Math.max(0, (pill.offsetLeft || 0) - ((nav.clientWidth || 0) - (pill.offsetWidth || 0)) / 2), behavior: 'smooth' });
     onSelectChar(nextKey);
   };
@@ -51,7 +60,7 @@ export function bindCharSwipe(pageChars, cKeys, onSelectChar) {
   return () => { for (const [ev, fn] of evs) pageChars.removeEventListener(ev, fn); };
 }
 
-export function bindCharNavDrag(nav, expandBtn) {
+export function bindCharNavDrag(nav) {
   if (!nav) return null;
   let isDown = false, dragged = false, startX = 0, startLeft = 0, blockUntil = 0;
   const doc = nav.ownerDocument, win = doc?.defaultView || getHostWindow();
@@ -59,8 +68,8 @@ export function bindCharNavDrag(nav, expandBtn) {
   const onMove = (e) => { if (!isDown) return; const dx = e.clientX - startX; if (!dragged && Math.abs(dx) > 5) { dragged = true; nav.classList.add('is-dragging'); } if (dragged) { e.preventDefault(); nav.scrollLeft = startLeft - dx; } };
   const onUp = () => { if (!isDown) return; isDown = false; if (dragged) { blockUntil = Date.now() + 80; nav.classList.remove('is-dragging'); } dragged = false; };
   const onClickCapture = (e) => { if (Date.now() < blockUntil) { e.preventDefault(); e.stopPropagation(); } };
-  const onWheel = (e) => { if (!state.isCharNavExpanded && e.deltaY !== 0) { e.preventDefault(); nav.scrollLeft += e.deltaY; } };
-  const onResize = () => syncCharNavOverflow(nav, expandBtn);
+  const onWheel = (e) => { if (nav.scrollWidth > nav.clientWidth + 2 && e.deltaY !== 0) { e.preventDefault(); nav.scrollLeft += e.deltaY; } };
+  const onResize = () => syncCharNavOverflow(nav);
   const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
   const ro = RO ? new RO(onResize) : null;
   ro?.observe(nav);

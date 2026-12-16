@@ -1,12 +1,12 @@
 /**
  * @file tab-chars.js
- * @description 角色页（page-chars）双子页「牵绊 / 同伴」、零弹跳双层立绘舞台与委托导航
+ * @description 角色页（page-chars）在场名单与「牵绊 / 同伴」分组、零弹跳双层立绘舞台与委托导航
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
 import { isBondChar, THEME_LIST } from '../data/portraits.js';
-import { getSbRoot, getShadowRoot, q, qa, byId } from '../core/dom-scope.js';
+import { getSbRoot, getShadowRoot, q, byId } from '../core/dom-scope.js';
 import { state } from '../core/state-settings.js';
 import { getData } from '../core/mvu-editors.js';
 import {
@@ -83,7 +83,6 @@ export function disposeCharsTab() {
   swipeCleanup?.();
   dragCleanup?.();
   swipeCleanup = dragCleanup = null;
-  syncHeaderPartyActive('');
   const { layer, prevLayer } = getStageEls();
   clearStageMedia(layer, prevLayer);
 }
@@ -122,12 +121,6 @@ function syncPortraitEyeBtn(card = q('.tide-card')) {
   btn.setAttribute('aria-pressed', String(focused));
   btn.setAttribute('title', focused ? '恢复界面显示' : '专注查看立绘');
   btn.innerHTML = focused ? icon('eyeOff') : icon('eye');
-}
-
-function syncHeaderPartyActive(activeName = state.currentActiveChar) {
-  const onChars = Boolean(q('.tab-page.active')?.id === 'page-chars' && q('.tide-card')?.classList.contains('expanded'));
-  const target = onChars && activeName ? String(activeName) : '';
-  qa('#head-party .ww-party-chip, #head-party .party-chip').forEach((el) => el.classList.toggle('is-active', Boolean(target && el.getAttribute('data-char') === target)));
 }
 
 async function applyPortraitLayer(name, mySeq, portraitUrl, isOnChars, wasLayerShowing) {
@@ -210,7 +203,6 @@ export function retryPortrait() {
 export function syncPortraitActive() {
   const { card, layer, prevLayer } = getStageEls();
   if (!card || !layer) return;
-  syncHeaderPartyActive();
   syncPortraitEyeBtn(card);
   if (!isCharsPageActive()) {
     if (pendingPortraitSeq) { charRenderSeq++; pendingPortraitSeq = 0; }
@@ -257,37 +249,50 @@ export async function onSwitchPortrait(e) {
   }
 }
 
+export function toggleCharNav() {
+  state.isCharNavExpanded = !state.isCharNavExpanded;
+  state.charSubTabUserPicked = Boolean(state.currentActiveChar);
+  renderCharsTab(getData());
+  byId('char-nav-expand-btn')?.focus?.({ preventScroll: true });
+}
+
 export function switchCharSubTab(subTab) {
   state.charSubTabUserPicked = true;
   state.charSubTab = subTab === 'companion' ? 'companion' : 'bond';
-  syncCharSubTheme(state.charSubTab);
   renderCharsTab(getData());
+  q('.char-subtab-btn.active')?.focus?.({ preventScroll: true });
 }
 
 export function renderCharsTab(sd) {
   navOverflowRaf = cancelRaf(navOverflowRaf);
   swipeCleanup?.(); dragCleanup?.(); swipeCleanup = dragCleanup = null;
   const roles = (sd || {}).角色 || {};
-  const sortByHere = (keys) => keys.sort((a, b) => (String(roles[b]?.是否在场) === 'true' ? 1 : 0) - (String(roles[a]?.是否在场) === 'true' ? 1 : 0));
-  const bondKeys = sortByHere(Object.keys(roles).filter((k) => isBondChar(roles[k])));
-  const compKeys = sortByHere(Object.keys(roles).filter((k) => !isBondChar(roles[k])));
-  if (!state.charSubTabUserPicked) state.charSubTab = bondKeys.length === 0 && compKeys.length > 0 ? 'companion' : 'bond';
-  const activeSub = state.charSubTab === 'companion' ? 'companion' : 'bond', cKeys = activeSub === 'bond' ? bondKeys : compKeys;
-  syncCharSubTheme(activeSub);
+  const expanded = state.isCharNavExpanded, names = Object.keys(roles);
+  const present = (key) => String(roles[key]?.是否在场) === 'true';
+  const sorted = expanded ? names.sort((a, b) => Number(present(b)) - Number(present(a))) : names.filter(present);
+  const bondKeys = [], compKeys = [];
+  if (expanded) {
+    for (const key of sorted) (isBondChar(roles[key]) ? bondKeys : compKeys).push(key);
+    if (!state.charSubTabUserPicked) state.charSubTab = !bondKeys.length && compKeys.length ? 'companion' : 'bond';
+    syncCharSubTheme(state.charSubTab);
+  }
+  const activeSub = state.charSubTab;
+  const cKeys = expanded ? (activeSub === 'bond' ? bondKeys : compKeys) : sorted;
 
-  const subBarHtml = `<div class="char-subtab-bar"><div class="char-subtab-btn${activeSub === 'bond' ? ' active' : ''}" data-action="switch-char-subtab" data-subtab="bond">${icon('heart')} 牵绊 (${bondKeys.length})</div><div class="char-subtab-btn${activeSub === 'companion' ? ' active' : ''}" data-action="switch-char-subtab" data-subtab="companion">${icon('compass')} 同伴 (${compKeys.length})</div></div>`;
-  const expandBtnHtml = cKeys.length > 1
-    ? `<button type="button" id="char-nav-expand-btn" class="char-nav-expand-btn" data-action="expand-char-nav" data-total="${cKeys.length}"${state.isCharNavExpanded ? '' : ' hidden'} title="${state.isCharNavExpanded ? '收起角色列表' : `展开全部角色（共 ${cKeys.length} 人）`}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>`
+  const subBarHtml = !expanded ? '' : `<div class="char-subtab-bar"><button type="button" class="char-subtab-btn${activeSub === 'bond' ? ' active' : ''}" data-action="switch-char-subtab" data-subtab="bond" aria-pressed="${activeSub === 'bond'}">${icon('heart')} 牵绊 (${bondKeys.length})</button><button type="button" class="char-subtab-btn${activeSub === 'companion' ? ' active' : ''}" data-action="switch-char-subtab" data-subtab="companion" aria-pressed="${activeSub === 'companion'}">${icon('compass')} 同伴 (${compKeys.length})</button></div>`;
+  const toggleLabel = expanded ? '收起角色列表' : `展开全部角色（共 ${names.length} 人）`;
+  const expandBtnHtml = names.length > 0 || expanded
+    ? `<button type="button" id="char-nav-expand-btn" class="char-nav-expand-btn" data-action="expand-char-nav" aria-expanded="${expanded}" aria-controls="char-nav" aria-label="${toggleLabel}" title="${toggleLabel}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>`
     : '';
   const pageChars = byId('page-chars');
   if (!pageChars) return;
   const isFocused = Boolean(q('.tide-card')?.classList.contains('portrait-focus'));
-  pageChars.innerHTML = `${subBarHtml}<div id="char-nav-shell" class="char-nav-shell${state.isCharNavExpanded ? ' is-expanded' : ''}"><div id="char-nav" class="char-scroll-nav"></div>${expandBtnHtml}</div><button type="button" id="portrait-eye-btn" class="portrait-eye-btn" data-action="toggle-portrait-focus" aria-pressed="${isFocused}" title="${isFocused ? '恢复界面显示' : '专注查看立绘'}">${isFocused ? icon('eyeOff') : icon('eye')}</button><button type="button" class="portrait-switch-btn char-tool-btn" id="portrait-switch-btn" data-action="switch-portrait" title="切换立绘">${icon('swap')}</button><button type="button" id="portrait-retry-btn" data-action="retry-portrait" hidden>重新加载立绘</button><div id="char-detail"></div>`;
+  pageChars.innerHTML = `${subBarHtml}<div id="char-nav-shell" class="char-nav-shell${expanded ? ' is-expanded' : ''}"><div id="char-nav" class="char-scroll-nav"></div>${expandBtnHtml}</div><button type="button" id="portrait-eye-btn" class="portrait-eye-btn" data-action="toggle-portrait-focus" aria-pressed="${isFocused}" title="${isFocused ? '恢复界面显示' : '专注查看立绘'}">${isFocused ? icon('eyeOff') : icon('eye')}</button><button type="button" class="portrait-switch-btn char-tool-btn" id="portrait-switch-btn" data-action="switch-portrait" title="切换立绘">${icon('swap')}</button><button type="button" id="portrait-retry-btn" data-action="retry-portrait" hidden>重新加载立绘</button><div id="char-detail"></div>`;
 
-  const nav = byId('char-nav'), detail = byId('char-detail'), expandBtn = byId('char-nav-expand-btn');
+  const nav = byId('char-nav');
   if (cKeys.length === 0) {
     charRenderSeq++; pendingPortraitSeq = 0; state.currentActiveChar = null;
-    if (detail) detail.innerHTML = `<div class="char-fade-in" style="text-align:center;padding:24px;color:var(--text-sub);font-size:12px">${activeSub === 'bond' ? '暂无牵绊角色' : '暂无同伴角色'}</div>`;
+    if (nav) nav.textContent = !expanded ? (names.length ? '暂无在场角色' : '暂无角色') : activeSub === 'bond' ? '暂无牵绊角色' : '暂无同伴角色';
     syncPortraitActive();
     return;
   }
@@ -295,24 +300,31 @@ export function renderCharsTab(sd) {
 
   const doc = pageChars.ownerDocument;
   for (const key of cKeys) {
-    const c = roles[key], isHere = String(c.是否在场) === 'true', fav = c.对主角关系?.好感度 ?? 0;
-    const btn = doc.createElement('div');
+    const c = roles[key], isHere = present(key), fav = c.对主角关系?.好感度 ?? 0;
+    const btn = doc.createElement('button');
+    btn.type = 'button';
     btn.className = `char-pill${key === state.currentActiveChar ? ' active' : ''}`;
     btn.setAttribute('data-action', 'select-char');
     btn.setAttribute('data-char-name', key);
+    btn.setAttribute('aria-pressed', String(key === state.currentActiveChar));
     if (!isHere) btn.style.opacity = '0.5';
-    btn.innerHTML = `${isHere ? '✦ ' : ''}${escHtml(key)}<span class="heart-icon mvu-minimal-hide">${icon('heart')}${fav}</span>`;
+    if (expanded) btn.innerHTML = `${isHere ? '✦ ' : ''}${escHtml(key)}<span class="heart-icon mvu-minimal-hide">${icon('heart')}${escHtml(String(fav))}</span>`;
+    else btn.textContent = key;
     nav?.appendChild(btn);
   }
   void renderCharDetail(state.currentActiveChar, roles[state.currentActiveChar], sd);
-  dragCleanup = bindCharNavDrag(nav, expandBtn);
+  if (!expanded) dragCleanup = bindCharNavDrag(nav);
   swipeCleanup = bindCharSwipe(pageChars, cKeys, (nextKey) => { void renderCharDetail(nextKey, getRoleByName(nextKey)); });
-  navOverflowRaf = getRaf()(() => { navOverflowRaf = null; syncCharNavOverflow(nav, expandBtn); });
+  navOverflowRaf = getRaf()(() => { navOverflowRaf = null; syncCharNavOverflow(nav); });
 }
 
 export async function renderCharDetail(name, d, sd) {
   const role = d || getRoleByName(name);
   if (!role) return;
+  if (!state.isCharNavExpanded) {
+    state.charSubTab = isBondChar(role) ? 'bond' : 'companion';
+    syncCharSubTheme(state.charSubTab);
+  }
   const mySeq = ++charRenderSeq, { card, layer, prevLayer } = getStageEls();
   const wasLayerShowing = Boolean(
     hasBgVal(layer?.style?.backgroundImage) && !portraitFadeOutTimer && card?.classList.contains('expanded') &&
@@ -327,7 +339,6 @@ export async function renderCharDetail(name, d, sd) {
   const isOnChars = syncStageClasses(card, expectedHas);
   byId('portrait-switch-btn')?.classList.toggle('is-visible', expectedHas && getPortraitCountSync(name) > 1);
   syncPortraitEyeBtn(card);
-  syncHeaderPartyActive(name);
 
   const detailEl = byId('char-detail');
   if (detailEl) {

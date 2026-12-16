@@ -1,10 +1,7 @@
 /**
  * @file header-diff.js
- * @description 顶栏 DOM 细粒度 Diff 更新辅助（地点/战斗芯片、天气环境胶囊、在场角色条）
+ * @description 顶栏 DOM 细粒度 Diff 更新辅助（地点/战斗芯片、天气环境胶囊）
  */
-
-import { byId } from '../core/dom-scope.js';
-import { state } from '../core/state-settings.js';
 
 export function updateHeadLoc(headLoc, locText, isCombat, cached) {
   if (!headLoc) return;
@@ -65,52 +62,4 @@ export function updateHeadEnv(envBox, weatherText, envText, cached) {
     envBox.appendChild(el);
   }
   envBox.hidden = !(weatherText || envText);
-}
-
-export function updateHeadParty(partyEl, roles, tideCard, cached) {
-  if (!partyEl) return;
-  const presentKeys = Object.keys(roles).filter((k) => String(roles[k]?.是否在场) === 'true');
-  const isCharsActive = Boolean(byId('page-chars')?.classList.contains('active') && (!tideCard || tideCard.classList.contains('expanded')));
-  const activeName = isCharsActive && state.currentActiveChar ? String(state.currentActiveChar) : '';
-  const sig = presentKeys.join('\0');
-
-  if (cached.partySig !== sig) {
-    cached.partySig = sig;
-    cached.partyActive = activeName;
-    partyEl.innerHTML = '';
-    if (presentKeys.length === 0) {
-      partyEl.hidden = true;
-      return;
-    }
-    const doc = partyEl.ownerDocument;
-    const lbl = doc.createElement('span');
-    lbl.className = 'ww-party-label';
-    lbl.textContent = '在场';
-    partyEl.appendChild(lbl);
-    for (const name of presentKeys.slice(0, 5)) {
-      const btn = doc.createElement('button');
-      btn.type = 'button';
-      btn.className = `ww-party-chip${activeName === name ? ' is-active' : ''}`;
-      btn.setAttribute('data-action', 'jump-char');
-      btn.setAttribute('data-char', name);
-      btn.setAttribute('title', `查看 ${name} 档案`);
-      btn.textContent = name;
-      partyEl.appendChild(btn);
-    }
-    if (presentKeys.length > 5) {
-      const more = doc.createElement('span');
-      more.className = 'ww-party-more';
-      more.textContent = `+${presentKeys.length - 5}`;
-      partyEl.appendChild(more);
-    }
-    partyEl.hidden = false;
-    return;
-  }
-
-  if (cached.partyActive !== activeName) {
-    cached.partyActive = activeName;
-    for (const chip of partyEl.querySelectorAll('.ww-party-chip')) {
-      chip.classList.toggle('is-active', Boolean(activeName && chip.getAttribute('data-char') === activeName));
-    }
-  }
 }

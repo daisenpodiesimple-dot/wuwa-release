@@ -457,16 +457,11 @@ function withRestoredGlobals(keys, fn) {
   }
 }
 
-test('静态结构与规范：清理旧提示文案、三入口结构完整、零内联事件且文件 <= 450 行', () => {
+test('静态结构与规范：顶栏精简、剧情页与悬浮窗入口保留、零内联事件且文件 <= 450 行', () => {
   const tplHtml = readV2('packages/status-bar/ui/template.html');
   assert.equal(tplHtml.includes('📖 请使用剧情控制台控制版本与后日谈状态'), false);
-  assert.match(tplHtml, /id="btn-open-plot-trail-dock"[^>]*data-action="open-plot-trail"/);
-  assert.match(tplHtml, /id="btn-open-plot-trail-dock"[^>]*title="打开漂泊行迹"/);
-  assert.match(tplHtml, /class="ww-quick-dot"[^>]*id="dock-plot-trail-dot"/);
-
-  const dockCss = readV2('packages/status-bar/ui/styles/01-dock-header.css');
-  assert.match(dockCss, /\.ww-quick-dot\s*\{/);
-  assert.match(dockCss, /\.sb-root\.light-mode\s+\.ww-quick-dot\s*\{/);
+  assert.doesNotMatch(tplHtml, /btn-open-feixun|btn-open-plot-trail-dock|btn-toggle-float|dock-plot-trail-dot/);
+  assert.match(tplHtml, /id="gear-settings-btn"[^>]*data-action="open-settings"/);
 
   const panelsCss = readV2('packages/status-bar/ui/styles/02-panels-content.css');
   assert.match(panelsCss, /\.story-trail-entry\s*\{/);
@@ -504,7 +499,7 @@ test('静态结构与规范：清理旧提示文案、三入口结构完整、�
   }
 });
 
-test('顶栏快捷「行迹」按钮、金色提醒圆点逻辑与窄屏布局切换', async () => {
+test('精简顶栏保留贝币与设置，行迹提醒条件和窄屏布局正常', async () => {
   await withRestoredGlobals(['window', 'document', 'requestAnimationFrame', 'CustomEvent', 'WuWaShared'], async () => {
     const env = setupTestEnv();
     globalThis.window = env.curWin;
@@ -518,27 +513,36 @@ test('顶栏快捷「行迹」按钮、金色提醒圆点逻辑与窄屏布局�
     const sr = host.attachShadow({ mode: 'open' });
     sr.innerHTML = tplHtml;
 
-    const dockBtn = sr.getElementById('btn-open-plot-trail-dock');
-    const dockDot = sr.getElementById('dock-plot-trail-dot');
-    assert.ok(dockBtn);
-    assert.ok(dockDot);
-    assert.equal(dockBtn.getAttribute('data-action'), 'open-plot-trail');
-    assert.equal(dockBtn.getAttribute('title'), '打开漂泊行迹');
-    assert.ok(dockBtn.textContent.includes('行迹'));
-
+    const { getPlotTrailEntrySummary } = await import('../packages/status-bar/core/plot-entry.js');
     const header = sr.querySelector('.tide-header');
+    for (const action of ['open-feixun', 'open-plot-trail', 'toggle-float-hud']) {
+      assert.equal(header.querySelector(`[data-action="${action}"]`), null);
+    }
+    assert.ok(header.querySelector('#gear-settings-btn'));
+    assert.ok(header.querySelector('#head-credits'));
+    assert.ok(header.querySelector('.ww-expand-caret'));
+    const floatToggle = sr.getElementById('page-settings').querySelector('[data-action="toggle-float-hud"]');
+    assert.equal(floatToggle.getAttribute('role'), 'switch');
     const rightEl = header.querySelector('.header-right');
     const compass = header.querySelector('.ww-compass');
     compass.offsetWidth = 40;
     header.clientWidth = 960;
     header.scrollWidth = 960;
-    rightEl.offsetWidth = 340;
+    rightEl.offsetWidth = 160;
 
     const { setShadowRoot } = await import('../packages/status-bar/core/dom-scope.js');
     const { renderHeader, syncHeaderLayoutMode, resetHeaderDockState } = await import('../packages/status-bar/ui/header-dock.js');
     setShadowRoot(sr);
     try {
-      // 1. 普通主线无推进建议 -> 隐藏圆点，宽屏单行
+      const { syncFloatBtnActive } = await import('../packages/status-bar/core/nav-chrome.js');
+      syncFloatBtnActive(true);
+      assert.equal(floatToggle.getAttribute('aria-checked'), 'true');
+      assert.ok(floatToggle.classList.contains('active'));
+      syncFloatBtnActive(false);
+      assert.equal(floatToggle.getAttribute('aria-checked'), 'false');
+      assert.equal(floatToggle.classList.contains('active'), false);
+
+      // 1. 宽屏单行，贝币照常显示
       renderHeader({
         世界: { 所在地点: '今州城 · 边庭', 当前时间: '新历624年 1月1日' },
         玩家: { 贝币: 5000 },
@@ -546,52 +550,24 @@ test('顶栏快捷「行迹」按钮、金色提醒圆点逻辑与窄屏布局�
         指令: { 推进剧情: null },
         角色: {},
       });
-      assert.equal(dockDot.hidden, true);
-      assert.equal(dockBtn.getAttribute('data-has-notice'), '0');
+      syncHeaderLayoutMode();
+      assert.equal(header.querySelector('.credits-badge-val').textContent, '5,000');
       assert.equal(header.classList.contains('is-two-row'), false);
 
-      // 2. 后日谈且存在已解锁未体验伴星 -> 显示圆点
-      renderHeader({
-        世界: { 所在地点: '黑海岸', 当前时间: '新历624年 1月2日' },
-        玩家: { 贝币: 5000 },
-        剧情: {
-          剧情显示: 'v1.3 后日谈: 岸边 (已完结)',
-          是否为后日谈: true,
-          已完成支线: { 吟霖: true, 长离: true, 折枝: true },
-        },
-        指令: { 推进剧情: null },
-        角色: {},
+      // 2. 去掉顶栏按钮后，剧情页所用的支线与推进提醒仍保留。
+      const pending = getPlotTrailEntrySummary({
+        剧情: { 剧情显示: 'v1.3 后日谈: 岸边 (已完结)', 是否为后日谈: true, 已完成支线: { 吟霖: true, 长离: true, 折枝: true } },
       });
-      assert.equal(dockDot.hidden, false);
-      assert.equal(dockBtn.getAttribute('data-has-notice'), '1');
-
-      // 3. 后日谈但截止当前版本所有伴星均已完成 -> 隐藏圆点
-      renderHeader({
-        世界: { 所在地点: '今州城', 当前时间: '新历624年 1月3日' },
-        玩家: { 贝币: 5000 },
-        剧情: {
-          剧情显示: 'v1.0 后日谈: 瑝珑 (已完结)',
-          是否为后日谈: true,
-          已完成支线: { 吟霖: true },
-        },
-        指令: { 推进剧情: false },
-        角色: {},
+      assert.ok(pending.unlockedPendingCount > 0);
+      const complete = getPlotTrailEntrySummary({
+        剧情: { 剧情显示: 'v1.0 后日谈: 瑝珑 (已完结)', 是否为后日谈: true, 已完成支线: { 吟霖: true } },
       });
-      assert.equal(dockDot.hidden, true);
+      assert.equal(complete.unlockedPendingCount, 0);
+      assert.equal(getPlotTrailEntrySummary({ 指令: { 推进剧情: true } }).pendingAiAdvance, true);
 
-      // 4. 存在 AI 推进剧情建议 -> 显示圆点
-      renderHeader({
-        世界: { 所在地点: '今州城', 当前时间: '新历624年 1月3日' },
-        玩家: { 贝币: 5000 },
-        剧情: { 剧情显示: 'v1.0 Part 1: 瑝珑', 是否为后日谈: false, 已完成支线: { 吟霖: true } },
-        指令: { 推进剧情: true },
-        角色: {},
-      });
-      assert.equal(dockDot.hidden, false);
-
-      // 5. 窄屏宽度（含新按钮占位后 rightW+compassW+170 > availW）-> 自动切换两行不挤压场景名
-      header.clientWidth = 520;
-      rightEl.offsetWidth = 360;
+      // 3. 窄屏为长地点名保留空间
+      header.clientWidth = 320;
+      header.scrollWidth = 320;
       syncHeaderLayoutMode();
       assert.equal(header.classList.contains('is-two-row'), true);
     } finally {
@@ -759,14 +735,13 @@ test('剧情页主入口卡片渲染、伴星计数、原有区块保留与全�
       };
       env.hostWin.addEventListener('wuwa:plot-open', hostListener);
 
-      sr.getElementById('btn-open-plot-trail-dock').click();
       sr.getElementById('btn-open-plot-trail').click();
       sr.getElementById('btn-open-plot-atlas').click();
       sr.getElementById('btn-open-plot-companions').click();
 
       assert.deepEqual(
         received.map((r) => r.view),
-        ['current', 'current', 'atlas', 'companions']
+        ['current', 'atlas', 'companions']
       );
       assert.ok(received.every((r) => r.cancelable === true));
       assert.equal(env.curEvents.length, 0);
@@ -863,7 +838,7 @@ test('状态栏剧情入口与剧情页兼容新键 已完成支线/当前支线
         pageStory.querySelector('.story-trail-stat')?.textContent,
         `已完成支线 1/${BUILTIN_COMPANIONS.length}`
       );
-      assert.equal(sr.getElementById('btn-open-plot-trail-dock').getAttribute('data-has-notice'), '0');
+      assert.equal(sr.getElementById('btn-open-plot-trail-dock'), null);
       // 4. 混合态 { 已完成支线: {}, 已完成伴星: { 吟霖: true, 长离: true } } 不被空 {} 遮蔽
       const mixedEmptyNew = {
         剧情: {

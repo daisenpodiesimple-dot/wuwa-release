@@ -109,5 +109,5 @@
 - `src_v2/tests/terminal-transfer-actions.test.mjs` (64L)
 - `src_v2/tests/terminal-ui-kit.test.mjs` (427L)
 - `src_v2/tests/terminal-web-fonts.test.mjs` (68L)
-- `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
+- `src_v2/tests/ui-p1-fixes.test.mjs` (3211L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1701` (+5)）
 <!-- AUTO-GEN:END -->
