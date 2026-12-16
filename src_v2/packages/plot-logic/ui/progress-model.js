@@ -43,6 +43,7 @@ export function extractPresentCast(statData) {
     .filter(([, c]) => parseBoolFlag(c?.是否在场 ?? c?.在场) === true)
     .map(([name, c]) => ({
       name,
+      gender: c?.性别 || '',
       activity: c?.当前活动 || '',
       identity: c?.身份 || '',
       mood: c?.心情 || '',

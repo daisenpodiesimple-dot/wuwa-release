@@ -3,6 +3,7 @@
  * @description 索拉里斯游戏内时间解析/分隔/校验、引用标记解析与角色状态查询辅助
  */
 
+import { isYangyangXuanling } from '../../../shared/contracts/actor-identity.js';
 import {
   FEIXUN_DB,
   FX_YY_NEW_AVATAR,
@@ -231,13 +232,18 @@ export function getCurrentPlotWeight() {
 }
 
 export function fxResolveAvatar(charKey) {
-  if (charKey === '秧秧' && getCurrentPlotWeight() > 3502) {
+  const key = String(charKey || '');
+  if (
+    !key.startsWith('group_') &&
+    (key === '秧秧' || !FEIXUN_DB.characters[key]) &&
+    isYangyangXuanling(key, getCurrentPlotWeight())
+  ) {
     const cached = fxImgMemCache.get(FX_YY_NEW_AVATAR);
     if (cached) return cached;
     return FX_YY_NEW_AVATAR;
   }
   if (FEIXUN_DB.characters[charKey]) return FEIXUN_DB.characters[charKey].avatar;
-  if (String(charKey || '').startsWith('group_')) {
+  if (key.startsWith('group_')) {
     const group = getFeixunGroups()[charKey];
     if (group?.avatar) return group.avatar;
   }
@@ -245,9 +251,16 @@ export function fxResolveAvatar(charKey) {
 }
 
 export function fxResolveSignature(charKey) {
-  if (charKey === '秧秧' && getCurrentPlotWeight() > 3502) return FX_YY_NEW_SIGNATURE;
+  const key = String(charKey || '');
+  if (
+    !key.startsWith('group_') &&
+    (key === '秧秧' || !FEIXUN_DB.characters[key]) &&
+    isYangyangXuanling(key, getCurrentPlotWeight())
+  ) {
+    return FX_YY_NEW_SIGNATURE;
+  }
   if (FEIXUN_DB.characters[charKey]) return FEIXUN_DB.characters[charKey].signature;
-  if (String(charKey || '').startsWith('group_')) {
+  if (key.startsWith('group_')) {
     const group = getFeixunGroups()[charKey];
     if (group?.signature) return group.signature;
   }

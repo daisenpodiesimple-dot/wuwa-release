@@ -57,13 +57,11 @@ export function resolveRegionRomanPath(regionId) {
   return JOURNEY_ART_PATHS[key] || '';
 }
 
-export function resolveActorAvatarRelPath(name, roverVariant) {
+export function resolveActorAvatarRelPath(name, roverVariant, opts = null) {
   if (!name) return '';
-  if (name === '漂泊者') {
-    const key = roverVariant === 'f' ? 'rover-f' : 'rover-m';
-    return JOURNEY_ART_PATHS[key] || ACTOR_AVATAR_PATHS['漂泊者'] || 'Avatars/rovermale.webp';
-  }
-  return getActorAvatarPath(name, roverVariant) || ACTOR_AVATAR_PATHS[name] || '';
+  const resolved = getActorAvatarPath(name, roverVariant, opts);
+  if (resolved) return resolved;
+  return Object.hasOwn(ACTOR_AVATAR_PATHS, name) ? ACTOR_AVATAR_PATHS[name] : '';
 }
 
 const sessionLazyObservers = new Set();
