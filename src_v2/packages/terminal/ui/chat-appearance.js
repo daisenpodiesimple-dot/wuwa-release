@@ -1,6 +1,6 @@
 /**
  * @file chat-appearance.js
- * @description 飞讯会话外观控制（内置/本机壁纸、鸣潮气泡皮肤、多 CDN 镜像重试与 IndexedDB 本地缓存、消息加粗与跨楼层小手机同步）
+ * @description 飞讯会话外观控制（统一与独立背景、鸣潮气泡皮肤、多 CDN 镜像重试与 IndexedDB 本地缓存、消息加粗与跨楼层小手机同步）
  */
 
 import { getHostDoc, getHostWin } from '../core/host-env.js';
@@ -9,11 +9,8 @@ import {
   FX_EVENT_APPEARANCE_REQUEST,
   FX_EVENT_APPEARANCE_CHANGED,
 } from '../../../shared/contracts/feixun-assets.js';
-import {
-  compressLocalImageFile,
-  saveMomentMediaBlob,
-  loadMomentMediaUrl,
-} from '../core/moments-media.js';
+import { loadMomentMediaUrl } from '../core/moments-media.js';
+import { bindWallpapers } from './chat-wallpapers-ui.js';
 import { fetchBlob } from '../core/services/http-cache.js';
 import { fxBuildEmojiMirrorUrls } from '../core/emoji-loader.js';
 import {
@@ -36,7 +33,7 @@ const UPLOAD_MEDIA_KEY = 'wuwa.feixun.wallpaper.v1';
 /** @type {Map<string, Promise<string>>} */
 const skinFetchInflight = new Map();
 
-/** @type {{ paint: (opts?: { preserveNote?: boolean }) => Promise<void>, reset: () => Promise<void> } | null} */
+/** @type {{ paint: (opts?: { preserveNote?: boolean }) => Promise<void>, reset: () => Promise<void>, sync: (key: string, open: boolean) => void } | null} */
 let activeAppearanceCtrl = null;
 
 function revokePreviewUrl(url, hostWin) {
@@ -46,6 +43,10 @@ function revokePreviewUrl(url, hostWin) {
       try { api.revokeObjectURL(url); } catch { /* ignore */ }
     }
   }
+}
+
+export function syncChatWallpaper(key, open = false) {
+  activeAppearanceCtrl?.sync(key || '', open);
 }
 
 /**
@@ -70,7 +71,7 @@ export async function resetChatAppearance() {
 }
 
 function toCssUrl(url) {
-  return url ? `url("${url}")` : 'none';
+  return url ? `url(${JSON.stringify(url)})` : 'none';
 }
 
 /** 缓存命中和网络图片均需确认可解码，失效 Blob URL 也会失败。 */
@@ -91,6 +92,7 @@ async function validateSkinImageUrl(url) {
     const timer = setTimeout(() => done(new Error('image_timeout')), 4000);
     image.addEventListener('load', loaded, { once: true });
     image.addEventListener('error', failed, { once: true });
+    image.referrerPolicy = 'no-referrer';
     image.src = url;
   });
 }
@@ -180,11 +182,8 @@ export function bindChatAppearance(disposables) {
   const panel = doc.querySelector('#fx-main-panel');
   if (!panel) return;
 
-  const bgSelect = /** @type {HTMLSelectElement | null} */ (panel.querySelector('#fx-wallpaper'));
   const bubbleSelect = /** @type {HTMLSelectElement | null} */ (panel.querySelector('#fx-bubbles'));
   const boldToggle = /** @type {HTMLInputElement | null} */ (panel.querySelector('#fx-appearance-bold'));
-  const fileInput = /** @type {HTMLInputElement | null} */ (panel.querySelector('#fx-wallpaper-file'));
-  const uploadBtn = /** @type {HTMLButtonElement | null} */ (panel.querySelector('#fx-wallpaper-upload-btn'));
   const noteEl = panel.querySelector('#fx-appearance-note');
   const previewEl = panel.querySelector('#fx-skin-preview');
   const retryBtn = panel.querySelector('#fx-appearance-retry');
@@ -195,16 +194,17 @@ export function bindChatAppearance(disposables) {
   const initBubble = resolveBubbleItem(savedPrefs.bubble).id;
   const initBold = Boolean(savedPrefs.boldText);
 
-  if (bgSelect) bgSelect.value = initBg;
   if (bubbleSelect) bubbleSelect.value = initBubble;
   if (boldToggle) boldToggle.checked = initBold;
 
-  let fallbackBg = initBg;
+  const backgrounds = bindWallpapers(panel, disposables, initBg, {
+    paint, save: saveAndPaint, setNote, validate: validateSkinImageUrl,
+  });
   let fallbackBubble = initBubble;
   let fallbackBold = initBold;
   let revision = 0;
   let active = true;
-  let uploading = false;
+  let chatBg = null;
 
   /** @type {{ bgUrl: string, bubbleId: string, bubbleBase: string, bubbleLeft: string, bubbleRight: string, boldText: boolean }} */
   let currentSkin = {
@@ -246,14 +246,12 @@ export function bindChatAppearance(disposables) {
 
   function applyAndBroadcast() {
     applySkinToTarget(/** @type {HTMLElement} */ (panel));
-    for (const container of [chatAreaEl, previewEl]) {
+    const effective = chatBg ?? currentSkin.bgUrl;
+    for (const [container, bg] of [[chatAreaEl, effective], [previewEl, backgrounds.personal ? effective : currentSkin.bgUrl]]) {
       if (!container) continue;
-      container.classList.toggle('fx-has-wallpaper', Boolean(currentSkin.bgUrl));
-      if (currentSkin.bgUrl) {
-        container.style.setProperty('--fx-scene', toCssUrl(currentSkin.bgUrl));
-      } else {
-        container.style.removeProperty('--fx-scene');
-      }
+      container.classList.toggle('fx-has-wallpaper', Boolean(bg));
+      if (bg) container.style.setProperty('--fx-scene', toCssUrl(bg));
+      else container.style.removeProperty('--fx-scene');
     }
     try {
       host.dispatchEvent(new host.CustomEvent(FX_EVENT_APPEARANCE_CHANGED));
@@ -262,84 +260,74 @@ export function bindChatAppearance(disposables) {
     }
   }
 
+  async function loadBackground(item) {
+    if (item.value === 'inherit' || item.value === 'default') return '';
+    if (item.value === 'upload') return loadMomentMediaUrl(UPLOAD_MEDIA_KEY);
+    if (item.value === 'link' || item.value === 'image') {
+      const url = item[item.value];
+      await validateSkinImageUrl(url);
+      return url;
+    }
+    return resolveSkinAssetUrl(resolveWallpaperItem(item.value).url);
+  }
+
   async function paint(opts = {}) {
-    const preserveNote = Boolean(opts && opts.preserveNote);
     const seq = ++revision;
     if (retryBtn) retryBtn.hidden = true;
-    const selectedBgId = bgSelect ? bgSelect.value : fallbackBg;
-    const selectedBubbleId = bubbleSelect ? bubbleSelect.value : fallbackBubble;
-    const boldText = boldToggle ? Boolean(boldToggle.checked) : fallbackBold;
-    const bgItem = resolveWallpaperItem(selectedBgId);
-    const bubbleItem = resolveBubbleItem(selectedBubbleId);
-
-    let rawBgUrl = bgItem.url;
-    if (bgItem.id === 'upload') {
-      try {
-        rawBgUrl = await loadMomentMediaUrl(UPLOAD_MEDIA_KEY);
-      } catch {
-        rawBgUrl = '';
-      }
-      if (!active || seq !== revision) return;
-      if (!preserveNote) {
-        setNote(rawBgUrl ? '' : '本机尚无自选背景，请点击“选择图片”上传。');
-      }
-    } else if (!preserveNote) {
-      setNote('');
-    }
-
-    // 本机图片立即显示；远程素材及其缓存均验证后再显示。
-    const resolveSync = (u) => /^https?:/i.test(u || '') ? '' : u || '';
+    if (!opts.preserveNote) setNote('');
+    const common = backgrounds.common();
+    const individual = backgrounds.individual();
+    const bubble = resolveBubbleItem(bubbleSelect ? bubbleSelect.value : fallbackBubble);
+    // 切换时先清掉上一个角色的图片。只有统一背景参与正文小手机的外观广播。
+    chatBg = individual.value === 'inherit' ? null : '';
     currentSkin = {
-      bgUrl: resolveSync(rawBgUrl),
-      bubbleId: bubbleItem.id,
-      bubbleBase: resolveSync(bubbleItem.base),
-      bubbleLeft: resolveSync(bubbleItem.left),
-      bubbleRight: resolveSync(bubbleItem.right),
-      boldText,
+      bgUrl: '', bubbleId: bubble.id, bubbleBase: '', bubbleLeft: '', bubbleRight: '',
+      boldText: boldToggle ? Boolean(boldToggle.checked) : fallbackBold,
     };
     applyAndBroadcast();
 
-    // 每个素材完成后立即应用，装饰加载不会阻塞背景与底框。
-    const failed = new Set();
-    await Promise.all([
-      ['bgUrl', rawBgUrl], ['bubbleBase', bubbleItem.base],
-      ['bubbleLeft', bubbleItem.left], ['bubbleRight', bubbleItem.right],
-    ].map(async ([field, url]) => {
-      const resolved = await resolveSkinAssetUrl(url);
+    async function load(field, task) {
+      let result = '';
+      try { result = await task; } catch { /* 下方统一提示 */ }
       if (!active || seq !== revision) return;
-      currentSkin[field] = resolved || '';
-      if (url && !resolved) failed.add(field);
+      if (field === 'chat') chatBg = result || null;
+      else currentSkin[field] = result || '';
+      if (!result) {
+        if (retryBtn) retryBtn.hidden = false;
+        if (!opts.preserveNote) setNote('部分图片加载失败，请重新加载。');
+      }
       applyAndBroadcast();
-      if (retryBtn) retryBtn.hidden = failed.size === 0;
-      if (failed.size && !preserveNote) setNote('部分图片加载失败，请重新加载。');
-    }));
+    }
+
+    const tasks = [];
+    if (common.value !== 'default') tasks.push(load('bgUrl', loadBackground(common)));
+    if (individual.value !== 'inherit' && individual.value !== 'default') tasks.push(load('chat', loadBackground(individual)));
+    for (const [field, url] of [['bubbleBase', bubble.base], ['bubbleLeft', bubble.left], ['bubbleRight', bubble.right]]) {
+      if (url) tasks.push(load(field, resolveSkinAssetUrl(url)));
+    }
+    await Promise.all(tasks);
   }
 
-  function applyPrefsAndSave(nextPrefs) {
-    fallbackBg = nextPrefs.background;
-    fallbackBubble = nextPrefs.bubble;
-    fallbackBold = Boolean(nextPrefs.boldText);
-    const ok = writeStorageJson(PREF_STORAGE_KEY, nextPrefs);
-    if (!ok) setNote('当前浏览器未能保存外观设置。');
-    return paint({ preserveNote: !ok });
-  }
-
-  function saveAndPaint() {
-    void applyPrefsAndSave({
-      background: bgSelect ? bgSelect.value : fallbackBg,
-      bubble: bubbleSelect ? bubbleSelect.value : fallbackBubble,
-      boldText: boldToggle ? Boolean(boldToggle.checked) : fallbackBold,
+  function saveAndPaint(note = '') {
+    fallbackBubble = bubbleSelect ? bubbleSelect.value : fallbackBubble;
+    fallbackBold = boldToggle ? Boolean(boldToggle.checked) : fallbackBold;
+    const ok = writeStorageJson(PREF_STORAGE_KEY, {
+      background: backgrounds.localDefault, bubble: fallbackBubble, boldText: fallbackBold,
     });
+    setNote(ok ? note : '当前浏览器未能保存外观设置。');
+    return paint({ preserveNote: !ok || !!note });
   }
 
   async function reset() {
-    if (bgSelect) bgSelect.value = DEFAULT_APPEARANCE_PREFS.background;
-    if (bubbleSelect) bubbleSelect.value = DEFAULT_APPEARANCE_PREFS.bubble;
-    if (boldToggle) boldToggle.checked = Boolean(DEFAULT_APPEARANCE_PREFS.boldText);
-    await applyPrefsAndSave({ ...DEFAULT_APPEARANCE_PREFS });
+    await backgrounds.reset();
+    fallbackBubble = DEFAULT_APPEARANCE_PREFS.bubble;
+    fallbackBold = DEFAULT_APPEARANCE_PREFS.boldText;
+    if (bubbleSelect) bubbleSelect.value = fallbackBubble;
+    if (boldToggle) boldToggle.checked = fallbackBold;
+    await saveAndPaint();
   }
 
-  const ctrl = { paint, reset };
+  const ctrl = { paint, reset, sync: backgrounds.sync };
   activeAppearanceCtrl = ctrl;
 
   disposables.listen(host, FX_EVENT_APPEARANCE_REQUEST, (ev) => {
@@ -348,44 +336,8 @@ export function bindChatAppearance(disposables) {
   });
 
   if (retryBtn) disposables.listen(retryBtn, 'click', () => { void paint(); });
-  if (bgSelect) disposables.listen(bgSelect, 'change', saveAndPaint);
-  if (bubbleSelect) disposables.listen(bubbleSelect, 'change', saveAndPaint);
-  if (boldToggle) disposables.listen(boldToggle, 'change', saveAndPaint);
-  if (uploadBtn && fileInput) {
-    disposables.listen(uploadBtn, 'click', () => {
-      if (!uploading) fileInput.click();
-    });
-  }
-
-  if (fileInput) {
-    disposables.listen(fileInput, 'change', async () => {
-      const img = fileInput.files?.[0];
-      fileInput.value = '';
-      if (!img || uploading) return;
-
-      uploading = true;
-      if (uploadBtn) uploadBtn.disabled = true;
-      if (bgSelect) bgSelect.disabled = true;
-      try {
-        const { blob, previewUrl } = await compressLocalImageFile(img, {
-          maxSide: 1280,
-          quality: 0.82,
-        });
-        revokePreviewUrl(previewUrl, host);
-        if (!active) return;
-        await saveMomentMediaBlob(UPLOAD_MEDIA_KEY, blob);
-        if (!active) return;
-        if (bgSelect) bgSelect.value = 'upload';
-        saveAndPaint();
-      } catch (err) {
-        if (active) setNote(err?.message || '图片保存失败。');
-      } finally {
-        uploading = false;
-        if (uploadBtn) uploadBtn.disabled = false;
-        if (bgSelect) bgSelect.disabled = false;
-      }
-    });
-  }
+  if (bubbleSelect) disposables.listen(bubbleSelect, 'change', () => void saveAndPaint());
+  if (boldToggle) disposables.listen(boldToggle, 'change', () => void saveAndPaint());
 
   disposables.add(() => {
     active = false;
