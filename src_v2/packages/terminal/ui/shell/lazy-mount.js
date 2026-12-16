@@ -18,6 +18,7 @@ import { bindApiAndSummaryModalsEvents } from '../api-summary-modals-ui.js';
 import { bindGroupModalsEvents } from '../group-modals-ui.js';
 import { bindMeTabEvents } from '../me-tab-ui.js';
 import { mountAndBindMomentsUI, openMomentsSubView, updateDiscoverBadge } from '../moments-tab-ui.js';
+import mobileHomeHtml from './mobile-home.html';
 import { mountAndBindForumUI, openForumSubView } from '../forum-tab-ui.js';
 import { mountAndBindBountyUI, openBountySubView } from '../bounty-tab-ui.js';
 import { mountAndBindOracleUI, refreshOracleDiscoverDot } from '../oracle-tab-ui.js';
@@ -191,6 +192,11 @@ export function createLazyMountController({ disposables, radioWiring, syncHeader
 
   function ensureRouteMounted(routeId) {
     if (!routeId) return;
+    if (routeId === 'mobile:home') {
+      const doc = getHostDoc();
+      if (!doc.getElementById('fx-view-home')) doc.getElementById('fx-view-list')?.insertAdjacentHTML('beforebegin', mobileHomeHtml);
+      return;
+    }
     if (routeId === 'feixun:add-char') { stylesBundle.ensureSubAppStyle?.('modals'); return; }
     if (routeId === 'discover:main') { ensureDiscoverPlaceholders(); return; }
     if (routeId === 'overlay:set-features') {

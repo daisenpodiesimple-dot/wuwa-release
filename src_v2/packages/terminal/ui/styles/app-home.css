@@ -1,0 +1,202 @@
+/* 手机桌面是本机显示偏好。电脑上隐藏选项和应用图标。 */
+#fx-main-panel.fx-desktop .fx-home-setting, .fx-app-home { display: none; }
+#fx-main-panel .fx-home-setting { flex-wrap: wrap; gap: 8px; }
+#fx-main-panel .fx-home-setting .lbl { min-width: 9em; }
+.fx-home-options {
+  display: flex; flex: 1 0 auto; background: var(--s-seg-bg); padding: 3px;
+  border-radius: 13px; gap: 3px; font-size: calc(12px * var(--fx-font-scale, 1));
+}
+.fx-home-options label { position: relative; flex: 1; margin: 0; cursor: pointer; }
+#fx-main-panel .fx-home-options input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.fx-home-options span {
+  display: grid; place-items: center; color: var(--s-sub); min-height: 44px;
+  padding-inline: .65em; border-radius: 10px; white-space: nowrap;
+}
+.fx-home-options input:checked + span { color: white; font-weight: 650; background: #2768be; box-shadow: 0 2px 6px #0d346429; }
+.fx-home-options input:focus-visible + span { outline: 2px solid var(--s-text); outline-offset: 2px; }
+
+#fx-main-panel .fx-app-icon-setting { display: none; }
+#fx-main-panel:not(.fx-desktop)[data-phone-home="apps"] .fx-app-icon-setting {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+#fx-main-panel .fx-app-icon-setting .lbl { flex: 1 0 max-content; }
+#fx-app-icon-options {
+  display: grid; flex: 1 0 100%; min-width: 0; gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(80px, 100%), 1fr));
+}
+#fx-app-icon-options.fx-many-packs { grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr)); }
+#fx-app-icon-options label { container-type: inline-size; position: relative; min-width: 0; margin: 0; cursor: pointer; }
+#fx-app-icon-options input {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer;
+}
+#fx-app-icon-options input + span {
+  display: grid; height: 100%; box-sizing: border-box; align-content: center; justify-items: center; gap: 6px; padding: 9px 4px 6px; pointer-events: none;
+  text-align: center; overflow-wrap: anywhere;
+  border: 1px solid var(--s-line); border-radius: 12px; color: var(--s-text);
+  font-size: calc(12px * var(--fx-font-scale, 1)); line-height: 1.4;
+}
+#fx-app-icon-options input:checked + span {
+  background: var(--s-acc-soft); border-color: var(--s-acc); color: var(--s-acc-text); font-weight: 650;
+}
+#fx-app-icon-options input:focus-visible + span { outline: 2px solid var(--s-text); outline-offset: 2px; }
+#fx-app-icon-options span[aria-hidden] { display: flex; gap: 4px; --icon: min(25cqw, 27px); }
+#fx-app-icon-options .fx-app-icon { box-shadow: 0 2px 4px #03102220; }
+#fx-main-panel .fx-app-icon:is([data-style="image"], [data-style="wuwa"]) { background: none; box-shadow: none; }
+#fx-main-panel .fx-app-icon > img {
+  width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; pointer-events: none; -webkit-touch-callout: none;
+}
+.fx-app-arrange { display: flex; flex: 1 0 100%; align-items: center; justify-content: space-between; gap: 8px; color: var(--s-sub); }
+#fx-main-panel .fx-app-arrange small { color: var(--s-sub); font-size: calc(11px * var(--fx-font-scale, 1)); }
+#fx-app-reset-layout { flex: none; min-height: 44px; }
+#fx-app-reset-layout[hidden] { display: none; }
+
+#fx-main-panel:not(.fx-desktop)[data-phone-home="apps"] .fx-pinwheel,
+#fx-main-panel.fx-phone-home:not(.fx-desktop)[data-phone-home="apps"] .fx-header-main { display: none; }
+#fx-main-panel.fx-phone-home:not(.fx-desktop)[data-phone-home="apps"] { background: #101e39; }
+#fx-main-panel:not(.fx-desktop)[data-phone-home="apps"] .fx-app-home {
+  display: flex; position: relative; isolation: isolate; flex: 1; flex-direction: column;
+  container-type: size; min-height: 300px; overflow: hidden;
+}
+.fx-app-wall {
+  position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: linear-gradient(#101e39, #264875 44%, #997b97 67%, #0e1d35 87%);
+}
+.fx-app-sky { position: absolute; bottom: 0; width: 100%; height: 63%; }
+.fx-app-wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #101e39; }
+.fx-app-wall img[hidden] { display: none; }
+.fx-app-grid, .fx-app-dock {
+  --icon: clamp(48px, min(16cqw, 8.6cqh), 74px);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(90%, 475px);
+  margin: clamp(42px, 7cqh, 78px) auto 0;
+}
+.fx-app-grid {
+  flex: 1; min-height: 0;
+  grid-template-rows: min(25%, calc(var(--icon) + 26px + 4cqh)) repeat(3, minmax(0, 1fr));
+}
+.fx-app-dock {
+  --icon: clamp(44px, min(14.5cqw, 8cqh), 68px);
+  box-sizing: border-box; grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(94%, 500px); margin: auto auto clamp(12px, 3.2cqh, 34px);
+  padding: clamp(10px, 2cqh, 20px) 4px 12px; border-radius: 31px;
+  border: 1px solid #ffffff38; background: linear-gradient(130deg, #b2d3f238, #9cb8e51c), #0c1b3366;
+  box-shadow: inset 0 1px 1px #ffffff1a, 0 10px 30px #03102230;
+}
+#fx-main-panel .fx-app-home button {
+  all: unset; display: flex; flex-direction: column; gap: 7px; align-items: center;
+  color: #fff; font-size: clamp(12px, 3.3cqw, 15px); font-weight: 550; line-height: 1.4;
+  cursor: pointer; touch-action: none; text-shadow: 0 1px 2px #030c25, 0 0 5px #081a35b3; width: 100%;
+  -webkit-tap-highlight-color: transparent; border-radius: 16px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.fx-app-slot { display: flex; position: relative; align-items: flex-start; justify-content: center; min-width: 0; }
+.fx-app-dock .fx-app-slot { min-height: calc(var(--icon) + 24px); }
+.fx-app-moving .fx-app-slot:empty::before,
+.fx-app-moving .fx-app-origin::before,
+.fx-app-moving .fx-app-target::before {
+  content: ""; position: absolute; pointer-events: none; top: 0; width: var(--icon); height: var(--icon);
+  box-sizing: border-box; border: 1.5px dashed #ffffff94; border-radius: 27%; background: #0a16252e;
+}
+.fx-app-moving .fx-app-slot.fx-app-target::before {
+  border: 2px solid #ffe3a2; background: #ffdb8c44; box-shadow: 0 0 14px #ffc55766;
+}
+#fx-main-panel .fx-app-moving .fx-app-target button { opacity: .85; translate: var(--fx-swap); }
+.fx-app-moving .fx-app-origin { z-index: 2; }
+#fx-main-panel .fx-app-moving .fx-app-origin button { cursor: grabbing; filter: drop-shadow(0 6px 6px #03091888); }
+.fx-app-moving .fx-app-origin button .fx-app-icon { scale: 1.12; }
+#fx-main-panel[data-app-icons="tactical"] .fx-app-moving .fx-app-slot::before { border-radius: 50%; }
+.fx-app-icon {
+  position: relative; display: grid; place-items: center; width: var(--icon); height: var(--icon);
+  border-radius: 26%; background: linear-gradient(150deg, var(--top), var(--base) 87%);
+  box-shadow: inset 0 1px 2px #ffffff94, inset 0 -2px 3px #0001, 0 5px 12px #020f292e;
+  transition: scale .14s ease-out; color: #fff;
+}
+.fx-app-home button:focus-visible .fx-app-icon { outline: 3px solid white; outline-offset: 3px; }
+.fx-app-home button:active .fx-app-icon { scale: .9; }
+.fx-app-home svg { pointer-events: none; }
+.fx-app-icon > svg { width: 64%; height: 64%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fx-app-icon[data-style="wuwa"] > svg {
+  width: 100%; height: 100%; color: #202732; fill: #e9eff7; stroke-width: 2.4;
+}
+.fx-app-home[data-style="wuwa"] .fx-app-icon > svg { filter: drop-shadow(0 3px 3px #060e2055); }
+.fx-app-home[data-style="wuwa"] .fx-app-badge { top: -8px; right: -8px; }
+#fx-main-panel .fx-app-home[data-style="wuwa"] #fx-app-oracle-dot { top: -4px; right: -4px; }
+.fx-app-icon[data-glyph="moments"] { --top: #6ae9bc; --base: #00a783; }
+.fx-app-icon[data-glyph="forum"] { --top: #8caaff; --base: #654bd3; }
+.fx-app-icon[data-glyph="radio"] { --top: #ff9a86; --base: #eb3065; }
+.fx-app-icon[data-glyph="bounty"] { --top: #ffd06a; --base: #e37b22; }
+.fx-app-icon[data-glyph="oracle"] { --top: #61dfe8; --base: #147bbd; }
+.fx-app-icon[data-glyph="wallet"] { --top: #6485a9; --base: #192d52; }
+.fx-app-icon[data-glyph="feixun"] { --top: #62c9ff; --base: #1077f1; }
+.fx-app-icon[data-glyph="cg"] { --top: #fc9bba; --base: #9a55d7; }
+.fx-app-icon[data-glyph="me"] { --top: #9b9bff; --base: #5059db; }
+.fx-app-icon[data-glyph="settings"] { --top: #a5b7cc; --base: #515e72; }
+.fx-app-icon[data-style="tactical"] {
+  border-radius: 50%; background: none; color: #ff790e; box-shadow: 0 4px 9px #0a111f45;
+}
+.fx-app-icon[data-style="tactical"] svg {
+  width: 100%; height: 100%; fill: #fff9ed; stroke: none;
+  stroke-linejoin: miter; stroke-linecap: butt;
+}
+.fx-app-badge {
+  display: none; position: absolute; right: -6px; top: -6px; min-width: 21px; height: 21px;
+  border-radius: 18px; padding-inline: 5px; box-sizing: border-box; background: #eb3150;
+  font: 650 12px/21px system-ui,sans-serif; color: white; text-shadow: none; justify-content: center;
+}
+.fx-app-home [data-app-tab="feixun"] .fx-app-badge:not([hidden]) { display: inline-flex; }
+#fx-app-oracle-dot:not([hidden]) {
+  position: absolute; width: 12px; height: 12px; top: -2px; right: -2px; border-radius: 50%; background: #eb3150;
+}
+@container (max-height: 600px) {
+  .fx-app-grid { margin-top: 40px; }
+  .fx-app-dock { padding-block: 9px; margin-bottom: 9px; border-radius: 23px; }
+}
+@container (max-height: 460px) {
+  .fx-app-grid, .fx-app-dock { --icon: 44px; }
+  .fx-app-sky { opacity: .45; }
+  .fx-app-grid { margin-top: 32px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, 1fr); }
+  #fx-main-panel .fx-app-home button { gap: 4px; font-size: 12px; }
+}
+@container (orientation: landscape) and (min-width: 520px) {
+  .fx-app-sky { height: 100%; opacity: .55; }
+  .fx-app-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, 1fr); width: min(92%, 710px); margin-top: max(46px, 14cqh); }
+  .fx-app-dock { width: min(68%, 400px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-app-icon { transition: none; }
+}
+
+/* 壁纸只影响应用桌面，预览中的图标不受亮度和模糊影响。 */
+#fx-app-paper { display: none; }
+#fx-main-panel:not(.fx-desktop):is([data-phone-home="apps"], [data-phone-home="ios"]) #fx-app-paper {
+  display: block; border-block: 1px solid var(--s-line-soft); color: var(--s-text); font-size: calc(13px * var(--fx-font-scale, 1));
+}
+#fx-app-paper summary {
+  display: flex; gap: 8px; align-items: center; min-height: 48px; font-weight: 600; cursor: pointer; list-style: none;
+}
+#fx-app-paper summary::-webkit-details-marker { display: none; }
+#fx-app-paper summary span { margin-left: auto; color: var(--s-sub); font-size: .9em; font-weight: 400; }
+#fx-app-paper summary::after {
+  content: ""; width: 7px; height: 7px; margin-right: 4px; border: solid var(--s-sub); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+#fx-app-paper[open] summary::after { transform: rotate(45deg); }
+#fx-app-paper fieldset { padding: 0 0 10px; border: 0; margin: 0; min-width: 0; }
+.fx-paper-tools { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 16px; }
+.fx-paper-preview {
+  width: 82px; height: 171px; position: relative; isolation: isolate; overflow: hidden; border-radius: 13px; background: #101e39;
+}
+.fx-paper-icons { --icon: 13px; position: absolute; inset: 16px 4px 10px; display: flex; flex-direction: column; justify-content: space-between; }
+.fx-paper-icons > div { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 13px; row-gap: 14px; justify-items: center; }
+.fx-paper-icons > div:last-child { grid-template-columns: repeat(4, 1fr); }
+.fx-paper-icons .fx-app-icon { box-shadow: none; }
+#fx-app-paper label, .fx-paper-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+#fx-app-paper output { color: var(--s-acc-text); font-variant-numeric: tabular-nums; }
+#fx-app-paper input[type=range] {
+  margin: 0; height: 40px; border: 0; box-shadow: none; pointer-events: auto; touch-action: pan-y;
+  background: linear-gradient(to right, var(--s-acc) var(--fill), var(--s-track) var(--fill)) center / 100% 4px no-repeat;
+}
+#fx-app-paper input[type=range]::-webkit-slider-thumb { width: 18px; height: 18px; }
+#fx-app-paper button, #fx-app-paper input[type=url] { min-height: 44px; min-width: 0; }
+#fx-paper-upload { width: 100%; }
+.fx-paper-row { margin-top: 10px; }
+.fx-paper-row button { flex: none; }
+.fx-paper-row small { font-size: .88em; color: var(--s-sub); overflow-wrap: anywhere; }
+#fx-app-paper :focus-visible { outline: 2px solid var(--s-acc); outline-offset: 2px; }

@@ -75,27 +75,33 @@ function buildContactRowInfo(c, { unreadCounts, typingKey, typingSpeaker, nowPar
   if (isTyping) previewText = typingLabel;
   else if (logs.length > 0 && latestMsg) { previewClass += ' is-msg'; previewText = latestMsg; }
   else { previewClass += ' is-sign'; previewText = rawSig; }
-  const structSig = `${c.isUnlocked ? 1 : 0}|${c.isPinned ? 1 : 0}|${c.isBottom ? 1 : 0}|${c.isForced ? 1 : 0}|${c.isCustom ? 1 : 0}`;
+  const selected = uiState.activeSubView === 'chat' && uiState.currentChatChar === c.key;
+  const structSig = `${c.isUnlocked ? 1 : 0}|${c.isPinned ? 1 : 0}|${c.isBottom ? 1 : 0}|${c.isForced ? 1 : 0}|${c.isCustom ? 1 : 0}|${+selected}`;
   const sig = `${structSig}|${badgeCount}|${isTyping ? 1 : 0}|${typingLabel}|${latestTimeText}|${previewClass}|${previewText}|${avatarUrl}|${rawDisplayName}`;
-  return { ...c, latestTime, latestTimeText, latestMsg, hasLogs: logs.length > 0, rawDisplayName, avatarUrl, badgeCount, isTyping, typingLabel, previewClass, previewText, structSig, sig };
+  return { ...c, selected, latestTime, latestTimeText, latestMsg, hasLogs: logs.length > 0, rawDisplayName, avatarUrl, badgeCount, isTyping, typingLabel, previewClass, previewText, structSig, sig };
+}
+
+function contactRowClass(c) {
+  return ['fx-contact-item', !c.isUnlocked && 'fx-locked', c.isPinned && c.isUnlocked && 'is-pinned', c.selected && 'is-current'].filter(Boolean).join(' ');
 }
 
 function buildContactRowHtml(c) {
-  const rowCls = ['fx-contact-item', !c.isUnlocked ? 'fx-locked' : '', c.isPinned && c.isUnlocked ? 'is-pinned' : ''].filter(Boolean).join(' ');
+  const rowCls = contactRowClass(c);
   const badgeHtml = c.badgeCount > 0 ? `<span class="fx-unread-badge">${c.badgeCount > 99 ? '99+' : c.badgeCount}</span>` : '';
   const timeHtml = c.latestTimeText ? `<span class="fx-ci-time">${escHtml(c.latestTimeText)}</span>` : '';
   const prevHtml = c.isTyping ? `<span class="fx-ci-typing">${escHtml(c.typingLabel)}</span>` : escHtml(c.previewText);
   const stateIco = c.isUnlocked ? (c.isPinned ? PIN_ICO_SVG : c.isBottom ? BOTTOM_ICO_SVG : '') : '';
   const moreBtn = c.isUnlocked || c.isCustom ? `<button type="button" class="fx-ci-more-btn" data-char="${escHtml(c.key)}" title="${c.isGroup ? '群聊管理' : '角色资料'}" aria-label="${c.isGroup ? '群聊管理' : '角色资料'}">${MORE_BTN_SVG}</button>` : '';
-  return `<div class="${rowCls}" data-char="${escHtml(c.key)}"><div class="fx-ci-avatar-wrap${c.isTyping ? ' is-typing' : ''}"><img src="${escHtml(c.avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" data-avatar-fallback="${escHtml(c.rawDisplayName.slice(0, 1))}" data-avatar-fallback-class="fx-avatar-list fx-avatar-fallback" loading="lazy" decoding="async" alt="">${badgeHtml}${!c.isUnlocked ? LOCK_BADGE_SVG : ''}</div><div class="fx-ci-body"><div class="fx-ci-top"><div class="fx-ci-title-group"><span class="fx-contact-name">${escHtml(c.rawDisplayName)}</span>${c.isGroup ? GROUP_BADGE_SVG : ''}${c.isForced ? FORCED_FLAG_SVG : ''}</div>${timeHtml}</div><div class="fx-ci-bottom"><div class="${c.previewClass}">${prevHtml}</div><div class="fx-ci-meta-right">${stateIco}${moreBtn}</div></div></div></div>`;
+  return `<div class="${rowCls}" data-char="${escHtml(c.key)}"><div title="${escHtml(c.rawDisplayName)}" class="fx-ci-avatar-wrap${c.isTyping ? ' is-typing' : ''}"><img src="${escHtml(c.avatarUrl)}" class="fx-avatar-list" data-char="${escHtml(c.key)}" data-avatar-fallback="${escHtml(c.rawDisplayName.slice(0, 1))}" data-avatar-fallback-class="fx-avatar-list fx-avatar-fallback" loading="lazy" decoding="async" alt="">${badgeHtml}${!c.isUnlocked ? LOCK_BADGE_SVG : ''}</div><div class="fx-ci-body"><div class="fx-ci-top"><div class="fx-ci-title-group"><span class="fx-contact-name">${escHtml(c.rawDisplayName)}</span>${c.isGroup ? GROUP_BADGE_SVG : ''}${c.isForced ? FORCED_FLAG_SVG : ''}</div>${timeHtml}</div><div class="fx-ci-bottom"><div class="${c.previewClass}">${prevHtml}</div><div class="fx-ci-meta-right">${stateIco}${moreBtn}</div></div></div></div>`;
 }
 
 function patchContactRowDom(rowEl, doc, info) {
   if (!rowEl || !doc) return;
-  rowEl.className = ['fx-contact-item', !info.isUnlocked ? 'fx-locked' : '', info.isPinned && info.isUnlocked ? 'is-pinned' : ''].filter(Boolean).join(' ');
+  rowEl.className = contactRowClass(info);
   const avWrap = rowEl.querySelector('.fx-ci-avatar-wrap');
   if (avWrap) {
     avWrap.classList.toggle('is-typing', info.isTyping);
+    avWrap.title = info.rawDisplayName;
     const img = avWrap.querySelector('.fx-avatar-list'), fb = info.rawDisplayName.slice(0, 1);
     if (img) {
       if (img.getAttribute('src') !== info.avatarUrl) img.setAttribute('src', info.avatarUrl);
@@ -356,6 +362,10 @@ export function bindContactAndAddCharEvents(disposables = null) {
       }
 
       uiState.chatReturnTarget = null;
+      if (uiState.currentChatChar === charKey && p$('#fx-main-panel').hasClass('fx-split') && uiState.activeSubView === 'chat') {
+        p$('#fx-input')[0]?.focus();
+        return;
+      }
       uiHooks.openChat(charKey);
     });
   }

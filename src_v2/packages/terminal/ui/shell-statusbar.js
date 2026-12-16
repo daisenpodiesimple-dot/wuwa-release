@@ -5,12 +5,13 @@
 
 import { refreshChatMutationControls } from './chat-mutation-ui.js';
 import { escHtml } from '../../../shared/utils/dom.js';
-import { getHostWin, getJQ, notify } from '../core/host-env.js';
+import { getHostWin, getJQ, notify, apiGetLastMessageId } from '../core/host-env.js';
+import { getCurrentTargetKey } from '../../../shared/bridge/host.js';
 import { sharedQueue, uiState, uiHooks } from '../core/state.js';
 import { getCurrentGameTime, fxValidateTime } from '../core/time-quote.js';
 import { stopAllFeixunQueueTasks, stopSummaryQueueTasks } from '../core/task-queue.js';
 import { checkAndFireDueCheckpoints } from '../core/mainline-coordinator.js';
-import { mutateMvu } from '../core/services/mvu-bridge.js';
+import { mutateMvu, readMvuSnapshot } from '../core/services/mvu-bridge.js';
 import { createDynamicModal } from './kit/overlay.js';
 import { closeModal } from './kit/dialog.js';
 import { syncPanelHeaderHeight } from './kit/media.js';
@@ -50,6 +51,7 @@ export function updateGlobalBannerUI() {
   } else if ($panel.hasClass('fx-has-global-status') || $bar[0]?.style?.display !== 'none' || $bar[0]?.firstChild) {
     $bar.empty().hide();
     $panel.removeClass('fx-has-global-status');
+    if ($panel.hasClass('fx-split') && uiState.currentChatChar) uiHooks.buildContactList?.();
   }
   syncPanelHeaderHeight();
 }
@@ -137,22 +139,47 @@ export function fxInitBatteryStatus(disposables = null) {
 }
 
 /** 弹窗修改 MVU 全局当前时间（走统一 mvu-bridge 域锁通道并校验写入结果） */
-export async function fxEditGlobalCurrentTime() {
+export async function fxEditGlobalCurrentTime(editWorld = false) {
   const p$ = getJQ();
   if (!p$) return;
   const oldTime = getCurrentGameTime();
+  const world = editWorld ? readMvuSnapshot().statData?.世界 : null;
+  const floor = () => getCurrentTargetKey({ includeChatId: true }) + '#' + apiGetLastMessageId();
+  const openedAt = editWorld ? floor() : null;
+  const fields = editWorld ? ['所在地点', '天气'] : [];
+  const originals = fields.map(k => String(world?.[k] ?? ''));
   const $m = createDynamicModal({
     id: 'fx-edit-global-time-modal',
-    title: '修改当前游戏时间',
+    title: editWorld ? '时间、地点与天气' : '修改当前游戏时间',
     bodyHtml:
       `<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">当前时间变量</span><span class="ln"></span></div><div class="fx-set-card fx-set-card-pad"><div class="fx-set-field"><span class="f-lbl">直接更新 MVU 变量的「当前时间」</span><input type="text" id="fx-gt-input" class="fx-set-input" value="${escHtml(oldTime || '')}"></div></div></div>` +
       '<div class="fx-set-sec"><div class="fx-set-sec-head"><span class="dot"></span><span class="t">格式说明</span><span class="ln"></span></div><div class="fx-set-cap">标准格式：新历N年 M月D日 周X HH:MM<br>示例：新历624年 4月6日 周日 18:50</div></div>',
     footerHtml: '<button type="button" class="fx-set-done fx-gt-confirm">确认</button>',
   });
   if (!$m) return;
+  if (editWorld) {
+    $m.find('.t').first().text('当前时间');
+    $m.find('.f-lbl').first().text('修改后会保存到当前楼层');
+    fields.forEach((key, i) => {
+      const label = p$('<label class="fx-set-field"></label>').text(key);
+      p$('<input class="fx-set-input" type="text">').val(originals[i]).appendTo(label);
+      $m.find('.fx-set-card').first().append(label);
+    });
+  }
   $m.find('.fx-gt-confirm').on('click', async () => {
     const newTime = String(p$('#fx-gt-input').val() || '').trim();
     if (!newTime) { notify('warning', '时间不能为空'); return; }
+    const changed = {};
+    fields.forEach((key, i) => {
+      const value = String($m.find('label input').eq(i).val() ?? '').trim();
+      if (value !== originals[i]) changed[key] = value;
+    });
+    if (!editWorld || newTime !== oldTime) changed['当前时间'] = newTime;
+    if (editWorld && openedAt !== floor()) {
+      notify('warning', '已切换聊天或楼层，请重新打开编辑。');
+      return;
+    }
+    if (editWorld && !Object.keys(changed).length) { closeModal($m, { remove: true }); return; }
     let res;
     try {
       res = await mutateMvu(
@@ -160,22 +187,28 @@ export async function fxEditGlobalCurrentTime() {
           if (!statData['世界'] || typeof statData['世界'] !== 'object') {
             statData['世界'] = {};
           }
-          if (statData['世界']['当前时间'] === newTime) return false;
-          statData['世界']['当前时间'] = newTime;
+          if (!Object.keys(changed).some(key => statData['世界'][key] !== changed[key])) return false;
+          Object.assign(statData['世界'], changed);
           return true;
         },
         { source: 'statusbar-time-edit' }
       );
     } catch (err) {
-      notify('error', '更新当前时间失败：' + (err?.message || err));
+      notify('error', (editWorld ? '保存失败，' : '更新当前时间失败，') + (err?.message || err));
       return;
     }
     if (!res?.ok) {
-      notify('warning', '当前存档尚未初始化 MVU 变量，无法写入时间');
+      notify('warning', '当前存档尚未初始化，无法保存修改');
       return;
     }
     closeModal($m, { remove: true });
     updateCurrentTimeBarUI();
+    if (editWorld) {
+      uiHooks.renderMobileHome?.();
+      notify('info', res.skipped ? '内容没有变化' : '已更新当前楼层');
+      if (newTime !== oldTime && !res.skipped) checkAndFireDueCheckpoints(Infinity).catch(() => {});
+      return;
+    }
     if (res.skipped) {
       notify('info', '当前时间未变化');
       return;

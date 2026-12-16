@@ -120,6 +120,7 @@ export function mountRadioIntegration({
         autoBgm.markUserManualAction({ reason: 'pause' });
       }
       wasPlaying = Boolean(playing);
+      uiHooks.updateHomeRecord?.();
     })
   );
 
@@ -128,6 +129,7 @@ export function mountRadioIntegration({
       if (!booted || disposed || !track) return;
       const prevTrackId = lastTrackId;
       lastTrackId = track.id || '';
+      uiHooks.updateHomeRecord?.();
       if ((meta?.origin || 'user') === 'user') autoBgm.markUserManualAction({ reason: 'track' });
       const isSameSingleLoop = Boolean(meta?.fromEnded && prevTrackId && prevTrackId === track.id);
       if (meta?.autoPlay && !meta?.reloaded && !isSameSingleLoop && !uiHooks.isPanelVisible?.()) {
@@ -144,6 +146,19 @@ export function mountRadioIntegration({
   );
 
   registerTerminalUiHooks({
+    homePlayer: () => {
+      if (disposed) return null;
+      const track = audioEngine.getCurrentTrack();
+      return {
+        track, cover: track?.cover ? radioUtils.resolveAssetUrl(track.cover) : '',
+        playing: audioEngine.isPlaying, elapsed: audioEngine.audio?.currentTime, duration: audioEngine.audio?.duration,
+        prev: () => audioEngine.prev(), toggle: () => audioEngine.togglePlay(), next: () => audioEngine.next(),
+      };
+    },
+    getPlayingCover: () => {
+      const track = !disposed && audioEngine.isPlaying && audioEngine.getCurrentTrack();
+      return track?.cover ? radioUtils.resolveAssetUrl(track.cover) : '';
+    },
     openRadioSettingsView: (opts) => { ensureUiMounted(); return ui.openRadioSettingsView?.(opts); },
     closeRadioSettingsOverlay: (opts) => ui.closeRadioSettingsOverlay?.(opts),
     openRadioView: (source) => { ensureUiMounted(); return radioHost?.open(source); },

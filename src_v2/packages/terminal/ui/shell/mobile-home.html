@@ -1,0 +1,194 @@
+<div class="fx-view" id="fx-view-home">
+    <section class="fx-ios" aria-label="iOS 桌面">
+      <div class="fx-ios-wall" aria-hidden="true"><div class="fx-app-wall"></div></div>
+      <div class="fx-ios-content">
+        <div class="fx-ios-main">
+          <div class="fx-ios-widgets">
+            <div class="ios-widget" data-widget="world">
+              <button type="button" class="ios-glass ios-clock" data-ios="world">
+                <span class="ios-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8q0 5 8 13 8-8 8-13a8 8 0 0 0-8-8m0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6" fill-rule="evenodd"/></svg>
+                  <b data-field="place"></b><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 15 12-12q1-1 3 1t1 3L8 19l-5 1zM12 20h9"/></svg>
+                </span>
+                <strong data-field="time"></strong><span data-field="date"></span><span data-field="weather"></span>
+              </button>
+            </div>
+            <div class="ios-widget" data-widget="player">
+              <div class="ios-glass ios-player">
+                <button type="button" class="ios-song" data-home-app="radio" aria-label="打开先约电台">
+                  <span class="ios-album"><img alt="" hidden referrerpolicy="no-referrer"></span><span class="ios-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <b data-field="track"></b><span data-field="artist"></span>
+                  <span class="ios-progress"><i></i></span>
+                </button>
+                <div class="ios-transport">
+                  <button type="button" data-ios="prev" aria-label="上一首"><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zm12 0L7 10l9 6z"/></svg></button>
+                  <button type="button" data-ios="toggle" aria-label="播放"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7z"/></svg></button>
+                  <button type="button" data-ios="next" aria-label="下一首"><svg viewBox="0 0 20 20"><path d="M14 4h2v12h-2zM4 4l9 6-9 6z"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ios-grid" data-zone="grid"></div>
+        </div>
+        <section class="ios-library" aria-label="应用库" hidden>
+          <h2>应用库</h2>
+          <div class="ios-glass"><h3>未在主屏显示</h3><div class="ios-grid" data-zone="more"></div></div>
+          <div class="ios-glass"><h3>已在主屏</h3><div class="ios-grid" data-zone="shown"></div></div>
+        </section>
+      </div>
+      <div class="ios-pages ios-glass">
+        <button type="button" data-ios="main">主屏</button>
+        <button type="button" data-ios="library">应用库</button>
+        <button type="button" data-ios="done" hidden>完成</button>
+      </div>
+      <div class="ios-dock ios-glass" data-zone="dock"></div>
+      <div class="ios-shade" hidden>
+        <section class="ios-glass ios-quick" aria-label="快捷控制">
+          <div><b>快捷控制</b><button type="button" data-ios="close" aria-label="关闭快捷控制">×</button></div>
+          <button type="button" data-ios="theme">深色模式</button><button type="button" data-ios="dim">深色壁纸压暗</button>
+          <button type="button" data-ios="labels">底栏名称</button><button type="button" data-ios="auto">世界书自动控灯</button>
+          <button type="button" data-ios="edit">编辑桌面</button><button type="button" data-ios="update">检查更新</button>
+          <button type="button" data-ios="reset">恢复默认排列</button><button type="button" data-ios="settings">通用设置</button>
+        </section>
+      </div>
+    </section>
+    <nav class="fx-app-home" aria-label="应用桌面">
+      <div class="fx-app-wall" aria-hidden="true">
+      <svg class="fx-app-sky" id="fx-app-landscape" viewBox="0 0 400 460" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <radialGradient id="fx-sunset"><stop stop-color="#ffdfa8"/><stop offset=".46" stop-color="#ffa37b" stop-opacity=".64"/><stop offset="1" stop-color="#ee999f" stop-opacity="0"/></radialGradient>
+          <linearGradient id="fx-moon" x2=".2" y2="1"><stop stop-color="#26476f"/><stop offset=".72" stop-color="#ac8193"/><stop offset="1" stop-color="#ffd299"/></linearGradient>
+          <linearGradient id="fx-sea" x2="0" y2="1"><stop stop-color="#eaa392"/><stop offset=".28" stop-color="#4a5f86"/><stop offset="1" stop-color="#0c1932"/></linearGradient>
+          <pattern id="fx-stars" width="117" height="97" patternUnits="userSpaceOnUse" fill="#fff4d9">
+            <circle cx="17" cy="12" r="1"/><circle cx="86" cy="44" r=".7"/><circle cx="39" cy="91" r=".6"/><circle cx="63" cy="20" r=".5"/>
+          </pattern>
+        </defs>
+        <path fill="url(#fx-stars)" d="M0 0h400v248H0z"/>
+        <ellipse cx="236" cy="249" rx="285" ry="204" fill="url(#fx-sunset)"/>
+        <circle cx="239" cy="159" r="75" fill="url(#fx-moon)" stroke="#ffedcc" stroke-width=".8"/>
+        <g fill="none" stroke="#ffe5bd" transform="rotate(-21 239 159)">
+          <path d="M165 145C5 151 59 178 239 178S473 151 313 145" stroke-width="1.5"/>
+          <path d="M166 142C-17 150 31 182 239 182S495 150 312 142" stroke-width=".6"/>
+          <circle cx="239" cy="159" r="86" opacity=".5" stroke-dasharray="1 6"/>
+        </g>
+        <path fill="#fff8d8" d="m131 92 2 10 9 2-9 2-2 10-2-10-9-2 9-2zM304 104l2 12 11 2-11 2-2 12-2-12-11-2 11-2z"/>
+        <path d="M0 224l47-31 17 2 32-19 42 38 16-7 20 15 16 2 31 24 45-13 29-30 18 3 42-27 45-13v105H0z" fill="#786e8a"/>
+        <path d="m60 207 36-31 42 38-25-14-6-9-9-2-3 6-5-5zM268 235l27-30 18 3 42-27-22 21-21 12-12-3z" fill="#ffcba9"/>
+        <path d="M0 150l37 24 17 4 16 23 23 5 33 19 19 3 38 23 42 13 74-15 49-47 30-4 22-22v101H0z" fill="#38496d"/>
+        <path d="M0 263h400v197H0z" fill="url(#fx-sea)"/>
+        <path d="m192 264 99 1-65 3 41 2-22 2 14 2-34 2 24 3-47-2 30-4-33-3 37-3zM205 285l59-1-22 2zm17 8 30 2h-45z" fill="#ffdcaf"/>
+        <path d="M0 187l39 34 33 6 40 23 72 18-112 3 31 9-47 4-56-6zm400 21-29 6-24 24-19 4-14 15-47 9 133 7z" fill="#1d3152"/>
+        <path d="m0 250 23 2 45 45 50 12 12 9 42 14-58 1 50 8 132-13 51-36 53-12v180H0z" fill="#0e1d35"/>
+      </svg>
+      </div>
+      <div class="fx-app-grid">
+        <button type="button" data-home-app="moments">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-moments-badge"></span></span>好友动态
+        </button>
+        <button type="button" data-home-app="forum">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-forum-badge"></span></span>索拉论坛
+        </button>
+        <button type="button" data-home-app="radio">
+          <span class="fx-app-icon"></span>先约电台
+        </button>
+        <button type="button" data-home-app="bounty">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-bounty-badge"></span></span>地区委托
+        </button>
+        <button type="button" data-home-app="oracle">
+          <span class="fx-app-icon"><span id="fx-app-oracle-dot" role="img" aria-label="有新消息" hidden></span></span>故事神鱼
+        </button>
+        <button type="button" data-home-app="wallet">
+          <span class="fx-app-icon"></span>贝币钱包
+        </button>
+      </div>
+      <div class="fx-app-dock">
+        <button type="button" data-app-tab="feixun">
+          <span class="fx-app-icon"><span class="fx-app-badge" hidden></span></span>飞讯
+        </button>
+        <button type="button" data-app-tab="cg">
+          <span class="fx-app-icon"></span>CG图鉴
+        </button>
+        <button type="button" data-app-tab="me">
+          <span class="fx-app-icon"></span>我
+        </button>
+        <button type="button" data-app-tab="settings">
+          <span class="fx-app-icon"></span>设置
+        </button>
+      </div>
+    </nav>
+    <nav class="fx-pinwheel" aria-label="终端首页">
+      <button type="button" class="fx-tile fx-gear" data-home-tab="settings">
+        <svg class="fx-dial" viewBox="0 0 120 240" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M60 0v43m0 134v63M10 60l10 10m80 80 10 10M10 160l10-10m80-80 10-10" opacity=".45"/>
+          <g transform="translate(60 110)">
+            <circle r="54" stroke-dasharray="1 4.65"/><circle r="48" opacity=".46"/>
+            <path d="M-36-36a51 51 0 0 1 72 0m0 72a51 51 0 0 1-72 0" stroke-width="2"/>
+            <path d="M0-48 41 24h-82zM0 48 41-24h-82z" opacity=".5"/>
+            <circle r="31" stroke-dasharray="3 5.115" stroke-width="7"/>
+            <circle r="25" stroke-width="2"/><circle r="16"/><circle r="6" fill="currentColor"/>
+            <path d="M0-66 4-60 0-54-4-60zM0 66l4-6-4-6-4 6z" fill="currentColor"/>
+          </g>
+        </svg>
+        <b>设置</b>
+      </button>
+      <button type="button" class="fx-tile fx-scan" data-home-tab="discover">
+        <svg class="fx-art" viewBox="0 0 280 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <radialGradient id="fx-halo"><stop stop-color="#fbf7d3"/><stop offset=".25" stop-color="#f8ba80" stop-opacity=".95"/><stop offset="1" stop-color="#b16e64" stop-opacity="0"/></radialGradient>
+            <linearGradient id="fx-planet" x1=".85" y1="0" x2=".26" y2=".84"><stop stop-color="#ffe6ac"/><stop offset=".07" stop-color="#9e7364"/><stop offset=".27" stop-color="#433844"/><stop offset="1" stop-color="#122332"/></linearGradient>
+          </defs>
+          <circle cx="207" cy="65" r="112" fill="url(#fx-halo)"/>
+          <g fill="none" stroke="#f6dcae" stroke-width=".85">
+            <circle cx="171" cy="112" r="98" opacity=".28"/><circle cx="171" cy="112" r="88" stroke-dasharray="1 6" opacity=".8"/>
+            <circle cx="171" cy="112" r="73" fill="url(#fx-planet)" stroke="none"/>
+            <path d="M109 75a73 73 0 0 1 129 8" stroke-width="1.8"/>
+            <path d="M98 113C-78 257 293 104 289 59Q289 40 222 60M98 119C-60 251 271 120 292 69"/>
+            <circle cx="70" cy="147" r="3" fill="#fff4ce"/>
+            <path d="m206 37 2 8 12 2-12 2-2 9-2-9-12-2 12-2z" fill="#fff8dd"/>
+          </g>
+        </svg>
+        <img alt="">
+        <b>发现<span id="fx-discover-badge" role="img" aria-label="有新内容"></span></b>
+        <svg class="fx-signal" width="26" height="19" aria-hidden="true">
+          <path d="M1 8v4m4-9v13m4-9v5m4-12v19m4-15v11m4-7v4m4-8v11" stroke="#f4d49a" stroke-width="2"/>
+        </svg>
+      </button>
+      <button type="button" class="fx-tile fx-core" data-home-tab="feixun">
+        <img alt="">
+        <span class="fx-sender-fallback" aria-hidden="true"></span>
+        <span class="fx-home-count" hidden></span>
+        <b>飞讯</b>
+      </button>
+      <button type="button" class="fx-tile fx-atlas" data-home-tab="cg">
+        <svg class="fx-art" viewBox="0 0 280 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <circle cx="110" cy="96" r="29" fill="#feebc4"/>
+          <g stroke="#fef5d8" fill="none" opacity=".6">
+            <circle cx="110" cy="96" r="36"/><circle cx="110" cy="96" r="65" stroke-dasharray="1 5"/>
+            <path d="M110 0v55M110 136v40M65 96H0M155 96h125"/>
+          </g>
+          <path fill="#739a9e" d="m0 70 47 39 17-7 55 33 42-26 25 1 64-55 30 30v155H0z"/>
+          <path fill="#446a79" d="m0 89 36 28 18 1 34 24 26-6 29 16 33-37 15-1 43-42 46 35v133H0z"/>
+          <path fill="#e5e9d6" d="m154 140 22-25 15-1 43-42 23 18-24-11-21 34-15 5-8 9-10-4z"/>
+          <path fill="#264455" d="m0 82 30 44 39 9 71 39 58-25 48-34 34-10v135H0z"/>
+          <path fill="#132f43" d="m0 133 52 18 26 20 36 6 44 19 42-27 16 1 64-35v105H0z"/>
+        </svg>
+        <img alt="">
+        <b>CG图鉴</b>
+      </button>
+      <button type="button" class="fx-tile fx-self" data-home-tab="me">
+        <img class="fx-card-cover" alt="">
+        <span class="fx-orbit">
+          <svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <circle cx="40" cy="31" r="12"/><path d="M14 65q26-35 52 0M18 27V15h12m20 0h12v12"/>
+          </svg>
+          <img alt="">
+        </span>
+        <b>我</b>
+      </button>
+      <svg class="fx-seams" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <path stroke="#85939c" stroke-width="7" d="M40 0 24 16M88 31 100 34M69 76 59 100"/>
+        <polygon stroke="#f4d49a" stroke-width="8" points="24,16 88,31 69,76 -36,76"/>
+        <path stroke="#0b131e" stroke-width="5" d="M40 0 0 40M24 16 88 31 100 34M59 100 69 76 0 76M88 31 69 76"/>
+        <rect width="100" height="100" stroke="#899aa6" stroke-width="1.5"/>
+      </svg>
+    </nav>
+  </div>

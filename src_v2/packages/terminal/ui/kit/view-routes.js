@@ -33,6 +33,14 @@ const hasDiscoverChatReturn = (st) => ['moments', 'forum', 'bounty'].includes(st
 
 const BASE_ROUTE_DEFS = [
   {
+    id: 'mobile:home', domId: 'fx-view-home', kind: 'tab', rootTab: 'home',
+    title: '终端', depth: 0, showTabs: false, hdrBtns: [],
+  },
+  {
+    id: 'mobile:settings', domId: 'fx-view-me', kind: 'tab', rootTab: 'settings',
+    title: '设置', depth: 0, showTabs: false, hdrBtns: ['#fx-back-btn'],
+  },
+  {
     id: 'feixun:list', aliases: ['list'], domId: 'fx-view-list', kind: 'tab', rootTab: 'feixun', subView: 'list',
     title: '飞讯', depth: 0, showTabs: true,
     hdrBtns: ['#fx-header-search-btn', '#fx-header-plus-btn'],

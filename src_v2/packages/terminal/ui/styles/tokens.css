@@ -44,7 +44,6 @@
   --fx-z-unauth: 180;
 
   /* 8. 宿主文档级悬浮层级 (9998-10200) */
-  --fx-z-host-backdrop: 9998;
   --fx-z-host-ball: 9999;
   --fx-z-host-panel: 10000;
   --fx-z-host-ball-elevated: 10020;
@@ -53,8 +52,7 @@
 
 :root,
 #fx-main-panel,
-#cg-viewer,
-#fx-panel-reset-pill {
+#cg-viewer {
   /* 动效曲线与时长令牌（含向后兼容别名） */
   --fx-ease-std: cubic-bezier(0.22, 1, 0.36, 1);
   --fx-ease-spring: cubic-bezier(0.22, 1.12, 0.32, 1);
@@ -158,12 +156,11 @@
 #fx-main-panel,
 .fx-modal,
 #dynamicIsland,
-#fx-floating-ball,
-#fx-panel-reset-pill {
+#fx-floating-ball {
   text-autospace: normal;
 }
 
-:is(#fx-main-panel, .fx-modal, #dynamicIsland, #fx-floating-ball, #fx-panel-reset-pill)
+:is(#fx-main-panel, .fx-modal, #dynamicIsland, #fx-floating-ball)
 :is(button, input, textarea, select) {
   text-autospace: inherit;
 }

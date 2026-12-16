@@ -15,8 +15,10 @@ import { updateBatchBarUI, fxEnterBatchMode, fxExitBatchMode, fxEditMessage } fr
 import { switchSubView, updateFloatingBallBadge, updateCurrentTimeBarUI } from './shell-layout.js';
 import { fxRenderEmojiPanel, fxRestoreEmojiPanelToChat, fxOpenAnchoredEmojiPanel } from './emoji-panel-ui.js';
 import { refreshGroupHeaderUI } from './group-modals-ui.js';
+import { patchContactRow } from './contact-list-ui.js';
 import { updateChatRelBarUI } from './chat-rel-bar-ui.js';
 import { showToast } from './kit/toast.js';
+import { ownsTerminalKey } from './kit/overlay-stack.js';
 import { bindImageRetryHandler } from './kit/avatar-media.js';
 import { setHeaderSubtitle } from './shell/shell-header.js';
 import {
@@ -161,6 +163,7 @@ export function patchChatMessage(charKey, msgId) {
     ...ctx, msg: logs[idx], index: idx, totalCount: logs.length, isTimeValid: Boolean(fxParseGameTime(logs[idx].gameTime)), animClass: '',
   });
   const nextRow = render.replaceRowElWithHtml(areaEl, doc, oldRow, rowHtml);
+  if (idx === logs.length - 1 && areaEl.closest?.('.fx-split')) patchContactRow(charKey);
   renderedChat.sigs.set(msgId, msgSig(ctx, logs, idx));
   if (nextRow) hydrateNodesPhotos(p$, [nextRow]);
   return true;
@@ -181,6 +184,7 @@ export function appendChatMessage(charKey, msgOrList = null, { animate = true, a
     renderChatMessages(charKey, animate, animateCount, autoScroll); return true;
   }
   $area.find('.fx-chat-empty-tip').remove();
+  if (areaEl.closest?.('.fx-split')) patchContactRow(charKey);
   const ctx = buildRenderCtx(charKey, logs);
   patchChangedRows(charKey, logs, ctx, renderedChat.startIdx, prevEnd);
   const animFrom = animate ? Math.max(prevEnd, logs.length - Math.max(1, parseInt(String(animateCount), 10) || 1)) : -1;
@@ -257,6 +261,7 @@ export function renderChatMessages(charKey, animateLast = false, animateCount = 
     return;
   }
 
+  if (areaEl?.closest?.('.fx-split') && renderedChat.charKey === charKey) patchContactRow(charKey);
   resetRenderedChat();
   $area.empty().toggleClass('fx-batch-mode', bm);
   scrollPagState.charKey = charKey; scrollPagState.startIdx = startIdx; scrollPagState.loading = false;
@@ -310,7 +315,7 @@ export function bindChatViewEvents(disposables) {
       if (areaEl.offsetWidth > areaEl.clientWidth && (ev.clientX < left || ev.clientX >= right)) stopFollowingBottom();
     }, { passive: true });
     disposables.listen(doc, 'keydown', (ev) => {
-      if (ev.defaultPrevented || !doc.getElementById('fx-view-chat')?.classList.contains('active')) return;
+      if (ev.defaultPrevented || !doc.getElementById('fx-view-chat')?.classList.contains('active') || !ownsTerminalKey(ev)) return;
       if (ev.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       if (ev.key === ' ' && ev.target?.closest?.('button, a, [role="button"]')) return;
       const upward = ['ArrowUp', 'PageUp', 'Home'].includes(ev.key) || (ev.key === ' ' && ev.shiftKey);
