@@ -101,7 +101,7 @@
 - `src_v2/tests/terminal-radio-unification.test.mjs` (268L)
 - `src_v2/tests/terminal-refresh-count-and-spin.test.mjs` (224L)
 - `src_v2/tests/terminal-regression.test.mjs` (648L)
-- `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (304L)
+- `src_v2/tests/terminal-rover-custom-unlock.test.mjs` (327L)
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
 - `src_v2/tests/terminal-share-and-acl.test.mjs` (453L)
 - `src_v2/tests/terminal-share-draft.test.mjs` (312L)

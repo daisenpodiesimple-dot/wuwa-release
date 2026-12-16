@@ -192,6 +192,29 @@ after(() => {
   Object.assign(console, origConsole);
 });
 
+test('置顶的私聊和群聊始终排在普通未读之前，取消置顶后恢复原排序', () => {
+  const { doc, win, jq } = createDom();
+  Object.assign(globalThis, { window: win, document: doc, $: jq });
+  doc.body.innerHTML = panelHtml;
+  const group = 'group_night';
+  Object.assign(env.chatVars, {
+    fx_groups: { [group]: { name: '夜市', members: ['今汐', '长离'] } },
+    fx_forced_unlocks: ['今汐', '长离'],
+    fx_pinned_chars: [group, '今汐'],
+    fx_unread: { 长离: 3 },
+    feixun_logs: { 今汐: [{ timestamp: 2 }], [group]: [{ timestamp: 1 }], 长离: [{ timestamp: 3 }] },
+  });
+  const firstThree = () => {
+    contactListUi.buildContactList();
+    return doc.querySelectorAll('#fx-contact-container .fx-contact-item').slice(0, 3).map(r => r.dataset.char);
+  };
+  assert.deepEqual(firstThree(), ['今汐', group, '长离']);
+  env.chatVars.fx_unread[group] = 1;
+  assert.deepEqual(firstThree(), [group, '今汐', '长离']);
+  env.chatVars.fx_pinned_chars = ['今汐'];
+  assert.deepEqual(firstThree(), ['今汐', '长离', group]);
+});
+
 test('NPC漂泊者与双漂泊者映射：杜绝自动新建自定义角色漂泊者，清理残留并打通好感/在场/主动消息', async () => {
   const singleStat = {
     世界: { NPC漂泊者: { 是否存在: false, 性别: '女' } },
