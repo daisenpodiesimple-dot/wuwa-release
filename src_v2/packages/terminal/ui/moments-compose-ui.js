@@ -6,7 +6,7 @@
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { inferRegionFromPlace } from '../data/char-regions.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { uiHooks, uiState } from '../core/state.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { makeUniqueMomentId, getMomentsConfig, getMomentsStore, addPlayerMomentPost } from '../core/moments-store.js';
@@ -288,6 +288,7 @@ export function bindMomentsComposeAndOverlays({
   onIdClick('fx-mom-sheet-pick', () => { closeSheetById('fx-mom-cover-sheet'); doc.getElementById('fx-mom-cover-input')?.click?.(); });
   onIdClick('fx-mom-sheet-remove', async () => {
     closeSheetById('fx-mom-cover-sheet'); await clearMomentsCover(); hasCustomCover = false;
+    uiHooks.updateHomeRecord?.();
     p$('#fx-mom-cover-img').attr('src', '').hide(); p$('#fx-mom-set-cover-thumb').attr('src', '').hide();
     showToast('已移除背景图片', { type: 'info' });
   });
@@ -298,6 +299,7 @@ export function bindMomentsComposeAndOverlays({
       const file = coverInputEl.files?.[0]; coverInputEl.value = ''; if (!file) return;
       try {
         const url = await saveMomentsCoverFile(file); hasCustomCover = true;
+        uiHooks.updateHomeRecord?.();
         p$('#fx-mom-cover-img').attr('src', url).show(); p$('#fx-mom-set-cover-thumb').attr('src', url).show();
         showToast('背景图片已更新', { type: 'success' });
       } catch (err) { showToast(err?.message || '背景更新失败', { type: 'error' }); }

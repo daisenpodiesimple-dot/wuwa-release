@@ -1,0 +1,179 @@
+/* 只有桌面飞讯加宽浮窗。手机和其余页面继续使用原有单页布局。 */
+.fx-thread-pages { display: contents; }
+.fx-window-title, .fx-thread-empty, .fx-divider, .fx-resize-edge { display: none; }
+#fx-main-panel.fx-split {
+  width: var(--fx-chat-width, clamp(760px, 61vw, 920px));
+  max-height: 820px;
+  border-radius: 12px;
+}
+.fx-split .fx-resize-edge {
+  display: block;
+  position: absolute;
+  inset-block: 12px;
+  width: 6px;
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+  z-index: 36;
+}
+.fx-resize-edge[data-edge="left"] { left: 0; }
+.fx-resize-edge[data-edge="right"] { right: 0; }
+.fx-resize-edge:is(:hover,:active) { background: var(--fx-accent); opacity: .4; }
+.fx-split .fx-thread-pages {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: clamp(218px, var(--fx-left, 34%), min(48%, 100% - 320px)) minmax(0, 1fr);
+  grid-template-rows: 38px auto auto minmax(0, 1fr);
+}
+/* 把拖动热区主要留在聊天一侧，避开联系人栏的滚动条。 */
+.fx-split .fx-divider {
+  display: grid;
+  grid-area: 2 / 1 / -1 / 2;
+  justify-self: end;
+  place-items: center;
+  width: 10px;
+  margin-right: -8px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 35;
+  outline: none;
+}
+.fx-divider::after {
+  content: "";
+  width: 4px;
+  height: 32px;
+  border-radius: 4px;
+  background: var(--fx-time);
+  opacity: .5;
+  transform: translateX(-3px);
+}
+.fx-divider:is(:hover,:active,:focus-visible)::after { background: var(--fx-accent); opacity: 1; }
+.fx-split .fx-compact { grid-template-columns: 82px minmax(0, 1fr); }
+.fx-split .fx-compact .fx-contact-item { justify-content: center; padding-inline: 0; }
+.fx-split .fx-compact :is(.fx-ci-body, .fx-top-search-clear),
+.fx-split .fx-compact .fx-contact-item::after { display: none !important; }
+.fx-split .fx-compact #fx-list-search-bar { padding: 0 6px; }
+.fx-split .fx-compact .fx-top-search-box { margin: 0; }
+.fx-split .fx-compact .fx-top-search-ico { font-size: 15px; color: var(--fx-text-sub); }
+.fx-split .fx-compact #fx-search-input { opacity: 0; cursor: pointer; }
+.fx-split .fx-header { display: contents; }
+.fx-split .fx-statusbar {
+  grid-column: 1 / -1;
+  padding: 0 6px;
+  gap: 4px;
+  background: var(--fx-header-bg);
+  border-bottom: 1px solid var(--fx-border);
+  opacity: 1;
+}
+.fx-split .fx-window-title { display: block; margin-right: auto; font-size: 14px; }
+.fx-split #fx-header-time { color: var(--fx-text-sub); margin-right: 8px; }
+.fx-split .fx-status-icons, .fx-split .fx-header-left,
+.fx-split #fx-header-search-btn, .fx-split:not(.fx-in-chat) .fx-header-main { display: none !important; }
+
+.fx-split #fx-view-list {
+  display: flex;
+  grid-area: 2 / 1 / -1 / 2;
+  overflow: hidden;
+  border-right: 1px solid var(--fx-border);
+  animation: none;
+}
+.fx-split #fx-list-search-bar, .fx-split .fx-header-main {
+  display: flex;
+  align-items: center;
+  min-height: 62px;
+  padding: 0 14px;
+  position: relative;
+  z-index: var(--fx-z-header,32);
+  background: transparent;
+  border-bottom: 1px solid var(--fx-border);
+  box-sizing: border-box;
+  opacity: 1;
+  pointer-events: auto;
+}
+.fx-split .fx-top-search-inner { flex: 1; min-width: 0; }
+.fx-split .fx-top-search-box { margin: 0 8px 0 0; }
+#fx-main-panel.fx-split #fx-search-input { border-radius: 7px; height: 33px; }
+#fx-main-panel.fx-split #fx-header-plus-btn { display: inline-flex !important; background: var(--fx-input-field); }
+.fx-split #fx-contact-container { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#fx-main-panel.fx-split .fx-contact-item.is-current {
+  box-shadow: inset 3px 0 var(--fx-accent);
+  background: var(--fx-accent-soft);
+}
+.fx-split .fx-header-main { grid-area: 2 / 2; padding-left: 22px; }
+.fx-split .fx-header-center { align-items: start; text-align: left; padding: 0; }
+.fx-split #fx-header-sign { font-size: 12px; }
+.fx-split #fx-global-status { grid-area: 3 / 2; }
+.fx-split #fx-view-chat { grid-area: 4 / 2; min-width: 0; animation: none; }
+.fx-split:not(.fx-in-chat) .fx-thread-empty {
+  display: grid;
+  grid-area: 4 / 2;
+  place-content: center;
+  gap: 20px;
+  color: var(--fx-text-sub);
+  text-align: center;
+  font-size: 14px;
+}
+.fx-thread-empty i { font-size: 48px; color: var(--fx-accent); opacity: .55; }
+/* 给右侧拖动区留出边框，让消息滚动条仍能被鼠标单独抓住。 */
+.fx-split #fx-chat-area { padding: 16px 14px 16px 20px; border-right: 6px solid transparent; gap: 16px; }
+
+/* 编辑区：上方工具、中间输入、右下方发送。保留输入框与高亮层相同的尺寸。 */
+#fx-main-panel.fx-split .fx-input-area {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  padding: 4px 16px 12px;
+  gap: 3px 9px;
+}
+.fx-split .fx-input-box { grid-area: 2 / 1 / 3 / -1; background: none; border: 0; }
+#fx-main-panel.fx-split .fx-input-box :is(.fx-input, .fx-input-mirror) {
+  padding: 4px;
+  min-height: clamp(42px, 7dvh, 74px);
+  border-radius: 0;
+}
+.fx-split .fx-inline-emoji-btn { left: 0; top: -37px; color: var(--fx-text-sub); }
+#fx-main-panel.fx-split #fx-plus-toggle, .fx-split .fx-plus-tile-lbl { display: none; }
+.fx-split .fx-plus-grid {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  padding: 0 0 0 39px;
+}
+.fx-split .fx-plus-tile-ico {
+  width: 30px;
+  height: 30px;
+  font-size: 17px;
+  color: var(--fx-text-sub);
+  background: none;
+  border: 0;
+}
+.fx-split .fx-plus-tile-ico svg { width: 20px; }
+.fx-split #fx-newline-btn { grid-area: 3 / 2; }
+#fx-main-panel.fx-split #fx-send-btn {
+  grid-area: 3 / 3;
+  background: #0874d8;
+  color: white;
+  width: 96px;
+  height: 33px;
+  font-size: 13px;
+  border-radius: 7px;
+  gap: 8px;
+}
+.fx-split #fx-send-btn::after { content: '发送'; }
+.fx-split #fx-send-btn:has(.fa-dice)::after { content: '随机回复'; }
+.fx-split #fx-send-btn:hover { filter: brightness(1.12); }
+.fx-split #fx-scroll-bottom-btn { bottom: 178px; }
+
+/* 暗色沿用用户选择，降低两栏间的明度差。 */
+.fx-split[data-theme="dark"] .fx-thread-pages {
+  --fx-list-item-bg: #222326;
+  --fx-list-item-hover: #303135;
+  --fx-input-field: #303135;
+  --fx-input-bg: #232427;
+  --fx-bubble-other: #343538;
+  --fx-bubble-mine: #23496d;
+  --fx-bubble-mine-border: #305375;
+  --fx-time: #9da3ae;
+  --fx-accent-soft: #383c42;
+}
