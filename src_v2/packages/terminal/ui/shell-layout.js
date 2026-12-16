@@ -18,6 +18,7 @@ import { resetOverlayStack } from './kit/overlay-stack.js';
 import { closeAllHdrPopovers, hasBlockingOverlay, closeTopOverlay } from './kit/overlay.js';
 import { OVERLAY_VIEW_MAP, ALL_CTX_HDR_BTNS_SEL, ensureTerminalRoutesRegistered } from './kit/view-routes.js';
 import { bindShellHeader, invokeHeaderBackOverride, setHeaderState } from './shell/shell-header.js';
+import { bindMobileHome, stopHomeMotion, unfoldHome } from './shell/mobile-home.js';
 import { bindPhoneExit, releasePhoneScreen } from './shell/phone-screen.js';
 import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, getNavStack, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
@@ -105,7 +106,11 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
   if (def.discoverSubView) dirtyTabs.delete(def.discoverSubView);
   const $panel = p$('#fx-main-panel');
   const desktop = !isPhoneViewport();
+  const home = def.id === 'mobile:home';
+  if (!home) stopHomeMotion();
   $panel.toggleClass('fx-desktop', desktop);
+  $panel.toggleClass('fx-phone-home', home);
+  $panel.toggleClass('fx-phone-settings', def.id === 'mobile:settings');
   const swipeDir = uiState.pendingTabSwipeDir;
   uiState.pendingTabSwipeDir = '';
   const tabAnim = swipeDir === 'next' ? 'fx-anim-tab-next' : swipeDir === 'prev' ? 'fx-anim-tab-prev' : 'fx-anim-tab-in';
@@ -120,7 +125,7 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
     p$('.fx-view').removeClass(`active ${animClasses}`);
     if (!def.keepBatchMode && uiState.batchMode) fxExitBatchMode();
     $v.addClass('active');
-    if (animCls) { void $v[0]?.offsetWidth; $v.addClass(animCls); }
+    if (animCls && !home) { void $v[0]?.offsetWidth; $v.addClass(animCls); }
   } else {
     p$('.fx-view').not(`#${def.domId}`).removeClass(`active ${animClasses}`);
     if (!def.keepBatchMode && uiState.batchMode) fxExitBatchMode();
@@ -130,10 +135,12 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
     title: typeof def.getTitle === 'function' ? def.getTitle() : def.title, hideTitle: Boolean(def.hideTitle),
     animateTitle: viewChanged, visibleSelectors: def.hdrBtns || [], allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
     actions: typeof def.getActions === 'function' ? def.getActions() : def.actions,
+    showBack: def.showTabs ? true : undefined,
     searchPair: def.searchPair || null, immersiveCls: def.immersiveCls || '',
     panelCls: def.panelCls || '', inNarrowHeader: Boolean(def.inNarrowHeader),
   });
-  if (def.showTabs) p$('#fx-bottom-tabs').css('display', 'flex'); else p$('#fx-bottom-tabs').hide();
+  p$('#fx-bottom-tabs').hide();
+  if (home) uiHooks.renderMobileHome?.();
   if (typeof def.onRender === 'function') def.onRender(p$, current);
 }
 
@@ -163,7 +170,7 @@ export function openOverlayView(viewKey, { beforeSync = null, afterSync = null }
 
 export function handleTerminalEscape() {
   ensureRouterWired();
-  if (getNavStack().length > 1) handleHeaderBack();
+  if (getNavStack().length > 1 || uiState.activeRootTab !== 'home') handleHeaderBack();
   else executeCloseTerminal();
   return true;
 }
@@ -172,7 +179,7 @@ export function handleHeaderBack() {
   if ((hasBlockingOverlay() && closeTopOverlay({ includeTransient: false })) || invokeHeaderBackOverride()) return;
   ensureRouterWired();
   const [prevRoute, hadOverlay] = [getCurrentRoute(), Boolean(uiState.activeOverlayView)];
-  if (!routerGoBack()) { uiState.chatReturnTarget = null; uiState.currentChatChar = null; uiHooks.renderContactList(); return; }
+  if (!routerGoBack()) return switchRootTab('home');
   const cur = getCurrentRoute();
   if (hadOverlay && !uiState.activeOverlayView && uiState.activeRootTab === 'feixun') {
     if (uiState.activeSubView === 'chat' && uiState.currentChatChar) {
@@ -207,7 +214,7 @@ function syncUnauthMask(p$, skip = false) {
 
 export function switchRootTab(nextTab) {
   uiHooks.closeRadioIfOpen?.('immediate');
-  const target = ['feixun', 'cg', 'discover', 'me'].includes(nextTab) ? nextTab : 'feixun';
+  const target = validRootTab(nextTab);
   syncUnauthMask(getJQ(), false);
   clearThinkPolling();
   const hadOverlay = Boolean(uiState.activeOverlayView);
@@ -220,6 +227,7 @@ export function switchRootTab(nextTab) {
   }
   if (uiState.activeRootTab === target && !hadOverlay && (target !== 'discover' || !uiState.activeDiscoverSubView)) return;
   uiState.activeRootTab = target;
+  if (target === 'home' || target === 'settings') resetMobileSelection();
   if (target === 'discover') uiState.activeDiscoverSubView = null;
   if (target === 'cg') uiHooks.ensureRouteMounted?.('cg:main');
   dirtyTabs.delete(target);
@@ -242,6 +250,17 @@ function flushDirtyTabsOnOpen(activeTab, didRenderContactList) {
   dirtyTabs.delete(activeTab);
 }
 
+function validRootTab(tab) {
+  return ['home', 'settings', 'feixun', 'cg', 'discover', 'me'].includes(tab) ? tab : 'feixun';
+}
+
+function resetMobileSelection() {
+  uiState.activeDiscoverSubView = null;
+  uiState.activeSubView = 'list';
+  uiState.currentChatChar = null;
+  uiState.chatReturnTarget = null;
+}
+
 export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnauth = false } = {}) {
   const p$ = getJQ();
   if (!p$) return;
@@ -259,9 +278,11 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
   clearThinkPolling();
   uiState.activeOverlayView = null;
   uiState.overlayReturnView = null;
-  const targetTab = ['feixun', 'cg', 'discover', 'me'].includes(tab) ? tab : 'feixun';
+  const targetTab = validRootTab(tab);
+  if (targetTab === 'home' || targetTab === 'settings') resetMobileSelection();
   uiState.activeRootTab = targetTab;
-  uiHooks.ensureRouteMounted?.(targetTab === 'cg' ? 'cg:main' : targetTab === 'discover' ? 'discover:main' : targetTab === 'me' ? 'me:main' : 'feixun:list');
+  const initialRoutes = { cg: 'cg:main', discover: 'discover:main', me: 'me:main', feixun: 'feixun:list', home: 'mobile:home', settings: 'mobile:settings' };
+  uiHooks.ensureRouteMounted?.(initialRoutes[targetTab]);
   uiHooks.onTerminalPanelOpen?.();
   let didRenderContactList = false;
   if (targetTab === 'feixun' && (wasHidden || wasClosing)) {
@@ -276,7 +297,8 @@ export function openTerminalPanel({ tab = 'feixun', cgCharacter = null, skipUnau
     $panel.removeClass('fx-anim-up fx-anim-down').css('display', 'flex');
     fxApplyPanelPosition({ reload: true, opening: true });
     void $panel[0].offsetWidth;
-    $panel.addClass('fx-anim-up');
+    if (targetTab === 'home') unfoldHome($panel[0]);
+    else $panel.addClass('fx-anim-up');
   }
   flushDirtyTabsOnOpen(targetTab, didRenderContactList);
   uiHooks.setRadioPanelVisible?.(true);
@@ -294,6 +316,7 @@ export async function openTerminalToChat(targetKey, opts = {}) {
 }
 
 export async function executeCloseTerminal() {
+  stopHomeMotion();
   sharedQueue.maskedCharKey = null; uiState.pendingMomentsScrollTop = null; uiState.pendingForumReturnState = null;
   syncFloatingBallElevation(false);
   fxExitBatchMode();
@@ -319,7 +342,8 @@ export function bindShellDragAndBall(disposables) {
   if (!p$) return;
   ensureRouterWired();
   bindShellHeader(disposables);
-  initPanelDragAndFloatingBall(disposables, openTerminalPanel);
+  bindMobileHome(disposables, p$('#fx-main-panel')[0], switchRootTab, executeCloseTerminal);
+  initPanelDragAndFloatingBall(disposables, () => openTerminalPanel({ tab: 'home' }));
   const viewport = getHostWin()?.matchMedia?.(PHONE_VIEWPORT);
   if (viewport?.addEventListener) disposables.listen(viewport, 'change', () => {
     // 两端共享导航。跨过宽度分界时只换外框和位置，保留当前会话与草稿。

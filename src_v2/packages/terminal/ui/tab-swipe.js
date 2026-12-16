@@ -230,7 +230,6 @@ export function bindSwipeBackViews(disposables) {
     const underDef = underFrame ? getRouteDef(underFrame.routeId) : null;
     if (underDef?.domId) {
       doc.getElementById(underDef.domId)?.classList.add('is-swipe-underlay');
-      if (underDef.showTabs) doc.getElementById('fx-bottom-tabs')?.classList.add('is-swipe-underlay');
     }
     hostEl.classList.add('is-swiping-back');
   };

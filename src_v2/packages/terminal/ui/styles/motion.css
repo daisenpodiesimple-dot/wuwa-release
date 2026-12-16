@@ -28,10 +28,8 @@
 .fx-hdr-popover.is-closing { animation: fxPopCollapse 0.2s var(--fx-ease-exit, cubic-bezier(0.32, 0, 0.67, 0)) forwards; }
 .fx-top-search-bar { transition: grid-template-rows 0.3s var(--fx-ease-out), opacity 0.24s ease, border-color 0.24s ease; }
 
-/* 底部四 Tab 激活图标轻弹 + 平滑过渡 */
+/* 电台页签图标轻弹 */
 @keyframes fxTabIconPop { 0% { transform: scale(0.84); } 52% { transform: scale(1.1); } 100% { transform: scale(1); } }
-.fx-bottom-tab.active .fx-bottom-tab-icon-wrap { animation: fxTabIconPop 0.34s var(--fx-ease-out); }
-.fx-bottom-tab-label { transition: color var(--fx-dur-fast) ease; }
 
 /* 弹窗开关共用过渡；首帧隐藏态由浮层栈提交，避免入场动画截断淡出。 */
 .fx-modal { display: flex; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s ease, visibility 0s linear 0.32s; }

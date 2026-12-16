@@ -7,7 +7,7 @@
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
 | `core/cg-cache.js` (265L) | CG 图鉴核心状态、IndexedDB 缓存（含 CG_CACHE_E… | `cacheCgBlobData:201, cacheEpoch:115, cgState:33, clearCgImgCache:210, deleteCgCached:128, disposeCgCache:60, fetchAndCacheCg:185, getCgCached:134` (+4) | — |
-| `core/cg-floor-cards.js` (380L) | 正文楼层 <pic> 标签解析、图卡替换、{{roll:N}} 自愈、… | `bindCardHandlers:199, cgImgOnLoad:166, cgSwitchImg:170, initCgHostObservers:298, isValidPic:46, openCGFull:185, parsePicInfoRaw:24, parseRollMacro:18` (+4) | shared:utils/dom |
+| `core/cg-floor-cards.js` (388L) | 正文楼层 <pic> 标签解析、图卡替换、{{roll:N}} 自愈、… | `bindCardHandlers:206, cgImgOnLoad:166, cgSwitchImg:175, initCgHostObservers:305, isValidPic:46, openCGFull:192, parsePicInfoRaw:24, parseRollMacro:18` (+4) | shared:utils/dom |
 | `core/cg-image-download.js` (48L) | CG 完整下载与解码校验；持续传输允许完成，停滞或取消及时退出。 | `fetchCgImageBlob:18, isValidCgBlob:9` | shared:utils/image-validation |
 | `core/cg-store.js` (354L) | CG 图鉴三级独立解锁、好感度读取、MVU 插图系统注入与远程 cg_… | `cacheCgBlobData:20, cacheEpoch:20, cgMapEqual:263, cgState:20, checkCgUpdates:338, clearCgImgCache:20, closePreviewForCharacter:151, fetchAndCacheCg:20` (+23) | shared:contracts/cg-gallery-api |
 | `data/cg-embedded-map.js` (79L) `[DATA]` | CG 图鉴常量、存储键名与内嵌离线 cg_map 字典 | `AFF_THRESHOLD:14, CG_BASE:7, CG_DB_NAME:12, CG_DB_STORE:13` (+6) | — |

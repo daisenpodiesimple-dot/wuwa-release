@@ -16,10 +16,10 @@
 - **`ui/styles/kit-shared.css` (360L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (197L, 13.3 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:110`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`
-- **`ui/styles/mobile-home.css` (48L, 2.8 KB)**：区块 `桌面浮窗按 9:19.…:1, 全屏层只在手机端打开时…:7`；类 `.fx-screen-*, .fx-header-*`
+- **`ui/styles/mobile-home.css` (345L, 11.8 KB)**：区块 `两端共用风车首页。桌面…:1, 全屏层只在手机端打开时…:7`；类 `.fx-phone-*, .fx-tile-*`
 - **`ui/styles/modals-settings.css` (322L, 26.3 KB)** **[DENSE: 26.3 KB]**：区块 `抽离自 panel.h…:228, 刷新确认抽屉复用单次生…:274`；类 `.fx-set-*, .fx-modal-*`
 - **`ui/styles/moments.css` (295L, 21.2 KB)** **[DENSE: 21.2 KB]**：区块 `「发现」列表与沉浸式「…:1, 发现页入口样式已上提至…:16`；@kf `fxMomSpin:12, fxHeartPop:13`；类 `.fx-mom-*, .fx-header-*`
-- **`ui/styles/motion.css` (309L, 14.1 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:4, fxPanelFadeDown:5`；类 `.fx-me-*, .fx-set-*`
+- **`ui/styles/motion.css` (307L, 13.9 KB)**：区块 `终端全局统一动效系统（…:1, 主面板与遮罩：舒展轻缩…:3`；@kf `fxPanelFadeUp:4, fxPanelFadeDown:5`；类 `.fx-me-*, .fx-set-*`
 - **`ui/styles/oracle.css` (336L, 12.4 KB)**：区块 `故事神鱼视图、Mark…:1, 发现页与功能设置入口图…:20`；类 `.fx-ora-*, .fx-msg-*`
 - **`ui/styles/payment-detail.css` (213L, 10.4 KB)**：区块 `微信拆红包大弹窗、红包…:1, 微信拆红包大弹窗（收编…:3`；@kf `fxRpSpin:52`；类 `.fx-rpd-*, .fx-wallet-*`
 - **`ui/styles/payment.css` (225L, 11.4 KB)**：区块 `微信风转账、红包、指纹…:1, 聊天流转账与红包气泡卡片:3`；类 `.fx-tx-*, .fx-fp-*`
@@ -32,5 +32,5 @@
 - **`ui/styles/settings-tabs-extra.css` (122L, 10.2 KB)**：区块 `内嵌单页直改设置视图（…:1, 终端图标预览与 3x2…:19`；类 `.fx-emoji-*, .fx-set-*`
 - **`ui/styles/shell-chat.css` (369L, 46.5 KB)** **[DENSE: 46.5 KB]**：区块 `悬浮球侧边通知气泡（默…:101, 首屏壳体初始隐藏与发现…:333`；@kf `fxPokeShake:2, fx-pulse-opacity:33`；类 `.fx-msg-*, .fx-emoji-*`
 - **`ui/styles/tokens.css` (167L, 5.1 KB)**：区块 `0. 消息行内局部层 …:7, 1. 视图与子详情层 …:10`；类 `.fx-modal-*`
-- **`ui/styles/wechat-nav.css` (324L, 9.8 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:18`；@kf `fxPopExpand:65, fxPopCollapse:66`；类 `.fx-hdr-*, .fx-bottom-*`
+- **`ui/styles/wechat-nav.css` (241L, 7.5 KB)**：区块 `类微信极简居中顶栏、右…:1, 顶栏图标按钮（彻底隔离…:18`；@kf `fxPopExpand:65, fxPopCollapse:66`；类 `.fx-hdr-*, .fx-header-*`
 <!-- AUTO-GEN:END -->

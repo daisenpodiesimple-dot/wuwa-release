@@ -651,7 +651,8 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
 
   <nav class="pv-viewbar" aria-label="快速跳转终端页面">
     <span class="pv-view-lbl">页面跳转</span>
-    <button type="button" class="pv-nav-btn is-active" data-pv-jump="feixun">飞讯</button>
+    <button type="button" class="pv-nav-btn is-active" data-pv-jump="home">首页</button>
+    <button type="button" class="pv-nav-btn" data-pv-jump="feixun">飞讯</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="cg">CG图鉴</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="discover">发现</button>
     <button type="button" class="pv-nav-btn" data-pv-jump="moments">好友动态</button>
@@ -1188,6 +1189,10 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         markNavActive(target);
         const seq = ++jumpSeq;
         const panel = document.getElementById('fx-main-panel');
+        if (target === 'home') {
+          window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'home' } }));
+          return;
+        }
         if (!panel || getComputedStyle(panel).display === 'none') {
           window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'feixun' } }));
         }
@@ -1339,7 +1344,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
           tries++;
           const ready = Boolean(document.getElementById('fx-main-panel') && window.__WUWA_V2_RUNTIME__?.terminal);
           if (ready || tries > 30) {
-            window.dispatchEvent(new CustomEvent('wuwa:terminal', { detail: { tab: 'feixun' } }));
+            jumpToTerminalView('home');
             setTimeout(() => {
               const st = document.getElementById('pv-lifecycle-status');
               if (st) st.textContent = labelPrefix;

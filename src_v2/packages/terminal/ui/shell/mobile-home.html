@@ -1,0 +1,78 @@
+<div class="fx-view" id="fx-view-home">
+    <nav class="fx-pinwheel" aria-label="终端首页">
+      <button type="button" class="fx-tile fx-gear" data-home-tab="settings">
+        <svg class="fx-dial" viewBox="0 0 120 240" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M60 0v43m0 134v63M10 60l10 10m80 80 10 10M10 160l10-10m80-80 10-10" opacity=".45"/>
+          <g transform="translate(60 110)">
+            <circle r="54" stroke-dasharray="1 4.65"/><circle r="48" opacity=".46"/>
+            <path d="M-36-36a51 51 0 0 1 72 0m0 72a51 51 0 0 1-72 0" stroke-width="2"/>
+            <path d="M0-48 41 24h-82zM0 48 41-24h-82z" opacity=".5"/>
+            <circle r="31" stroke-dasharray="3 5.115" stroke-width="7"/>
+            <circle r="25" stroke-width="2"/><circle r="16"/><circle r="6" fill="currentColor"/>
+            <path d="M0-66 4-60 0-54-4-60zM0 66l4-6-4-6-4 6z" fill="currentColor"/>
+          </g>
+        </svg>
+        <b>设置</b>
+      </button>
+      <button type="button" class="fx-tile fx-scan" data-home-tab="discover">
+        <svg class="fx-art" viewBox="0 0 280 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <radialGradient id="fx-halo"><stop stop-color="#fbf7d3"/><stop offset=".25" stop-color="#f8ba80" stop-opacity=".95"/><stop offset="1" stop-color="#b16e64" stop-opacity="0"/></radialGradient>
+            <linearGradient id="fx-planet" x1=".85" y1="0" x2=".26" y2=".84"><stop stop-color="#ffe6ac"/><stop offset=".07" stop-color="#9e7364"/><stop offset=".27" stop-color="#433844"/><stop offset="1" stop-color="#122332"/></linearGradient>
+          </defs>
+          <circle cx="207" cy="65" r="112" fill="url(#fx-halo)"/>
+          <g fill="none" stroke="#f6dcae" stroke-width=".85">
+            <circle cx="171" cy="112" r="98" opacity=".28"/><circle cx="171" cy="112" r="88" stroke-dasharray="1 6" opacity=".8"/>
+            <circle cx="171" cy="112" r="73" fill="url(#fx-planet)" stroke="none"/>
+            <path d="M109 75a73 73 0 0 1 129 8" stroke-width="1.8"/>
+            <path d="M98 113C-78 257 293 104 289 59Q289 40 222 60M98 119C-60 251 271 120 292 69"/>
+            <circle cx="70" cy="147" r="3" fill="#fff4ce"/>
+            <path d="m206 37 2 8 12 2-12 2-2 9-2-9-12-2 12-2z" fill="#fff8dd"/>
+          </g>
+        </svg>
+        <img alt="">
+        <b>发现<span id="fx-discover-badge" role="img" aria-label="有新内容"></span></b>
+        <svg class="fx-signal" width="26" height="19" aria-hidden="true">
+          <path d="M1 8v4m4-9v13m4-9v5m4-12v19m4-15v11m4-7v4m4-8v11" stroke="#f4d49a" stroke-width="2"/>
+        </svg>
+      </button>
+      <button type="button" class="fx-tile fx-core" data-home-tab="feixun">
+        <img alt="">
+        <span class="fx-sender-fallback" aria-hidden="true"></span>
+        <span class="fx-home-count" hidden></span>
+        <b>飞讯</b>
+      </button>
+      <button type="button" class="fx-tile fx-atlas" data-home-tab="cg">
+        <svg class="fx-art" viewBox="0 0 280 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <circle cx="110" cy="96" r="29" fill="#feebc4"/>
+          <g stroke="#fef5d8" fill="none" opacity=".6">
+            <circle cx="110" cy="96" r="36"/><circle cx="110" cy="96" r="65" stroke-dasharray="1 5"/>
+            <path d="M110 0v55M110 136v40M65 96H0M155 96h125"/>
+          </g>
+          <path fill="#739a9e" d="m0 70 47 39 17-7 55 33 42-26 25 1 64-55 30 30v155H0z"/>
+          <path fill="#446a79" d="m0 89 36 28 18 1 34 24 26-6 29 16 33-37 15-1 43-42 46 35v133H0z"/>
+          <path fill="#e5e9d6" d="m154 140 22-25 15-1 43-42 23 18-24-11-21 34-15 5-8 9-10-4z"/>
+          <path fill="#264455" d="m0 82 30 44 39 9 71 39 58-25 48-34 34-10v135H0z"/>
+          <path fill="#132f43" d="m0 133 52 18 26 20 36 6 44 19 42-27 16 1 64-35v105H0z"/>
+        </svg>
+        <img alt="">
+        <b>CG图鉴</b>
+      </button>
+      <button type="button" class="fx-tile fx-self" data-home-tab="me">
+        <img class="fx-card-cover" alt="">
+        <span class="fx-orbit">
+          <svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+            <circle cx="40" cy="31" r="12"/><path d="M14 65q26-35 52 0M18 27V15h12m20 0h12v12"/>
+          </svg>
+          <img alt="">
+        </span>
+        <b>我</b>
+      </button>
+      <svg class="fx-seams" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <path stroke="#85939c" stroke-width="7" d="M40 0 24 16M88 31 100 34M69 76 59 100"/>
+        <polygon stroke="#f4d49a" stroke-width="8" points="24,16 88,31 69,76 -36,76"/>
+        <path stroke="#0b131e" stroke-width="5" d="M40 0 0 40M24 16 88 31 100 34M59 100 69 76 0 76M88 31 69 76"/>
+        <rect width="100" height="100" stroke="#899aa6" stroke-width="1.5"/>
+      </svg>
+    </nav>
+  </div>

@@ -9,7 +9,7 @@ import { getHostWin, getHostDoc, getJQ, isPhoneViewport, apiGetVariables, apiIns
 import { fxBallViewport, fxClampPanelPos, fxGetDefaultPanelPos, panelBounds, syncDesktopWidth } from './shell/panel-geometry.js';
 import { attachPointerTranslateDrag } from './kit/gestures.js';
 import { fitPhonePanel, releasePhoneScreen } from './shell/phone-screen.js';
-import { uiState } from '../core/state.js';
+import { uiState, uiHooks } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts } from '../core/storage-config.js';
 import { cgState } from '../core/cg-store.js';
 import { resolveTerminalIconItem } from '../data/terminal-icons.js';
@@ -97,6 +97,7 @@ export function updateFloatingBallBadge() {
     const label = total > 99 ? '99+' : String(total);
     if (uiState.floatingBall) syncBadgeEl(uiState.floatingBall.find('.fx-ball-badge'), total, label);
     if (p$) syncBadgeEl(p$('#fx-tab-unread-badge'), total, label);
+    if (uiState.activeRootTab === 'home') uiHooks.updateHomeMessages?.();
   } catch { /* ignore */ }
 }
 

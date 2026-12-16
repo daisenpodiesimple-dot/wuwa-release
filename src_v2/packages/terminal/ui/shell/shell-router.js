@@ -62,6 +62,8 @@ export function setRouteRenderer(fn) {
 /** 根据兼容字段 uiState 推导当前规范 routeId */
 export function resolveRouteFromUiState(state = uiState) {
   if (state.activeOverlayView) return resolveRouteId(state.activeOverlayView) || resolveRouteId('set-general') || 'overlay:set-general';
+  if (state.activeRootTab === 'home') return 'mobile:home';
+  if (state.activeRootTab === 'settings') return 'mobile:settings';
   if (state.activeRootTab === 'cg') return resolveRouteId('cg:main') || 'cg:main';
   if (state.activeRootTab === 'discover') {
     const sub = state.activeDiscoverSubView;
@@ -123,6 +125,12 @@ function ensureBaseFrame() {
   if (baseDef) routerState.navStack.push(makeFrame(baseDef));
 }
 
+// 神鱼从设置进入，其余发现子页都返回发现列表。
+function parentTab(def) {
+  if (def.id === 'discover:oracle') return 'mobile:settings';
+  return def.rootTab === 'discover' ? 'discover:main' : 'feixun:list';
+}
+
 /** 声明式导航到指定路由（入栈/切根并触发生命周期） */
 export function navigateTo(id, params = {}) {
   const def = getRouteDef(id);
@@ -135,7 +143,7 @@ export function navigateTo(id, params = {}) {
     popped = routerState.navStack.filter((f) => f.routeId !== nextFrame.routeId);
     routerState.navStack = [nextFrame];
   } else if (def.kind === 'subview') {
-    const baseId = def.rootTab === 'discover' ? 'discover:main' : 'feixun:list';
+    const baseId = parentTab(def);
     const baseDef = getRouteDef(baseId);
     popped = prevTop?.routeId === nextFrame.routeId && !params.replace ? [] : routerState.navStack.filter((f, idx) => !(idx === 0 && f.routeId === baseId));
     routerState.navStack = [...(baseDef ? [makeFrame(baseDef)] : []), nextFrame];
@@ -166,12 +174,12 @@ function buildExpectedChain(effectiveId) {
   if (def.kind === 'subview') {
     const chain = [];
     if (fromDiscover && effectiveId === 'feixun:chat') {
-      const d0 = getRouteDef('discover:main');
       const d1 = getRouteDef(`discover:${ret.type}`);
+      const d0 = getRouteDef(d1 ? parentTab(d1) : 'discover:main');
       if (d0) chain.push(makeFrame(d0));
       if (d1) chain.push(makeFrame(d1));
     } else {
-      const b = getRouteDef(def.rootTab === 'discover' ? 'discover:main' : 'feixun:list');
+      const b = getRouteDef(parentTab(def));
       if (b) chain.push(makeFrame(b));
     }
     return [...chain, makeFrame(def)];

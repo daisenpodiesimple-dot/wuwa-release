@@ -66,6 +66,38 @@ export function attachPointerTranslateDrag({ disposables, handleEl, targetEl, ca
   disposables.add(() => { dragState = null; activePointerId = null; cancelRaf(); });
 }
 
+/** 双指捏合时面板跟手缩小。松手才提交，手势取消或重新张开则复原。 */
+export function bindPinchClose(store, panel, canStart, close) {
+  let start = 0, scale = 1;
+  const distance = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const finish = (ev) => {
+    if (!start) return;
+    start = 0;
+    panel.style.scale = '';
+    if (ev?.type === 'touchend' && scale <= .72) close();
+    scale = 1;
+  };
+  store.listen(panel, 'touchstart', (ev) => {
+    finish();
+    const ts = ev.touches;
+    if (ts.length !== 2 || !Array.from(ts).every(t => panel.contains(t.target) && !t.target.closest('.fx-header'))) return;
+    const span = distance(ts);
+    if (span < 88 || !canStart()) return;
+    start = span;
+    if (ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+  store.listen(panel, 'touchmove', (ev) => {
+    if (!start) return;
+    if (ev.touches.length !== 2) return finish();
+    if (ev.cancelable) ev.preventDefault();
+    scale = Math.max(.5, Math.min(1, distance(ev.touches) / start));
+    panel.style.scale = scale;
+  }, { passive: false });
+  store.listen(panel, 'touchend', finish);
+  store.listen(panel, 'touchcancel', finish);
+  store.add(finish);
+}
+
 export const DEFAULT_NO_SWIPE_SELECTOR =
   'input, textarea, select, [contenteditable="true"], [data-no-swipe], [data-no-swipe="1"], .fx-set-slider, .fx-toggle, .cg-toggle';
 
