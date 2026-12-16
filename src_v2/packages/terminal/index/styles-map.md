@@ -3,7 +3,7 @@
 > 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## CSS 样式 (29)
+## CSS 样式 (30)
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
 - **`ui/styles/chat-appearance.css` (350L, 15.9 KB)**：区块 `飞讯会话外观（预览框、…:1, 消息文字加粗开关（仅作…:42`；类 `.fx-msg-*, .fx-has-*`
@@ -11,6 +11,7 @@
 - **`ui/styles/chat-media-cards.css` (214L, 8.0 KB)**：区块 `聊天照片卡（复用动态氛…:1, 聊天区照片卡（复用公共…:3`；类 `.fx-lm-*, .fx-cp-*`
 - **`ui/styles/contact-list.css` (208L, 6.7 KB)**：区块 `飞讯一级界面：What…:1, 置顶行叠加极淡区分底色…:41`；@kf `fxCiTypingRing:73`；类 `.fx-ci-*, .fx-contact-*`
 - **`ui/styles/contact-profile.css` (280L, 15.0 KB)**：区块 `飞讯「角色资料」极简社…:1, 角色资料名片卡（兼容独…:3`；类 `.fx-prof-*, .fx-ctag-*`
+- **`ui/styles/desktop-chat.css` (180L, 6.1 KB)**：区块 `只有桌面飞讯加宽浮窗。…:1, 把拖动热区主要留在聊天…:29`；类 `.fx-split-*, .fx-compact-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
 - **`ui/styles/forum.css` (251L, 13.9 KB)**：区块 `发现页「索拉论坛」沉浸…:1, 发现页入口样式已上提至…:68`；@kf `fxFrmCardIn:121, fxFrmPulse:122`；类 `.fx-frm-*, .fx-emoji-*`
 - **`ui/styles/kit-shared.css` (360L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`

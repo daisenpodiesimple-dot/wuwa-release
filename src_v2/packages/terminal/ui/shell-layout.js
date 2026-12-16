@@ -20,6 +20,7 @@ import { OVERLAY_VIEW_MAP, ALL_CTX_HDR_BTNS_SEL, ensureTerminalRoutesRegistered 
 import { bindShellHeader, invokeHeaderBackOverride, setHeaderState } from './shell/shell-header.js';
 import { bindMobileHome, stopHomeMotion, unfoldHome } from './shell/mobile-home.js';
 import { bindPhoneExit, releasePhoneScreen } from './shell/phone-screen.js';
+import { bindContactDivider, syncDesktopChat } from './shell/desktop-chat.js';
 import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, getNavStack, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 
@@ -74,6 +75,7 @@ export function fxApplyAppearanceConfig(override) {
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
   el.style.backdropFilter = alpha < 1 ? 'blur(18px)' : 'none';
   el.style.webkitBackdropFilter = el.style.backdropFilter;
+  syncDesktopChat(el, desktop);
   if ($panel.is(':visible')) fxApplyPanelPosition();
   fxApplyTerminalIcon(override);
 }
@@ -140,6 +142,7 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
     panelCls: def.panelCls || '', inNarrowHeader: Boolean(def.inNarrowHeader),
   });
   p$('#fx-bottom-tabs').hide();
+  if (syncDesktopChat($panel[0], desktop) && $panel.is(':visible')) fxApplyPanelPosition();
   if (home) uiHooks.renderMobileHome?.();
   if (typeof def.onRender === 'function') def.onRender(p$, current);
 }
@@ -342,6 +345,7 @@ export function bindShellDragAndBall(disposables) {
   if (!p$) return;
   ensureRouterWired();
   bindShellHeader(disposables);
+  bindContactDivider(disposables, p$('#fx-main-panel')[0]);
   bindMobileHome(disposables, p$('#fx-main-panel')[0], switchRootTab, executeCloseTerminal);
   initPanelDragAndFloatingBall(disposables, () => openTerminalPanel({ tab: 'home' }));
   const viewport = getHostWin()?.matchMedia?.(PHONE_VIEWPORT);
@@ -352,7 +356,11 @@ export function bindShellDragAndBall(disposables) {
   });
   fxApplyTerminalIcon();
   p$('#fx-bottom-tabs').on('mousedown', '.fx-bottom-tab', (e) => e.preventDefault()).on('click', '.fx-bottom-tab', function () { switchRootTab(p$(this).attr('data-root-tab')); });
-  p$('#fx-back-btn').on('click', (e) => { e.stopPropagation(); handleHeaderBack(); });
+  p$('#fx-back-btn').on('click', (e) => {
+    e.stopPropagation();
+    if (p$('#fx-main-panel').hasClass('fx-split') && !uiState.chatReturnTarget) switchRootTab('home');
+    else handleHeaderBack();
+  });
   p$('#fx-float-close-btn').on('click', (e) => { e.stopPropagation(); executeCloseTerminal(); });
   bindPhoneExit(disposables, p$('#fx-main-panel')[0], p$('#fx-phone-exit')[0], () => {
     if (closeHideTimer || !isPhoneViewport()) return;

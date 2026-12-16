@@ -8,7 +8,7 @@ import { uiHooks, uiState } from '../packages/terminal/core/state.js';
 import { ensureTerminalRoutesRegistered } from '../packages/terminal/ui/kit/view-routes.js';
 import { bindPinchClose } from '../packages/terminal/ui/kit/gestures.js';
 import { navigateTo, getNavStack, goBack, reconcileUiState, resetRouter } from '../packages/terminal/ui/shell/shell-router.js';
-import { desktopPanelLimit, fxClampPanelPos, fxGetDefaultPanelPos } from '../packages/terminal/ui/shell/panel-geometry.js';
+import { desktopPanelLimit, fxClampPanelPos, fxGetDefaultPanelPos, resizeChatWindow } from '../packages/terminal/ui/shell/panel-geometry.js';
 import { bindPhoneExit, fitPhonePanel, releasePhoneScreen } from '../packages/terminal/ui/shell/phone-screen.js';
 import { bindTerminalKeyScope, ownsTerminalKey } from '../packages/terminal/ui/kit/overlay-stack.js';
 
@@ -134,6 +134,16 @@ test('桌面浮窗在正文右侧留出间隙，超宽或超窄屏限制阅读�
   assert.deepEqual(fxGetDefaultPanelPos(panel), { left: 478, top: 40 });
   assert.deepEqual(fxClampPanelPos(1500, 1200, panel), { left: 490, top: 80 });
   assert.deepEqual(fxClampPanelPos(-200, -140, panel), { left: 0, top: 0 });
+});
+
+test('桌面飞讯拖动单边时固定对边，并限制聊天窗口的宽度和位置', () => {
+  const box = { left: 500, width: 800, right: 1300 };
+  assert.deepEqual(resizeChatWindow(box, true, 110, 1600), { left: 610, width: 690 });
+  assert.deepEqual(resizeChatWindow(box, false, -90, 1600), { left: 500, width: 710 });
+  assert.deepEqual(resizeChatWindow(box, true, 600, 1600), { left: 760, width: 540 });
+  assert.deepEqual(resizeChatWindow(box, false, 750, 1600), { left: 500, width: 1100 });
+  assert.deepEqual(resizeChatWindow(box, true, -800, 1600), { left: 100, width: 1200 });
+  assert.deepEqual(resizeChatWindow({ left: 40, width: 600, right: 640 }, true, -80, 660), { left: 13, width: 627 });
 });
 
 test('桌面键盘快捷键只在操作终端时生效，正文输入和点击空白处交还给酒馆', t => {

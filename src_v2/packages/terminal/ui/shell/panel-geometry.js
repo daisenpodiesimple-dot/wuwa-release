@@ -17,6 +17,14 @@ export function fxBallViewport() {
 // 右侧留给酒馆正文和屏幕边缘的间隔分别为 8px、12px。
 const DESKTOP_INSET = 12;
 
+// 拖动时对边不动，给联系人和聊天内容分别留出至少 218px、320px 和两侧边框。
+export function resizeChatWindow(rect, leftEdge, dx, viewportWidth) {
+  const available = leftEdge ? rect.right : viewportWidth - rect.left;
+  const width = Math.round(Math.min(1200, viewportWidth * .95, available,
+    Math.max(540, rect.width + (leftEdge ? -dx : dx))));
+  return { width, left: Math.max(0, Math.round(leftEdge ? rect.right - width : rect.left)) };
+}
+
 export function desktopPanelLimit(viewWidth, chatRight = 0) {
   return Math.max(304, Math.min(420, Math.floor(viewWidth - chatRight) - DESKTOP_INSET - 8));
 }

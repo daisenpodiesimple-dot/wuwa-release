@@ -39,6 +39,14 @@ export function closePlusDrawer() {
   p$('#fx-plus-toggle').removeClass('is-open');
 }
 
+export function syncPaymentTile(panel, key) {
+  const group = String(key).startsWith('group_');
+  const label = group ? '红包' : '转账';
+  panel.querySelector('#fx-plus-pay-btn').title = label;
+  panel.querySelector('#fx-plus-pay-lbl').textContent = label;
+  panel.querySelector('#fx-plus-pay-ico').innerHTML = group ? buildWechatRedPacketSvg(24, 27) : COMPOSER_TRANSFER_SVG;
+}
+
 export function togglePlusDrawer(forceOpen) {
   const p$ = getJQ();
   if (!p$) return;
@@ -47,9 +55,7 @@ export function togglePlusDrawer(forceOpen) {
   if (next) {
     p$('#fx-emoji-panel').hide();
     closeMentionPopup();
-    const isGroup = Boolean(uiState.currentChatChar && String(uiState.currentChatChar).startsWith('group_'));
-    p$('#fx-plus-pay-lbl').text(isGroup ? '红包' : '转账');
-    p$('#fx-plus-pay-ico').html(isGroup ? buildWechatRedPacketSvg(24, 27) : COMPOSER_TRANSFER_SVG);
+    syncPaymentTile($drawer[0], uiState.currentChatChar);
   }
   $drawer.toggleClass('is-open', next);
   p$('#fx-plus-toggle').toggleClass('is-open', next);

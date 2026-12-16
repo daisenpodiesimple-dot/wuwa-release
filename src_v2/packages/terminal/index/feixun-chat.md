@@ -40,17 +40,17 @@
 | `ui/char-tags-modal.js` (396L) | 飞讯统一「角色资料」极… | `openCharTagsModal:115` | sh:dom |
 | `ui/chat-actions-ui.js` (391L) | 飞讯聊天区交互动作：滚… | `bindChatSendAndBatchBar:288, doForceScroll:56` (+8) | sh:dom |
 | `ui/chat-appearance.js` (398L) | 飞讯会话外观控制（内置… | `bindChatAppearance:177, refreshChatAppearance:55` (+2) | sh:host(+1) |
-| `ui/chat-composer-ui.js` (365L) | 飞讯底部方案 A 扩展… | `bindChatComposerEvents:331, clearPendingAttachment:99` (+9) | sh:dom |
+| `ui/chat-composer-ui.js` (371L) | 飞讯底部方案 A 扩展… | `bindChatComposerEvents:337, clearPendingAttachment:105` (+10) | sh:dom |
 | `ui/chat-media-render.js` (279L) | 飞讯聊天流中的「照片卡… | `buildChatLocationCardHtml:183, buildChatPhotoCardHtml:144` (+10) | sh:dom(+3) |
 | `ui/chat-mention-ui.js` (323L) | 群聊输入框智能 @ 提… | `bindChatMentionEvents:278, closeMentionPopup:106` (+7) | sh:dom |
 | `ui/chat-mutation-ui.js` (63L) | 按会话更新消息与支付操… | `chatMutationAttrs:14, refreshChatMutationControls:47` | — |
 | `ui/chat-rel-bar-ui.js` (121L) | 飞讯私聊顶栏三轴关系展… | `clearChatRelBarTimers:16, updateChatRelBarUI:60` | sh:dom |
 | `ui/chat-share-modal.js` (181L) | 「论坛帖子 / 好友动… | `buildForumSharePayload:45, buildMomentSharePayload:28` (+2) | sh:dom·act:pick-share-target:128 |
 | `ui/chat-view-render.js` (413L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:306, bindChatAreaClicks:338` (+13) | sh:dom·act:delete-msg:110(+3) |
-| `ui/chat-view-ui.js` (444L) | 飞讯聊天会话视图：消息… | `appendChatMessage:170, bindChatViewEvents:272` (+9) | — |
+| `ui/chat-view-ui.js` (448L) | 飞讯聊天会话视图：消息… | `appendChatMessage:172, bindChatViewEvents:276` (+9) | — |
 | `ui/composer-draft.js` (393L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:302, insertBlockTokenAtCaret:244` (+4) | sh:feixun-log-format |
 | `ui/composer-tokens.js` (355L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:235, getComposerTokenBindingCount:58` (+11) | sh:dom |
-| `ui/contact-list-ui.js` (370L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:192, bindContactAndAddCharEvents:307` (+3) | sh:dom |
+| `ui/contact-list-ui.js` (380L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:198, bindContactAndAddCharEvents:313` (+3) | sh:dom |
 | `ui/emoji-mgr-ui.js` (237L) | 飞讯表情包面板「+」手… | `bindEmojiImgEvents:26, buildEmojiSearchResults:33` (+2) | sh:dom |
 | `ui/emoji-panel-render.js` (235L) | 飞讯表情包面板纯模板、… | `EMOJI_LOCK_SVG:18, bindEmojiGridHoverAndClicks:192` (+7) | sh:dom |
 | `ui/emoji-panel-ui.js` (374L) | 飞讯表情包面板 UI（… | `bindEmojiPanelOutsideClick:117, fxCloseEmojiPanel:67` (+6) | sh:dom |

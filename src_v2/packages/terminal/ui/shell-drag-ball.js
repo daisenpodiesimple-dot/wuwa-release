@@ -6,7 +6,7 @@
 import { asElement } from '../../../shared/utils/dom.js';
 import { readStorageJson, writeStorageJson } from '../../../shared/bridge/host.js';
 import { getHostWin, getHostDoc, getJQ, isPhoneViewport, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
-import { fxBallViewport, fxClampPanelPos, fxGetDefaultPanelPos, panelBounds, syncDesktopWidth } from './shell/panel-geometry.js';
+import { fxBallViewport, fxClampPanelPos, fxGetDefaultPanelPos, panelBounds, resizeChatWindow, syncDesktopWidth } from './shell/panel-geometry.js';
 import { attachPointerTranslateDrag } from './kit/gestures.js';
 import { fitPhonePanel, releasePhoneScreen } from './shell/phone-screen.js';
 import { uiState, uiHooks } from '../core/state.js';
@@ -98,6 +98,7 @@ export function updateFloatingBallBadge() {
     if (uiState.floatingBall) syncBadgeEl(uiState.floatingBall.find('.fx-ball-badge'), total, label);
     if (p$) syncBadgeEl(p$('#fx-tab-unread-badge'), total, label);
     if (uiState.activeRootTab === 'home') uiHooks.updateHomeMessages?.();
+    else if (p$?.('#fx-main-panel.fx-split.fx-in-chat').length) uiHooks.buildContactList?.();
   } catch { /* ignore */ }
 }
 
@@ -156,6 +157,8 @@ export function fxApplyPanelPosition(opt) {
   if (uiState.panelCustomPos) {
     target = fxClampPanelPos(uiState.panelCustomPos.left, uiState.panelCustomPos.top, $panel);
   } else target = fxGetDefaultPanelPos($panel);
+  const x = $panel[0].dataset?.chatLeft;
+  if (x != null && $panel.hasClass('fx-split')) target = fxClampPanelPos(+x, target.top, $panel);
   applyPanelPosCss($panel, target);
 }
 
@@ -165,6 +168,7 @@ export function fxResetPanelPosition(animate) {
   fxSavePanelPos(null);
   const $panel = p$ ? p$('#fx-main-panel') : null;
   if (!$panel?.length) return;
+  if ($panel.hasClass('fx-split')) delete $panel[0].dataset.chatLeft;
   const def = fxGetDefaultPanelPos($panel);
   if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
   if (animate && $panel.is(':visible')) {
@@ -172,6 +176,33 @@ export function fxResetPanelPosition(animate) {
     applyPanelPosCss($panel, def);
     snapTimer = setTimeout(() => { snapTimer = null; $panel.removeClass('fx-panel-snapping'); }, 240);
   } else applyPanelPosCss($panel, def);
+}
+
+function bindWindowEdges(panel, store) {
+  for (const edge of panel?.querySelectorAll?.('.fx-resize-edge') || []) {
+    const left = edge.dataset.edge === 'left';
+    let rect, start, viewport;
+    store.listen(edge, 'pointerdown', e => {
+      if (isPhoneViewport() || e.button || !e.isPrimary) return;
+      rect = panel.getBoundingClientRect();
+      start = e.clientX;
+      viewport = fxBallViewport().w;
+      edge.setPointerCapture(e.pointerId);
+    });
+    store.listen(edge, 'pointermove', e => {
+      if (!edge.hasPointerCapture(e.pointerId) || !panel.classList.contains('fx-split')) return;
+      const box = resizeChatWindow(rect, left, e.clientX - start, viewport);
+      panel.style.setProperty('--fx-chat-width', box.width + 'px');
+      panel.dataset.chatLeft = String(box.left);
+      panel.style.left = box.left + 'px';
+    });
+    store.listen(edge, 'dblclick', () => {
+      if (isPhoneViewport()) return;
+      panel.style.removeProperty('--fx-chat-width');
+      delete panel.dataset.chatLeft;
+      fxApplyPanelPosition();
+    });
+  }
 }
 
 function bindPanelHeaderDrag($panel, disposables) {
@@ -194,6 +225,7 @@ function bindPanelHeaderDrag($panel, disposables) {
     onStartDrag: () => { panelEl.classList.remove('fx-anim-up', 'fx-anim-down', 'fx-panel-snapping'); panelEl.classList.add('fx-panel-dragging'); },
     onDrop: (st) => {
       panelEl.classList.remove('fx-panel-dragging');
+      delete panelEl.dataset.chatLeft;
       applyPanelPosCss($panel, { left: st.curLeft, top: st.curTop });
       fxSavePanelPos({ left: st.curLeft, top: st.curTop });
     },
@@ -262,6 +294,7 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
   if (!p$ || !doc || !disposables) return;
   const $panel = p$('#fx-main-panel');
   bindPanelHeaderDrag($panel, disposables);
+  bindWindowEdges($panel[0], disposables);
   if (!uiState.floatingBall) createFloatingBall(p$, openPanelFn, disposables);
 
   let resizeTimer = null;
