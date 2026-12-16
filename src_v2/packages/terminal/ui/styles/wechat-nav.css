@@ -5,8 +5,7 @@
   z-index: var(--fx-z-header, 32);
 }
 .fx-header-main { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr) 104px; align-items: center; min-height: 44px; padding: 4px 12px 7px; box-sizing: border-box; }
-#fx-main-panel.fx-in-chat .fx-header-main { grid-template-columns: 44px minmax(0, 1fr) 44px; }
-#fx-main-panel.fx-in-chat.fx-no-backdrop .fx-header-main { grid-template-columns: 68px minmax(0, 1fr) 68px; }
+#fx-main-panel.fx-in-chat .fx-header-main { grid-template-columns: 72px minmax(0, 1fr) 72px; }
 .fx-header-side { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .fx-header-left { justify-content: flex-start; }
 .fx-header-right { justify-content: flex-end; }

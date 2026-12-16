@@ -1,5 +1,5 @@
-<div id="fx-backdrop"></div>
-<div id="fx-main-panel" data-theme="light">
+<div id="fx-backdrop">
+<div id="fx-main-panel" class="fx-phone" data-theme="light">
   <div id="fx-unauth-mask" class="fx-lock-mask">
     <div class="fx-lock-ring"><i class="fa-solid fa-lock"></i></div>
     <div class="fx-lock-title-row">
@@ -360,4 +360,7 @@
     </button>
   </div>
 </div>
-<div id="fx-panel-reset-pill" role="button" tabindex="0" title="将终端窗口恢复到屏幕正中"><i class="fa-solid fa-rotate-left"></i><span>恢复默认位置</span></div>
+<button type="button" id="fx-phone-exit" title="轻点退出小手机，拖动调整位置" aria-label="退出小手机">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 11l10 10m0-10L11 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+</button>
+</div>

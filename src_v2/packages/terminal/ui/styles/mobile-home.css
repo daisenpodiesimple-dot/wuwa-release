@@ -1,0 +1,47 @@
+/* 桌面浮窗按 9:19.5 缩放，低矮窗口保留可阅读的最小宽度。 */
+#fx-main-panel.fx-desktop {
+  box-sizing: border-box;
+  width: clamp(304px, calc(var(--fx-panel-dvh, 90dvh) * 6 / 13), var(--fx-desktop-width, 420px));
+  max-height: calc(var(--fx-desktop-width, 420px) * 13 / 6);
+}
+/* 全屏层只在手机端打开时占位，桌面不拦截正文操作。 */
+#fx-backdrop { display: contents; }
+#fx-backdrop.fx-screen {
+  display: block; position: fixed; inset: 0; z-index: 2147483647;
+  /* 宿主可能给根元素设置变换且高度为零，不能只用 inset 计算遮挡范围。 */
+  width: 100vw; height: 100vh; height: 100dvh;
+  background: #0b131e; overflow: hidden; overscroll-behavior: none;
+}
+html.fx-screen-open, html.fx-screen-open body { overflow: hidden !important; overscroll-behavior: none; }
+.fx-screen #fx-main-panel {
+  box-sizing: border-box; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  width: var(--fx-screen-w); height: var(--fx-screen-h); max-width: none; max-height: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.fx-screen .fx-header { cursor: default; }
+.fx-screen #fx-main-panel.fx-anim-down { pointer-events: none; }
+#fx-main-panel:not(.fx-desktop) .fx-desktop-only { display: none; }
+#fx-main-panel.fx-desktop .fx-hdr-icon-btn#fx-float-close-btn { display: inline-flex; }
+/* 单独悬在页面和弹窗之上。顶栏右侧为它留位，手指可点范围大于球面。 */
+.fx-screen .fx-header-right { padding-right: 38px; }
+.fx-screen #fx-main-panel .fx-modal { padding-top: calc(70px + env(safe-area-inset-top)); }
+.fx-screen #cg-v-close, .fx-screen #fx-main-panel .fx-lightbox-close {
+  top: calc(24px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: auto;
+}
+#fx-backdrop #fx-phone-exit { all: unset; display: none; }
+#fx-backdrop.fx-screen #fx-main-panel:not(.fx-anim-down) + #fx-phone-exit {
+  display: grid; place-items: center; position: fixed; z-index: 2147483647;
+  top: calc(var(--fx-exit-top) + env(safe-area-inset-top) + 22px);
+  left: calc(var(--fx-screen-right) - env(safe-area-inset-right) - 48px);
+  width: 44px; height: 44px; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  border-radius: 50%; color: #ffedc5; -webkit-tap-highlight-color: transparent;
+}
+#fx-phone-exit svg {
+  box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 20%, #445768, #1b2b3b 54%, #101923);
+  border: 1px solid #d6b783; box-shadow: 0 2px 5px #06101d40, inset 0 0 0 2px #162433;
+  pointer-events: none;
+}
+#fx-phone-exit:active svg { transform: scale(.9); }
+#fx-phone-exit:focus-visible svg { outline: 2px solid #54b4ff; outline-offset: 2px; }

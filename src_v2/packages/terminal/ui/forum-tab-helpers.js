@@ -6,7 +6,6 @@
 import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { uiState, uiHooks } from '../core/state.js';
-import { getFxGlobalConfig } from '../core/storage-config.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
 import { syncForumToWorldbook } from '../core/worldbook-sync.js';
 import { getForumStore, markForumNotificationsRead } from '../core/forum-store.js';
@@ -67,7 +66,6 @@ export function applyForumHeaderChrome({ activeForum, syncForumScrollHeader, onB
     panelCls: inDetail ? 'fx-forum-in-detail' : '',
     visibleSelectors: inDetail ? ['#fx-back-btn'] : ['#fx-back-btn', '#fx-forum-search-btn', '#fx-forum-plus-btn'],
     searchPair: inDetail ? null : ['#fx-forum-search-btn', '#fx-frm-search-bar'],
-    floatCloseVisible: Boolean(getFxGlobalConfig().hide_backdrop),
     onBack: typeof onBack === 'function' ? onBack : undefined,
   });
   syncForumScrollHeader?.(true);

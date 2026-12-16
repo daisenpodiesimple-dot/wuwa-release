@@ -1,9 +1,6 @@
 /* ===== 终端全局统一动效系统（舒展丝滑减速曲线、层级转场、全弹窗双向淡入淡出、平滑抽屉与轻触反馈） ===== */
 
 /* 主面板与遮罩：舒展轻缩放浮现 / 丝滑收起 */
-#fx-backdrop {
-  transition: opacity 0.32s ease, visibility 0.32s ease;
-}
 @keyframes fxPanelFadeUp { from { opacity: 0; transform: translateY(14px) scale(0.962); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxPanelFadeDown { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(12px) scale(0.968); } }
 .fx-anim-up { animation: fxPanelFadeUp 0.36s var(--fx-ease-out) forwards; }
@@ -45,14 +42,11 @@
 /* 状态横幅、引用条、批量栏、复位胶囊、表情/提及浮层平滑展开 */
 @keyframes fxStatusBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes fxBarRevealUp { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes fxPillRiseIn { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelIn { from { opacity: 0; transform: translateY(10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelDownIn { from { opacity: 0; transform: translateY(-10px) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes fxFloatPanelCenterIn { from { opacity: 0; transform: translate(-50%, 10px) scale(0.965); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 #fx-global-status { animation: fxStatusBarIn 0.28s var(--fx-ease-out); }
 #fx-reply-bar, #fx-batch-bar { animation: fxBarRevealUp 0.26s var(--fx-ease-out); }
-#fx-panel-reset-pill.fx-reset-show { animation: fxPillRiseIn 0.28s var(--fx-ease-out); }
-#fx-panel-reset-pill:active { transform: scale(0.95) !important; }
 #fx-emoji-panel, #fx-mention-panel { transform-origin: bottom center; animation: fxFloatPanelIn 0.24s var(--fx-ease-out); }
 #fx-emoji-panel.is-below { transform-origin: top center; animation: fxFloatPanelDownIn 0.24s var(--fx-ease-out); }
 .fx-emoji-preview { animation: fxFloatPanelCenterIn 0.18s var(--fx-ease-out); }
@@ -297,39 +291,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   #fx-main-panel,
-  #fx-main-panel .fx-view,
-  #fx-main-panel .fx-modal,
-  #fx-main-panel .fx-modal-content,
-  #fx-main-panel .fx-sheet-mask,
-  #fx-main-panel .fx-sheet-card,
-  #fx-main-panel .fx-toast-pill,
-  #fx-main-panel .fx-lock-ring,
-  #fx-main-panel .fx-lock-ring::after,
+  #fx-main-panel :is(.fx-view, .fx-modal, .fx-modal-content, .fx-sheet-mask, .fx-sheet-card,
+    .fx-toast-pill, .fx-lock-ring, .fx-fab-stack, .fx-fab-btn, .fx-fab-mini, .fx-msg-bubble,
+    .fx-mom-card, .fx-frm-card, .fx-bty-card, .cg-item, .fx-hdr-popover, .fx-slider),
+  #fx-main-panel :is(.fx-lock-ring, .fx-frm-guess-q, .fx-frm-hero-avatar)::after,
   #fx-main-panel .fx-ci-avatar-wrap.is-typing::after,
-  #fx-main-panel .fx-frm-guess-q::after,
-  #fx-main-panel .fx-frm-hero-avatar::after,
-  #fx-main-panel .fx-fab-stack,
-  #fx-main-panel .fx-fab-btn,
-  #fx-main-panel .fx-fab-mini,
-  #fx-main-panel .fx-msg-bubble,
-  #fx-main-panel .fx-mom-card,
-  #fx-main-panel .fx-frm-card,
-  #fx-main-panel .fx-bty-card,
-  #fx-main-panel .cg-item,
-  #fx-main-panel .fx-hdr-popover,
-  #fx-main-panel .fx-bottom-tab-icon-wrap,
-  #fx-main-panel .fx-slider,
   #fx-main-panel .fx-slider::before,
-  #fx-backdrop,
   #fx-floating-ball,
-  #fx-floating-ball .ball-ring,
-  #fx-floating-ball .fx-ball-inner,
-  #fx-floating-ball .fx-ball-icon-img,
-  #fx-floating-ball .fx-ball-notify,
+  #fx-floating-ball :is(.ball-ring, .fx-ball-inner, .fx-ball-icon-img, .fx-ball-notify),
   #dynamicIsland,
   #islandBackdrop,
-  #cg-viewer,
-  #fx-panel-reset-pill {
+  #cg-viewer {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
