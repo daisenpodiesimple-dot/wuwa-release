@@ -1,5 +1,3 @@
-#fx-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; background: rgba(0, 0, 0, 0.4); z-index: var(--fx-z-host-backdrop, 9998); opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease; }
-#fx-backdrop.fx-backdrop-show { opacity: 1; visibility: visible; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
 
 @keyframes fxPokeShake { 0%,100%{transform:translateX(0);} 10%,30%,50%,70%,90%{transform:translateX(-5px);} 20%,40%,60%,80%{transform:translateX(5px);} }
 .fx-poke-shake { animation: fxPokeShake 0.4s ease-in-out; }
@@ -52,9 +50,6 @@
 #fx-main-panel.fx-panel-dragging { transition: none !important; user-select: none; }
 #fx-main-panel.fx-panel-snapping { transition: left 0.22s ease, top 0.22s ease, background 0.3s ease, color 0.3s ease; }
 
-#fx-panel-reset-pill { position: fixed !important; z-index: var(--fx-z-host-panel, 10000) !important; display: none !important; visibility: visible !important; opacity: 1 !important; align-items: center !important; justify-content: center !important; gap: 6px !important; padding: 7px 15px !important; margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; max-width: calc(100vw - 24px) !important; border-radius: 999px !important; background: rgba(20, 24, 32, 0.86) !important; color: #f7fafc !important; border: 1px solid rgba(255, 255, 255, 0.22) !important; backdrop-filter: blur(10px) !important; -webkit-backdrop-filter: blur(10px) !important; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important; font-size: 12px !important; line-height: 1.2 !important; font-weight: 500 !important; white-space: nowrap !important; font-family: "Segoe UI", "Microsoft YaHei", sans-serif !important; cursor: pointer !important; user-select: none !important; pointer-events: auto !important; transform: none !important; box-sizing: border-box !important; transition: background 0.2s ease !important; }
-#fx-panel-reset-pill:hover { background: rgba(74, 158, 255, 0.94) !important; color: #fff !important; }
-#fx-panel-reset-pill.fx-reset-show { display: inline-flex !important; }
 
 .fx-header { flex-shrink: 0; display: flex; flex-direction: column; padding: 0; border-bottom: 1px solid var(--fx-hairline, rgba(0, 0, 0, 0.06)); background: var(--fx-header-bg); transition: background 0.3s ease; cursor: grab; touch-action: none; user-select: none; }
 .fx-header:active { cursor: grabbing; }
@@ -210,8 +205,8 @@
 .fx-time-divider-pill { font-size: 11px; color: var(--fx-time); background: rgba(128, 138, 152, 0.12); padding: 2px 10px; border-radius: 999px; cursor: pointer; transition: background 0.18s ease, color 0.18s ease; }
 .fx-time-divider-pill:hover { background: rgba(74, 158, 255, 0.16); color: var(--fx-text); }
 .feixun-emoji { width: 30px; height: 30px; max-width: 30px; max-height: 30px; border-radius: 8px; vertical-align: middle; margin: 0 2px; object-fit: contain; }
-#fx-main-panel, #fx-floating-ball, #fx-panel-reset-pill, .fx-modal, .fx-sheet-mask, .fx-lightbox-mask, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-mom-lightbox, .fx-toast-pill { --shadowWidth: 0; --SmartThemeShadowColor: transparent; text-shadow: none !important; }
-:is(#fx-main-panel, #fx-floating-ball, #fx-panel-reset-pill, .fx-modal, .fx-sheet-mask, .fx-lightbox-mask, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-mom-lightbox, .fx-toast-pill) :is(div, span, p, a, i, b, em, strong, small, label, button, input, textarea, select, option, li, ul, ol, h1, h2, h3, h4, h5, h6, code, pre, td, th, header, section, footer, nav, article, main, time, mark, blockquote, cite, summary, figcaption, dt, dd) { text-shadow: none !important; }
+#fx-main-panel, #fx-floating-ball, .fx-modal, .fx-sheet-mask, .fx-lightbox-mask, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-mom-lightbox, .fx-toast-pill { --shadowWidth: 0; --SmartThemeShadowColor: transparent; text-shadow: none !important; }
+:is(#fx-main-panel, #fx-floating-ball, .fx-modal, .fx-sheet-mask, .fx-lightbox-mask, .fx-mom-modal-mask, .fx-mom-sheet-mask, .fx-mom-lightbox, .fx-toast-pill) :is(div, span, p, a, i, b, em, strong, small, label, button, input, textarea, select, option, li, ul, ol, h1, h2, h3, h4, h5, h6, code, pre, td, th, header, section, footer, nav, article, main, time, mark, blockquote, cite, summary, figcaption, dt, dd) { text-shadow: none !important; }
 #fx-main-panel .fx-msg-wrapper .fx-msg-bubble.fx-msg-bubble-transparent { background: transparent; border: none; box-shadow: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .fx-msg-wrapper.mine .fx-msg-bubble-transparent { align-items: flex-end; }
 .fx-msg-wrapper.other .fx-msg-bubble-transparent { align-items: flex-start; }
@@ -357,11 +352,9 @@
 /* 2A 触屏移动端优雅降级：去大面积模糊与 3 重 drop-shadow，桌面端保持静态毛玻璃 */
 @media (hover: none) and (pointer: coarse) {
   #fx-main-panel { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  #fx-backdrop.fx-backdrop-show { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0, 0, 0, 0.52); }
   .fx-ball-inner { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(255, 255, 255, 0.96); }
   #fx-floating-ball[data-theme="dark"] .fx-ball-inner,
   #fx-main-panel[data-theme="dark"] .fx-icon-preview-ball { background: rgba(30, 32, 38, 0.96); }
-  #fx-panel-reset-pill { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(20, 24, 32, 0.95) !important; }
   .fx-ball-notify { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(255, 255, 255, 0.98); }
   #fx-floating-ball[data-theme="dark"] .fx-ball-notify:not(.is-redpacket) { background: rgba(24, 27, 34, 0.98); }
   #fx-rel-toast { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(255, 255, 255, 0.97); }
