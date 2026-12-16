@@ -9,11 +9,11 @@ import {
   apiGetVariables, apiInsertOrAssignVariables,
 } from './host-env.js';
 import { uiState, uiHooks, withStoreLock } from './state.js';
-import { getFxGlobalConfig, getFeixunLogs, getFeixunGroups, saveFeixunGroups } from './storage-config.js';
+import { getFxGlobalConfig, getFeixunLogs, getFeixunGroups } from './storage-config.js';
 import {
   getCurrentGameTime, getCurrentPlotWeight, getRoverStatus, getDisplayName, fxWashEmojiTags,
 } from './time-quote.js';
-import { generateGroupAvatar } from './group-assets-bridge.js';
+import { fillGroupAvatar } from './group-assets-bridge.js';
 import { fxResolveTargetWb } from './worldbook-sync.js';
 import { screenGroupAvailability } from './availability-store.js';
 import { parsePlotAppointments } from './mainline-time.js';
@@ -167,14 +167,7 @@ export async function applyMainlineGroups(groupItems, gameTime) {
     if (!uiState.currentChatChar) uiHooks.buildContactList();
     screenGroupAvailability(groupId).catch(() => {});
 
-    generateGroupAvatar(fullMembers).then(async (avatarBase64) => {
-      if (!avatarBase64 || avatarBase64 === groupData.avatar) return;
-      await withStoreLock(async () => {
-        const fresh = getFeixunGroups();
-        if (fresh[groupId]) { fresh[groupId].avatar = avatarBase64; await saveFeixunGroups(fresh); }
-      });
-      if (!uiState.currentChatChar) uiHooks.buildContactList();
-    }).catch(() => {});
+    fillGroupAvatar(groupId, fullMembers);
   }
   return touchedGroupIds;
 }

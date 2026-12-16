@@ -301,3 +301,18 @@ test('自定义角色：二选一解锁（开局直接解锁 / 正文交换后�
   delete FEIXUN_DB.characters['测试联系人'];
   await mainlineHelpers.ensureMainlineCharsUnlocked([]);
 });
+
+test('手动更换群头像不影响成员、群名和其他群，也不被迟到的自动拼图覆盖', async () => {
+  const { setGroupAvatar } = await import('../packages/terminal/core/group-assets-bridge.js');
+  const { getDefaultAvatarBase64 } = await import('../packages/terminal/data/feixun-db.js');
+  const first = { name: '今州小队', avatar: getDefaultAvatarBase64(), members: ['今汐', '长离'] };
+  const second = { name: '夜市', avatar: 'unchanged', members: ['秧秧'] };
+  env.chatVars.fx_groups = { group_one: first, group_two: second };
+  assert.equal(await setGroupAvatar('group_one', 'auto', true), true);
+  assert.equal(await setGroupAvatar('group_one', 'uploaded'), true);
+  assert.equal(await setGroupAvatar('group_one', 'late', true), false);
+  assert.equal(await setGroupAvatar('group_missing', 'uploaded'), false);
+  assert.equal(await setGroupAvatar('group_one', ''), false);
+  assert.deepEqual(storageCfg.getFeixunGroups(), { group_one: { ...first, avatar: 'uploaded' }, group_two: second });
+  assert.equal(timeQuote.fxResolveAvatar('group_one'), 'uploaded');
+});

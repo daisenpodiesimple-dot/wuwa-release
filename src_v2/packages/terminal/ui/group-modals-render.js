@@ -137,7 +137,8 @@ export function renderGroupMgrProfile(p$, groupId) {
     fallbackClass: 'fx-prof-avatar fx-prof-avatar-fb',
   });
   p$('#fx-grm-profile').html(
-    `${avatarHtml}<div class="fx-prof-head-meta"><div class="fx-prof-name-row"><span class="fx-prof-name">${escHtml(name)}</span><span class="fx-gender-badge is-male">${members.length} 人</span></div><div class="fx-prof-sign">${escHtml(members.map((m) => getDisplayName(m)).join('、') || '暂无成员')}</div></div>`
+    `<label for="fx-grm-avatar" class="fx-prof-avatar-edit" title="更换群头像">${avatarHtml}<span class="fx-prof-avatar-cam"><i class="fa-solid fa-camera"></i></span></label>
+    <div class="fx-prof-head-meta"><div class="fx-prof-name-row"><span class="fx-prof-name">${escHtml(name)}</span><span class="fx-gender-badge is-male">${members.length} 人</span></div><div class="fx-prof-sign">${escHtml(members.map((m) => getDisplayName(m)).join('、') || '暂无成员')}</div></div>`
   );
 }
 
