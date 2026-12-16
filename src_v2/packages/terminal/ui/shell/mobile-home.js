@@ -75,8 +75,11 @@ function savePreference(key, value) {
 }
 
 export function setPhoneHome(panel, value, persist = true) {
-  panel.dataset.phoneHome = value === 'apps' ? 'apps' : 'wind';
-  if (persist) savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
+  panel.dataset.phoneHome = value === 'wind' ? 'wind' : 'apps';
+  if (persist) {
+    savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
+    syncIconOptions(panel);
+  }
 }
 
 export function setAppIcons(panel, value, persist = true) {
@@ -147,7 +150,7 @@ export function bindMobileHome(store, panel, switchTab, close) {
     mode = storage?.getItem(PHONE_HOME_KEY);
     icons = storage?.getItem(APP_ICONS_KEY);
     layout = storage?.getItem(APP_LAYOUT_KEY);
-  } catch { /* 使用风车桌面与原版图标 */ }
+  } catch { /* 使用默认应用桌面和鸣潮图标 */ }
   setPhoneHome(panel, mode, false);
   setAppIcons(panel, icons, false);
   panel.dataset.appLayout = appLayout(layout).join(',');

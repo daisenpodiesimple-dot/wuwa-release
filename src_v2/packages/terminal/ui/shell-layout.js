@@ -19,6 +19,7 @@ import { closeAllHdrPopovers, hasBlockingOverlay, closeTopOverlay } from './kit/
 import { OVERLAY_VIEW_MAP, ALL_CTX_HDR_BTNS_SEL, ensureTerminalRoutesRegistered } from './kit/view-routes.js';
 import { bindShellHeader, invokeHeaderBackOverride, setHeaderState } from './shell/shell-header.js';
 import { bindMobileHome, stopHomeMotion, unfoldHome } from './shell/mobile-home.js';
+import { syncIconOptions } from './shell/app-icons.js';
 import { bindPhoneExit, releasePhoneScreen } from './shell/phone-screen.js';
 import { bindContactDivider, syncDesktopChat } from './shell/desktop-chat.js';
 import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, getNavStack, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
@@ -355,6 +356,7 @@ export function bindShellDragAndBall(disposables) {
   if (viewport?.addEventListener) disposables.listen(viewport, 'change', () => {
     // 两端共享导航。跨过宽度分界时只换外框和位置，保留当前会话与草稿。
     fxApplyAppearanceConfig();
+    if (viewport.matches && uiState.activeOverlayView === 'set-general') syncIconOptions(p$('#fx-main-panel')[0]);
     if (uiState.activeRootTab === 'home' && isPanelVisible()) uiHooks.renderMobileHome?.();
     if (isPanelVisible()) fxApplyPanelPosition({ reload: true });
   });
