@@ -19,5 +19,5 @@
 | `ui/summary-modal-ui.js` (215L) | 飞讯记忆归档日志弹窗（列表展示、重新扫描、全部重置、单条删除与行内编辑） | `bindSummaryModalEvents:168, openSummaryModal:56, renderSummaryList:24` | shared:utils/dom |
 | `ui/terminal-icon-settings-ui.js` (128L) | 通用设置中的「终端图标」卡片交互：3x3 图标网格、隐藏背景圆盘、悬浮… | `bindTerminalIconSettingsEvents:71, ensureTerminalIconGridRendered:22, fillTerminalIconSettingsUI:61` | shared:utils/dom |
 ## HTML 模板 (1)
-- **`ui/templates/settings-views.html` (371L)**：#id 共 139 个（`#fx-cfg*`×43, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-font*`×6, `#fx-reset*`×6）；区块 `#fx-view-set-general:1-106`, `#fx-view-set-feixun:108-249`, `#fx-view-set-radio:251-296`, `#fx-view-api:298-346`, `#fx-view-about:348-370`
+- **`ui/templates/settings-views.html` (386L)**：#id 共 143 个（`#fx-cfg*`×43, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-wallpaper*`×7, `#fx-font*`×6）；区块 `#fx-view-set-general:1-106`, `#fx-view-set-feixun:108-264`, `#fx-view-set-radio:266-311`, `#fx-view-api:313-361`, `#fx-view-about:363-385`
 <!-- AUTO-GEN:END -->
