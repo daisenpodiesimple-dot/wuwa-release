@@ -23,6 +23,7 @@ import { resolveTerminalIconItem } from '../data/terminal-icons.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-loader.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { openOverlayView } from './shell-layout.js';
+import { navigateTo } from './shell/shell-router.js';
 import {
   openGeneralSettingsView,
   openFeixunSettingsView,
@@ -255,6 +256,7 @@ export function bindMeTabEvents(disposables) {
   };
 
   bindByIdMap(doc.getElementById('fx-view-me'), '#fx-me-avatar-preset, #fx-me-avatar-del, #fx-me-avatar-trigger, #fx-me-sig-btn, #fx-me-theme-row, .fx-me-cell', {
+    'fx-phone-oracle': () => navigateTo('discover:oracle'),
     'fx-me-open-wallet': () => openWalletView(),
     'fx-me-avatar-preset': async (e) => {
       e.stopPropagation();

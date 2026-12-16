@@ -87,6 +87,8 @@ import { createRadioHost } from './ui/radio-host.js';
 import { createRadioApp } from './ui/radio-controller.js';
 import { openRadioSettingsView, closeRadioSettingsOverlay, syncRadioSetHeaderStatus, bindRadioSettingsEvents } from './ui/radio-settings-ui.js';
 
+import { renderMobileHome, updateHomeArt, updateHomeRecord, updateHomeMessages } from './ui/shell/mobile-home.js';
+
 void FEIXUN_DB;
 
 let activeLazyMount = null;
@@ -95,6 +97,7 @@ const openCGGallerySafe = (charName) => { stylesBundle.ensureSubAppStyle?.('cg')
 const showCgViewerSafe = (...args) => { stylesBundle.ensureSubAppStyle?.('cg'); return showCgViewer(...args); };
 
 registerTerminalUiHooks({
+  renderMobileHome, updateHomeArt, updateHomeRecord, updateHomeMessages,
   updateGlobalBannerUI, updateCurrentTimeBarUI, updateFloatingBallBadge,
   buildContactList, renderContactList, openChat, renderChatMessages, updateChatRelBarUI,
   syncTypingBubbleUI: fxSyncTypingBubbleUI, triggerPokeShake, updateSendButtonIcon,
@@ -155,8 +158,9 @@ async function waitMvuReadyOptional() {
 function flushVisibleTurnUi() {
   refreshAffections();
   updateCurrentTimeBarUI();
-  updateDiscoverBadge();
   const inactiveTabs = ['feixun', 'cg', 'discover', 'me', 'moments', 'forum', 'bounty', 'oracle', 'wallet'];
+  if (uiState.activeRootTab === 'home') { renderMobileHome(); markTabsDirty(...inactiveTabs); return; }
+  updateDiscoverBadge();
   if (!uiState.activeOverlayView && uiState.activeRootTab === 'discover') {
     if (!uiState.activeDiscoverSubView) { renderDiscoverTab(); markTabsDirty(...inactiveTabs.filter((k) => k !== 'discover')); return; }
     const subRenderers = { oracle: renderOracleView, moments: renderMomentsView, forum: renderForumView, bounty: renderBountyView };

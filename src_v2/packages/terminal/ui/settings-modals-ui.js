@@ -175,14 +175,13 @@ export function bindSettingsModalsEvents(disposables = null) {
     root: '#fx-view-set-general', doc, disposables: store, load: () => getFxGlobalConfig(),
     save: async (next, changedKey) => {
       await saveSettings({
-        hide_backdrop: Boolean(next.hide_backdrop), panel_height_vh: next.panel_height_vh, panel_opacity: next.panel_opacity,
+        panel_height_vh: next.panel_height_vh, panel_opacity: next.panel_opacity,
         ui_font_size: next.ui_font_size, terminal_ball_no_bg: Boolean(next.terminal_ball_no_bg),
         terminal_ball_size: next.terminal_ball_size, terminal_icon_angle: next.terminal_icon_angle,
       });
       if (String(changedKey).startsWith('terminal_ball') || changedKey === 'terminal_icon_angle') fxApplyTerminalIcon();
     },
     fields: {
-      hide_backdrop: C('#fx-cfg-hidebackdrop', false),
       panel_height_vh: R('#fx-cfg-heightvh', '#val-heightvh', 55, 100, 90, previewAppearance),
       panel_opacity: R('#fx-cfg-opacity', '#val-opacity', 50, 100, 100, previewAppearance),
       ui_font_size: R('#fx-cfg-fontsize', '#val-fontsize', 11, 20, 13, previewAppearance),
@@ -302,7 +301,7 @@ export function bindSettingsModalsEvents(disposables = null) {
     const [cur, def] = [getFxGlobalConfig(), createDefaultGlobalConfig()];
     await saveFxGlobalConfig({
       ...cur,
-      panel_height_vh: def.panel_height_vh, hide_backdrop: def.hide_backdrop, panel_opacity: def.panel_opacity, ui_font_size: def.ui_font_size,
+      panel_height_vh: def.panel_height_vh, panel_opacity: def.panel_opacity, ui_font_size: def.ui_font_size,
       terminal_icon: def.terminal_icon, terminal_icon_angle: def.terminal_icon_angle, terminal_ball_size: def.terminal_ball_size, terminal_ball_no_bg: def.terminal_ball_no_bg,
     });
     fxResetPanelPosition(false);
@@ -323,7 +322,7 @@ export function bindSettingsModalsEvents(disposables = null) {
     };
     await saveFxGlobalConfig({
       ...def,
-      panel_height_vh: cur.panel_height_vh, hide_backdrop: cur.hide_backdrop,
+      panel_height_vh: cur.panel_height_vh,
       jb_enhance: cur.jb_enhance !== false,
       jb_enhance_options: normalizeJbEnhanceOptions(cur.jb_enhance_options),
       panel_opacity: cur.panel_opacity, ui_font_size: cur.ui_font_size, terminal_icon: cur.terminal_icon,

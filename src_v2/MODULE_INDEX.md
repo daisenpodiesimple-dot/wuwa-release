@@ -77,7 +77,7 @@
 |---|---|---|
 | LS 图片选路 | `wuwa.asset.routes.v1`, `wuwa.asset.routes.probing.v1` | `shared/utils/github-asset-routing.js`；6 小时结果与 60 秒测速租约 |
 | LS 共享 `🔒` | `wuwa_v2_auto_update_disabled`, `wuwa_v2_silent_auto_changelog`, `wuwa_v2_cached_*`, `fx_phone_card_prefs`, `ww_agreement_accepted_v1` | 热更偏好与日志；小手机；封面+开场 |
-| LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa_radio_*`） |
+| LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa.feixun.desktop-position.v1`, `wuwa_radio_*`） |
 | IDB `🔒` | `wuwaHotUpdateV2BetaDB`, `wuwaOpeningHallV2DB`, `portraitCacheDB`; `terminal` 独占：`feixunImgCacheDB`, `wuwa_cg_cache`, `feixunMomentsMediaDB`, `wuwa_radio_catalog_db` | 禁占 `terminal` 独占 4 库 |
 | 变量 & MVU `🔒` | `global.statusBarSettings`, `global.wuwa_*`, `chat.主角档案`（`terminal` 独占 `fx_*`, `feixun_logs`, `cg_cheat_unlock`, `wuwa_radio_*`）；`stat_data`: `玩家.*`, `世界.*`, `所在地点`, `_storyState.*`, `剧情.*`, `指令.*`, `角色` | 多包共用路径，禁擅改结构 |
 

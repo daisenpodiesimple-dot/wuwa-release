@@ -1,11 +1,15 @@
 /**
  * @file shell-drag-ball.js
- * @description 终端可拖拽悬浮球、未读红点徽章同步、面板像素级拖动记忆与底部独立复位胶囊
+ * @description 终端可拖拽悬浮球、未读红点徽章同步、面板像素级拖动记忆与手机整屏适配
  */
 
 import { asElement } from '../../../shared/utils/dom.js';
-import { getHostWin, getHostDoc, getJQ, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { readStorageJson, writeStorageJson } from '../../../shared/bridge/host.js';
+import { getHostWin, getHostDoc, getJQ, isPhoneViewport, apiGetVariables, apiInsertOrAssignVariables } from '../core/host-env.js';
+import { fxBallViewport, fxClampPanelPos, fxGetDefaultPanelPos, panelBounds, syncDesktopWidth } from './shell/panel-geometry.js';
+import { attachPointerTranslateDrag } from './kit/gestures.js';
+import { fitPhonePanel, releasePhoneScreen } from './shell/phone-screen.js';
+import { uiState, uiHooks } from '../core/state.js';
 import { getFxGlobalConfig, getUnreadCounts } from '../core/storage-config.js';
 import { cgState } from '../core/cg-store.js';
 import { resolveTerminalIconItem } from '../data/terminal-icons.js';
@@ -17,14 +21,6 @@ const INTERACTIVE_HDR_SEL =
 
 let snapTimer = null;
 let ballDragTimer = null;
-
-function rafFns() {
-  const hw = getHostWin();
-  return {
-    raf: hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16)),
-    caf: hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout,
-  };
-}
 
 function getFloatingBallSize(cfg) {
   const raw = typeof cfg?.terminal_ball_size === 'number' ? cfg.terminal_ball_size : getFxGlobalConfig().terminal_ball_size;
@@ -101,16 +97,8 @@ export function updateFloatingBallBadge() {
     const label = total > 99 ? '99+' : String(total);
     if (uiState.floatingBall) syncBadgeEl(uiState.floatingBall.find('.fx-ball-badge'), total, label);
     if (p$) syncBadgeEl(p$('#fx-tab-unread-badge'), total, label);
+    if (uiState.activeRootTab === 'home') uiHooks.updateHomeMessages?.();
   } catch { /* ignore */ }
-}
-
-function fxBallViewport() {
-  const hw = getHostWin();
-  try {
-    const vv = hw.visualViewport;
-    if (vv?.width) return { w: Math.round(vv.width), h: Math.round(vv.height) };
-  } catch { /* ignore */ }
-  return { w: hw.innerWidth || 800, h: hw.innerHeight || 600 };
 }
 
 export function fxClampBall(opt) {
@@ -131,9 +119,12 @@ export function fxClampBall(opt) {
   placeBallNotifyBubble({ left: nl, top: nt, size: sz, vp });
 }
 
+// 桌面坐标跟随此浏览器，避免手机和不同分辨率的电脑互相覆盖。
+const DESKTOP_POSITION = 'wuwa.feixun.desktop-position.v1';
+
 function fxLoadPanelPos() {
   try {
-    const p = apiGetVariables({ type: 'global' })?.fx_panel_position;
+    const p = readStorageJson(DESKTOP_POSITION, null);
     if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) {
       return (uiState.panelCustomPos = { left: Math.round(p.left), top: Math.round(p.top) });
     }
@@ -143,67 +134,34 @@ function fxLoadPanelPos() {
 
 function fxSavePanelPos(pos) {
   uiState.panelCustomPos = pos ? { left: Math.round(pos.left), top: Math.round(pos.top) } : null;
-  apiInsertOrAssignVariables({ fx_panel_position: uiState.panelCustomPos }, { type: 'global' }).catch(() => {});
-}
-
-function fxGetPanelSize($panel) {
-  const vp = fxBallViewport();
-  const vhPct = Math.max(55, Math.min(100, getFxGlobalConfig().panel_height_vh || 90)) / 100;
-  const vis = $panel?.is(':visible');
-  return {
-    w: vis && $panel.outerWidth() > 0 ? Math.round($panel.outerWidth()) : Math.min(400, Math.round(vp.w * 0.95)),
-    h: vis && $panel.outerHeight() > 0 ? Math.round($panel.outerHeight()) : Math.round(vp.h * vhPct),
-    vp,
-  };
-}
-
-function fxGetDefaultPanelPos($panel) {
-  const { w, h, vp } = fxGetPanelSize($panel);
-  return { left: Math.max(0, Math.round((vp.w - w) / 2)), top: Math.max(0, Math.min(Math.max(0, vp.h - 48), Math.round((vp.h - h) / 2))) };
-}
-
-function fxClampPanelPos(left, top, $panel) {
-  const { w, vp } = fxGetPanelSize($panel);
-  const keepX = Math.min(80, Math.max(48, Math.round(w * 0.25)));
-  return { left: Math.round(Math.max(-(w - keepX), Math.min(left, vp.w - keepX))), top: Math.round(Math.max(0, Math.min(top, Math.max(0, vp.h - 48)))) };
+  writeStorageJson(DESKTOP_POSITION, uiState.panelCustomPos);
 }
 
 function applyPanelPosCss($panel, pos) {
   $panel.css({ left: `${pos.left}px`, top: `${pos.top}px`, right: 'auto', margin: '0' });
 }
 
-export function fxSyncResetPill(forceHide, overrideFloat) {
-  const p$ = getJQ();
-  const $pill = p$ ? p$('#fx-panel-reset-pill') : null;
-  if (!$pill?.length) return;
-  const $panel = p$('#fx-main-panel');
-  const isFloatMode = typeof overrideFloat === 'boolean' ? overrideFloat : Boolean(getFxGlobalConfig().hide_backdrop);
-  if (!forceHide && !isFloatMode && uiState.panelCustomPos && $panel.length && $panel.is(':visible')) {
-    $pill.addClass('fx-reset-show');
-    const vp = fxBallViewport();
-    const vv = getHostWin()?.visualViewport;
-    const [offX, offY] = [Math.round(vv?.offsetLeft || 0), Math.round(vv?.offsetTop || 0)];
-    const [pw, ph] = [Math.round($pill.outerWidth()) || 120, Math.round($pill.outerHeight()) || 30];
-    $pill.css({ left: `${Math.max(8, Math.round(offX + (vp.w - pw) / 2))}px`, top: `${Math.max(8, Math.round(offY + vp.h - ph - 16))}px`, right: 'auto', bottom: 'auto' });
-  } else $pill.removeClass('fx-reset-show');
-}
-
 export function fxApplyPanelPosition(opt) {
   const p$ = getJQ();
   const $panel = p$ ? p$('#fx-main-panel') : null;
   if (!$panel?.length) return;
+  if (isPhoneViewport()) {
+    if ($panel.is(':visible')) fitPhonePanel($panel[0], opt?.opening);
+    return;
+  }
+  releasePhoneScreen();
+  syncDesktopWidth($panel[0]);
   if (opt?.reload) fxLoadPanelPos();
   let target;
   if (uiState.panelCustomPos) {
     target = fxClampPanelPos(uiState.panelCustomPos.left, uiState.panelCustomPos.top, $panel);
-    if (target.left !== uiState.panelCustomPos.left || target.top !== uiState.panelCustomPos.top) fxSavePanelPos(target);
   } else target = fxGetDefaultPanelPos($panel);
   applyPanelPosCss($panel, target);
-  fxSyncResetPill(false, typeof opt?.hideBackdrop === 'boolean' ? opt.hideBackdrop : undefined);
 }
 
 export function fxResetPanelPosition(animate) {
   const p$ = getJQ();
+  if (isPhoneViewport()) return;
   fxSavePanelPos(null);
   const $panel = p$ ? p$('#fx-main-panel') : null;
   if (!$panel?.length) return;
@@ -214,58 +172,6 @@ export function fxResetPanelPosition(animate) {
     applyPanelPosCss($panel, def);
     snapTimer = setTimeout(() => { snapTimer = null; $panel.removeClass('fx-panel-snapping'); }, 240);
   } else applyPanelPosCss($panel, def);
-  fxSyncResetPill(true);
-}
-
-function attachPointerTranslateDrag({ disposables, handleEl, targetEl, canStart, getStartState, onStartDrag, onFrameMove, onDrop, onTap }) {
-  const { raf, caf } = rafFns();
-  let [activePointerId, dragState, rafId] = [null, null, 0];
-  const cancelRaf = () => { if (rafId) { try { caf(rafId); } catch { /* ignore */ } rafId = 0; } };
-
-  disposables.listen(handleEl, 'pointerdown', (ev) => {
-    if ((ev.pointerType === 'mouse' && ev.button !== 0) || activePointerId !== null || (canStart && !canStart(ev))) return;
-    activePointerId = ev.pointerId;
-    try { handleEl.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
-    const init = getStartState(ev);
-    dragState = { ...init, startX: ev.clientX, startY: ev.clientY, moved: false, curLeft: init.originLeft, curTop: init.originTop };
-  });
-
-  disposables.listen(handleEl, 'pointermove', (ev) => {
-    if (!dragState || ev.pointerId !== activePointerId) return;
-    const [dx, dy] = [ev.clientX - dragState.startX, ev.clientY - dragState.startY];
-    if (!dragState.moved) {
-      if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
-      dragState.moved = true;
-      targetEl.style.willChange = 'transform';
-      onStartDrag?.(dragState);
-    }
-    dragState.curLeft = Math.round(Math.max(dragState.minLeft, Math.min(dragState.originLeft + dx, dragState.maxLeft)));
-    dragState.curTop = Math.round(Math.max(dragState.minTop, Math.min(dragState.originTop + dy, dragState.maxTop)));
-    if (!rafId) {
-      rafId = raf(() => {
-        rafId = 0;
-        if (!dragState) return;
-        targetEl.style.transform = `translate3d(${dragState.curLeft - dragState.originLeft}px, ${dragState.curTop - dragState.originTop}px, 0)`;
-        onFrameMove?.(dragState);
-      });
-    }
-  });
-
-  const finishDrag = (ev) => {
-    if (!dragState || ev.pointerId !== activePointerId) return;
-    const st = dragState;
-    dragState = null;
-    activePointerId = null;
-    cancelRaf();
-    try { if (handleEl.hasPointerCapture?.(ev.pointerId)) handleEl.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
-    targetEl.style.willChange = '';
-    targetEl.style.transform = '';
-    if (st.moved) onDrop(st, ev); else onTap?.(ev);
-  };
-
-  disposables.listen(handleEl, 'pointerup', finishDrag);
-  disposables.listen(handleEl, 'pointercancel', finishDrag);
-  disposables.add(() => { dragState = null; activePointerId = null; cancelRaf(); });
 }
 
 function bindPanelHeaderDrag($panel, disposables) {
@@ -277,14 +183,12 @@ function bindPanelHeaderDrag($panel, disposables) {
 
   attachPointerTranslateDrag({
     disposables, handleEl: headerEl, targetEl: panelEl,
-    canStart: (ev) => !isInteractive(ev.target),
+    canStart: (ev) => !isPhoneViewport() && !isInteractive(ev.target),
     getStartState: () => {
-      const [rect, vp] = [panelEl.getBoundingClientRect(), fxBallViewport()];
-      const panelW = Math.round(rect.width) || Math.min(400, Math.round(vp.w * 0.95));
-      const keepX = Math.min(80, Math.max(48, Math.round(panelW * 0.25)));
+      const rect = panelEl.getBoundingClientRect();
       return {
         originLeft: Math.round(rect.left), originTop: Math.round(rect.top),
-        minLeft: -(panelW - keepX), maxLeft: vp.w - keepX, minTop: 0, maxTop: Math.max(0, vp.h - 48),
+        ...panelBounds($panel),
       };
     },
     onStartDrag: () => { panelEl.classList.remove('fx-anim-up', 'fx-anim-down', 'fx-panel-snapping'); panelEl.classList.add('fx-panel-dragging'); },
@@ -292,7 +196,6 @@ function bindPanelHeaderDrag($panel, disposables) {
       panelEl.classList.remove('fx-panel-dragging');
       applyPanelPosCss($panel, { left: st.curLeft, top: st.curTop });
       fxSavePanelPos({ left: st.curLeft, top: st.curTop });
-      fxSyncResetPill();
     },
     onTap: (ev) => {
       panelEl.classList.remove('fx-panel-dragging');
@@ -301,7 +204,7 @@ function bindPanelHeaderDrag($panel, disposables) {
       if (now - lastTapTime < 320) { lastTapTime = 0; if (uiState.panelCustomPos) fxResetPanelPosition(true); } else lastTapTime = now;
     },
   });
-  disposables.listen(headerEl, 'dblclick', (ev) => { if (!isInteractive(ev.target) && uiState.panelCustomPos) fxResetPanelPosition(true); });
+  disposables.listen(headerEl, 'dblclick', (ev) => { if (!isPhoneViewport() && !isInteractive(ev.target) && uiState.panelCustomPos) fxResetPanelPosition(true); });
 }
 
 function createFloatingBall(p$, openPanelFn, disposables) {
@@ -348,7 +251,7 @@ function createFloatingBall(p$, openPanelFn, disposables) {
   disposables.listen(ballEl, 'click', () => {
     if (isDragging || (uiState.activeOverlayView === 'set-general' && p$('#fx-main-panel').is(':visible'))) return;
     dismissBallNotify();
-    openPanelFn({ tab: uiState.activeRootTab || 'feixun' });
+    openPanelFn();
   });
   p$('body').append($ball);
   uiState.floatingBall = $ball;
@@ -363,6 +266,10 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
 
   let resizeTimer = null;
   const handleResize = () => {
+    if (isPhoneViewport() && $panel.is(':visible')) {
+      fitPhonePanel($panel[0]);
+      return;
+    }
     if (resizeTimer) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
@@ -370,8 +277,22 @@ export function initPanelDragAndFloatingBall(disposables, openPanelFn) {
       if ($panel.length && $panel.is(':visible')) fxApplyPanelPosition();
     }, 120);
   };
+  const chat = doc.getElementById?.('sheld');
+  if (chat && hw.ResizeObserver) {
+    const observer = new hw.ResizeObserver(() => {
+      if (!isPhoneViewport() && $panel.is(':visible')) fxApplyPanelPosition();
+    });
+    observer.observe(chat);
+    disposables.add(() => observer.disconnect());
+  }
   disposables.listen(hw, 'resize', handleResize, { passive: true });
-  if (hw.visualViewport) disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
+  if (hw.visualViewport) {
+    disposables.listen(hw.visualViewport, 'resize', handleResize, { passive: true });
+    disposables.listen(hw.visualViewport, 'scroll', () => {
+      if (isPhoneViewport() && $panel.is(':visible')) fitPhonePanel($panel[0]);
+    }, { passive: true });
+  }
+  disposables.add(releasePhoneScreen);
   disposables.add(() => {
     [snapTimer, ballDragTimer, resizeTimer].forEach((t) => { if (t) clearTimeout(t); });
     snapTimer = ballDragTimer = resizeTimer = null;

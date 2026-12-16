@@ -47,7 +47,7 @@
 | `ui/chat-rel-bar-ui.js` (121L) | 飞讯私聊顶栏三轴关系展… | `clearChatRelBarTimers:16, updateChatRelBarUI:60` | sh:dom |
 | `ui/chat-share-modal.js` (181L) | 「论坛帖子 / 好友动… | `buildForumSharePayload:45, buildMomentSharePayload:28` (+2) | sh:dom·act:pick-share-target:128 |
 | `ui/chat-view-render.js` (413L) | 飞讯聊天消息区纯 HT… | `appendHtmlToArea:306, bindChatAreaClicks:338` (+13) | sh:dom·act:delete-msg:110(+3) |
-| `ui/chat-view-ui.js` (443L) | 飞讯聊天会话视图：消息… | `appendChatMessage:169, bindChatViewEvents:271` (+9) | — |
+| `ui/chat-view-ui.js` (444L) | 飞讯聊天会话视图：消息… | `appendChatMessage:170, bindChatViewEvents:272` (+9) | — |
 | `ui/composer-draft.js` (393L) | 飞讯输入框草稿解析（强… | `buildRestoredDraftFromMessages:302, insertBlockTokenAtCaret:244` (+4) | sh:feixun-log-format |
 | `ui/composer-tokens.js` (355L) | 飞讯输入框统一令牌注册… | `bindEmojiTokenInput:235, getComposerTokenBindingCount:58` (+11) | sh:dom |
 | `ui/contact-list-ui.js` (370L) | 飞讯联系人列表渲染（W… | `applyLiveAvatarSrc:192, bindContactAndAddCharEvents:307` (+3) | sh:dom |

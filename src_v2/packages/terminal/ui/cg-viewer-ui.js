@@ -308,7 +308,8 @@ function ensureCgViewerDom() {
     '<button type="button" id="cg-v-scene-next" data-action="scene-next" title="下一场景"><i class="fa-solid fa-angles-right"></i></button>' +
     '</div><div id="cg-v-loading"><div class="cg-v-loading-mask"></div><div class="cg-v-loading-pill"><span class="cg-v-spinner"></span><span class="cg-v-loading-text">加载中…</span></div></div>' +
     '<button type="button" id="cg-v-close" data-action="close" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>';
-  doc.body.appendChild(overlay);
+  // 全屏时只有终端外层的子节点可见，图鉴大图也挂在同一层。
+  (doc.getElementById('fx-backdrop') || doc.body).appendChild(overlay);
   bindViewerDomListeners(overlay, /** @type {HTMLImageElement} */ (doc.getElementById('cg-viewer-img')));
   return overlay;
 }
