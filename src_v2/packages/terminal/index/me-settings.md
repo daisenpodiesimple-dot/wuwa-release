@@ -15,9 +15,9 @@
 | `ui/api-summary-modals-ui.js` (317L) | 飞讯独立自定义 API 设置视图与预设管理（记忆归档弹窗已拆至 sum… | `bindApiAndSummaryModalsEvents:73, bindSummaryModalEvents:40, clearThinkPolling:40, openApiSettingsView:47, openSummaryModal:40, renderSummaryList:40` | shared:utils/dom |
 | `ui/font-settings-ui.js` (91L) | 通用设置字体选择、下载进度、重试与取消过期切换。 | `bindFontSettings:12` | shared:bridge/host |
 | `ui/me-tab-ui.js` (334L) | 终端「我」页签与一级「设置」列表、本人头像/个性签名、关于角色卡与快捷… | `bindMeTabEvents:165, openAboutCardView:107, renderAboutCardView:96, renderMeTab:128` | shared:contracts/registry,utils/dom,contracts/economy-constants · gk:WUWA_V2_SYNC_HUB |
-| `ui/settings-modals-ui.js` (355L) | 终端内嵌二级设置视图控制（界面与显示、终端图标、存储空间、消息与记忆、… | `bindNumEdit:42, bindSettingsModalsEvents:134, fxPaintSlider:35, fxPaintSliders:37, fxSyncSeg:30, openFeixunSettingsView:65, openGeneralSettingsView:64, runClearFxImageCache:66` (+2) | shared:utils/dom |
+| `ui/settings-modals-ui.js` (354L) | 终端内嵌二级设置视图控制（界面与显示、终端图标、存储空间、消息与记忆、… | `bindNumEdit:42, bindSettingsModalsEvents:134, fxPaintSlider:35, fxPaintSliders:37, fxSyncSeg:30, openFeixunSettingsView:65, openGeneralSettingsView:64, runClearFxImageCache:66` (+2) | shared:utils/dom |
 | `ui/summary-modal-ui.js` (215L) | 飞讯记忆归档日志弹窗（列表展示、重新扫描、全部重置、单条删除与行内编辑） | `bindSummaryModalEvents:168, openSummaryModal:56, renderSummaryList:24` | shared:utils/dom |
 | `ui/terminal-icon-settings-ui.js` (128L) | 通用设置中的「终端图标」卡片交互：3x3 图标网格、隐藏背景圆盘、悬浮… | `bindTerminalIconSettingsEvents:71, ensureTerminalIconGridRendered:22, fillTerminalIconSettingsUI:61` | shared:utils/dom |
 ## HTML 模板 (1)
-- **`ui/templates/settings-views.html` (371L)**：#id 共 139 个（`#fx-cfg*`×43, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-font*`×6, `#fx-reset*`×6）；区块 `#fx-view-set-general:1-106`, `#fx-view-set-feixun:108-249`, `#fx-view-set-radio:251-296`, `#fx-view-api:298-346`, `#fx-view-about:348-370`
+- **`ui/templates/settings-views.html` (367L)**：#id 共 138 个（`#fx-cfg*`×42, `#fx-api*`×17, `#fx-radio*`×16, `#fx-about*`×8, `#fx-font*`×6, `#fx-reset*`×6）；区块 `#fx-view-set-general:1-102`, `#fx-view-set-feixun:104-245`, `#fx-view-set-radio:247-292`, `#fx-view-api:294-342`, `#fx-view-about:344-366`
 <!-- AUTO-GEN:END -->

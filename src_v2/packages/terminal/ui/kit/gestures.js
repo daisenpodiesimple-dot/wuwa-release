@@ -6,6 +6,66 @@
 import { DisposableStore, asElement } from '../../../../shared/utils/dom.js';
 import { getHostWin } from '../../core/host-env.js';
 
+function rafFns() {
+  const hw = getHostWin();
+  return {
+    raf: hw?.requestAnimationFrame || globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16)),
+    caf: hw?.cancelAnimationFrame || globalThis.cancelAnimationFrame || clearTimeout,
+  };
+}
+
+/** 入口球、手机退出球和桌面窗口共用，统一区分轻点和拖动。 */
+export function attachPointerTranslateDrag({ disposables, handleEl, targetEl, canStart, getStartState, onStartDrag, onFrameMove, onDrop, onTap }) {
+  const { raf, caf } = rafFns();
+  let [activePointerId, dragState, rafId] = [null, null, 0];
+  const cancelRaf = () => { if (rafId) { try { caf(rafId); } catch { /* ignore */ } rafId = 0; } };
+
+  disposables.listen(handleEl, 'pointerdown', (ev) => {
+    if ((ev.pointerType === 'mouse' && ev.button !== 0) || activePointerId !== null || (canStart && !canStart(ev))) return;
+    activePointerId = ev.pointerId;
+    try { handleEl.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+    const init = getStartState(ev);
+    dragState = { ...init, startX: ev.clientX, startY: ev.clientY, moved: false, curLeft: init.originLeft, curTop: init.originTop };
+  });
+
+  disposables.listen(handleEl, 'pointermove', (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const [dx, dy] = [ev.clientX - dragState.startX, ev.clientY - dragState.startY];
+    if (!dragState.moved) {
+      if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+      dragState.moved = true;
+      targetEl.style.willChange = 'transform';
+      onStartDrag?.(dragState);
+    }
+    dragState.curLeft = Math.round(Math.max(dragState.minLeft, Math.min(dragState.originLeft + dx, dragState.maxLeft)));
+    dragState.curTop = Math.round(Math.max(dragState.minTop, Math.min(dragState.originTop + dy, dragState.maxTop)));
+    if (!rafId) {
+      rafId = raf(() => {
+        rafId = 0;
+        if (!dragState) return;
+        targetEl.style.transform = `translate3d(${dragState.curLeft - dragState.originLeft}px, ${dragState.curTop - dragState.originTop}px, 0)`;
+        onFrameMove?.(dragState);
+      });
+    }
+  });
+
+  const finishDrag = (ev) => {
+    if (!dragState || ev.pointerId !== activePointerId) return;
+    const st = dragState;
+    dragState = null;
+    activePointerId = null;
+    cancelRaf();
+    try { if (handleEl.hasPointerCapture?.(ev.pointerId)) handleEl.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+    targetEl.style.willChange = '';
+    targetEl.style.transform = '';
+    if (st.moved) onDrop(st, ev); else onTap?.(ev);
+  };
+
+  disposables.listen(handleEl, 'pointerup', finishDrag);
+  disposables.listen(handleEl, 'pointercancel', finishDrag);
+  disposables.add(() => { dragState = null; activePointerId = null; cancelRaf(); });
+}
+
 export const DEFAULT_NO_SWIPE_SELECTOR =
   'input, textarea, select, [contenteditable="true"], [data-no-swipe], [data-no-swipe="1"], .fx-set-slider, .fx-toggle, .cg-toggle';
 
@@ -132,6 +192,7 @@ export function bindSwipeGesture(el, opts = {}) {
   };
 
   store.listen(hostEl, 'pointerdown', (ev) => {
+    if (ev.pointerType === 'touch' && ev.isPrimary === false) return;
     if ((ev.pointerType || 'mouse') === 'mouse' && (!allowMouse || ev.button !== 0)) return;
     begin('pointer', ev.pointerId ?? 0, ev.clientX, ev.clientY, ev.target, ev);
   });
@@ -152,6 +213,7 @@ export function bindSwipeGesture(el, opts = {}) {
   });
 
   store.listen(hostEl, 'touchstart', (ev) => {
+    if (ev.touches?.length > 1) { end(0, 0, true, ev); return; }
     if (st?.source === 'pointer') return;
     if (!ev.touches || ev.touches.length !== 1) { st = null; return; }
     begin('touch', ev.touches[0].identifier ?? 0, ev.touches[0].clientX, ev.touches[0].clientY, ev.target, ev);

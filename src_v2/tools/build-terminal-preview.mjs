@@ -130,8 +130,8 @@ const PREVIEW_HOST_CSS = String.raw`
     .st-floor-head { font-size: 11px; color: #8b949e; margin-bottom: 4px; display: flex; justify-content: space-between; }
     #preview-toastr-stack { position: fixed; top: 92px; right: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
     .preview-toast { background: rgba(22, 27, 34, 0.94); border: 1px solid #388bfd; color: #f0f6fc; padding: 8px 12px; border-radius: 8px; font-size: 12px; max-width: 300px; box-shadow: 0 6px 20px rgba(0,0,0,0.45); }
-    #fx-main-panel { top: 96px !important; left: auto !important; right: 22px !important; margin: 0 !important; max-height: calc(100vh - 112px) !important; }
-    body.pv-mobile-viewport #fx-main-panel {
+    #fx-main-panel.fx-desktop { z-index: 10025; }
+    body.pv-mobile-viewport #fx-main-panel.fx-desktop {
       width: 390px !important; max-width: 390px !important;
       height: min(844px, calc(100vh - 112px)) !important; max-height: min(844px, calc(100vh - 112px)) !important;
       top: 96px !important; right: 22px !important; left: auto !important; border-radius: 22px !important;
@@ -141,12 +141,6 @@ const PREVIEW_HOST_CSS = String.raw`
       body { flex-direction: column; padding: 94px 12px 16px; }
       .st-mock-dock { width: 100%; max-height: none; z-index: 1; }
       .st-mock-chat-wrap, body.pv-mobile-viewport .st-mock-chat-wrap { width: 100%; min-width: 0; padding-right: 0; }
-      #fx-main-panel, body.pv-mobile-viewport #fx-main-panel {
-        top: 86px !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
-        width: 100% !important; max-width: 100% !important;
-        height: calc(100vh - 86px) !important; max-height: calc(100vh - 86px) !important;
-        border-radius: 0 !important; box-shadow: none !important;
-      }
       .pv-vp-only-wide { display: none; }
     }
 `;
@@ -640,7 +634,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
   <header class="pv-topbar" aria-label="开发者预览工具栏">
     <div class="pv-topbar-left">
       <span>终端离线预览</span>
-      <span class="pv-badge" id="pv-vp-badge">桌面 400×90vh</span>
+      <span class="pv-badge" id="pv-vp-badge">桌面浮窗</span>
       <button type="button" class="pv-badge is-ok" id="pv-error-badge" title="点击查看运行时诊断与 MVU 状态">0 错误</button>
     </div>
     <div class="pv-topbar-right">
@@ -1278,7 +1272,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
         document.getElementById('pv-vp-desktop')?.classList.toggle('is-active', !isMobile);
         document.getElementById('pv-vp-mobile')?.classList.toggle('is-active', isMobile);
         const badge = document.getElementById('pv-vp-badge');
-        if (badge) badge.textContent = isMobile ? '手机 390×844' : '桌面 400×90vh';
+        if (badge) badge.textContent = isMobile ? '手机 390×844' : '桌面浮窗';
         requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
       }
       document.getElementById('pv-vp-desktop')?.addEventListener('click', () => setPreviewViewport('desktop'));
@@ -1394,7 +1388,7 @@ function buildWorkbenchHtml({ bundleCode, bundleSizeKb, localAssetsReady }) {
             const hubBefore = window.__WUWA_V2_RUNTIME__;
             const resetsBefore = hubBefore?.terminalStoreKit?.resettables?.size ?? 0;
             if (hubBefore?.terminal?.teardown) await hubBefore.terminal.teardown('preview_reload_3x_' + step);
-            const residNodes = document.querySelectorAll('#fx-main-panel, #fx-backdrop, #fx-panel-reset-pill, .fx-modal, #fx-style, #fx-floating-ball, #fx-view-radio, #dynamicIsland, #islandBackdrop').length;
+            const residNodes = document.querySelectorAll('#fx-main-panel, #fx-backdrop, .fx-modal, #fx-style, #fx-floating-ball, #fx-view-radio, #dynamicIsland, #islandBackdrop').length;
             const residIntervals = trackedIntervals.size;
             const residTimeouts = trackedTimeouts.size;
             await waitMs(35);

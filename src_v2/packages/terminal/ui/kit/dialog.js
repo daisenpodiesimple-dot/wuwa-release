@@ -5,7 +5,7 @@
 
 import { escHtml, DisposableStore, asElement } from '../../../../shared/utils/dom.js';
 import { getHostDoc } from '../../core/host-env.js';
-import { getDefaultOverlayStack } from './overlay-stack.js';
+import { getDefaultOverlayStack, ownsTerminalKey } from './overlay-stack.js';
 
 export const CLOSE_X_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
@@ -288,6 +288,7 @@ export function openLightbox(opts = {}) {
   bindMaskClose(store, maskEl, stack, id, opts.closeOnBackdrop, '');
   if (items.length > 1) {
     store.listen(doc, 'keydown', (e) => {
+      if (!ownsTerminalKey(e)) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); setIndex(index - 1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); setIndex(index + 1); }
     });
