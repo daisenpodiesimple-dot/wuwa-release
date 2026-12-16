@@ -16,6 +16,7 @@
 | **世界书内嵌版本印章条目** | `🔧[系统]世界书版本印章` | 位于主世界书内的禁用词条（`enabled: false`，0 Token 消耗），正文存储 JSON `{ "versionLabel": "丨vMMDD", "build": YYYYMMDDNN }` |
 | **正则与脚本树角色隔离缓存键** | `localStorage['wuwa_v2_sync_regex_hash::<charScope>']` / `['wuwa_v2_sync_script_trees_hash::<charScope>']` | 按当前角色卡标识分桶存储 `{ hash, sig }`（含本地快照指纹），彻底防止多副本鸣潮卡或重导旧 PNG 误跳过同步 |
 | **世界书拒绝打扰记忆键** | `localStorage['wuwa_v2_declined_wb_build::<charScope|book>']` | 玩家点击「暂不更新」后按角色卡与世界书分桶记录 `cloud.build`，同卡同版本不再自动弹窗打扰；手动点击按钮可随时唤起 |
+| **世界书官方基线指纹键** | `localStorage['wuwa_v2_wb_official_baseline']` | 仅由经 SHA-256 校验的云端官方世界书写入完整配置指纹（schema v2）；同版 `localBuild === cloudBuild` 且无基线时后台静默拉取云端补建；有基线升级执行 3-way 逐条智能合并（自定义保留原开关，同名撞车保留为 `_自定义`；玩家改过的官方条目备份为 `条目名_原版本号` 默认关闭）；仅首次无基线冷启动时将旧书整本备份为未绑定世界书 `<主世界书>_备份_<旧版本号>`（0 Token）并干净切换新版 |
 | **外部共享配置与日志缓存键** | `wuwa_v2_auto_update_disabled`、`wuwa_v2_silent_auto_changelog`、`wuwa_v2_cached_version_label`、`wuwa_v2_cached_changelog`、`wuwa_v2_cached_changelog_hash` | 与 `terminal`（关于角色卡）及 R2 Loader 共享配置和更新日志缓存 |
 | **宿主广播事件** | `wuwa:worldbook-synced`、`wuwa:worldbook-sync-status`、`wuwa:sync-prefs-changed` | 统一走 `shared/contracts/events.js` 的 `WUWA_EVENTS` 常量与 `dispatchHostEvent` 派发 |
 

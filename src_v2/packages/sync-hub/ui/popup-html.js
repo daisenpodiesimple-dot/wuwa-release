@@ -167,11 +167,19 @@ export function buildWorldbookSyncPopupContent(opts) {
   <div style="margin-bottom:12px;max-height:42vh;overflow-y:auto;padding:10px 12px;border-radius:8px;background:#1e2026;border:1px solid rgba(255,255,255,0.08);">
     ${changelogHtml}
   </div>
-  <div style="padding:11px 13px;border-radius:8px;background:rgba(220,38,38,0.16);border:1px solid rgba(248,113,113,0.45);color:#fecaca;font-size:13px;line-height:1.65;">
-    <div style="font-weight:700;color:#f87171;margin-bottom:4px;">整本替换提醒</div>
-    <div>点击确认将<strong>清空并整本替换</strong>当前主世界书 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">${bookName}</code>。</div>
-    <div style="margin-top:4px;">如果你自行修改过官方词条或新建了个人设定条目，请先点击取消并备份世界书，再进行更新。</div>
-  </div>
+  ${opts.hasBaseline
+    ? `<div style="padding:11px 13px;border-radius:8px;background:rgba(59,130,246,0.14);border:1px solid rgba(96,165,250,0.42);color:#dbeafe;font-size:13px;line-height:1.65;">
+    <div style="font-weight:700;color:#93c5fd;margin-bottom:4px;">智能合并更新说明</div>
+    <div>点击确认将更新主世界书 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">${bookName}</code>：</div>
+    <div style="margin-top:4px;">• <strong>自定义新增条目</strong>：自动继承并保留你原来的开关状态（若与新版官方新增条目同名则保留为 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">原条目名_自定义</code>）；</div>
+    <div>• <strong>已修改的官方条目</strong>：采用新版内容，原修改版自动备份为 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">原条目名_${localVer}</code>（默认关闭）。</div>
+  </div>`
+    : `<div style="padding:11px 13px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fef3c7;font-size:13px;line-height:1.65;">
+    <div style="font-weight:700;color:#fcd34d;margin-bottom:4px;">首次升级保护说明（整本独立备份）</div>
+    <div>当前尚未建立旧版官方基线，点击确认后将：</div>
+    <div style="margin-top:4px;">• 先将当前旧世界书完整备份为未绑定的独立世界书 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">${bookName}_备份_${localVer}</code>（不绑定角色卡，0 Token 消耗，备份失败则自动中止）；</div>
+    <div>• 再将主世界书 <code style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.1);color:#fff;">${bookName}</code> 干净更新至 ${cloudVer} 并建立官方基线，<strong>从下一次更新起自动启用逐条智能合并（不再整本备份）</strong>。</div>
+  </div>`}
 </div>`.trim();
 
   const plainText = [
@@ -181,7 +189,9 @@ export function buildWorldbookSyncPopupContent(opts) {
     '',
     String(opts.changelog || '暂无更新日志').trim(),
     '',
-    '提醒：确认将整本覆盖替换当前世界书；如有自行修改或新建的条目，请先取消并备份后再更新。',
+    opts.hasBaseline
+      ? '说明：更新时将自动继承玩家自定义新增条目（保留原开关状态）；已修改的官方条目将采用新版并把旧改版备份为「原条目名_原版本号」（默认关闭）。'
+      : '说明：首次升级尚无旧版官方基线，将先把当前旧世界书整本备份为未绑定世界书（0 Token），再将主世界书干净更新为新版并建立官方基线；从下次更新起自动启用逐条智能合并。',
   ]
     .filter(Boolean)
     .join('\n');

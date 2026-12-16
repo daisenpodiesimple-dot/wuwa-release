@@ -23,6 +23,7 @@ export const STORAGE_KEYS = Object.freeze({
   REGEX_HASH: 'wuwa_v2_sync_regex_hash',
   SCRIPT_TREES_HASH: 'wuwa_v2_sync_script_trees_hash',
   DECLINED_WB_BUILD: 'wuwa_v2_declined_wb_build',
+  WORLDBOOK_BASELINE: 'wuwa_v2_wb_official_baseline',
   AUTO_UPDATE_DISABLED: 'wuwa_v2_auto_update_disabled',
   SILENT_AUTO_CHANGELOG: 'wuwa_v2_silent_auto_changelog',
   CACHED_CHANGELOG: 'wuwa_v2_cached_changelog',
