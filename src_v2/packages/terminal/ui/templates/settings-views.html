@@ -107,22 +107,39 @@
       <div class="fx-set-group-hdr"><span>会话外观</span></div>
       <div class="fx-set-card">
         <div id="fx-skin-preview" aria-label="会话外观预览">
-          <div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span>守岸人</span></div><span class="fx-msg-bubble">你到了吗？</span></div>
-          <div class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span><div class="fx-msg-quote">守岸人: 你到了吗？</div></div>
+          <div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span data-preview-name>守岸人</span></div><span class="fx-msg-bubble">你到了吗？</span></div>
+          <div class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span><div class="fx-msg-quote"><span data-preview-name>守岸人</span>：你到了吗？</div></div>
         </div>
         <div class="fx-set-row">
-          <div class="lbl"><b>聊天背景</b></div>
+          <label class="lbl" for="fx-wallpaper-scope"><b>背景范围</b><small id="fx-wallpaper-hint">单独设置的对话不受影响</small></label>
           <div class="ctl">
-            <select id="fx-wallpaper" class="fx-skin-select">
-              <option value="default">默认背景</option><option value="80820002">甜咖时光</option>
-              <option value="80820004">I miss you all the time</option><option value="80820005">华灯初上</option><option value="upload">我的图片</option>
+            <select id="fx-wallpaper-scope" class="fx-skin-select">
+              <option value="all">统一背景</option><option value="chat" disabled>仅当前对话</option>
             </select>
           </div>
         </div>
         <div class="fx-set-row">
-          <div class="lbl"><b>自选背景图</b><small>压缩后仅存本机浏览器</small></div>
+          <label class="lbl" for="fx-wallpaper"><b>聊天背景</b></label>
+          <div class="ctl">
+            <select id="fx-wallpaper" class="fx-skin-select">
+              <option value="inherit" hidden disabled>跟随统一背景</option>
+              <option value="default">默认背景</option><option value="80820002">甜咖时光</option>
+              <option value="80820004">I miss you all the time</option><option value="80820005">华灯初上</option>
+              <option value="image" hidden disabled>上传的图片</option><option value="link" hidden disabled>图片链接</option>
+              <option value="upload" hidden disabled>原本机图片</option>
+            </select>
+          </div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>自选背景图</b><small>上传到当前酒馆，同账号可用</small></div>
           <div class="ctl"><button type="button" class="fx-set-btn" id="fx-wallpaper-upload-btn">选择图片</button><input type="file" id="fx-wallpaper-file" accept="image/png,image/jpeg,image/webp,image/avif" hidden></div>
         </div>
+        <div class="fx-set-row">
+          <input type="url" id="fx-wallpaper-link" class="fx-set-input" aria-label="背景图片链接" placeholder="粘贴图片直链 https://…" autocomplete="off" spellcheck="false">
+          <button type="button" id="fx-wallpaper-apply" class="fx-set-btn">应用链接</button>
+        </div>
+        <output id="fx-appearance-note" role="status"></output>
+        <button type="button" class="fx-set-btn" id="fx-appearance-retry" hidden>重新加载</button>
         <div class="fx-set-row">
           <div class="lbl"><b>对话框气泡</b></div>
           <div class="ctl">
@@ -136,8 +153,6 @@
           <div class="lbl"><b>消息文字加粗</b><small>提升花纹气泡与背景图上的阅读清晰度</small></div>
           <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-appearance-bold"><span class="fx-slider"></span></label></div>
         </div>
-        <output id="fx-appearance-note" role="status"></output>
-        <button type="button" class="fx-set-btn" id="fx-appearance-retry" hidden>重新加载</button>
       </div>
     </div>
 

@@ -32,6 +32,16 @@
   border-radius: 6px;
   padding: 5px 8px;
 }
+#fx-wallpaper-link { min-width: 0; flex: 1; }
+#fx-wallpaper-apply { flex-shrink: 0; }
+#fx-wallpaper-scope, #fx-wallpaper {
+  max-width: min(170px, 45vw);
+  text-overflow: ellipsis;
+  appearance: auto;
+  cursor: pointer;
+}
+#fx-skin-preview [data-preview-name] { overflow-wrap: anywhere; }
+#fx-wallpaper-hint { overflow-wrap: anywhere; }
 #fx-appearance-note:not(:empty) {
   display: block;
   padding: 8px 14px;

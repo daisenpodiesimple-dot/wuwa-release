@@ -23,6 +23,7 @@ import { bindPhoneExit, releasePhoneScreen } from './shell/phone-screen.js';
 import { bindContactDivider, syncDesktopChat } from './shell/desktop-chat.js';
 import { setRouteRenderer, reconcileUiState, goBack as routerGoBack, getCurrentRoute, getNavStack, onTerminalClose, clearThinkPolling } from './shell/shell-router.js';
 import { fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
+import { syncChatWallpaper } from './chat-appearance.js';
 
 export { fxApplyTerminalIcon, updateFloatingBallBadge, fxApplyPanelPosition, fxResetPanelPosition, updateGlobalBannerUI, updateCurrentTimeBarUI };
 
@@ -103,6 +104,8 @@ function renderActiveRoute({ current, def, isFirstNav, viewChanged, prevDepth, p
   const p$ = getJQ();
   if (!p$ || !def) return;
   uiHooks.ensureRouteMounted?.(def.id);
+  const inChat = uiState.activeRootTab === 'feixun' && uiState.activeSubView === 'chat';
+  syncChatWallpaper(inChat ? uiState.currentChatChar : '', def.overlayKey === 'set-feixun');
   dirtyTabs.delete(def.id);
   if (def.rootTab) dirtyTabs.delete(def.rootTab);
   if (def.discoverSubView) dirtyTabs.delete(def.discoverSubView);

@@ -80,6 +80,7 @@
 | LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa.feixun.desktop-position.v1`, `wuwa_radio_*`） |
 | IDB `🔒` | `wuwaHotUpdateV2BetaDB`, `wuwaOpeningHallV2DB`, `portraitCacheDB`; `terminal` 独占：`feixunImgCacheDB`, `wuwa_cg_cache`, `feixunMomentsMediaDB`, `wuwa_radio_catalog_db` | 禁占 `terminal` 独占 4 库 |
 | 变量 & MVU `🔒` | `global.statusBarSettings`, `global.wuwa_*`, `chat.主角档案`（`terminal` 独占 `fx_*`, `feixun_logs`, `cg_cheat_unlock`, `wuwa_radio_*`）；`stat_data`: `玩家.*`, `世界.*`, `所在地点`, `_storyState.*`, `剧情.*`, `指令.*`, `角色` | 多包共用路径，禁擅改结构 |
+| 飞讯会话背景 | `terminal` 独占 `global.fx_chat_wallpapers`（`all` 为统一背景，`chat:<角色或群聊键>` 为单独设置） | 只存选择、图片直链和酒馆内图片路径，旧本机图片不自动上传 |
 
 ## 6. `src_v2/tests/` 单测路由（26 文件）
 
