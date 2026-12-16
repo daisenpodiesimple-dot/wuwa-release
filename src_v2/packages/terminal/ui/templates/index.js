@@ -5,6 +5,8 @@
 
 import panelHtml from './panel.html';
 import settingsViewsHtml from './settings-views.html';
+import homeSettingsHtml from '../shell/home-settings.html';
+import appWallpaperHtml from '../shell/app-wallpaper.html';
 import modalsHtml from './modals.html';
 import momentsViewHtml from './moments-view.html';
 import forumViewHtml from './forum-view.html';
@@ -62,6 +64,7 @@ function ensureSettingsMap(doc) {
   if (!doc) return settingsMapCache;
   const holder = doc.createElement('div');
   holder.innerHTML = settingsViewsHtml;
+  holder.querySelector('#fx-view-set-general .fx-set-card')?.insertAdjacentHTML('afterbegin', homeSettingsHtml + appWallpaperHtml);
   for (const child of Array.from(holder.children || [])) {
     if (child?.id) settingsMapCache.set(child.id, child.outerHTML);
   }

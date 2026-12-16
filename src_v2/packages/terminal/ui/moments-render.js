@@ -229,12 +229,13 @@ export function updateDiscoverBadge() {
   const postludeUnlocked = isPostludeModeActive();
   const bountyPending = postludeUnlocked ? getBountyPendingBadgeCount() : 0;
 
-  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  p$('#fx-discover-badge, #fx-classic-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  setEntryBadge(p$, '#fx-app-moments-badge', count + notifCount, true);
   const $btyCell = p$('#fx-discover-open-bounty');
   if ($btyCell.length) $btyCell.toggleClass('is-locked', !postludeUnlocked);
   p$('#fx-discover-bounty-lock').css('display', postludeUnlocked ? 'none' : 'inline-flex');
-  setEntryBadge(p$, '#fx-discover-bounty-badge', bountyPending, false);
-  setEntryBadge(p$, '#fx-discover-forum-badge', forumUnread.count + forumUnread.notifCount, true);
+  setEntryBadge(p$, '#fx-discover-bounty-badge, #fx-app-bounty-badge', bountyPending, false);
+  setEntryBadge(p$, '#fx-discover-forum-badge, #fx-app-forum-badge', forumUnread.count + forumUnread.notifCount, true);
 
   const $prev = p$('#fx-discover-mom-preview');
   if ($prev.length) {

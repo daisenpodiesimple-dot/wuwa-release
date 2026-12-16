@@ -5,8 +5,7 @@
   z-index: var(--fx-z-header, 32);
 }
 .fx-header-main { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr) 104px; align-items: center; min-height: 44px; padding: 4px 12px 7px; box-sizing: border-box; }
-#fx-main-panel.fx-in-chat .fx-header-main { grid-template-columns: 44px minmax(0, 1fr) 44px; }
-#fx-main-panel.fx-in-chat.fx-no-backdrop .fx-header-main { grid-template-columns: 68px minmax(0, 1fr) 68px; }
+#fx-main-panel.fx-in-chat .fx-header-main { grid-template-columns: 72px minmax(0, 1fr) 72px; }
 .fx-header-side { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .fx-header-left { justify-content: flex-start; }
 .fx-header-right { justify-content: flex-end; }
@@ -241,7 +240,7 @@
 /* 底部四 Tab 导航栏（彻底阻断酒馆全局 button:active/:focus 泛白） */
 #fx-bottom-tabs {
   flex-shrink: 0;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: space-around;
   height: 54px;
@@ -321,4 +320,7 @@
   box-sizing: border-box;
   pointer-events: none;
 }
+#fx-classic-discover-badge { display: none; position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fa5151; border: 1.5px solid var(--fx-header-bg); }
+#fx-main-panel .fx-bottom-tab:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+
 .fx-msg-avatar.fx-msg-avatar-mine { cursor: default; }

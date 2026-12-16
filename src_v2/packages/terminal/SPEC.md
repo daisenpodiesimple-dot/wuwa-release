@@ -2,6 +2,7 @@
 
 > **AI 开发速查入口**：日常改码请先阅读 [INDEX.md](./INDEX.md) + 对应 1 张 `index/<domain>.md` 子域卡；底层 Services / UI Kit / 持久化完整契约见 [API_INDEX.md](./API_INDEX.md)。  
 > **包路径**：`src_v2/packages/terminal/`  
+> 手机应用桌面支持自定义图片包。参见[添加图标风格](./APP_ICON_PACKS.md)。
 > **构建产物**：
 > - 云端热更包：`dist_r2/v2-beta/scripts/feixun.<hash>.js` + `dist_r2/v2-beta/scripts/manifest.json`
 > - 本地调试与加载壳：`dist_card/debug/feixun.bundle.js` + `dist_card/loaders/feixun.loader.js` → 本地同步 `脚本/飞讯.js`（酒馆脚本库显示名：**终端**）

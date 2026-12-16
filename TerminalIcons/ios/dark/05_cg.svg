@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="CG图鉴">
+  <defs>
+    <clipPath id="v2d-cg-clip">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+    <clipPath id="v2d-cg-seam">
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(315 64 64)"/>
+    </clipPath>
+    <linearGradient id="v2d-cg-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F3036"/>
+      <stop offset="100%" stop-color="#1B1C20"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p0" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA336"/>
+      <stop offset="100%" stop-color="#E86A17"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p1" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD43B"/>
+      <stop offset="100%" stop-color="#EBA315"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p2" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BE149"/>
+      <stop offset="100%" stop-color="#48BF39"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p3" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#35DC9E"/>
+      <stop offset="100%" stop-color="#14A380"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p4" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#42BAFF"/>
+      <stop offset="100%" stop-color="#1480E8"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p5" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8594FF"/>
+      <stop offset="100%" stop-color="#5B5EF0"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p6" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ED67BD"/>
+      <stop offset="100%" stop-color="#C93D94"/>
+    </linearGradient>
+    <linearGradient id="v2d-cg-p7" x1="64" y1="17" x2="64" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF636E"/>
+      <stop offset="100%" stop-color="#DE3548"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#v2d-cg-clip)">
+    <rect width="128" height="128" fill="url(#v2d-cg-bg)"/>
+    <path d="M 36,0.5 L 92,0.5 C 116.2,0.5 127.5,11.8 127.5,36 L 127.5,92 C 127.5,116.2 116.2,127.5 92,127.5 L 36,127.5 C 11.8,127.5 0.5,116.2 0.5,92 L 0.5,36 C 0.5,11.8 11.8,0.5 36,0.5 Z" stroke="url(#v2d-cg-rim)" stroke-width="0.85"/>
+
+    <g transform="translate(0 2)" fill="#0B0C0E" fill-opacity="0.28">
+      <rect x="54" y="17" width="20" height="38" rx="10"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(45 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(90 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(135 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(180 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(225 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(270 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" transform="rotate(315 64 64)"/>
+    </g>
+
+    <g>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p0)" fill-opacity="0.82"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p1)" fill-opacity="0.82" transform="rotate(45 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p2)" fill-opacity="0.82" transform="rotate(90 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p3)" fill-opacity="0.82" transform="rotate(135 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p4)" fill-opacity="0.82" transform="rotate(180 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p5)" fill-opacity="0.82" transform="rotate(225 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p6)" fill-opacity="0.82" transform="rotate(270 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p7)" fill-opacity="0.82" transform="rotate(315 64 64)"/>
+      <rect x="54" y="17" width="20" height="38" rx="10" fill="url(#v2d-cg-p0)" fill-opacity="0.76" clip-path="url(#v2d-cg-seam)"/>
+    </g>
+  </g>
+</svg>

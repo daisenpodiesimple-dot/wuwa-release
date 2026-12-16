@@ -159,6 +159,7 @@ export const uiHooks = {
   openMomentsSubView: () => {},
   openForumSubView: () => {},
   openBountySubView: () => {},
+  openWalletView: () => {},
   openRadioSubView: () => {},
   openCGGallery: () => {},
   showCgViewer: () => {},

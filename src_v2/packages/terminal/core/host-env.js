@@ -9,6 +9,11 @@ export function getHostWin() {
   return getHostWindow();
 }
 
+export const PHONE_VIEWPORT = '(max-width: 640px), (max-width: 960px) and (orientation: landscape) and (pointer: coarse)';
+export function isPhoneViewport() {
+  return Boolean(getHostWin()?.matchMedia?.(PHONE_VIEWPORT)?.matches);
+}
+
 export function getHostDoc() {
   const hw = getHostWin();
   return hw.document || (typeof document !== 'undefined' ? document : null);

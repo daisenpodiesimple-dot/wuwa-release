@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="世界书">
+  <defs>
+    <clipPath id="v2d-wb-clip">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+    <linearGradient id="v2d-wb-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F3036"/>
+      <stop offset="100%" stop-color="#1B1C20"/>
+    </linearGradient>
+    <linearGradient id="v2d-wb-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="v2d-wb-page-l" x1="44" y1="27" x2="44" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#48E8BD"/>
+      <stop offset="100%" stop-color="#14B38E"/>
+    </linearGradient>
+    <linearGradient id="v2d-wb-page-r" x1="84" y1="27" x2="84" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#36D8AE"/>
+      <stop offset="100%" stop-color="#0F9C7D"/>
+    </linearGradient>
+    <linearGradient id="v2d-wb-ribbon" x1="83" y1="21" x2="83" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60CEFF"/>
+      <stop offset="100%" stop-color="#1C8CFF"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#v2d-wb-clip)">
+    <rect width="128" height="128" fill="url(#v2d-wb-bg)"/>
+    <path d="M 36,0.5 L 92,0.5 C 116.2,0.5 127.5,11.8 127.5,36 L 127.5,92 C 127.5,116.2 116.2,127.5 92,127.5 L 36,127.5 C 11.8,127.5 0.5,116.2 0.5,92 L 0.5,36 C 0.5,11.8 11.8,0.5 36,0.5 Z" stroke="url(#v2d-wb-rim)" stroke-width="0.85"/>
+
+    <path
+      d="M 20,39.5 C 20,35.2 23.4,32.2 27.8,32.4 C 42.2,33.2 55.2,36.8 64,43.2 C 72.8,36.8 85.8,33.2 100.2,32.4 C 104.6,32.2 108,35.2 108,39.5 L 108,93.5 C 108,97.6 104.8,100.6 100.6,100.6 C 85.8,100.6 72.8,102.6 64,107 C 55.2,102.6 42.2,100.6 27.4,100.6 C 23.2,100.6 20,97.6 20,93.5 Z"
+      fill="#26CFA3"
+      fill-opacity="0.22"
+    />
+
+    <g transform="translate(0 2.2)" opacity="0.38">
+      <path d="M 25,34 C 25,29.8 28.4,26.8 32.6,27.2 C 45.4,28.4 55.8,32 62.6,38.2 L 62.6,96.5 C 55.2,91.8 44.6,89.4 31.6,89.2 C 27.9,89.1 25,86.3 25,82.6 Z" fill="#0B0C0E"/>
+      <path d="M 103,34 C 103,29.8 99.6,26.8 95.4,27.2 C 82.6,28.4 72.2,32 65.4,38.2 L 65.4,96.5 C 72.8,91.8 83.4,89.4 96.4,89.2 C 100.1,89.1 103,86.3 103,82.6 Z" fill="#0B0C0E"/>
+    </g>
+
+    <path
+      d="M 25,34 C 25,29.8 28.4,26.8 32.6,27.2 C 45.4,28.4 55.8,32 62.6,38.2 L 62.6,96.5 C 55.2,91.8 44.6,89.4 31.6,89.2 C 27.9,89.1 25,86.3 25,82.6 Z"
+      fill="url(#v2d-wb-page-l)"
+    />
+    <path
+      d="M 103,34 C 103,29.8 99.6,26.8 95.4,27.2 C 82.6,28.4 72.2,32 65.4,38.2 L 65.4,96.5 C 72.8,91.8 83.4,89.4 96.4,89.2 C 100.1,89.1 103,86.3 103,82.6 Z"
+      fill="url(#v2d-wb-page-r)"
+    />
+
+    <rect x="33.5" y="45" width="21" height="4.8" rx="2.4" fill="#1D2227" fill-opacity="0.72"/>
+    <rect x="33.5" y="57.5" width="18.5" height="4.8" rx="2.4" fill="#1D2227" fill-opacity="0.58"/>
+    <rect x="33.5" y="70" width="14" height="4.8" rx="2.4" fill="#1D2227" fill-opacity="0.44"/>
+
+    <path
+      d="M 75.5,24.5 C 75.5,22.8 76.9,21.5 78.6,21.5 L 87.4,21.5 C 89.1,21.5 90.5,22.8 90.5,24.5 L 90.5,56.5 L 83,50.5 L 75.5,56.5 Z"
+      fill="url(#v2d-wb-ribbon)"
+      stroke="#1E2025"
+      stroke-width="1.6"
+      stroke-linejoin="round"
+    />
+
+    <circle cx="75.8" cy="72.4" r="5.0" fill="#1D2227"/>
+    <circle cx="75.8" cy="72.4" r="3.4" fill="url(#v2d-wb-ribbon)"/>
+    <rect x="82.8" y="70" width="12.5" height="4.8" rx="2.4" fill="#1D2227" fill-opacity="0.56"/>
+  </g>
+</svg>
