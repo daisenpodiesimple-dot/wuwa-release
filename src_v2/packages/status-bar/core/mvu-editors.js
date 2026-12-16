@@ -182,7 +182,7 @@ async function syncChatProfileMode(isRover) {
 
 async function openUserCoreModal(includeRes = false) {
   const u = (await getEditData()).玩家 || {};
-  const curGender = ['男', '女', '未知'].includes(u.性别) ? u.性别 : '男', curRover = String(u.是否是漂泊者) === 'true';
+  const curGender = ['男', '女', '未知'].includes(u.性别) ? u.性别 : '未知', curRover = String(u.是否是漂泊者) === 'true';
   const curBody = String(u.身体状态 || '').trim() || '健康', curRes = String(u.共鸣状态 || '').trim();
   const showRes = includeRes || Boolean(curRes && !['无', '正常', '常态'].includes(curRes));
   const specs = [['性别', '性别'], ['身体状态', '身体状态'], ...(showRes ? [['共鸣状态', '共鸣状态']] : []), ['当前穿着', '当前穿着'], ['身份与额外设定', '身份设定']];

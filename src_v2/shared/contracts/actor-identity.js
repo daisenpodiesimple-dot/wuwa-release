@@ -38,7 +38,7 @@ const WRAPPED_QUOTE_PAIRS = [
 
 const TRAILING_SUBTITLE_RE = /\s*(?:（[^）]*）|\([^)]*\))\s*$/;
 
-function stripOuterPairedQuotes(text) {
+export function stripOuterPairedQuotes(text) {
   let s = String(text || '').trim();
   let changed = true;
   while (changed && s.length >= 2) {
@@ -178,18 +178,22 @@ export function computeChapterPlotWeight(versionStr, partNum = 1, isPostScript =
   return isPostScript ? baseWeight + 1 + partVal : baseWeight + partVal;
 }
 
+export function storyPortraitStage(name, weight) {
+  if (isYangyangXuanling(name, weight)) return 1;
+  return normalizeActorBaseName(name) === '秧秧' ? 0 : null;
+}
+
 /**
  * 判定角色是否应展示「秧秧（玄翎）」形态：
- * - 名称显式含「玄翎」（如 `秧秧（玄翎）`、`秧秧(玄翎)`、`玄翎`）
+ * - 名称明确为玄翎别名（如 `秧秧（玄翎）`、`秧秧(玄翎)`、`玄翎`）
  * - 或基础名为「秧秧」且当前/预览剧情权重 > 3502
  * @param {string} rawName
  * @param {number} [plotWeight=0]
  * @returns {boolean}
  */
 export function isYangyangXuanling(rawName, plotWeight = 0) {
-  const s = String(rawName || '').trim();
-  if (!s) return false;
-  if (s.includes('玄翎')) return true;
+  const s = stripOuterPairedQuotes(rawName);
+  if (/^(?:玄翎|秧秧\s*(?:（玄翎）|\(玄翎\)))$/.test(s)) return true;
   if (normalizeActorBaseName(s) === '秧秧') {
     const w = Number(plotWeight);
     return Number.isFinite(w) && w > YANGYANG_XUANLING_WEIGHT;

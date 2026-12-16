@@ -4,14 +4,16 @@
  */
 
 import { getCompanionStatusList, getCompletedSideQuestsMap } from '../../../shared/contracts/companion.js';
-import { toSmartBool } from '../../../shared/utils/common.js';
+import { resolvePlotWeightFromStat } from '../../../shared/contracts/actor-identity.js';
+import { getHostWindow } from '../../../shared/bridge/host.js';
+import { resolveActorAvatarRelPath } from './media-loader.js';
 import { computeNextStoryStep, getCompanionMap, getStoryDisplayString, getStoryMap } from '../data/story-db.js';
 import { getCurrentDepth } from '../core/host-env.js';
 import { getSkippedSummariesState } from '../core/jump-handoff.js';
 import { computeStoryRevision, plotRuntimeState } from '../core/manual-actions.js';
 import { getPendingAiAdvanceOffer } from '../core/runtime-flow.js';
 import { buildMainlineRows } from './atlas-region-view.js';
-import { resolveRoverVariant } from './progress-model.js';
+import { extractPresentCast, resolveRoverVariant } from './progress-model.js';
 
 export function buildActiveInfo(statData, storyMap, companionMap, rows) {
   const st = statData?._storyState || { majorVerIdx: 0, partIdx: 0, isPostScript: false };
@@ -67,18 +69,12 @@ export function shouldSyncFocusCommand(commandObj) {
 }
 
 function presentCastSig(stat) {
-  const source = stat?.角色 || stat?.女性角色;
-  if (!source || typeof source !== 'object') return '0';
-  let out = '';
-  let count = 0;
-  for (const name of Object.keys(source)) {
-    const c = source[name];
-    const flag = c?.是否在场 ?? c?.在场;
-    if (flag !== '是' && toSmartBool(flag, false) !== true) continue;
-    count += 1;
-    out += `${name}:${c?.性别 || ''}:${c?.当前活动 || ''}:${c?.心情 || ''};`;
-  }
-  return `${count}|${out}`;
+  const hostWin = getHostWindow();
+  const weight = resolvePlotWeightFromStat(stat);
+  return extractPresentCast(stat, hostWin).map((person) => {
+    const path = resolveActorAvatarRelPath(person.avatarKey ?? person.name, person.avatarVariant, { plotWeight: weight, hostWin });
+    return [person.name, person.activity, person.identity, person.mood, path].join('\x1e');
+  }).join('\x1d');
 }
 
 function ledgerBucketSig(bucket) {
