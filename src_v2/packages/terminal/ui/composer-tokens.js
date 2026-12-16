@@ -3,6 +3,7 @@
  * @description 飞讯输入框统一令牌注册表、5 类令牌扫描、镜像胶囊高亮与退格/Delete 整块删除
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getDisplayName } from '../core/time-quote.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
@@ -263,6 +264,7 @@ export function bindEmojiTokenInput(inputEl, mirrorEl, disposables = null, opts 
     mirror.scrollLeft = inputEl.scrollLeft;
   });
   store.listen(inputEl, 'keydown', (e) => {
+    if (isComposingKey(e)) return;
     handleComposerTokenKeydown(e, inputEl, resolveMentions(), sync);
   });
 

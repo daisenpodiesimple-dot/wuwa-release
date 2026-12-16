@@ -329,9 +329,13 @@ async function bootTerminalRuntime() {
   });
 
   if (typeof window !== 'undefined') {
-    const handleUnload = () => { sharedQueue.generationQueue = []; sharedQueue.isQueueRunning = false; syncSharedQueueLength(); runtimeInstance.teardown(); };
-    disposables.listen(window, 'unload', handleUnload);
-    disposables.listen(window, 'pagehide', () => runtimeInstance.teardown());
+    disposables.listen(window, 'pagehide', (event) => {
+      if (event.persisted) return;
+      sharedQueue.generationQueue = [];
+      sharedQueue.isQueueRunning = false;
+      syncSharedQueueLength();
+      runtimeInstance.teardown();
+    });
   }
 
   fxSyncEmojiMap(false);

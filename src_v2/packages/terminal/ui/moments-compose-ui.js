@@ -3,6 +3,7 @@
  * @description 好友动态发帖抽屉、封面/地区 Bottom Sheet、搜索与发帖提交（基于 dialog / toast / DisposableStore）
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { inferRegionFromPlace } from '../data/char-regions.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
@@ -154,10 +155,12 @@ export function toggleComposeDrawer(forceOpen) {
   const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !$shell.hasClass('is-open');
   if (nextOpen) {
     syncComposeAclUI();
+    p$('#fx-main-panel').addClass('fx-mom-composing');
     openSheet($shell, {
       disposables: composeStore,
       initialFocus: '#fx-mom-compose-text',
       onClose: () => {
+        p$('#fx-main-panel').removeClass('fx-mom-composing');
         p$('#fx-mom-compose-audience').removeClass('is-expanded');
         fxCloseEmojiPanel(false);
       },
@@ -271,6 +274,7 @@ export function bindMomentsComposeAndOverlays({
       closeSheetById('fx-mom-region-sheet');
     });
     store.listen(regionBody, 'keydown', (ev) => {
+      if (isComposingKey(ev)) return;
       if (ev.key === 'Enter' && asElement(ev.target)?.id === 'fx-mom-custom-place-input') {
         ev.preventDefault(); regionBody.querySelector('[data-compose-place="custom"]')?.click?.();
       }

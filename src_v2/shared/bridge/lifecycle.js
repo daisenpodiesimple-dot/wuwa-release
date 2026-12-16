@@ -51,8 +51,9 @@ export function listenTavernEvent(store, eventName, handler) {
 export function bindRuntimeUnload(store, teardown) {
   if (typeof teardown !== 'function' || store?._disposed) return () => {};
   let called = false;
-  const onPageHide = () => {
-    if (called) return;
+  // 往返缓存会恢复同一份 DOM 和监听器，只在真正离开时销毁。
+  const onPageHide = (event) => {
+    if (event?.persisted || called) return;
     called = true;
     try {
       teardown('pagehide');

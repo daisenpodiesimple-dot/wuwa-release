@@ -262,6 +262,10 @@ html, body {
   color: #fbbf24;
 }
 
+.wc-browser { margin-top: 6px; font-size: 12px; color: var(--wc-sub); line-height: 1.65; }
+.wc-browser summary { cursor: pointer; padding: 10px 0; color: var(--wc-gold-bright); }
+#wc-browser-info { white-space: pre-line; overflow-wrap: anywhere; }
+
 .wc-agreement {
   margin-bottom: 22px;
 }

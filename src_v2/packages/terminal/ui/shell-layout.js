@@ -54,6 +54,7 @@ export function fxApplyAppearanceConfig(override) {
   const subAlpha = +Math.min(1, alpha + 0.04).toFixed(2);
   const fontSize = clampInt(override?.ui_font_size, 11, 20, cfg.ui_font_size);
   const heightVh = clampInt(override?.panel_height_vh, 55, 100, cfg.panel_height_vh);
+  const heightUnit = globalThis.CSS?.supports?.('height', '100dvh') ? 'dvh' : 'vh';
   const hideBackdrop = typeof override?.hide_backdrop === 'boolean' ? override.hide_backdrop : Boolean(cfg.hide_backdrop);
   const isDark = $panel.attr('data-theme') === 'dark';
   const el = $panel[0];
@@ -61,8 +62,8 @@ export function fxApplyAppearanceConfig(override) {
     '--fx-panel-alpha': String(alpha), '--fx-solid-bg': isDark ? '#1e2026' : '#f5f6fa',
     '--fx-radio-bg': isDark ? (alpha >= 1 ? '#0c0c0f' : `rgba(12, 12, 15, ${alpha})`) : (alpha >= 1 ? '#ffffff' : `rgba(255, 255, 255, ${alpha})`),
     '--fx-font-size': `${fontSize}px`, '--fx-font-scale': (fontSize / 13).toFixed(4),
-    '--fx-panel-vh': `${heightVh}vh`, '--fx-panel-dvh': `${heightVh}dvh`,
-    '--fx-panel-max-h': `${heightVh}vh`, '--fx-panel-max-dh': `${heightVh}dvh`,
+    '--fx-panel-vh': `${heightVh}vh`, '--fx-panel-dvh': `${heightVh}${heightUnit}`,
+    '--fx-panel-max-h': `${heightVh}vh`, '--fx-panel-max-dh': `${heightVh}${heightUnit}`,
   };
   for (const [prop, dHex, dRgb, lHex, lRgb, useSub] of APPEAR_SLOTS) {
     vars[prop] = alpha >= 1 ? (isDark ? dHex : lHex) : `rgba(${isDark ? dRgb : lRgb}, ${useSub ? subAlpha : alpha})`;

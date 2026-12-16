@@ -3,6 +3,7 @@
  * @description 飞讯底部方案 A 扩展抽屉（+）、附件预览条、发送照片弹窗（文字照片+可选本地实图）与发送位置弹窗
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getJQ, getPlayerName } from '../core/host-env.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
@@ -325,7 +326,7 @@ export function openChatLocationModal() {
     try { p$('#fx-cl-input')[0]?.focus(); } catch { /* ignore */ }
   });
   listen('.fx-cl-confirm', 'click', () => commitPlace(p$('#fx-cl-input').val()));
-  listen('#fx-cl-input', 'keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); commitPlace(p$('#fx-cl-input').val()); } });
+  listen('#fx-cl-input', 'keydown', (ev) => { if (!isComposingKey(ev) && ev.key === 'Enter') { ev.preventDefault(); commitPlace(p$('#fx-cl-input').val()); } });
 }
 
 export function bindChatComposerEvents(disposables = null) {

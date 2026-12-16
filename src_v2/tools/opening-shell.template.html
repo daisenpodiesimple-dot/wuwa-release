@@ -91,47 +91,7 @@
     return 0;
   }
 
-  function openDb() {
-    return new Promise(function (resolve) {
-      try {
-        var idb = window.indexedDB || (window.parent && window.parent.indexedDB);
-        if (!idb) return resolve(null);
-        var req = idb.open(DB_NAME, 1);
-        req.onupgradeneeded = function () {
-          var db = req.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
-        };
-        req.onsuccess = function () { resolve(req.result); };
-        req.onerror = function () { resolve(null); };
-      } catch (e) {
-        resolve(null);
-      }
-    });
-  }
-
-  function readCachedHall() {
-    return openDb().then(function (db) {
-      if (!db) return null;
-      return new Promise(function (resolve) {
-        var tx = db.transaction(STORE_NAME, 'readonly');
-        var req = tx.objectStore(STORE_NAME).get(CACHE_KEY);
-        req.onsuccess = function () { resolve(req.result || null); };
-        req.onerror = function () { resolve(null); };
-      });
-    });
-  }
-
-  function writeCachedHall(record) {
-    return openDb().then(function (db) {
-      if (!db) return;
-      return new Promise(function (resolve) {
-        var tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(record, CACHE_KEY);
-        tx.oncomplete = function () { resolve(); };
-        tx.onerror = function () { resolve(); };
-      });
-    });
-  }
+  /* __WUWA_LOADER_CACHE__ */
 
   function fetchWithTimeout(url, asJson, ms) {
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -208,7 +168,7 @@
     }
 
     fitShellHeight();
-    var cached = await readCachedHall();
+    var cached = await accessLoaderCache(DB_NAME, STORE_NAME, CACHE_KEY);
     var htmlToRender = null;
 
     if (isAutoUpdateDisabled() && cached && cached.html) {
@@ -224,7 +184,8 @@
             throw new Error('加载内容校验失败');
           }
           htmlToRender = remoteHtml;
-          await writeCachedHall({ hash: manifest.hash, html: remoteHtml, savedAt: Date.now() });
+          // document.open() 或紧接着的刷新可能中断 WebKit 的未完成事务。
+          await accessLoaderCache(DB_NAME, STORE_NAME, CACHE_KEY, { hash: manifest.hash, html: remoteHtml, savedAt: Date.now() });
         }
       } catch (err) {
         if (cached && cached.html) {

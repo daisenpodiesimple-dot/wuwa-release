@@ -15,6 +15,7 @@ function clearAnchorBaseState() {
   const epEl = getJQ()?.('#fx-emoji-panel')?.[0];
   if (!epEl) return;
   epEl.style.transform = '';
+  epEl.style.maxHeight = '';
   epEl._fxAnchorTrigger = null;
   if (epEl.dataset) {
     delete epEl.dataset.fxAnchorBaseLeft;
@@ -49,7 +50,7 @@ export function positionAnchoredEmojiPanel(triggerEl, cachedMetrics = null) {
   const hostEl = $host[0];
   const hRect = cachedMetrics?.hRect || hostEl.getBoundingClientRect();
   const pw = cachedMetrics?.pw || epEl.offsetWidth || Math.min(306, Math.max(220, hRect.width - 16));
-  const ph = cachedMetrics?.ph || epEl.offsetHeight || 294;
+  let ph = cachedMetrics?.ph || epEl.offsetHeight || 294;
   const pad = 8;
   const gap = 8;
   let left = Math.max(pad, (hRect.width - pw) / 2);
@@ -62,6 +63,10 @@ export function positionAnchoredEmojiPanel(triggerEl, cachedMetrics = null) {
     left = Math.max(pad, Math.min(hRect.width - pw - pad, bRect.left + bRect.width / 2 - hRect.left - pw / 2));
     const above = bRect.top - hRect.top - pad;
     const below = hRect.bottom - bRect.bottom - pad;
+    // 每次按按钮上下的空余空间重算，不能沿用上一次横屏压缩后的高度。
+    const available = Math.max(1, Math.floor(Math.max(above, below) - gap));
+    if (epEl.style.maxHeight !== available + 'px') epEl.style.maxHeight = available + 'px';
+    ph = epEl.offsetHeight || Math.min(available, ph);
     isBelow = above < ph + gap && below > above;
     top = isBelow
       ? Math.min(hRect.height - ph - pad, bRect.bottom - hRect.top + gap)

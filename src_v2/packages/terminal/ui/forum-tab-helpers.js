@@ -3,6 +3,7 @@
  * @description 索拉论坛模板挂载、shell-header 顶栏协调、舞台/热议与摘要互动弹窗及点击动作分发
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { escHtml, DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { FORUM_CHANNELS, FORUM_CHANNEL_MAP } from '../data/forum-config.js';
 import { uiState, uiHooks } from '../core/state.js';
@@ -164,6 +165,7 @@ export function bindForumSearchBar(doc, store, { onSearch }) {
     searchTid = setTimeout(() => { searchTid = null; fire(inputEl.value); }, 150);
   });
   store.listen(inputEl, 'keydown', (e) => {
+    if (isComposingKey(e)) return;
     if (e.key === 'Enter') { clearSearchTid(); fire(inputEl.value); }
   });
   if (clearEl) {

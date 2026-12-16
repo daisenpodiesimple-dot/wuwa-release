@@ -3,7 +3,7 @@
  * @description 终端浮层兼容门面：顶栏 Popover、向后兼容 Modal/Sheet 委托至 overlay-stack/dialog 与顶部搜索条绑定
  */
 
-import { canHandlePanelKeyboard } from '../../../../shared/utils/panel-keyboard.js';
+import { canHandlePanelKeyboard, isComposingKey } from '../../../../shared/utils/panel-keyboard.js';
 import { getHostDoc, getJQ } from '../../core/host-env.js';
 import { getDefaultOverlayStack, bindOverlayStackEscape } from './overlay-stack.js';
 import { CLOSE_X_SVG, openModal, closeModal, openSheet, closeSheet } from './dialog.js';
@@ -209,7 +209,7 @@ export function bindToggleSearchBar({
       activeSearchTimers.add(debounceTimer);
     })
     .on('keydown', inputSel, function (e) {
-      if (e.key === 'Enter') flushSearch(String(this.value || ''));
+      if (!isComposingKey(e) && e.key === 'Enter') flushSearch(String(this.value || ''));
     })
     .on('click', clearSel, () => {
       const $inp = p$(inputSel).val(''); syncClear(); flushSearch('');

@@ -3,6 +3,7 @@
  * @description 发现页「故事神鱼」挂载、对话流交互、自选章节抽屉与事件委托
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { readLatestMvuData } from '../../../shared/contracts/mvu-keys.js';
 import { resolveActiveStoryMap } from '../../../shared/contracts/story-shared.js';
@@ -351,6 +352,7 @@ export function mountAndBindOracleUI(disposables = null) {
     const inpEl = doc.getElementById('fx-ora-input');
     if (inpEl) {
       store.listen(inpEl, 'keydown', (e) => {
+        if (isComposingKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           const q = String(inpEl.value || '').trim();

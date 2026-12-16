@@ -63,7 +63,16 @@ export function initMusicPlayer(disposables) {
   const audio = new Audio();
   audio.preload = 'none';
   audio.loop = true;
-  audio.volume = 0;
+  // 某些 WebKit 环境的 volume 只读，或写入后仍返回系统音量。
+  let canFade = true;
+  function setVolume(value) {
+    if (!canFade) return;
+    try {
+      audio.volume = value;
+      canFade = Math.abs(audio.volume - value) < 0.01;
+    } catch { canFade = false; }
+  }
+  setVolume(0);
 
   let fadeT = null;
   let swapT = null;
@@ -111,20 +120,24 @@ export function initMusicPlayer(disposables) {
 
   function fadeTo(target) {
     clearInterval(fadeT);
+    const from = audio.volume;
+    const start = Date.now();
+    const duration = Math.abs(target - from) * 2000;
+    const finish = () => {
+      clearInterval(fadeT);
+      fadeT = null;
+      setVolume(target);
+      if (target === 0) {
+        audio.pause();
+        if (!swapping) setSpin(false);
+      } else setSpin(true);
+    };
+    if (!canFade || !duration) return finish();
     fadeT = setInterval(() => {
-      const curV = audio.volume;
-      const next = target > curV ? Math.min(curV + 0.02, target) : Math.max(curV - 0.02, 0);
-      audio.volume = next;
-      if (Math.abs(next - target) < 0.021) {
-        clearInterval(fadeT);
-        audio.volume = target;
-        if (target === 0) {
-          audio.pause();
-          if (!swapping) setSpin(false);
-        } else {
-          setSpin(true);
-        }
-      }
+      const progress = Math.max(0, (Date.now() - start) / duration);
+      if (progress >= 1) return finish();
+      setVolume(from + (target - from) * progress);
+      if (!canFade) finish();
     }, 40);
   }
 
@@ -168,6 +181,7 @@ export function initMusicPlayer(disposables) {
     clearTimeout(swapT);
     swapping = false;
     swapInFlight = false;
+    clearInterval(fadeT);
     if (!audio.paused) fadeTo(0);
     else setSpin(false);
   }
@@ -183,7 +197,7 @@ export function initMusicPlayer(disposables) {
       tryPlay();
     };
 
-    const playing = !audio.paused && audio.volume > 0;
+    const playing = !audio.paused;
     if (!musicOn || !loaderDone) {
       try { source.setSource(WW_MUSIC_BASE + encodeURIComponent(fileName)); } catch { /* ignore */ }
       return;
@@ -213,7 +227,7 @@ export function initMusicPlayer(disposables) {
 
   function toggleMusicButton() {
     if (isPpxKilled() || ppxEnv) return;
-    const playing = !audio.paused && audio.volume > 0;
+    const playing = !audio.paused;
     musicOn = !playing;
     try { localStorage.setItem(WW_MUSIC_LS_KEY, playing ? '0' : '1'); } catch { /* ignore */ }
     if (playing) {

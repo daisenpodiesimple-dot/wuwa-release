@@ -14,3 +14,9 @@ export function canHandlePanelKeyboard(panel) {
   panels.sort((a, b) => (Number.parseInt(style(a).zIndex, 10) || 0) - (Number.parseInt(style(b).zIndex, 10) || 0));
   return !panels.length || panels[panels.length - 1] === panel;
 }
+
+/** 输入法仍拥有该按键，包括部分移动键盘仅上报 229 的确认事件。 */
+export function isComposingKey(event) {
+  const key = event.originalEvent || event;
+  return key.isComposing === true || key.keyCode === 229;
+}

@@ -3,6 +3,7 @@
  * @description 终端统一主题浮层原语：Confirm/Prompt 弹窗、通用 Modal、Bottom Sheet 与图片灯箱
  */
 
+import { isComposingKey } from '../../../../shared/utils/panel-keyboard.js';
 import { escHtml, DisposableStore, asElement } from '../../../../shared/utils/dom.js';
 import { getHostDoc } from '../../core/host-env.js';
 import { getDefaultOverlayStack } from './overlay-stack.js';
@@ -206,7 +207,7 @@ export function confirmDialog(optsOrMsg, maybeOpts = {}) {
   });
   const promise = runPromiseDialog(stack, id, modalEl, opts, false, ({ store, finish }) => {
     store.delegateActions(modalEl, 'click', { confirm: (e) => { e.stopPropagation(); finish(true); }, cancel: (e) => { e.stopPropagation(); finish(false); } });
-    store.listen(modalEl, 'keydown', (e) => { if (e.key === 'Enter' && asElement(e.target)?.getAttribute?.('data-action') !== 'cancel') { e.preventDefault(); finish(true); } });
+    store.listen(modalEl, 'keydown', (e) => { if (!isComposingKey(e) && e.key === 'Enter' && asElement(e.target)?.getAttribute?.('data-action') !== 'cancel') { e.preventDefault(); finish(true); } });
   });
   try { modalEl.querySelector(danger ? '[data-action="cancel"]' : '[data-action="confirm"]')?.focus?.(); } catch { /* ignore */ }
   return promise;
@@ -244,7 +245,7 @@ export function promptDialog(optsOrMsg, maybeOpts = {}) {
     store.delegateActions(modalEl, 'click', { confirm: (e) => { e.stopPropagation(); submit(); }, cancel: (e) => { e.stopPropagation(); finish(null); } });
     if (inputEl) {
       store.listen(inputEl, 'input', () => { if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; } inputEl.removeAttribute?.('aria-invalid'); });
-      store.listen(inputEl, 'keydown', (e) => { if (e.key === 'Enter' && (!opts.multiline || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } });
+      store.listen(inputEl, 'keydown', (e) => { if (!isComposingKey(e) && e.key === 'Enter' && (!opts.multiline || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } });
     }
   });
   try { inputEl?.focus?.(); inputEl?.select?.(); } catch { /* ignore */ }

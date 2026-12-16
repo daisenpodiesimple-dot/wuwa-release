@@ -3,6 +3,7 @@
  * @description 「发现」入口挂载与「好友动态」沉浸式视图主控制器（UI Kit 浮层/轻提示与 DisposableStore）
  */
 
+import { isComposingKey } from '../../../shared/utils/panel-keyboard.js';
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { getHostDoc, getJQ, getPlayerName } from '../core/host-env.js';
 import { uiState, uiHooks } from '../core/state.js';
@@ -386,6 +387,7 @@ export function mountAndBindMomentsUI(disposables = null) {
       renderMomentsView, appendMomentsPage, removeMomentCardInPlace, syncMomentsSig, showMomentsToast,
     }));
     store.listen(streamEl, 'keydown', (ev) => {
+      if (isComposingKey(ev)) return;
       const inp = asElement(ev.target)?.closest?.('.fx-mom-reply-input');
       if (!inp) return;
       if (handleMomentsMentionKeydown(ev, inp)) return;

@@ -27,6 +27,7 @@
 | `shared/utils/cdn-image.js` | `CDN_MIRRORS, resolveAssetUrl, buildAssetFallbackChain, attachImageRetryGuard` (+4) |
 | `shared/utils/github-assets.js` | `GITHUB_ASSET_PROVIDERS, parseGithubAssetUrl, buildGithubAssetUrls, getGithubAssetProviders, ensureGithubAssetRouting, reportGithubAssetResult` |
 | `shared/utils/github-asset-routing.js` | `createGithubAssetRouter`（后台测速、短期共享缓存与失败反馈） |
+| `shared/utils/panel-keyboard.js` | `canHandlePanelKeyboard, isComposingKey`（面板键盘归属与输入法确认键） |
 | `shared/utils/image-validation.js` | `validateImageSource, validateImageBlob`（原生解码与取消清理） |
 | `shared/utils/common.js` | `cloneJsonSafe, getByPath, setByPath, unsetByPath, debounce, toSmartBool, normalizeVersion` (+1) |
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |

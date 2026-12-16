@@ -202,7 +202,8 @@ export async function renderContactList() {
   switchSubView('list');
   updateCurrentTimeBarUI();
   buildContactList();
-  fxPreloadImages();
+  const avatars = getHostDoc()?.querySelectorAll?.('#fx-contact-container img.fx-avatar-list');
+  fxPreloadImages(false, Array.from(avatars || []).slice(0, 8).map(img => img.src));
 }
 
 export function buildContactList() {

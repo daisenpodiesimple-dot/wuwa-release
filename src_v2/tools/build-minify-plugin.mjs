@@ -3,6 +3,7 @@
  * @description 生产构建期资产压缩插件：压缩导入的 .css 文本与 .html 模板（严格保留 <pre>/<textarea>/<script>/<style> 与属性内空白）
  */
 
+import { inlineLoaderCache } from './loader-cache.mjs';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -172,7 +173,7 @@ export async function getSentinelCode(templatePath, instanceId, minify = false) 
 }
 
 export async function renderV2Loader({ templatePath, targetSpec, minify = true }) {
-  const rendered = fsSync.readFileSync(templatePath, 'utf8')
+  const rendered = inlineLoaderCache(fsSync.readFileSync(templatePath, 'utf8'))
     .replaceAll('__SCRIPT_KEY__', targetSpec.name)
     .replaceAll('__DISPLAY_NAME__', targetSpec.displayName || targetSpec.name)
     .replaceAll('__VERSION__', targetSpec.version || '2.0.0')

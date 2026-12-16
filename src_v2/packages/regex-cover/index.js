@@ -122,7 +122,28 @@ function syncEnterButtonState() {
   }
 }
 
+function updateBrowserInfo() {
+  const box = document.getElementById('wc-browser-info');
+  if (!box) return;
+  const host = getHostWin();
+  let view = '无法读取宿主窗口';
+  try {
+    const vv = host.visualViewport;
+    view = vv ? Math.round(vv.width) + ' × ' + Math.round(vv.height) + '（可视区域）'
+      : host.innerWidth + ' × ' + host.innerHeight + '（窗口尺寸）';
+  } catch { /* 跨域宿主 */ }
+  let cache = false;
+  try { cache = Boolean(window.indexedDB); } catch { /* 存储受限 */ }
+  box.textContent = [
+    '显示区域　' + view,
+    '本地缓存　' + (cache ? '有数据库接口，实际读写取决于浏览器权限' : '接口受限，请联网进入'),
+    '消息同步　' + (typeof structuredClone === 'function' ? '支持原生复制' : '使用兼容复制'),
+    '动态高度　' + (window.CSS?.supports?.('height', '100dvh') ? '支持' : '使用兼容布局'),
+  ].join('\n');
+}
+
 function runEnvironmentChecks() {
+  updateBrowserInfo();
   const hostWin = getHostWin();
   let okCount = 0;
 
@@ -277,7 +298,11 @@ function initCover() {
       syncFrameHeight();
     },
   });
-  assetStore.listen(window, 'pagehide', () => assetStore.dispose(), { once: true });
+  assetStore.listen(window, 'pagehide', (event) => { if (!event.persisted) assetStore.dispose(); });
+  assetStore.listen(document.getElementById('wc-browser'), 'toggle', () => {
+    updateBrowserInfo();
+    syncFrameHeight();
+  });
   if (coverImg && coverWrap) {
     coverImg.addEventListener('load', syncFrameHeight, { once: true });
     coverImg.addEventListener(
@@ -349,25 +374,14 @@ function initCover() {
       runEnvironmentChecks();
       setTimeout(runEnvironmentChecks, 400);
     };
-    hostWin.addEventListener('wuwa:worldbook-sync-status', onWbStatus);
-    hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
-    window.addEventListener(
-      'pagehide',
-      () => {
-        try {
-          hostWin.removeEventListener('wuwa:worldbook-sync-status', onWbStatus);
-          hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
-        } catch {
-          // ignore
-        }
-      },
-      { once: true }
-    );
+    assetStore.listen(hostWin, 'wuwa:worldbook-sync-status', onWbStatus);
+    assetStore.listen(hostWin, 'wuwa:worldbook-synced', onWbSynced);
   }
 
   if (typeof ResizeObserver !== 'undefined' && shell) {
     const ro = new ResizeObserver(() => syncFrameHeight());
     ro.observe(shell);
+    assetStore.add(() => ro.disconnect());
   }
 
   coverState.initAt = Date.now();

@@ -94,7 +94,7 @@ function wwMarkReady() {
 
 async function bootOpeningApp() {
   setupViewportAndSloganHooks();
-  disposables.listen(window, 'pagehide', () => disposables.dispose());
+  disposables.listen(window, 'pagehide', (event) => { if (!event.persisted) disposables.dispose(); });
 
   const jqReady = await ensureJQueryReady();
   if (!jqReady) return;
