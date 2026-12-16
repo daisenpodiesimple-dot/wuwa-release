@@ -355,6 +355,7 @@ export function bindShellDragAndBall(disposables) {
   if (viewport?.addEventListener) disposables.listen(viewport, 'change', () => {
     // 两端共享导航。跨过宽度分界时只换外框和位置，保留当前会话与草稿。
     fxApplyAppearanceConfig();
+    if (uiState.activeRootTab === 'home' && isPanelVisible()) uiHooks.renderMobileHome?.();
     if (isPanelVisible()) fxApplyPanelPosition({ reload: true });
   });
   fxApplyTerminalIcon();

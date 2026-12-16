@@ -3,19 +3,27 @@
  * @description 手机首页展示、展开与手势。仅打开对话时由聊天页处理已读。
  */
 import { buildAssetFallbackChain } from '../../../../shared/utils/cdn-image.js';
-import { getHostDoc, getHostWin } from '../../core/host-env.js';
+import { getHostDoc, getHostWin, isPhoneViewport, safeLocalStorage } from '../../core/host-env.js';
+import { navigateTo } from './shell-router.js';
+import { showToast } from '../kit/toast.js';
+import { paintAppWallpaper } from './app-wallpaper.js';
+import { iconStyle, paintAppIcons, syncIconOptions } from './app-icons.js';
+import { appLayout, bindAppDrag, DEFAULT_LAYOUT, paintAppLayout } from './app-layout.js';
 import { bindPinchClose } from '../kit/gestures.js';
 import { hasAnyOpenOverlay } from '../kit/overlay.js';
 import { uiHooks, uiState } from '../../core/state.js';
 import { getFeixunGroups, getFeixunLogs, getFxUserProfile, getUnreadCounts } from '../../core/storage-config.js';
 import { FEIXUN_DB } from '../../data/feixun-db.js';
-import { fxResolveAvatar, getDisplayName } from '../../core/time-quote.js';
+import { fxResolveAvatar, getDisplayName, isPostludeModeActive } from '../../core/time-quote.js';
 import { fxResolveEmojiRenderSrc } from '../../core/emoji-loader.js';
 import { parsePicInfoRaw, isValidPic } from '../../core/cg-floor-cards.js';
 import { getCgCached, imgUrl, parseSrc } from '../../core/cg-store.js';
 import { loadMomentsCoverUrl } from '../../core/moments-media.js';
 
 const ROVER = 'StandingIllus/piaobozhe.webp';
+const PHONE_HOME_KEY = 'wuwa.fx.phoneHome';
+const APP_ICONS_KEY = 'wuwa.fx.appIcons';
+const APP_LAYOUT_KEY = 'wuwa.fx.appLayout';
 const OPENING_COVER = 'https://wuwaimages.dpdns.org/v2-beta/opening/cover.png';
 
 export function selectUnreadSender(counts, logs) {
@@ -55,9 +63,60 @@ function getHomeUnreadChat() {
   return Object.hasOwn(contacts, chatKey) ? chatKey : '';
 }
 
-let homeMotion;
+let homeMotion, cancelHomeDrag;
+
+// 跟随本机浏览器，不写进角色存档。手机横屏沿用终端已有的设备判断。
+function savePreference(key, value) {
+  try {
+    const storage = safeLocalStorage();
+    if (storage) { storage.setItem(key, value); return; }
+  } catch { /* 浏览器可能禁止存储 */ }
+  showToast('无法保存桌面偏好，本次打开网页期间仍可使用', { type: 'info' });
+}
+
+export function setPhoneHome(panel, value, persist = true) {
+  panel.dataset.phoneHome = value === 'apps' ? 'apps' : 'wind';
+  if (persist) savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
+}
+
+export function setAppIcons(panel, value, persist = true) {
+  panel.dataset.appIcons = iconStyle(value);
+  if (persist) {
+    syncIconOptions(panel);
+    savePreference(APP_ICONS_KEY, panel.dataset.appIcons);
+  }
+}
+
+export function setAppLayout(panel, value = DEFAULT_LAYOUT) {
+  panel.dataset.appLayout = appLayout(value).join(',');
+  const apps = panel.querySelector('.fx-app-home');
+  if (apps) paintAppLayout(apps, panel.dataset.appLayout);
+  savePreference(APP_LAYOUT_KEY, panel.dataset.appLayout);
+  syncIconOptions(panel);
+}
+
+function appHome() {
+  const panel = getHostDoc()?.getElementById?.('fx-main-panel');
+  if (panel?.dataset?.phoneHome !== 'apps' || panel.classList.contains('fx-desktop')) return null;
+  return panel.querySelector('#fx-view-home.active .fx-app-home');
+}
+
+function openHomeApp(app) {
+  if (app === 'moments') return uiHooks.openMomentsSubView();
+  if (app === 'forum') return uiHooks.openForumSubView();
+  if (app === 'wallet') return uiHooks.openWalletView();
+  if (app === 'radio') {
+    uiHooks.ensureRouteMounted?.('radio:main');
+    return uiHooks.openRadioView('home');
+  }
+  if (app === 'bounty' && !isPostludeModeActive()) {
+    return showToast('地区委托仅在后日谈模式下可用', { type: 'info' });
+  }
+  if (app === 'bounty' || app === 'oracle') navigateTo('discover:' + app);
+}
 
 export function stopHomeMotion() {
+  cancelHomeDrag?.();
   homeMotion?.cancel();
   homeMotion = null;
 }
@@ -66,6 +125,10 @@ export function stopHomeMotion() {
 export function unfoldHome(panel) {
   const center = panel.querySelector('.fx-seams polygon');
   if (!center || !panel.animate || getHostWin().matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (appHome()) {
+    homeMotion = panel.animate([{ opacity: 0, scale: '.86' }, { opacity: 1, scale: '1' }], { duration: 280, easing: 'ease-out' });
+    return;
+  }
   const box = center.ownerSVGElement.getBoundingClientRect(), base = panel.getBoundingClientRect();
   const points = Array.from(center.points, ({ x, y }) =>
     `${box.left - base.left + box.width * x / 100}px ${box.top - base.top + box.height * y / 100}px`);
@@ -78,6 +141,24 @@ export function unfoldHome(panel) {
 }
 
 export function bindMobileHome(store, panel, switchTab, close) {
+  let mode, icons, layout;
+  try {
+    const storage = safeLocalStorage();
+    mode = storage?.getItem(PHONE_HOME_KEY);
+    icons = storage?.getItem(APP_ICONS_KEY);
+    layout = storage?.getItem(APP_LAYOUT_KEY);
+  } catch { /* 使用风车桌面与原版图标 */ }
+  setPhoneHome(panel, mode, false);
+  setAppIcons(panel, icons, false);
+  panel.dataset.appLayout = appLayout(layout).join(',');
+  const cancel = bindAppDrag(store, panel, value => setAppLayout(panel, value));
+  cancelHomeDrag = cancel;
+  store.add(() => { if (cancelHomeDrag === cancel) cancelHomeDrag = null; });
+  store.listen(panel, 'change', ({ target }) => {
+    if (!target.checked || !isPhoneViewport()) return;
+    if (target.name === 'fx-phone-home') setPhoneHome(panel, target.value);
+    if (target.name === 'fx-app-icons' && panel.dataset.phoneHome === 'apps') setAppIcons(panel, target.value);
+  });
   store.add(stopHomeMotion);
   bindPinchClose(store, panel, () => {
     if (panel.classList.contains('fx-anim-down') || hasAnyOpenOverlay()) return false;
@@ -85,8 +166,12 @@ export function bindMobileHome(store, panel, switchTab, close) {
     return true;
   }, close);
   store.listen(panel, 'click', (ev) => {
-    const tab = ev.target.closest('[data-home-tab]')?.dataset.homeTab;
-    if (!tab || uiState.activeRootTab !== 'home') return;
+    if (uiState.activeRootTab !== 'home') return;
+    const button = ev.target.closest('#fx-view-home.active button');
+    if (!button) return;
+    if (button.dataset.homeApp) return openHomeApp(button.dataset.homeApp);
+    const tab = button.dataset.homeTab || button.dataset.appTab;
+    if (!tab) return;
     const key = tab === 'feixun' && getHomeUnreadChat();
     if (key) return uiHooks.openChat(key, { preserveDraft: true });
     switchTab(tab);
@@ -191,17 +276,19 @@ async function showImage(tile, src, { cached = false, mirrors = false, card = fa
   }
 }
 
-const tileFor = (key) => getHostDoc()?.querySelector?.(`#fx-view-home.active [data-home-tab="${key}"]`);
+const tileFor = (key) => !appHome() && getHostDoc()?.querySelector?.(`#fx-view-home.active .fx-pinwheel [data-home-tab="${key}"]`);
 
 export function updateHomeMessages() {
-  const tile = tileFor('feixun');
+  const apps = appHome();
+  const tile = apps ? apps.querySelector('[data-app-tab="feixun"]') : tileFor('feixun');
   if (!tile) return;
   const { total, sender } = readHomeUnread();
-  const mark = tile.querySelector('.fx-home-count');
+  const mark = tile.querySelector('.fx-home-count, .fx-app-badge');
   mark.hidden = !total;
   mark.textContent = total > 99 ? '99+' : String(total);
   const name = sender ? getDisplayName(sender) || sender : '';
-  tile.setAttribute('aria-label', name ? `飞讯，${total}条未读，最近来自${name}` : '飞讯');
+  tile.setAttribute('aria-label', total ? `飞讯，${total}条未读${name ? '，最近来自' + name : ''}` : '飞讯');
+  if (apps) return;
   tile.classList.toggle('is-unread', Boolean(total));
   tile.querySelector('.fx-sender-fallback').textContent = name.slice(0, 1) || '✦';
   void showImage(tile, sender ? fxResolveAvatar(sender) || '' : ROVER, { mirrors: !sender });
@@ -229,6 +316,17 @@ export function updateHomeArt() {
 }
 
 export function renderMobileHome() {
+  const apps = appHome();
+  if (apps) {
+    const panel = apps.closest('#fx-main-panel');
+    paintAppLayout(apps, panel.dataset.appLayout);
+    paintAppIcons(apps, panel.dataset.appIcons);
+    paintAppWallpaper(apps.querySelector('.fx-app-wall'));
+    updateHomeMessages();
+    uiHooks.updateDiscoverBadge?.();
+    uiHooks.refreshOracleDiscoverDot?.();
+    return;
+  }
   const me = tileFor('me');
   if (!me) return;
   updateHomeMessages();

@@ -4,7 +4,10 @@
  */
 
 import { DisposableStore } from '../../../shared/utils/dom.js';
-import { getHostDoc, getJQ } from '../core/host-env.js';
+import { getHostDoc, getJQ, isPhoneViewport } from '../core/host-env.js';
+import { setAppIcons, setAppLayout, setPhoneHome } from './shell/mobile-home.js';
+import { syncIconOptions } from './shell/app-icons.js';
+import { bindAppWallpaper } from './shell/app-wallpaper.js';
 import { uiState, uiHooks, registerTerminalUiHooks } from '../core/state.js';
 import { createDefaultGlobalConfig, getFxGlobalConfig, saveFxGlobalConfig } from '../core/storage-config.js';
 import { normalizeJbEnhanceOptions } from '../core/prompt-shield-config.js';
@@ -138,6 +141,11 @@ export function bindSettingsModalsEvents(disposables = null) {
   activeSettingsStore?.dispose();
   const store = new DisposableStore();
   activeSettingsStore = store;
+  bindAppWallpaper(doc.getElementById('fx-app-paper'), store);
+  const resetLayout = doc.getElementById('fx-app-reset-layout');
+  if (resetLayout) store.listen(resetLayout, 'click', () => {
+    if (isPhoneViewport()) setAppLayout(doc.getElementById('fx-main-panel'));
+  });
   if (disposables?.add) disposables.add(() => store.dispose());
   else registerRuntimeResettable('terminal:settings-modals', () => { activeSettingsStore?.dispose(); activeSettingsStore = null; }, { scope: 'teardown' });
   store.add(() => { if (activeSettingsStore === store) activeSettingsStore = null; });
@@ -238,6 +246,11 @@ export function bindSettingsModalsEvents(disposables = null) {
 
   const initSettingsUI = () => {
     const cfg = getFxGlobalConfig();
+    const panel = doc.getElementById('fx-main-panel');
+    for (const input of doc.querySelectorAll('#fx-view-set-general input[name="fx-phone-home"]')) {
+      input.checked = input.value === panel?.dataset.phoneHome;
+    }
+    if (isPhoneViewport()) syncIconOptions(panel);
     generalBinder.sync(cfg);
     feixunBinder.sync(cfg);
     fxPaintSliders();
@@ -304,6 +317,12 @@ export function bindSettingsModalsEvents(disposables = null) {
       panel_height_vh: def.panel_height_vh, panel_opacity: def.panel_opacity, ui_font_size: def.ui_font_size,
       terminal_icon: def.terminal_icon, terminal_icon_angle: def.terminal_icon_angle, terminal_ball_size: def.terminal_ball_size, terminal_ball_no_bg: def.terminal_ball_no_bg,
     });
+    if (isPhoneViewport()) {
+      const panel = doc.getElementById('fx-main-panel');
+      setPhoneHome(panel, 'wind');
+      setAppIcons(panel, 'classic');
+      setAppLayout(panel);
+    }
     fxResetPanelPosition(false);
     await fontSettings.reset();
     initSettingsUI();

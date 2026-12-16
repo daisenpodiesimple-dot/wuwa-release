@@ -1,4 +1,68 @@
 <div class="fx-view" id="fx-view-home">
+    <nav class="fx-app-home" aria-label="应用桌面">
+      <div class="fx-app-wall" aria-hidden="true">
+      <svg class="fx-app-sky" id="fx-app-landscape" viewBox="0 0 400 460" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <radialGradient id="fx-sunset"><stop stop-color="#ffdfa8"/><stop offset=".46" stop-color="#ffa37b" stop-opacity=".64"/><stop offset="1" stop-color="#ee999f" stop-opacity="0"/></radialGradient>
+          <linearGradient id="fx-moon" x2=".2" y2="1"><stop stop-color="#26476f"/><stop offset=".72" stop-color="#ac8193"/><stop offset="1" stop-color="#ffd299"/></linearGradient>
+          <linearGradient id="fx-sea" x2="0" y2="1"><stop stop-color="#eaa392"/><stop offset=".28" stop-color="#4a5f86"/><stop offset="1" stop-color="#0c1932"/></linearGradient>
+          <pattern id="fx-stars" width="117" height="97" patternUnits="userSpaceOnUse" fill="#fff4d9">
+            <circle cx="17" cy="12" r="1"/><circle cx="86" cy="44" r=".7"/><circle cx="39" cy="91" r=".6"/><circle cx="63" cy="20" r=".5"/>
+          </pattern>
+        </defs>
+        <path fill="url(#fx-stars)" d="M0 0h400v248H0z"/>
+        <ellipse cx="236" cy="249" rx="285" ry="204" fill="url(#fx-sunset)"/>
+        <circle cx="239" cy="159" r="75" fill="url(#fx-moon)" stroke="#ffedcc" stroke-width=".8"/>
+        <g fill="none" stroke="#ffe5bd" transform="rotate(-21 239 159)">
+          <path d="M165 145C5 151 59 178 239 178S473 151 313 145" stroke-width="1.5"/>
+          <path d="M166 142C-17 150 31 182 239 182S495 150 312 142" stroke-width=".6"/>
+          <circle cx="239" cy="159" r="86" opacity=".5" stroke-dasharray="1 6"/>
+        </g>
+        <path fill="#fff8d8" d="m131 92 2 10 9 2-9 2-2 10-2-10-9-2 9-2zM304 104l2 12 11 2-11 2-2 12-2-12-11-2 11-2z"/>
+        <path d="M0 224l47-31 17 2 32-19 42 38 16-7 20 15 16 2 31 24 45-13 29-30 18 3 42-27 45-13v105H0z" fill="#786e8a"/>
+        <path d="m60 207 36-31 42 38-25-14-6-9-9-2-3 6-5-5zM268 235l27-30 18 3 42-27-22 21-21 12-12-3z" fill="#ffcba9"/>
+        <path d="M0 150l37 24 17 4 16 23 23 5 33 19 19 3 38 23 42 13 74-15 49-47 30-4 22-22v101H0z" fill="#38496d"/>
+        <path d="M0 263h400v197H0z" fill="url(#fx-sea)"/>
+        <path d="m192 264 99 1-65 3 41 2-22 2 14 2-34 2 24 3-47-2 30-4-33-3 37-3zM205 285l59-1-22 2zm17 8 30 2h-45z" fill="#ffdcaf"/>
+        <path d="M0 187l39 34 33 6 40 23 72 18-112 3 31 9-47 4-56-6zm400 21-29 6-24 24-19 4-14 15-47 9 133 7z" fill="#1d3152"/>
+        <path d="m0 250 23 2 45 45 50 12 12 9 42 14-58 1 50 8 132-13 51-36 53-12v180H0z" fill="#0e1d35"/>
+      </svg>
+      </div>
+      <div class="fx-app-grid">
+        <button type="button" data-home-app="moments">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-moments-badge"></span></span>好友动态
+        </button>
+        <button type="button" data-home-app="forum">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-forum-badge"></span></span>索拉论坛
+        </button>
+        <button type="button" data-home-app="radio">
+          <span class="fx-app-icon"></span>先约电台
+        </button>
+        <button type="button" data-home-app="bounty">
+          <span class="fx-app-icon"><span class="fx-app-badge" id="fx-app-bounty-badge"></span></span>地区委托
+        </button>
+        <button type="button" data-home-app="oracle">
+          <span class="fx-app-icon"><span id="fx-app-oracle-dot" role="img" aria-label="有新消息" hidden></span></span>故事神鱼
+        </button>
+        <button type="button" data-home-app="wallet">
+          <span class="fx-app-icon"></span>贝币钱包
+        </button>
+      </div>
+      <div class="fx-app-dock">
+        <button type="button" data-app-tab="feixun">
+          <span class="fx-app-icon"><span class="fx-app-badge" hidden></span></span>飞讯
+        </button>
+        <button type="button" data-app-tab="cg">
+          <span class="fx-app-icon"></span>CG图鉴
+        </button>
+        <button type="button" data-app-tab="me">
+          <span class="fx-app-icon"></span>我
+        </button>
+        <button type="button" data-app-tab="settings">
+          <span class="fx-app-icon"></span>设置
+        </button>
+      </div>
+    </nav>
     <nav class="fx-pinwheel" aria-label="终端首页">
       <button type="button" class="fx-tile fx-gear" data-home-tab="settings">
         <svg class="fx-dial" viewBox="0 0 120 240" fill="none" stroke="currentColor" aria-hidden="true">

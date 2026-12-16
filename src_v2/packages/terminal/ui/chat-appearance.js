@@ -75,7 +75,7 @@ function toCssUrl(url) {
 }
 
 /** 缓存命中和网络图片均需确认可解码，失效 Blob URL 也会失败。 */
-async function validateSkinImageUrl(url) {
+export async function validateSkinImageUrl(url) {
   if (!url) throw new Error('empty_image');
   const ImageCtor = getHostWin()?.Image || globalThis.Image;
   if (typeof ImageCtor !== 'function') return;
