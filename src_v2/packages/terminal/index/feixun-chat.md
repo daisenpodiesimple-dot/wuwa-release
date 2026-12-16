@@ -16,7 +16,7 @@
 | `core/emoji-system.js` (365L) | 表情包远程热更新清单、… | `FX_EMOJI_FAV_KEY:42, FX_EMOJI_GV_KEY:39` (+23) | — |
 | `core/feixun-time-migration.js` (83L) | 终端启动 / 切换聊天… | `migrateLegacyFeixunTimesIfNeeded:44` | sh:feixun-time |
 | `core/generation-stop.js` (322L) | 终端统一停止生成与任务… | `abortGenerationByIds:115, clearCancelledGenIds:27` (+11) | — |
-| `core/group-assets-bridge.js` (202L) | 群聊 @提及解析、九宫… | `extractMentions:29, generateGroupAvatar:54` (+2) | sh:feixun-assets |
+| `core/group-assets-bridge.js` (221L) | 群聊 @提及解析、九宫… | `extractMentions:30, fillGroupAvatar:67` (+4) | sh:feixun-assets |
 | `core/mvu-role-resolver.js` (114L) | 飞讯角色键与 MVU … | `ROVER_KEY_FEMALE:14, ROVER_KEY_MALE:14` (+8) | sh:actor-identity |
 | `core/physical-advice-compat.js` (100L) | 仅更新终端所属 use… | `clearAdviceFloorCopies:95, readAdviceFeixunSnapshot:13` (+2) | — |
 | `core/physical-floor-merge.js` (286L) | 飞讯物理楼层记录提取、… | `extractFloorRecordsMap:24, findCreatedFeixunFloor:265` (+4) | — |
@@ -54,7 +54,7 @@
 | `ui/emoji-mgr-ui.js` (237L) | 飞讯表情包面板「+」手… | `bindEmojiImgEvents:26, buildEmojiSearchResults:33` (+2) | sh:dom |
 | `ui/emoji-panel-render.js` (235L) | 飞讯表情包面板纯模板、… | `EMOJI_LOCK_SVG:18, bindEmojiGridHoverAndClicks:192` (+7) | sh:dom |
 | `ui/emoji-panel-ui.js` (374L) | 飞讯表情包面板 UI（… | `bindEmojiPanelOutsideClick:117, fxCloseEmojiPanel:67` (+6) | sh:dom |
-| `ui/group-modals-render.js` (167L) | 群聊/主动名单弹窗共享… | `bindGroupPickerSearches:84, buildCharPickerListHtml:71` (+9) | sh:dom |
-| `ui/group-modals-ui.js` (279L) | 飞讯发起群聊弹窗与群聊… | `bindGroupModalsEvents:104, openGroupMgrModal:89` (+1) | sh:dom |
+| `ui/group-modals-render.js` (168L) | 群聊/主动名单弹窗共享… | `bindGroupPickerSearches:84, buildCharPickerListHtml:71` (+9) | sh:dom |
+| `ui/group-modals-ui.js` (291L) | 飞讯发起群聊弹窗与群聊… | `bindGroupModalsEvents:105, openGroupMgrModal:90` (+1) | sh:dom |
 | `ui/proactive-modals-ui.js` (247L) | 飞讯主动消息状态监视器… | `bindProactiveModalsEvents:96, fillProactiveSettingsUI:44` | sh:dom |
 <!-- AUTO-GEN:END -->
