@@ -12,34 +12,11 @@
             <div class="time-badge" id="head-time">--</div>
             <div class="env-chips-inline" id="head-env-chips"></div>
           </div>
-          <div class="ww-party-strip" id="head-party" hidden></div>
         </div>
       <div class="ww-trace" aria-hidden="true"></div>
       <div class="header-right">
         <div class="credits-badge" id="head-credits">--</div>
         <div class="ww-quick-actions">
-          <button type="button" class="ww-quick-btn" id="btn-open-feixun" data-action="open-feixun" title="打开飞讯终端">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 2L11 13"></path>
-              <path d="M22 2L15 22L11 13L2 9L22 2Z"></path>
-            </svg>
-            <span>飞讯</span>
-          </button>
-          <button type="button" class="ww-quick-btn" id="btn-open-plot-trail-dock" data-action="open-plot-trail" data-view="current" title="打开漂泊行迹">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-            </svg>
-            <span>行迹</span>
-            <span class="ww-quick-dot" id="dock-plot-trail-dot" hidden aria-hidden="true"></span>
-          </button>
-          <button type="button" class="ww-quick-btn" id="btn-toggle-float" data-action="toggle-float-hud" title="悬浮显示状态条">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="14" rx="2"></rect>
-              <rect x="11" y="9" width="8" height="6" rx="1"></rect>
-            </svg>
-            <span>悬浮</span>
-          </button>
           <button type="button" class="gear-btn" id="gear-settings-btn" data-action="open-settings" title="设置" aria-label="设置">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"></circle>
@@ -84,6 +61,13 @@
               <div class="glass-toggle" id="mode-toggle-btn" data-action="toggle-day-night" title="切换白天/黑夜模式">
                 <div class="toggle-circle"></div>
               </div>
+            </div>
+
+            <div class="setting-row">
+              <label class="sr-label" for="float-hud-toggle-btn">悬浮状态栏</label>
+              <button type="button" class="glass-toggle" id="float-hud-toggle-btn" role="switch" aria-checked="false" data-action="toggle-float-hud">
+                <span class="toggle-circle"></span>
+              </button>
             </div>
 
             <div class="setting-row">

@@ -1,7 +1,7 @@
 # `status-bar`（浪潮状态栏）— 独立脚本包功能契约与验收清单
 
 > **开发速查路由与 78+ `data-action` 映射**：见 [INDEX.md](./INDEX.md)（Zone A 意图路由/CSS 归属/红线 + Zone B 自动符号行号表）。
-> **定位**：从 `regex-status-bar` 完整迁移而来的独立酒馆助手脚本包（`kind: "script"`，产物挂载至宿主 `#chat` 最新非用户楼层 `.mes_text` 同级 `afterend` + Shadow DOM 隔离渲染 + 可拖拽悬浮窗 + 飞讯终端快捷入口），保留全部变量读写、立绘缓存、选项抓取与个人档案编辑能力。
+> **定位**：从 `regex-status-bar` 完整迁移而来的独立酒馆助手脚本包（`kind: "script"`，产物挂载至宿主 `#chat` 最新非用户楼层 `.mes_text` 同级 `afterend` + Shadow DOM 隔离渲染 + 可从通用设置开关的拖拽悬浮窗），保留全部变量读写、立绘缓存、选项抓取与个人档案编辑能力。
 > **原正则包关系**：原 `regex-status-bar`（`[状态栏]MVU浪潮状态栏`）已彻底移除并登记至 `src_v2/tools/removed-regexes.json` 自动清理，全部状态栏 UI 与交互完全由此脚本包承担。
 
 ---
@@ -22,7 +22,7 @@
 | **IndexedDB 立绘库** | DB `'portraitCacheDB'` (v1), Store `'images'` | 下载链路复用 `shared/utils/cdn-image.js` 的 `buildAssetFallbackChain()`；新写入直接存 `Blob`（读时兼容旧 `string` DataURL），`countCachedPortraits()` 排除 `custom_*` 键；支持 `closePortraitDB()` 与 `abortAllPortraitCaching()` |
 | **楼层原文抓取** | `options-parser.js` -> `parseOptions()` | 优先 `getChatMessages(state.targetMessageId)`，回退最新 `assistant` 楼层；纯正则/实体解码提取纯文本 `text`，严禁将 AI 原文塞入宿主 `innerHTML` |
 | **宿主输入框与提示** | `#send_textarea` / `showHostToast` | 提示词注入与行动选项写入宿主输入框并触发 `input`；`toast` 复用 `shared/bridge/tavern-api.js` 单次传参 |
-| **跨包与外壳事件桥接** | `WUWA_EVENTS.TERMINAL` / `WUWA_EVENTS.PLOT_OPEN` | 飞讯快捷入口派发 `WUWA_EVENTS.TERMINAL`（`cancelable`，未消费兜底 `#fx-floating-ball`）；漂泊行迹入口统一通过 `plot-entry.js` 派发 `WUWA_EVENTS.PLOT_OPEN` |
+| **跨包与外壳事件桥接** | `WUWA_EVENTS.TERMINAL` / `WUWA_EVENTS.PLOT_OPEN` | 悬浮窗的飞讯入口派发 `WUWA_EVENTS.TERMINAL`（`cancelable`，未消费兜底 `#fx-floating-ball`）；剧情页和悬浮窗的漂泊行迹入口统一通过 `plot-entry.js` 派发 `WUWA_EVENTS.PLOT_OPEN` |
 
 ---
 
@@ -48,7 +48,7 @@
   - `ui/header-dock.js` & `ui/header-diff.js`：切角罗盘顶栏细粒度 Diff 渲染、地域风物识别与单次 rAF 自适应同步
   - `ui/floating-hud.js`：独立可拖拽悬浮状态窗（挂宿主 `body`）
   - `ui/tab-user.js`、`ui/tab-story.js`、`ui/tab-user-story.js`：主角页（`page-user`）与剧情页（`page-story`）渲染
-  - `ui/tab-chars.js`、`ui/tab-chars-detail.js` & `ui/tab-chars-gestures.js`：角色页（`page-chars`）双子页签、详情拼装与横向滑动切角手势
+  - `ui/tab-chars.js`、`ui/tab-chars-detail.js` & `ui/tab-chars-gestures.js`：角色页（`page-chars`）默认合并显示所有在场角色，展开后按「牵绊 / 同伴」查看完整名单。左右滑动只切换当前名单里的角色
   - `ui/tab-opt-settings.js` & `ui/custom-portrait-panel.js`：行动页与设置页安全渲染、自定义立绘上传/替换/删除面板
   - `ui/edit-modal.js`、`ui/edit-modal-fields.js` & `ui/edit-modal-collect.js`：iOS 毛玻璃风格统一表单/确认弹窗（状态初始化、控件渲染与实时字段收集）
   - `ui/styles/`（`index.js`、`apply.js` 聚合 `00-tokens-theme.css`、`01-dock-header.css`、`02-panels-content.css`、`02b-panels-chars.css`、`03-portrait-stage.css`、`04-edit-modal.css` 构成 `MAIN_CSS_TEXT`，`00-tokens-theme.css` + `05-floating-hud.css` 构成 `FLOAT_CSS_TEXT`）
