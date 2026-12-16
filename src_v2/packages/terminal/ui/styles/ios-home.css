@@ -1,0 +1,156 @@
+/* iOS 只在手机上按需显示，状态栏、退出球和聊天页沿用终端原有外壳。 */
+#fx-main-panel .fx-ios, #fx-main-panel .fx-ios-control, #fx-main-panel #fx-ios-profile { display: none; }
+#fx-main-panel.fx-phone-settings[data-phone-home="ios"] #fx-ios-profile { display: flex; }
+#fx-main-panel.fx-phone-settings.fx-ios-has-api[data-phone-home="ios"] #fx-api-btn,
+#fx-main-panel.fx-phone-home:not(.fx-desktop)[data-phone-home="ios"] :is(.fx-pinwheel,.fx-header-main),
+#fx-main-panel .fx-ios [hidden] { display: none !important; }
+#fx-main-panel[data-phone-home="ios"] {
+  --ios-sky: radial-gradient(circle at 22% 18%, #ffffffd6, transparent 44%),
+    radial-gradient(circle at 82% 76%, #7dd3fcb8, transparent 54%), linear-gradient(162deg,#9dd5ff,#c8e6ff 46%,#e7f3ff 78%,#d2e4fb);
+  --ios-fg: #101b31; --ios-glass: #ffffff91; --ios-edge: #ffffffb0;
+  --ios-tray: #ffffff70; --ios-hit: #ffffffca; --ios-tint: #fe3159;
+}
+#fx-main-panel[data-phone-home="ios"][data-theme="dark"] {
+  --ios-fg: #f8fafc; --ios-glass: #181b23ac; --ios-edge: #ffffff23;
+  --ios-tray: #16181f9e; --ios-hit: #ffffff2c; --ios-tint: #ff5577;
+}
+#fx-main-panel.fx-phone-home[data-phone-home="ios"]:not(.fx-desktop) { background: #bbdffc; }
+#fx-main-panel.fx-phone-home[data-phone-home="ios"][data-theme="dark"]:not(.fx-desktop) { background: #344657; }
+#fx-main-panel.fx-phone-home[data-phone-home="ios"]:not(.fx-desktop) :is(.fx-statusbar,.fx-status-icons) {
+  color: var(--ios-fg); opacity: 1;
+}
+#fx-main-panel.fx-phone-home[data-phone-home="ios"]:not(.fx-desktop) .fx-statusbar { position: relative; z-index: 2; }
+#fx-main-panel.fx-phone-home[data-phone-home="ios"]:not(.fx-desktop) .fx-ios-control {
+  all: unset; position: absolute; display: block; width: 90px; height: 38px; right: 0; top: 0; cursor: pointer; z-index: 2;
+}
+.fx-ios-control::after { content: ""; position: absolute; top: 24px; right: 23px; width: 27px; height: 3px; border-radius: 3px; background: var(--ios-fg); opacity: .4; }
+#fx-main-panel.fx-phone-home[data-phone-home="ios"]:not(.fx-desktop) #fx-view-home { overflow: visible; }
+#fx-main-panel[data-phone-home="ios"]:not(.fx-desktop) .fx-ios {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; isolation: isolate; position: relative; container-type: size;
+  color: var(--ios-fg); font: 500 12px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.fx-ios-wall { position: absolute; inset: -80px -60px -60px; overflow: hidden; pointer-events: none; z-index: -1; }
+.fx-ios-wall .fx-app-wall, [data-phone-home="ios"] .fx-paper-preview .fx-app-wall { background: var(--ios-sky); }
+.fx-ios-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#ffffff0d,#ffffff1f); }
+[data-theme="dark"] .ios-dim .fx-ios-wall { filter: brightness(.76) saturate(.9); }
+[data-theme="dark"] .ios-dim .fx-ios-wall::after { background: linear-gradient(#0a0e1870,#0a0e1899); }
+[data-theme="dark"] .fx-ios:not(.ios-dim) .fx-ios-wall::after { background: #12213542; }
+#fx-main-panel .fx-ios * { box-sizing: border-box; }
+#fx-main-panel .fx-ios button {
+  appearance: none; margin: 0; padding: 0; background: transparent; border: none; box-shadow: none; text-shadow: none; min-width: 0;
+  font: inherit; color: inherit; cursor: pointer; text-align: center; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+}
+#fx-main-panel :is(.fx-ios button,.fx-ios-control):focus-visible { outline: 3px solid #258cff; outline-offset: 1px; }
+#fx-main-panel .fx-ios .ios-glass {
+  background: var(--ios-glass); border: 1px solid var(--ios-edge); border-radius: 24px;
+  box-shadow: 0 9px 30px #23355316, inset 0 1px 1px #ffffff12;
+  backdrop-filter: blur(22px) saturate(165%); -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+.fx-ios-content {
+  --gap: clamp(10px,3.65cqw,18px); --size: clamp(44px,min(15.3cqw,9.6cqh),62px);
+  flex: 1; min-height: 0; width: min(100%,490px); margin-inline: auto; overflow: auto; overscroll-behavior: contain;
+  padding: 43px var(--gap) 12px; scrollbar-width: none; touch-action: pan-y;
+}
+.fx-ios-widgets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap); padding-inline: 3px; margin-bottom: 17px; }
+.ios-reverse [data-widget="player"] { order: -1; }
+.ios-widget { height: clamp(143px,min(43cqw,23cqh),174px); position: relative; }
+#fx-main-panel .fx-ios .ios-widget .ios-glass {
+  width: 100%; height: 100%; display: flex; flex-direction: column; padding: clamp(11px,3.6cqw,16px);
+  text-align: left; overflow: hidden; min-width: 0;
+}
+.fx-ios [data-field] { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; display: block; }
+.ios-location { display: flex; align-items: center; gap: 4px; font-size: 11.5px; }
+.ios-location svg { flex: none; }
+.ios-location svg:last-child { margin-left: auto; opacity: .6; }
+.ios-clock [data-field=time] { font-size: clamp(29px,9.3cqw,40px); line-height: 1.08; margin: auto 0 3px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -1.3px; }
+.ios-clock [data-field=date], .ios-clock [data-field=weather] { opacity: .84; font-size: clamp(10px,2.95cqw,12px); }
+.ios-clock [data-field=weather] { margin-top: auto; padding-top: 8px; border-top: 1px solid #8896a540; }
+#fx-main-panel .fx-ios .ios-widget .ios-player { padding-bottom: 2px; }
+#fx-main-panel .fx-ios .ios-song { display: flex; flex: 1; flex-direction: column; width: 100%; text-align: left; gap: 1px; position: relative; min-height: 0; }
+.ios-album { display: grid; place-items: center; position: relative; width: clamp(38px,12.4cqw,50px); aspect-ratio: 1; margin-bottom: auto; border-radius: 25%; overflow: hidden;
+  background: radial-gradient(circle,#fff 10%,transparent 14% 36%,#ffffffa6 40%,transparent 46%),linear-gradient(140deg,#ff7897,#fa315b 49%,#a01135);
+  box-shadow: 0 6px 13px #55203538; }
+.ios-album img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.ios-wave { position: absolute; right: 1px; top: 2px; display: flex; gap: 2px; height: 13px; align-items: end; }
+.ios-wave i { display: block; width: 3px; height: 45%; border-radius: 4px; background: var(--ios-tint); transform-origin: bottom; }
+.ios-wave i:nth-child(2) { height: 98%; }
+.ios-wave i:nth-child(3) { height: 65%; }
+.ios-song b { max-width: 100%; font-size: 13px; }
+.ios-song [data-field=artist] { max-width: 100%; font-size: 10.5px; opacity: .78; }
+.ios-progress { display: block; width: 100%; height: 3px; background: #8394a84a; border-radius: 5px; overflow: hidden; margin-top: auto; }
+.ios-progress i { display: block; background: var(--ios-tint); height: 100%; }
+.ios-transport { display: flex; align-items: center; justify-content: space-between; margin-inline: -5px; }
+#fx-main-panel .fx-ios .ios-transport button { height: 42px; flex: 1; display: grid; place-items: center; }
+.ios-transport svg { width: 15px; height: 15px; fill: currentColor; }
+.ios-transport [data-ios=toggle] svg { width: 29px; height: 29px; padding: 7px; border-radius: 50%; fill: var(--ios-tint); background: #f32d5826; }
+.ios-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); row-gap: 17px; min-height: 54px; }
+.ios-tile { position: relative; min-width: 0; }
+#fx-main-panel .fx-ios .ios-tile > button:first-child {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; line-height: 1.3;
+  font-weight: 600; font-size: clamp(10.5px,2.98cqw,12px); white-space: nowrap;
+}
+.ios-art { position: relative; display: grid; place-items: center; width: var(--size); height: var(--size); border-radius: 23%;
+  box-shadow: 0 9px 20px #12234529; pointer-events: none; }
+.ios-art img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.ios-art:has(img[hidden])::before { content: attr(data-letter); font-weight: bold; font-size: 1.6em; }
+.ios-art:has(img[hidden]) { background: var(--ios-glass); }
+.ios-art i { position: absolute; top: -4px; right: -4px; border-radius: 20px; min-width: 18px; height: 18px; padding: 0 4px;
+  color: white; font: 700 11px/18px system-ui,sans-serif; background: #ff3932; box-shadow: 0 3px 6px #7f092429; }
+.ios-art i:empty { min-width: 0; width: 12px; height: 12px; border: 1.5px solid white; padding: 0; top: -2px; right: -2px; }
+[data-id=book] .ios-art i { background: #24c869; }
+#fx-main-panel .fx-ios .ios-pages { margin: 6px auto 8px; border-radius: 19px; display: flex; padding: 3px; box-shadow: none; background: var(--ios-tray); }
+#fx-main-panel .fx-ios .ios-pages button { font-size: 12px; min-height: 27px; border-radius: 18px; padding-inline: 13px; }
+#fx-main-panel .fx-ios button[aria-pressed=true], #fx-main-panel .fx-ios [data-ios=done] { background: var(--ios-hit); }
+#fx-main-panel .fx-ios .ios-dock {
+  background: var(--ios-tray); display: flex; justify-content: center; flex: none; width: min(94%,472px); min-height: 92px;
+  margin: 0 auto 15px; padding: 10px 5px; border-radius: 28px; --size: min(14cqw,52px); align-items: center;
+}
+.ios-dock .ios-tile { flex: 0 0 25%; }
+#fx-main-panel .fx-ios .ios-dock .ios-tile > button:first-child { font-size: 10.5px; }
+#fx-main-panel .fx-ios.ios-no-label .ios-dock { --size: min(15cqw,56px); min-height: 78px; }
+.ios-no-label .ios-dock .ios-art + span { display: none; }
+.fx-ios:has(.fx-app-wall img:not([hidden])) .ios-tile button:first-child > span:last-child,
+[data-theme=dark] .fx-ios:not(.ios-dim) .ios-tile button:first-child > span:last-child { color: white; text-shadow: 0 1px 3px #000,0 0 5px #0008; }
+.ios-library h2 { font-size: 23px; margin: 0 0 14px 6px; }
+.ios-library h3 { margin: 0 0 14px 5px; font-size: 13px; font-weight: 600; }
+.ios-library .ios-glass { padding: 16px 8px; margin-bottom: 14px; }
+.ios-library .ios-grid { --size: min(13cqw,54px); }
+#fx-main-panel .fx-ios .ios-change {
+  display: none; place-items: center; position: absolute; left: calc(50% - var(--size) / 2 - 7px); top: -7px; width: 22px; height: 22px;
+  background: #f0f3f9; color: #172033; font: 700 16px/1 system-ui; box-shadow: 0 2px 7px #23345333; border-radius: 50%;
+}
+#fx-main-panel .fx-ios.ios-edit .ios-change, #fx-main-panel .fx-ios [data-zone=more] .ios-change { display: grid; }
+#fx-main-panel .fx-ios [data-zone=more] .ios-change { background: #147aff; color: white; }
+#fx-main-panel .fx-ios.ios-edit button { touch-action: none; }
+.ios-lift { z-index: 8; pointer-events: none; opacity: .93; scale: 1.09; }
+.fx-ios:has(.ios-lift) .fx-ios-content { overflow: visible; }
+.ios-drop { outline: 2px solid #3487ff; outline-offset: 1px; border-radius: 15px; }
+.ios-shade { position: absolute; inset: 0; background: #07142336; backdrop-filter: blur(7px); z-index: 9; padding: 43px 16px 16px; overflow: auto; }
+#fx-main-panel .fx-ios .ios-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 14px; width: min(100%,410px); margin-inline: auto; }
+.ios-quick > div { display: flex; justify-content: space-between; align-items: center; grid-column: 1 / -1; font-size: 16px; padding-left: 5px; }
+#fx-main-panel .fx-ios .ios-quick button { border-radius: 14px; background: #8293ae2b; min-height: 50px; }
+#fx-main-panel .fx-ios .ios-quick [data-ios=close] { font-size: 20px; min-width: 34px; min-height: 34px; border-radius: 50%; }
+#fx-main-panel .fx-ios .ios-quick button[aria-pressed=true] { background: #1676ea; color: #fff; }
+[data-phone-home="ios"] .fx-paper-preview .fx-app-sky { display: none; }
+[data-phone-home="ios"] .fx-paper-icons > div { grid-template-columns: repeat(4,1fr); gap: 6px 0; }
+[data-phone-home="ios"] .fx-paper-icons img { width: 13px; height: 13px; }
+@media (prefers-reduced-motion:no-preference) {
+  .ios-edit .ios-tile:not(.ios-lift) .ios-art, .ios-edit .ios-widget:not(.ios-lift) > .ios-glass { animation: fx-ios-wiggle .19s ease-in-out infinite alternate; }
+  .ios-edit .ios-tile:nth-child(2n) .ios-art { animation-direction: alternate-reverse; }
+  .ios-player.is-playing .ios-wave i { animation: fx-ios-wave .55s ease infinite alternate; }
+  .ios-player.is-playing .ios-wave i:nth-child(2) { animation-delay: -.25s; }
+  .ios-player.is-playing .ios-wave i:nth-child(3) { animation-delay: -.4s; }
+  @keyframes fx-ios-wiggle { from { rotate: -1.6deg; } to { rotate: 1.6deg; } }
+  @keyframes fx-ios-wave { to { transform: scaleY(.3); } }
+}
+@container (max-height:630px) {
+  .fx-ios-widgets { margin-bottom: 12px; }
+  .ios-grid { row-gap: 11px; }
+  #fx-main-panel .fx-ios .ios-dock { padding: 7px 5px; min-height: 78px; margin-bottom: 8px; }
+}
+@container (max-width:345px) {
+  .ios-location { font-size: 10.5px; }
+  .ios-transport { margin-inline: -8px; }
+  #fx-main-panel .fx-ios .ios-widget .ios-glass { border-radius: 20px; }
+}

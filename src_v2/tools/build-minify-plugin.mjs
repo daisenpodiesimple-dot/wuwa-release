@@ -98,19 +98,24 @@ function packTerminalCss(css) {
   const phrases = [
     '#fx-main-panel', '#fx-view-radio', 'align-items:center', 'display:flex', '[data-theme=dark]',
     'var(--fx-', 'background:', 'border-radius:', 'font-size:', 'justify-content:center',
+    'color:', 'font-weight:', 'line-height:', 'padding:', 'var(--', 'position:', 'display:', 'transform:',
+    'cursor:pointer', 'font-family:', 'flex-direction:column', 'transition:', 'width:', 'height:', 'border:',
+    'overflow:hidden', 'box-shadow:', 'text-overflow:ellipsis', 'white-space:nowrap', 'transparent', '1px solid ',
+    'pointer-events:none', 'opacity:', 'font-scale,1)', 'box-sizing:border-box', '!important',
   ];
-  if (/@\d/.test(css)) return null;
+  // @0…@Z 每项仍只占两字节，遇到相同标记时直接保留原样式。
+  if (/@[0-9A-Z]/.test(css)) return null;
   const dict = [];
   let packed = css;
   for (const phrase of phrases) {
-    if (dict.length === 10) break; // 还原时只读取 @ 后的一位数字
+    if (dict.length === 36) break;
     const parts = packed.split(phrase);
     if (parts.length <= 5) continue;
-    packed = parts.join('@' + dict.length);
+    packed = parts.join('@' + dict.length.toString(36).toUpperCase());
     dict.push(phrase);
   }
   if (!dict.length) return null;
-  const contents = `const dict=${JSON.stringify(dict)};export default ${JSON.stringify(packed)}.replace(/@([0-9])/g,(_,i)=>dict[i]);`;
+  const contents = `const dict=${JSON.stringify(dict)};export default ${JSON.stringify(packed)}.replace(/@([0-9A-Z])/g,(_,i)=>dict[parseInt(i,36)]);`;
   return contents.length < JSON.stringify(css).length ? { contents, loader: 'js' } : null;
 }
 

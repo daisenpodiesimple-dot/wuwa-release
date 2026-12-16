@@ -3,7 +3,7 @@
 > 全量 27 份 CSS 样式表的密度警告、区块行号与类前缀速查（自动生成，勿手改；返回总览见 [../INDEX.md](../INDEX.md)）。
 
 <!-- AUTO-GEN:START -->
-## CSS 样式 (31)
+## CSS 样式 (32)
 - **`ui/styles/app-home.css` (203L, 12.2 KB)**：区块 `手机桌面是本机显示偏好…:1, 壁纸只影响应用桌面，预…:167`；类 `.fx-app-*, .fx-paper-*`
 - **`ui/styles/bounty.css` (206L, 13.7 KB)**：区块 `发现页「地区委托」视图…:1, 发现页入口样式已上提至…:30`；类 `.fx-bty-*, .fx-chip-*`
 - **`ui/styles/cg-gallery.css` (141L, 14.8 KB)**：区块 `正文插图卡片样式（由 …:131`；@kf `cg-spin:125`；类 `.cg-card-*, .cg-char-*`
@@ -15,6 +15,7 @@
 - **`ui/styles/desktop-chat.css` (180L, 6.1 KB)**：区块 `只有桌面飞讯加宽浮窗。…:1, 把拖动热区主要留在聊天…:29`；类 `.fx-split-*, .fx-compact-*`
 - **`ui/styles/forum-detail.css` (363L, 28.4 KB)** **[DENSE: 28.4 KB]**：区块 `索拉论坛帖子卡片、详情…:1, 帖子详情侧滑层:46`；@kf `fxFrmGuessPulse:291`；类 `.fx-frm-*, .fx-scene-*`
 - **`ui/styles/forum.css` (251L, 13.9 KB)**：区块 `发现页「索拉论坛」沉浸…:1, 发现页入口样式已上提至…:68`；@kf `fxFrmCardIn:121, fxFrmPulse:122`；类 `.fx-frm-*, .fx-emoji-*`
+- **`ui/styles/ios-home.css` (157L, 12.4 KB)**：区块 `iOS 只在手机上按需…:1`；@kf `fx-ios-wiggle:144, fx-ios-wave:145`；类 `.fx-ios-*, .ios-art-*`
 - **`ui/styles/kit-shared.css` (360L, 25.0 KB)** **[DENSE: 25.0 KB]**：区块 `1. 统一加载旋转器:5, 2. 通用设置视图基类…:10`；@kf `fxSpin:6, fxLockBreath:16`；类 `.fx-fab-*, .fx-chip-*`
 - **`ui/styles/mainline-sms.css` (171L, 8.6 KB)**：区块 `酒馆正文内联飞讯对话卡…:1, 正则初始态（脚本水合前…:6`；类 `.fx-inline-*, .fx-ml-*`
 - **`ui/styles/me-tab.css` (197L, 13.3 KB)**：区块 `「发现」与「我」页签：…:1, 「发现」页占位与「关于…:110`；@kf `fxMeTabSlide:7, fxMeInnerFade:8`；类 `.fx-me-*, .fx-discover-*`

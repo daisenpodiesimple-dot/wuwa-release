@@ -146,6 +146,15 @@ export function mountRadioIntegration({
   );
 
   registerTerminalUiHooks({
+    homePlayer: () => {
+      if (disposed) return null;
+      const track = audioEngine.getCurrentTrack();
+      return {
+        track, cover: track?.cover ? radioUtils.resolveAssetUrl(track.cover) : '',
+        playing: audioEngine.isPlaying, elapsed: audioEngine.audio?.currentTime, duration: audioEngine.audio?.duration,
+        prev: () => audioEngine.prev(), toggle: () => audioEngine.togglePlay(), next: () => audioEngine.next(),
+      };
+    },
     getPlayingCover: () => {
       const track = !disposed && audioEngine.isPlaying && audioEngine.getCurrentTrack();
       return track?.cover ? radioUtils.resolveAssetUrl(track.cover) : '';

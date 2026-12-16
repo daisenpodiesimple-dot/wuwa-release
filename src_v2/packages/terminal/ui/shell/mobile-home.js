@@ -7,6 +7,7 @@ import { getHostDoc, getHostWin, isPhoneViewport, safeLocalStorage } from '../..
 import { navigateTo } from './shell-router.js';
 import { showToast } from '../kit/toast.js';
 import { paintAppWallpaper } from './app-wallpaper.js';
+import { bindIosHome, renderIosHome, refreshIosPlayer } from './ios-home.js';
 import { iconStyle, paintAppIcons, syncIconOptions } from './app-icons.js';
 import { appLayout, bindAppDrag, DEFAULT_LAYOUT, paintAppLayout } from './app-layout.js';
 import { bindPinchClose } from '../kit/gestures.js';
@@ -75,7 +76,7 @@ function savePreference(key, value) {
 }
 
 export function setPhoneHome(panel, value, persist = true) {
-  panel.dataset.phoneHome = value === 'wind' ? 'wind' : 'apps';
+  panel.dataset.phoneHome = value === 'wind' || value === 'apps' ? value : 'ios';
   if (persist) {
     savePreference(PHONE_HOME_KEY, panel.dataset.phoneHome);
     syncIconOptions(panel);
@@ -128,7 +129,7 @@ export function stopHomeMotion() {
 export function unfoldHome(panel) {
   const center = panel.querySelector('.fx-seams polygon');
   if (!center || !panel.animate || getHostWin().matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (appHome()) {
+  if (appHome() || (panel.dataset.phoneHome === 'ios' && !panel.classList.contains('fx-desktop'))) {
     homeMotion = panel.animate([{ opacity: 0, scale: '.86' }, { opacity: 1, scale: '1' }], { duration: 280, easing: 'ease-out' });
     return;
   }
@@ -143,17 +144,18 @@ export function unfoldHome(panel) {
   ], 560);
 }
 
-export function bindMobileHome(store, panel, switchTab, close) {
+export function bindMobileHome(store, panel, switchTab, close, editWorld) {
   let mode, icons, layout;
   try {
     const storage = safeLocalStorage();
     mode = storage?.getItem(PHONE_HOME_KEY);
     icons = storage?.getItem(APP_ICONS_KEY);
     layout = storage?.getItem(APP_LAYOUT_KEY);
-  } catch { /* 使用默认应用桌面和鸣潮图标 */ }
+  } catch { /* 无法读取偏好时使用 iOS 桌面 */ }
   setPhoneHome(panel, mode, false);
   setAppIcons(panel, icons, false);
   panel.dataset.appLayout = appLayout(layout).join(',');
+  bindIosHome(store, panel, switchTab, openHomeApp, editWorld, close);
   const cancel = bindAppDrag(store, panel, value => setAppLayout(panel, value));
   cancelHomeDrag = cancel;
   store.add(() => { if (cancelHomeDrag === cancel) cancelHomeDrag = null; });
@@ -282,7 +284,7 @@ async function showImage(tile, src, { cached = false, mirrors = false, card = fa
 const tileFor = (key) => !appHome() && getHostDoc()?.querySelector?.(`#fx-view-home.active .fx-pinwheel [data-home-tab="${key}"]`);
 
 export function updateHomeMessages() {
-  const apps = appHome();
+  const apps = appHome() || getHostDoc()?.querySelector?.('#fx-main-panel[data-phone-home="ios"]:not(.fx-desktop) #fx-view-home.active .fx-app-home');
   const tile = apps ? apps.querySelector('[data-app-tab="feixun"]') : tileFor('feixun');
   if (!tile) return;
   const { total, sender } = readHomeUnread();
@@ -299,6 +301,7 @@ export function updateHomeMessages() {
 
 let recordRevision = 0;
 export async function updateHomeRecord() {
+  if (refreshIosPlayer()) return;
   const tile = tileFor('discover');
   if (!tile) return;
   const revision = ++recordRevision;
@@ -319,6 +322,12 @@ export function updateHomeArt() {
 }
 
 export function renderMobileHome() {
+  if (renderIosHome()) {
+    updateHomeMessages();
+    uiHooks.updateDiscoverBadge?.();
+    uiHooks.refreshOracleDiscoverDot?.();
+    return;
+  }
   const apps = appHome();
   if (apps) {
     const panel = apps.closest('#fx-main-panel');

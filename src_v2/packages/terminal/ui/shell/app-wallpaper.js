@@ -80,8 +80,9 @@ export function bindAppWallpaper(root, store) {
       if (!active) return;
       sync(result, 'src' in patch);
       // 上传时用户可能已回到首页。
-      const home = root.closest('#fx-main-panel:not(.fx-desktop)[data-phone-home="apps"]');
-      const visible = home?.querySelector('#fx-view-home.active .fx-app-wall');
+      const home = root.closest('#fx-main-panel:not(.fx-desktop):is([data-phone-home="apps"],[data-phone-home="ios"])');
+      const zone = home?.dataset.phoneHome === 'ios' ? '.fx-ios' : '.fx-app-home';
+      const visible = home?.querySelector('#fx-view-home.active ' + zone + ' .fx-app-wall');
       if (visible) paintAppWallpaper(visible, result);
       note.textContent = '已保存到当前酒馆';
     } catch (error) {
