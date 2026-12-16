@@ -263,12 +263,12 @@ export function buildContactList() {
   }
 
   displayList.sort((a, b) => {
-    const aU = unreadCounts[a.key] || 0, bU = unreadCounts[b.key] || 0;
-    if ((aU > 0) !== (bU > 0)) return aU > 0 ? -1 : 1;
-    const aB = a.isBottom && a.isUnlocked, bB = b.isBottom && b.isUnlocked;
-    if (aB !== bB) return aB ? 1 : -1;
+    // 先按置顶分组，未读状态只影响组内顺序。
     const aP = a.isPinned && a.isUnlocked, bP = b.isPinned && b.isUnlocked;
     if (aP !== bP) return aP ? -1 : 1;
+    if ((a.badgeCount > 0) !== (b.badgeCount > 0)) return a.badgeCount > 0 ? -1 : 1;
+    const aB = a.isBottom && a.isUnlocked, bB = b.isBottom && b.isUnlocked;
+    if (aB !== bB) return aB ? 1 : -1;
     if (a.isUnlocked !== b.isUnlocked) return a.isUnlocked ? -1 : 1;
     if (!a.isUnlocked) return (b.data.plotWeight || 0) - (a.data.plotWeight || 0);
     if (a.latestTime || b.latestTime) return (b.latestTime || 0) - (a.latestTime || 0);
