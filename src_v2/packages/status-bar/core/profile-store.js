@@ -99,7 +99,7 @@ export function buildProfileExtraRows(P, player = {}) {
 function buildProfileFormFields(mode, scheme, P, u) {
   const B = P.基础信息 || {};
   const C = P.战斗信息 || {};
-  const gender = ['男', '女', '未知'].includes(u.性别 || B.性别) ? (u.性别 || B.性别) : '男';
+  const gender = ['男', '女', '未知'].includes(u.性别 || B.性别) ? (u.性别 || B.性别) : '未知';
   const power = u.战力级别 || C.战力级别 || '';
   const rawWeapon = String(u.常用武器 || C.常用武器 || '').trim();
   const weaponMatch = rawWeapon.match(WEAPON_PREFIX_RE);

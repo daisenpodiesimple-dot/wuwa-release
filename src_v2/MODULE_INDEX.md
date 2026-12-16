@@ -16,7 +16,7 @@
 | `regex-opening` | regex | `[开场白]鸣潮开场.txt` | Swipe 1 开局大厅、16 预设与 AI 生成 |
 | `regex-feixun-phone` | regex | `[美化]飞讯记录小手机.txt` | `<feixun_log>` 解析与折叠小手机 |
 
-## 2. `src_v2/shared/` 公共底座（23 文件）
+## 2. `src_v2/shared/` 公共底座（24 文件）
 
 | 文件 | 核心导出 |
 |---|---|
@@ -31,6 +31,7 @@
 | `shared/utils/image-validation.js` | `validateImageSource, validateImageBlob`（原生解码与取消清理） |
 | `shared/utils/common.js` | `cloneJsonSafe, getByPath, setByPath, unsetByPath, debounce, toSmartBool, normalizeVersion` (+1) |
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |
+| `shared/contracts/actor-identity.js` | `ROVER_KEY_MALE, ROVER_KEY_FEMALE, ROVER_ROLE_TOKENS, YANGYANG_XUANLING_WEIGHT, normalizeActorBaseName, isRoverRoleToken, isRoverActorAlias, getRoverTokenGender, resolveRoverAvatarVariant, isYangyangXuanling` (+3) |
 | `shared/contracts/events.js` | `WUWA_EVENTS, dispatchHostEvent, listenHostEvent` |
 | `shared/contracts/mvu-keys.js` `🔒` | `STATUS_BAR_GLOBAL_SETTINGS_KEY, CHAT_PROTAGONIST_PROFILE_KEY, markUserNpcRoverEdit, markUserIdentityEdit, markUserBondEdit, beginOracleMvuPatch, applyHostStoryLogic, writeMvuData` (+7) |
 | `shared/contracts/companion.js` `🔒` | `BUILTIN_COMPANIONS, isCompanionCompleted, computeAutoCompletedCompanions` (+10) |

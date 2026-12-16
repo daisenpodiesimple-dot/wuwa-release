@@ -17,7 +17,7 @@
 | `core/feixun-time-migration.js` (83L) | 终端启动 / 切换聊天… | `migrateLegacyFeixunTimesIfNeeded:44` | sh:feixun-time |
 | `core/generation-stop.js` (322L) | 终端统一停止生成与任务… | `abortGenerationByIds:115, clearCancelledGenIds:27` (+11) | — |
 | `core/group-assets-bridge.js` (202L) | 群聊 @提及解析、九宫… | `extractMentions:29, generateGroupAvatar:54` (+2) | sh:feixun-assets |
-| `core/mvu-role-resolver.js` (125L) | 飞讯角色键与 MVU … | `ROVER_KEY_FEMALE:9, ROVER_KEY_MALE:8` (+8) | — |
+| `core/mvu-role-resolver.js` (114L) | 飞讯角色键与 MVU … | `ROVER_KEY_FEMALE:14, ROVER_KEY_MALE:14` (+8) | sh:actor-identity |
 | `core/physical-advice-compat.js` (100L) | 仅更新终端所属 use… | `clearAdviceFloorCopies:95, readAdviceFeixunSnapshot:13` (+2) | — |
 | `core/physical-floor-merge.js` (286L) | 飞讯物理楼层记录提取、… | `extractFloorRecordsMap:24, findCreatedFeixunFloor:265` (+4) | — |
 | `core/physical-floor-recovery.js` (49L) | 从完整原文与现存消息对… | `recoverFeixunRecordsMap:12, recoverRecentFeixunFloors:30` | — |

@@ -3,36 +3,25 @@
  * @description 飞讯角色键与 MVU `stat_data.角色` 双向映射（兼容单漂泊者、双漂泊者共存、自定义主角及自定义角色昵称）
  */
 
-import { FEIXUN_DB } from '../data/feixun-db.js';
-
-export const ROVER_KEY_MALE = '漂泊者（男）';
-export const ROVER_KEY_FEMALE = '漂泊者（女）';
-
-const ROVER_ROLE_TOKENS = new Set([
-  '漂泊者',
+import {
   ROVER_KEY_MALE,
   ROVER_KEY_FEMALE,
-  '漂泊者(男)',
-  '漂泊者(女)',
-  '男漂泊者',
-  '女漂泊者',
-]);
+  getRoverTokenGender,
+  isRoverRoleToken,
+} from '../../../shared/contracts/actor-identity.js';
+import { FEIXUN_DB } from '../data/feixun-db.js';
 
-export function getRoverTokenGender(rawKey) {
-  const token = String(rawKey || '').trim();
-  if (['男漂泊者', ROVER_KEY_MALE, '漂泊者(男)'].includes(token)) return '男';
-  if (['女漂泊者', ROVER_KEY_FEMALE, '漂泊者(女)'].includes(token)) return '女';
-  return '';
-}
+export {
+  ROVER_KEY_MALE,
+  ROVER_KEY_FEMALE,
+  getRoverTokenGender,
+  isRoverRoleToken,
+};
 
 export function isIndependentRoverContact(rawKey) {
   const key = String(rawKey || '').trim();
   return key !== ROVER_KEY_MALE && key !== ROVER_KEY_FEMALE &&
     Object.hasOwn(FEIXUN_DB.characters, key) && FEIXUN_DB.characters[key]?.autoFromMvu !== true;
-}
-
-export function isRoverRoleToken(rawKey) {
-  return ROVER_ROLE_TOKENS.has(String(rawKey || '').trim());
 }
 
 /**
@@ -42,7 +31,7 @@ export function isRoverRoleToken(rawKey) {
  */
 export function resolveBuiltinRoverKeyFromMvu(rawKey, roleObj = null, statData = null) {
   const token = String(rawKey || '').trim();
-  if (!ROVER_ROLE_TOKENS.has(token)) return null;
+  if (!isRoverRoleToken(token)) return null;
 
   const npcRover = statData?.['世界']?.['NPC漂泊者'];
   const isPlayerRover = statData?.['玩家']?.['是否是漂泊者'] === true;

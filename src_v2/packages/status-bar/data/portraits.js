@@ -2,7 +2,7 @@
  * @file portraits.js
  * @description 状态栏内置角色立绘映射、多立绘配置、好感度态度映射与共鸣属性常量
  */
-
+import { resolveCanonicalActorKey } from '../../../shared/contracts/actor-identity.js';
 export const PORTRAIT_MAP = {
   '漂泊者': 'https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/StandingIllus/piaobozhe.webp',
   '秧秧': 'https://testingcf.jsdelivr.net/gh/daisenpodiesimple-dot/wuwa-release@main/StandingIllus/yangyang.webp',
@@ -84,15 +84,22 @@ export function isBondChar(c) {
 }
 
 /**
- * 模糊查找 OFFICIAL_ALT_PORTRAITS（与 PORTRAIT_MAP 一致用 includes）
+ * 规范化查找内置立绘键名（基于共享 actor-identity 契约，避免无边界子串误判）
+ * @param {string} name
+ * @returns {string}
+ */
+export function findBuiltinPortraitKey(name) {
+  return resolveCanonicalActorKey(name, PORTRAIT_MAP);
+}
+
+/**
+ * 规范化查找 OFFICIAL_ALT_PORTRAITS
  * @param {string} name
  * @returns {string | null}
  */
 export function findAltPortrait(name) {
-  for (const [keyword, url] of Object.entries(OFFICIAL_ALT_PORTRAITS)) {
-    if (name.includes(keyword)) return url;
-  }
-  return null;
+  const key = resolveCanonicalActorKey(name, OFFICIAL_ALT_PORTRAITS);
+  return key ? OFFICIAL_ALT_PORTRAITS[key] : null;
 }
 
 /**

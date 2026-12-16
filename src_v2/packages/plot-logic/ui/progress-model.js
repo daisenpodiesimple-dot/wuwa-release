@@ -3,6 +3,8 @@
  * @description 漂泊行迹主/支线进度解析、人物在场提取、支线幕次合并与本地 UI 偏好持久化
  */
 
+import { getRoverTokenGender, isRoverActorAlias, normalizeGenderToVariant, stripOuterPairedQuotes } from '../../../shared/contracts/actor-identity.js';
+import { getUserName } from '../../../shared/bridge/tavern-api.js';
 import { readStorageString, writeStorageString } from '../../../shared/bridge/host.js';
 import { toSmartBool } from '../../../shared/utils/common.js';
 import { COMPANION_CATALOG, STORY_CATALOG, getVersionTitle } from '../data/catalog.js';
@@ -19,34 +21,58 @@ function parseBoolFlag(val) {
   return toSmartBool(val, null);
 }
 
-function normalizeSexVariant(val) {
-  const s = String(val ?? '').trim().toLowerCase();
-  if (['男', '男性', '男漂', 'male', 'm'].includes(s)) return 'm';
-  if (['女', '女性', '女漂', 'female', 'f'].includes(s)) return 'f';
-  return 'neutral';
-}
-
 export function resolveRoverVariant(statData) {
   const player = statData?.玩家 ?? statData?.主角信息 ?? {};
   const npc = statData?.世界?.NPC漂泊者 ?? statData?.NPC漂泊者 ?? {};
   const playerIsRover = parseBoolFlag(player.是否是漂泊者);
-  if (playerIsRover === true) return normalizeSexVariant(player.性别);
-  if (parseBoolFlag(npc.是否存在) === true) return normalizeSexVariant(npc.性别);
-  const listed = normalizeSexVariant((statData?.角色 ?? statData?.女性角色)?.漂泊者?.性别);
+  if (playerIsRover === true) return normalizeGenderToVariant(player.性别);
+  if (parseBoolFlag(npc.是否存在) === true) return normalizeGenderToVariant(npc.性别);
+  const listed = normalizeGenderToVariant((statData?.角色 ?? statData?.女性角色)?.漂泊者?.性别);
   if (parseBoolFlag(npc.是否存在) !== false && listed !== 'neutral') return listed;
-  return playerIsRover === false ? 'neutral' : normalizeSexVariant(player.性别);
+  return playerIsRover === false ? 'neutral' : normalizeGenderToVariant(player.性别);
 }
 
-export function extractPresentCast(statData) {
+// 只取在场 NPC。玩家身份由独立字段决定，酒馆名仅用来排除误写进角色表的本人。
+export function extractPresentCast(statData, hostWin) {
   const source = statData?.角色 || statData?.女性角色 || {};
-  return Object.entries(source)
-    .filter(([, c]) => parseBoolFlag(c?.是否在场 ?? c?.在场) === true)
-    .map(([name, c]) => ({
-      name,
-      activity: c?.当前活动 || '',
-      identity: c?.身份 || '',
-      mood: c?.心情 || '',
-    }));
+  const player = statData?.玩家 ?? statData?.主角信息;
+  const playerIsRover = parseBoolFlag(player?.是否是漂泊者);
+  const userName = stripOuterPairedQuotes(getUserName(hostWin, ''));
+  const npc = statData?.世界?.NPC漂泊者 ?? statData?.NPC漂泊者;
+  const exists = parseBoolFlag(npc?.是否存在);
+  const npcSex = normalizeGenderToVariant(npc?.性别);
+  const result = [];
+  let hasRover = false;
+  const entries = Object.entries(source);
+  const namedNpc = source.NPC漂泊者 ?? entries.find(([key]) => stripOuterPairedQuotes(key) === 'NPC漂泊者')?.[1];
+  const namedNpcHere = parseBoolFlag(namedNpc?.是否在场 ?? namedNpc?.在场);
+  for (const [rawName, c] of entries) {
+    if (parseBoolFlag(c?.是否在场 ?? c?.在场) !== true) continue;
+    const name = stripOuterPairedQuotes(rawName);
+    if (!name || name === '玩家' || name.toLowerCase() === '{{user}}') continue;
+    const token = isRoverActorAlias(name);
+    const person = { name: rawName.trim(), gender: c?.性别 || '', activity: c?.当前活动 || '', identity: c?.身份 || '', mood: c?.心情 || '' };
+    if (token) {
+      if (hasRover || exists === false || (playerIsRover && exists !== true)) continue;
+      // 明确的 NPC 记录优先，包括“不在场”。仅有“世界中存在”无法证明同名玩家就是 NPC。
+      const named = name === 'NPC漂泊者';
+      if (namedNpcHere === false || (!named && namedNpcHere === true)) continue;
+      const roleSex = normalizeGenderToVariant(c?.性别);
+      const explicit = normalizeGenderToVariant(getRoverTokenGender(name));
+      const sex = explicit !== 'neutral' ? explicit : roleSex;
+      if (!named && exists === true && npcSex !== 'neutral' && sex !== 'neutral' && sex !== npcSex
+        && (explicit !== 'neutral' || playerIsRover || name === userName)) continue;
+      if (!named && name === userName) {
+        const playerSex = normalizeGenderToVariant(player?.性别);
+        if (exists !== true || sex === 'neutral' || playerSex === 'neutral' || sex === playerSex) continue;
+      }
+      person.avatarKey = 'NPC漂泊者';
+      person.avatarVariant = exists === true && npcSex !== 'neutral' ? npcSex : sex;
+      hasRover = true;
+    } else if (name === userName) continue;
+    result.push(person);
+  }
+  return result;
 }
 
 export function getStoryCatalogEntry(verStr, partNum) {
