@@ -71,6 +71,10 @@ export const ALLOWED_GLOBAL_KEYS = Object.freeze({
   /** CDN 容错测试与本地预览覆写开关 */
   WUWA_SIMULATE_BROKEN_CDN: '__WUWA_SIMULATE_BROKEN_CDN__',
   WUWA_ASSET_BASE_OVERRIDE: '__WUWA_ASSET_BASE_OVERRIDE__',
+
+  /** 本地测试模式标识与内置开场数据包（仅 Dev 测试卡注入，卸载时清理防串卡） */
+  WUWA_LOCAL_DEV_MODE: '__WUWA_LOCAL_DEV_MODE__',
+  WUWA_LOCAL_OPENING: '__WUWA_LOCAL_OPENING__',
 });
 
 export const ALLOWED_GLOBAL_KEY_SET = new Set(Object.values(ALLOWED_GLOBAL_KEYS));

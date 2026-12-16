@@ -1,0 +1,95 @@
+---
+<status_current_variable>
+<%- (() => {
+  const s = getMessageVar('stat_data') || {};
+  const world = s.世界 || {};
+  const playerRaw = s.玩家 || {};
+  const rolesRaw = s.角色 || {};
+  const plot = s.剧情 || {};
+  const cmd = s.指令 || {};
+
+  const onRoles = {};
+  const offRoles = {};
+  const knownNames = Object.keys(rolesRaw);
+  knownNames.forEach((name) => {
+    const c = rolesRaw[name];
+    if (!c || typeof c !== 'object') return;
+    const roleGroup = c.归属 === '牵绊' || c.归属 === '同伴' ? c.归属 : (c.私密资料 || c.性爱状态 ? '牵绊' : '同伴');
+    if (c.是否在场 === true) {
+      const item = { 归属: roleGroup, 性别: c.性别 || '未知', 是否在场: true };
+      if (c.性爱状态) item.性爱状态 = c.性爱状态;
+      onRoles[name] = item;
+    } else {
+      offRoles[name] = { 归属: roleGroup, 是否在场: false, 身体状态: c.身体状态 || '正常' };
+    }
+  });
+
+  const apptRaw = plot.约定 && typeof plot.约定 === 'object' ? plot.约定 : {};
+  const pendingAppts = {};
+  Object.keys(apptRaw).forEach((k) => {
+    if (String(apptRaw[k] || '').includes('待履行')) pendingAppts[k] = apptRaw[k];
+  });
+
+  const evRaw = plot.事件 && typeof plot.事件 === 'object' ? plot.事件 : {};
+  const activeEv = {};
+  Object.keys(evRaw).forEach((k) => {
+    if (!/事件状态\[已完结\]/.test(String(evRaw[k] || ''))) activeEv[k] = evRaw[k];
+  });
+
+  const playerView = {
+    是否是漂泊者: playerRaw.是否是漂泊者,
+    性别: playerRaw.性别,
+  };
+  ['年龄', '势力归属', '身份与额外设定', '外貌', '性格', '声痕位置', '战力级别', '常用武器'].forEach((k) => {
+    if (playerRaw[k] !== undefined && playerRaw[k] !== null && String(playerRaw[k]).trim() !== '') {
+      playerView[k] = playerRaw[k];
+    }
+  });
+  if (playerRaw.共鸣能力 && typeof playerRaw.共鸣能力 === 'object' && Object.keys(playerRaw.共鸣能力).length > 0) {
+    playerView.共鸣能力 = playerRaw.共鸣能力;
+  }
+  playerView.贝币 = typeof playerRaw.贝币 === 'number' && Number.isFinite(playerRaw.贝币) ? Math.max(0, Math.round(playerRaw.贝币)) : 200000;
+  if (playerRaw.债务 && typeof playerRaw.债务 === 'object' && Object.keys(playerRaw.债务).length > 0) {
+    playerView.债务 = playerRaw.债务;
+  }
+  if (Array.isArray(playerRaw._贝币账本) && playerRaw._贝币账本.length > 0) {
+    playerView._贝币账本 = playerRaw._贝币账本.slice(-5);
+  }
+  if (playerRaw.信物 && typeof playerRaw.信物 === 'object' && Object.keys(playerRaw.信物).length > 0) {
+    playerView.信物 = playerRaw.信物;
+  }
+  if (playerRaw.资产 && typeof playerRaw.资产 === 'object' && Object.keys(playerRaw.资产).length > 0) {
+    playerView.资产 = playerRaw.资产;
+  }
+  playerView.性爱状态 = playerRaw.性爱状态 || {};
+
+  const worldView = {
+    当前时间: world.当前时间 || '',
+    所在地点: world.所在地点 || '',
+    NPC漂泊者: world.NPC漂泊者 || { 是否存在: false, 性别: '女' },
+  };
+  const plotView = {
+    _剧情显示: plot.剧情显示 || '',
+    _是否为后日谈: Boolean(plot.是否为后日谈),
+    当前长期目标: plot.当前长期目标 || '',
+    章节终止条件: plot.章节终止条件 || '',
+    主线进度: plot.主线进度 || {},
+    事件: activeEv,
+    分歧: plot.分歧 && typeof plot.分歧 === 'object' ? plot.分歧 : {},
+    约定: pendingAppts,
+  };
+  const cmdView = {
+    推进剧情: cmd.推进剧情 !== undefined ? cmd.推进剧情 : null,
+  };
+
+  return [
+    '世界: ' + JSON.stringify(worldView),
+    '玩家: ' + JSON.stringify(playerView, null, 1),
+    '剧情: ' + JSON.stringify(plotView, null, 1),
+    '指令: ' + JSON.stringify(cmdView),
+    '_已知角色名单: ' + JSON.stringify(knownNames),
+    '在场角色（路径 /角色/{名}/子字段；严禁整块重写角色对象）: ' + JSON.stringify(onRoles, null, 1),
+    '不在场角色（切勿重复 add 建卡或整块 replace 角色对象，进场只改 /角色/{名}/子字段）: ' + JSON.stringify(offRoles),
+  ].join('\n');
+})() %>
+</status_current_variable>

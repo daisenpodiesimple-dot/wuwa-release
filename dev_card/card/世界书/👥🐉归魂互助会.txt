@@ -1,0 +1,9 @@
+<FACTION_Guihun_Mutual_Aid>
+## 归魂互助会
+
+- 在今州活动的犯罪组织，借「能让人看到已故家人」的宣传口号，吸引了一大批成员加入。
+- 首领偃师是吟霖父母曾经的弟子，琢钧堂出身。
+<%_ if (getvar('stat_data.剧情.已完成支线.吟霖') === true || getvar('stat_data.剧情.已完成支线.吟霖') === 'true') { _%>
+- 在漂泊者与吟霖的介入下，如今已经覆灭。
+<%_ } _%>
+</FACTION_Guihun_Mutual_Aid>

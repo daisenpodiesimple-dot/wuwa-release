@@ -51,7 +51,7 @@
 | `ui/music-player.js` (293L) | 开场主题音乐播放器：每主题一曲、渐入渐出、连点换曲竞态保护、浏览器自动… | `initMusicPlayer:17` | shared:utils/dom |
 | `ui/music-source.js` (42L) | 开场音乐逐源恢复；只在用户仍希望播放时重试。 | `createMusicSource:4` | shared:utils/github-assets |
 | `ui/pages-form.js` (494L) | 页面步骤条导航、wwExpand 折叠动画、口号自适应、P1 身份/性… | `addAttrRow:288, bindStoryControls:446, buildCompanionSwitchNote:402, delAttrRow:301, factionVal:309, goToPage:106, handleNavNext:138, handleNavPrev:132` (+15) | shared:utils/dom,contracts/companion · act:set-my-gender:205,attr-del:267 |
-| `ui/presets-gallery.js` (397L) | 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重… | `closePresetsGallery:270, handleFilterPresetRegion:278, handleLaunchPresetOpening:285, openPresetsGallery:256` | shared:contracts/mvu-keys,utils/dom · act:close-presets-gallery:189,filter-preset-region:233,launch-preset-opening:250 |
+| `ui/presets-gallery.js` (400L) | 预设开场白选择弹窗：列表筛选、追加新开场白页、调用 MVU 原生接口重… | `closePresetsGallery:272, fetchPresetsCatalog:152, handleFilterPresetRegion:280, handleLaunchPresetOpening:287, openPresetsGallery:258` | shared:contracts/mvu-keys,utils/dom · act:close-presets-gallery:191,filter-preset-region:235,launch-preset-opening:252 |
 | `ui/profile-summary-tools.js` (307L) | 档案收集与表单回填、P4 确认页汇总渲染、使用教程、默认示例填充与 M… | `applyProfile:76, collectProfile:31, fillDefaultExample:215, refreshMvuBtn:245, renderSummary:128, showTutorial:211, toggleMvuMinimalMode:270` | shared:utils/dom,contracts/mvu-keys,contracts/economy-constants |
 | `ui/theme-agreement-begun.js` (235L) | 9 套主题面板与雪绒 5 连击彩蛋、首次进入用户协议弹窗、已开场静默封… | `collapseToBegun:132, confirmAgreement:222, handlePickTheme:105, initAgreement:174, initThemes:59, isFloorAlreadyBegun:127, restoreFromBegun:149, toggleThemePop:83` (+2) | shared:utils/dom |
 
@@ -68,6 +68,7 @@
 
 ### 关联单测
 - `src_v2/tests/asset-opening-phone-proxy.test.mjs` (77L)
+- `src_v2/tests/dev-local-mode.test.mjs` (305L)
 - `src_v2/tests/opening-companion-init.test.mjs` (184L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

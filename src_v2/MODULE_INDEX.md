@@ -46,7 +46,7 @@
 | `shared/migration/v1-to-v2-helpers.js` | `V1_LEGACY_TOP_KEYS, normalizeSexStatus, normalizeInventory, buildAppearanceAndTacet, migrateCharacter` (+5) |
 | `shared/migration/v2-domain-guard.js` | `V1_SIGNATURE_KEYS, hasV1SignatureKeys, hasSubstantiveV2Domains` |
 
-## 3. 全局对象契约（`registry.js`，27 键）
+## 3. 全局对象契约（`registry.js`，29 键）
 
 | 全局键 | 提供 → 消费 | 契约摘要 |
 |---|---|---|
@@ -61,6 +61,7 @@
 | `__FX_ASSETS__`, `FeixunShared`, `FeixunMainline` `🔒` | `terminal` → 小手机/封面/EJS | 资源器；`{ isReady, queueLength }`；`{ isEnabled, readContext, openThread }` |
 | `openCGGallery`, `recordCGUnlock`, `cgSwitchImg`, `openCGFull`, `cgImgOnLoad`, `matchCGCharacter`, `__CG_CHARACTERS__` `🔒` | `terminal` → 开场/图卡 | CG 图鉴、解锁、切图/全屏/懒加载与角色匹配 |
 | `__WUWA_SIMULATE_BROKEN_CDN__`, `__WUWA_ASSET_BASE_OVERRIDE__` | 调试/预览 → `cdn-image` | 模拟 CDN 失效；覆盖素材根路径 |
+| `__WUWA_LOCAL_DEV_MODE__`, `__WUWA_LOCAL_OPENING__` | `sync-hub` → 开场/封面 | 本地测试卡模式开关；内置开场大厅与预设包（卸载清理） |
 
 ## 4. 跨包事件总线（`events.js` + `feixun-assets.js`）
 

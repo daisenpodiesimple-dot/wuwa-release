@@ -79,13 +79,21 @@ export function computeChangelogSig(manifest, changelogText = '') {
   return cleanText ? `txt:${computeFastDigest(cleanText)}` : '';
 }
 
-export function createPrefsHandoffManager() {
-  let cachedChangelog = readSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG) || '';
-  let cachedChangelogHash = readSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG_HASH) || '';
-  let cachedVersionLabel = (readSyncStorage(STORAGE_KEYS.CACHED_VERSION_LABEL) || '').replace(/^丨+/, '');
+export function createPrefsHandoffManager(options = {}) {
+  const isLocalDevMode = Boolean(options?.isLocalDevMode);
+  const devChangelog = String(options?.devChangelog || '').trim();
+  const devVersionLabel = String(options?.devVersionLabel || '').trim().replace(/^丨+/, '');
 
-  const isAutoUpdateEnabled = () => readSyncStorage(STORAGE_KEYS.AUTO_UPDATE_DISABLED) !== '1';
-  const isAutoChangelogEnabled = () => readSyncStorage(STORAGE_KEYS.SILENT_AUTO_CHANGELOG) !== '1';
+  let cachedChangelog = isLocalDevMode ? devChangelog : readSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG) || '';
+  let cachedChangelogHash = isLocalDevMode ? '' : readSyncStorage(STORAGE_KEYS.CACHED_CHANGELOG_HASH) || '';
+  let cachedVersionLabel = isLocalDevMode
+    ? devVersionLabel
+    : (readSyncStorage(STORAGE_KEYS.CACHED_VERSION_LABEL) || '').replace(/^丨+/, '');
+
+  const isAutoUpdateEnabled = () =>
+    isLocalDevMode ? false : readSyncStorage(STORAGE_KEYS.AUTO_UPDATE_DISABLED) !== '1';
+  const isAutoChangelogEnabled = () =>
+    isLocalDevMode ? false : readSyncStorage(STORAGE_KEYS.SILENT_AUTO_CHANGELOG) !== '1';
 
   function emitPrefsChanged() {
     dispatchSyncPrefsChangedEvent({
@@ -95,11 +103,13 @@ export function createPrefsHandoffManager() {
   }
 
   function setAutoUpdateEnabled(enabled) {
+    if (isLocalDevMode) return;
     writeSyncStorage(STORAGE_KEYS.AUTO_UPDATE_DISABLED, enabled ? '' : '1');
     emitPrefsChanged();
   }
 
   function setAutoChangelogEnabled(enabled) {
+    if (isLocalDevMode) return;
     writeSyncStorage(STORAGE_KEYS.SILENT_AUTO_CHANGELOG, enabled ? '' : '1');
     emitPrefsChanged();
   }
@@ -237,6 +247,15 @@ export function createPrefsHandoffManager() {
 
   async function openChangelogViewer(isDisposed) {
     if (isDisposed()) return;
+    if (isLocalDevMode) {
+      const { html, plainText } = buildChangelogPopupContent({
+        title: '更新日志',
+        changelog: devChangelog || '本地测试模式下暂无更新日志',
+        showMuteCheckbox: false,
+      });
+      await showChangelogPopup(html, plainText, { okText: '关闭' });
+      return;
+    }
     let text = getLatestVersionInfo().hasChangelog ? await resolveChangelogText(null) : '';
     try {
       text = await resolveChangelogText(await fetchReleaseManifest());

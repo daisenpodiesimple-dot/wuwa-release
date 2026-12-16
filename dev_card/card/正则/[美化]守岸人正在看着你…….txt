@@ -1,0 +1,32 @@
+<style>
+.skw-wrap{margin:12px 0}
+.skw-toggle{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;list-style:none;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#0ea5e9,#38bdf8);border:2px solid rgba(56,189,248,.45);box-shadow:0 2px 8px rgba(56,189,248,.35);transition:transform .25s cubic-bezier(.68,-.55,.265,1.55),box-shadow .2s}
+.skw-toggle::-webkit-details-marker{display:none}
+.skw-toggle:hover{transform:scale(1.15);box-shadow:0 4px 12px rgba(56,189,248,.5)}
+.skw-toggle:active{transform:scale(1.05)}
+details.skw[open]>.skw-toggle{background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:rgba(2,132,199,.6);animation:skwPulse .4s cubic-bezier(.68,-.55,.265,1.55)}
+@keyframes skwPulse{0%{transform:scale(.85)}50%{transform:scale(1.1)}100%{transform:scale(1)}}
+.skw-ico{font-size:12px;filter:drop-shadow(0 1px 2px rgba(2,132,199,.3))}
+.skw-body{position:relative;margin-top:10px;background:linear-gradient(135deg,rgba(240,249,255,.98),rgba(224,242,254,.98));backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.35);border-radius:12px;padding:0;box-shadow:0 4px 16px rgba(56,189,248,.12),inset 0 1px 0 rgba(255,255,255,.7);animation:skwSlide .35s cubic-bezier(.68,-.55,.265,1.55);max-width:680px;overflow:hidden}
+.skw-body::before{content:'';position:absolute;top:-7px;left:14px;width:12px;height:12px;background:linear-gradient(135deg,rgba(240,249,255,.98),rgba(224,242,254,.98));border-left:1px solid rgba(56,189,248,.35);border-top:1px solid rgba(56,189,248,.35);transform:rotate(45deg);border-radius:2px}
+.skw-title{color:#0284c7;font-size:13px;font-weight:600;letter-spacing:.5px;padding:12px 18px 8px;border-bottom:1px solid rgba(56,189,248,.18)}
+.skw-text{white-space:pre-wrap;word-wrap:break-word;font-size:14px;color:#1e293b;line-height:1.75;padding:12px 18px 16px}
+.skw-text p{margin:6px 0}
+.skw-text p:first-child{margin-top:0}
+.skw-text p:last-child{margin-bottom:0}
+.skw-text strong{color:#0284c7;font-weight:600}
+.skw-text em{font-style:italic;color:#0369a1;opacity:.9}
+.skw-text::-webkit-scrollbar{width:5px}
+.skw-text::-webkit-scrollbar-track{background:rgba(56,189,248,.08);border-radius:3px}
+.skw-text::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#38bdf8,#0284c7);border-radius:3px}
+@keyframes skwSlide{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+</style>
+<div class="skw-wrap">
+  <details class="skw">
+    <summary class="skw-toggle"><span class="skw-ico">💭</span></summary>
+    <div class="skw-body">
+      <div class="skw-title">守岸人正在看着你……</div>
+      <div class="skw-text">$1</div>
+    </div>
+  </details>
+</div>

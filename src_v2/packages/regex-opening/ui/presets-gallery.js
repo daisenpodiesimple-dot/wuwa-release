@@ -149,7 +149,9 @@ function appendReturnToHallButton(rawPresetText) {
   return text + '\n' + returnBlock;
 }
 
-async function fetchPresetsCatalog() {
+export async function fetchPresetsCatalog() {
+  const localCatalog = ST_WIN?.__WUWA_LOCAL_OPENING__?.presetsCatalog;
+  if (Array.isArray(localCatalog) && localCatalog.length > 0) return localCatalog.map((item) => ({ ...item }));
   if (cachedCatalog) return cachedCatalog;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
@@ -302,17 +304,18 @@ export async function handleLaunchPresetOpening(btnEl, { onStopMusic } = {}) {
   btnEl.textContent = '正在加载...';
 
   try {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
-    let rawText = '';
-    try {
-      const res = await fetch(`${R2_OPENING_PRESETS_BASE}/${target.file}`, {
-        signal: ctrl ? ctrl.signal : undefined,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      rawText = await res.text();
-    } finally {
-      if (timer) clearTimeout(timer);
+    const localPresetText = ST_WIN?.__WUWA_LOCAL_OPENING__?.presetsByFile?.[target.file];
+    let rawText = typeof localPresetText === 'string' ? localPresetText : '';
+    if (typeof localPresetText !== 'string') {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+      try {
+        const res = await fetch(`${R2_OPENING_PRESETS_BASE}/${target.file}`, { signal: ctrl ? ctrl.signal : undefined });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        rawText = await res.text();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     if (!rawText || rawText.trim().length < 50) {

@@ -1,0 +1,36 @@
+<style>
+.cg-card{margin:12px auto;max-width:480px;background:linear-gradient(135deg,rgba(40,42,50,.94),rgba(30,32,38,.94));border:1px solid rgba(71,85,105,.6);border-radius:14px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+.cg-card-title{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid rgba(71,85,105,.5);color:#9aa0b0;font-size:12px;font-weight:700;letter-spacing:.5px}
+.cg-card-title .cg-scene{color:#93c5fd;font-weight:800}
+.cg-title-toggle{display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer}
+.cg-title-toggle input{position:absolute;opacity:0;pointer-events:none}
+.cg-tri{color:#94a3b8;font-size:14px;transition:transform .25s;display:inline-block;flex-shrink:0;transform:rotate(90deg)}
+.cg-card:has(.cg-title-toggle input:checked) .cg-tri{transform:rotate(0deg)}
+.cg-switch-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid rgba(148,163,184,.35);background:#334155;color:#cbd5e1;font-size:14px;line-height:1;cursor:pointer;transition:all .2s;flex-shrink:0}
+.cg-switch-btn:has(input:checked){background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;border-color:transparent}
+.cg-switch-btn input{position:absolute;opacity:0;pointer-events:none}
+.cg-img{display:block}
+.cg-img-2{display:none}
+.cg-card:has(.cg-switch-btn input:checked) .cg-img-1{display:none}
+.cg-card:has(.cg-switch-btn input:checked) .cg-img-2{display:block}
+.cg-card-body{display:grid;grid-template-rows:1fr;overflow:hidden;transition:grid-template-rows .35s ease}
+.cg-card-body>*{min-height:0;overflow:hidden}
+.cg-card:has(.cg-title-toggle input:checked) .cg-card-body{grid-template-rows:0fr;margin-bottom:-4px}
+.cg-card img{width:100%;aspect-ratio:832/1216;object-fit:cover;display:block;cursor:pointer;max-height:none !important;margin:0 !important}
+.cg-img:hover{filter:none}
+.cg-img img:hover{filter:none}
+</style>
+<div class="cg-card">
+  <div class="cg-card-title">
+    <label class="cg-title-toggle" title="收起/展开">
+      <input type="checkbox" checked>
+      <span>插图 · <span class="cg-scene">$2</span> · <span class="cg-scene">$5</span></span>
+    </label>
+    <label class="cg-switch-btn" title="切换图1/图2"><input type="checkbox">&#8635;</label>
+    <span class="cg-tri">&#9656;</span>
+  </div>
+  <div class="cg-card-body">
+    <a class="cg-img cg-img-1" href="https://wuwaimages.dpdns.org/$2/$3/$4/$5/1.webp" target="_blank"><img src="https://wuwaimages.dpdns.org/$2/$3/$4/$5/1.webp" alt="$2 $5" loading="lazy"></a>
+    <a class="cg-img cg-img-2" href="https://wuwaimages.dpdns.org/$2/$3/$4/$5/2.webp" target="_blank"><img src="https://wuwaimages.dpdns.org/$2/$3/$4/$5/2.webp" alt="$2 $5" loading="lazy"></a>
+  </div>
+</div>

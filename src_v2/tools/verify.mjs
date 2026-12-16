@@ -334,6 +334,7 @@ export function runVerify({ workspaceRoot = DEFAULT_WORKSPACE_ROOT, sourceOnly =
     const toolTemplates = [
       path.join(v2Root, 'tools', 'loader.v2.template.js'),
       path.join(v2Root, 'tools', 'opening-shell.template.html'),
+      path.join(v2Root, 'tools', 'opening-local-shell.template.html'),
     ].filter((p) => fs.existsSync(p));
     const files = [
       ...walkFiles(sharedDir, ['.js', '.mjs', '.css', '.html']),

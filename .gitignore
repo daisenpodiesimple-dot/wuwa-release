@@ -19,3 +19,20 @@ Desktop.ini
 dist_card/
 dist_r2/
 src_v2/dist/
+
+# Local dev card generated outputs (keep dev_card/card/ source, worldbook, 5 static regexes, avatar, and dev_card/sync/ runtime tracked)
+dev_card/card/脚本/*.js
+dev_card/card/正则/\[封面\]鸣潮封面.txt
+dev_card/card/正则/\[开场白\]鸣潮开场.txt
+dev_card/card/正则/\[美化\]飞讯记录小手机.txt
+dev_card/exports/*.png
+dev_card/sync/watch.pid
+dev_card/sync/*.log
+
+# Local temporary and workspace-only folders
+scratch/
+.mcp-trash/
+*.patch
+.wenfengyouhua-hesitation-analysis-archive/
+.yokenken-analysis-archive/
+local_refs/

@@ -29,12 +29,41 @@ import { syncManagedScriptTrees } from './core/script-tree-sync.js';
 import { checkAndSyncWorldbook } from './core/worldbook-sync.js';
 
 const GLOBAL_HUB_KEY = ALLOWED_GLOBAL_KEYS.WUWA_V2_SYNC_HUB;
+const LOCAL_DEV_MODE_KEY = ALLOWED_GLOBAL_KEYS.WUWA_LOCAL_DEV_MODE;
+const LOCAL_OPENING_KEY = ALLOWED_GLOBAL_KEYS.WUWA_LOCAL_OPENING;
+const LOCAL_OPENING_UPDATED_EVENT = 'wuwa:local-opening-updated';
 const BLOCKED_TREE_REASONS = new Set(['api-unavailable', 'char-changed', 'failed', 'no-meta']);
 
-export async function bootSyncHub() {
+export function resolveLocalDevConfig(overrides = null) {
+  const isLocalDevMode =
+    overrides && typeof overrides.isLocalDevMode === 'boolean'
+      ? overrides.isLocalDevMode
+      : typeof __WUWA_DEV_LOCAL_MODE__ !== 'undefined' && Boolean(__WUWA_DEV_LOCAL_MODE__);
+  const openingPayload =
+    overrides && 'openingPayload' in overrides
+      ? overrides.openingPayload
+      : typeof __WUWA_DEV_OPENING_PAYLOAD__ !== 'undefined'
+        ? __WUWA_DEV_OPENING_PAYLOAD__
+        : null;
+  const embeddedChangelog =
+    overrides && 'changelog' in overrides
+      ? String(overrides.changelog || '')
+      : typeof __WUWA_DEV_CHANGELOG__ !== 'undefined'
+        ? String(__WUWA_DEV_CHANGELOG__ || '')
+        : '';
+  return { isLocalDevMode, openingPayload, embeddedChangelog };
+}
+
+export async function bootSyncHub(options = {}) {
   const store = new DisposableStore();
   const hostWin = getHostWin();
-  const prefs = createPrefsHandoffManager();
+  const devCfg = resolveLocalDevConfig(options?.devConfig || null);
+  const isLocalDevMode = devCfg.isLocalDevMode;
+  const prefs = createPrefsHandoffManager({
+    isLocalDevMode,
+    devChangelog: devCfg.embeddedChangelog,
+    devVersionLabel: devCfg.openingPayload?.version || '',
+  });
 
   async function runSyncCheck({
     manual = false,
@@ -43,6 +72,10 @@ export async function bootSyncHub() {
     inheritedUpdatedNames = [],
   } = {}) {
     if (store._disposed) return null;
+    if (isLocalDevMode) {
+      if (manual) toast('info', '当前为本地测试模式，已跳过云端更新');
+      return { skippedReason: 'local-dev-mode', updatedItems: [] };
+    }
     const sharedLock = getSharedSyncLock();
     if (sharedLock.worldbookUpdating) {
       if (manual) toast('info', '世界书正在更新中，请稍候…');
@@ -182,6 +215,7 @@ export async function bootSyncHub() {
 
   const hubState = {
     version: SYNC_HUB_VERSION,
+    isLocalDevMode,
     isSyncing: false,
     runSyncCheck,
     openChangelogViewer: () => prefs.openChangelogViewer(() => store._disposed),
@@ -203,8 +237,30 @@ export async function bootSyncHub() {
 
   await mountSingletonRuntime('sync-hub', runtimeInstance);
   bindRuntimeUnload(store, () => runtimeInstance.teardown());
+  if (store._disposed) return;
 
-  if (prefs.isAutoUpdateEnabled()) {
+  if (isLocalDevMode) {
+    publishGlobalContract(LOCAL_DEV_MODE_KEY, true);
+    store.add(() => unpublishGlobalContract(LOCAL_DEV_MODE_KEY, true));
+    if (devCfg.openingPayload) {
+      publishGlobalContract(LOCAL_OPENING_KEY, devCfg.openingPayload);
+      store.add(() => unpublishGlobalContract(LOCAL_OPENING_KEY, devCfg.openingPayload));
+      try {
+        const EvCtor = hostWin?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+        if (EvCtor && typeof hostWin?.dispatchEvent === 'function') {
+          hostWin.dispatchEvent(
+            new EvCtor(LOCAL_OPENING_UPDATED_EVENT, {
+              detail: { version: devCfg.openingPayload.version },
+            })
+          );
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (!isLocalDevMode && prefs.isAutoUpdateEnabled()) {
     await cleanupLegacyScriptButtons();
     if (store._disposed) return;
   }
@@ -217,7 +273,7 @@ export async function bootSyncHub() {
     await runSyncCheck({ manual: true });
   });
 
-  if (store._disposed) return;
+  if (store._disposed || isLocalDevMode) return;
   const handoff = prefs.consumeHandoffState(getSharedSyncLock());
   if (handoff) {
     await runSyncCheck({

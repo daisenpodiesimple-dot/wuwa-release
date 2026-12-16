@@ -1,0 +1,3 @@
+---
+变量输出边界:
+  rule: <status_current_variable> 与 </status_current_variable> 仅用于在上下文中标记当前变量，禁止在回复中输出这两个 XML 标签。变量更新遵循本轮已有的变量更新规则和输出格式。

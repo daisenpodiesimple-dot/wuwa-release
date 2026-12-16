@@ -16,11 +16,8 @@ const OPENING_PLACEHOLDER = [91, 35282, 33394, 21019, 24314, 19982, 25925, 20107
   .join('');
 
 function getHostWin() {
-  try {
-    if (window.parent && window.parent !== window) return window.parent;
-  } catch {
-    // ignore
-  }
+  if (typeof window === 'undefined') return globalThis;
+  try { if (window.parent && window.parent !== window) return window.parent; } catch { /* ignore */ }
   return window;
 }
 
@@ -239,8 +236,25 @@ async function handleEnterOpeningHall(btn) {
   }
 }
 
-function triggerWorldbookRetry() {
-  const hub = getHostWin()?.__WUWA_V2_SYNC_HUB__;
+export function applyLocalDevCoverImage(imgEl, hostWin = getHostWin()) {
+  if (!imgEl || !hostWin?.__WUWA_LOCAL_DEV_MODE__) return false;
+  try {
+    const topWin = (typeof window !== 'undefined' ? window.top : null) || hostWin;
+    const ctx = hostWin?.SillyTavern?.getContext?.() || topWin?.SillyTavern?.getContext?.() || null;
+    const chid = ctx?.this_chid ?? ctx?.characterId ?? hostWin?.this_chid ?? topWin?.this_chid;
+    const avatar = ctx?.characters && chid != null ? ctx.characters[chid]?.avatar : '';
+    if (typeof avatar === 'string' && avatar.trim()) {
+      imgEl.src = `/characters/${encodeURIComponent(avatar.trim())}`;
+      return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+export function triggerWorldbookRetry() {
+  const hostWin = getHostWin();
+  if (hostWin?.__WUWA_LOCAL_DEV_MODE__ || hostWin?.__WUWA_V2_SYNC_HUB__?.isLocalDevMode) return false;
+  const hub = hostWin?.__WUWA_V2_SYNC_HUB__;
   if (hub && typeof hub.runSyncCheck === 'function') {
     coverState.wbSyncState = 'downloading';
     runEnvironmentChecks();
@@ -265,6 +279,7 @@ function initCover() {
   }
 
   const coverImg = /** @type {HTMLImageElement | null} */ (document.getElementById('wc-cover-img'));
+  applyLocalDevCoverImage(coverImg);
   const coverWrap = document.getElementById('wc-cover-wrap');
   const assetStore = new DisposableStore();
   attachImageRetryGuard(document.body, assetStore, {
@@ -349,17 +364,18 @@ function initCover() {
       runEnvironmentChecks();
       setTimeout(runEnvironmentChecks, 400);
     };
+    const onLocalOpening = () => applyLocalDevCoverImage(coverImg, hostWin);
     hostWin.addEventListener('wuwa:worldbook-sync-status', onWbStatus);
     hostWin.addEventListener('wuwa:worldbook-synced', onWbSynced);
+    hostWin.addEventListener('wuwa:local-opening-updated', onLocalOpening);
     window.addEventListener(
       'pagehide',
       () => {
         try {
           hostWin.removeEventListener('wuwa:worldbook-sync-status', onWbStatus);
           hostWin.removeEventListener('wuwa:worldbook-synced', onWbSynced);
-        } catch {
-          // ignore
-        }
+          hostWin.removeEventListener('wuwa:local-opening-updated', onLocalOpening);
+        } catch { /* ignore */ }
       },
       { once: true }
     );
@@ -377,8 +393,7 @@ function initCover() {
   setTimeout(runEnvironmentChecks, 6000);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initCover, { once: true });
-} else {
-  initCover();
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCover, { once: true });
+  else initCover();
 }
