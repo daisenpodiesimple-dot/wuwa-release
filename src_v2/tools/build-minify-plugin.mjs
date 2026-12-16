@@ -93,6 +93,32 @@ export function minifyHtmlAsset(rawHtml) {
   return out.replace(/\u0000WUWA_PRESERVE_(\d+)\u0000/g, (_, idx) => preserved[Number(idx)]).trim();
 }
 
+// 终端将样式内嵌为文本。每份样式只提取高频片段，载入时一次还原，不改变选择器或声明。
+function packTerminalCss(css) {
+  const phrases = [
+    '#fx-main-panel', '#fx-view-radio', 'align-items:center', 'display:flex', '[data-theme=dark]',
+    'var(--fx-', 'background:', 'border-radius:', 'font-size:', 'justify-content:center',
+    'color:', 'font-weight:', 'line-height:', 'padding:', 'var(--', 'position:', 'display:', 'transform:',
+    'cursor:pointer', 'font-family:', 'flex-direction:column', 'transition:', 'width:', 'height:', 'border:',
+    'overflow:hidden', 'box-shadow:', 'text-overflow:ellipsis', 'white-space:nowrap', 'transparent', '1px solid ',
+    'pointer-events:none', 'opacity:', 'font-scale,1)', 'box-sizing:border-box', '!important',
+  ];
+  // @0…@Z 每项仍只占两字节，遇到相同标记时直接保留原样式。
+  if (/@[0-9A-Z]/.test(css)) return null;
+  const dict = [];
+  let packed = css;
+  for (const phrase of phrases) {
+    if (dict.length === 36) break;
+    const parts = packed.split(phrase);
+    if (parts.length <= 5) continue;
+    packed = parts.join('@' + dict.length.toString(36).toUpperCase());
+    dict.push(phrase);
+  }
+  if (!dict.length) return null;
+  const contents = `const dict=${JSON.stringify(dict)};export default ${JSON.stringify(packed)}.replace(/@([0-9A-Z])/g,(_,i)=>dict[parseInt(i,36)]);`;
+  return contents.length < JSON.stringify(css).length ? { contents, loader: 'js' } : null;
+}
+
 export function createAssetMinifyPlugin({ minifyCss = true, minifyHtml = true } = {}) {
   return {
     name: 'wuwa-asset-minify',
@@ -104,7 +130,12 @@ export function createAssetMinifyPlugin({ minifyCss = true, minifyHtml = true } 
           if (path.basename(args.path) === 'cg-gallery.css' && res.code.indexOf('.cg-card') < Math.floor(res.code.length * 0.5)) {
             throw new Error(`cg-gallery.css 压缩后 .cg-card 切片位置异常 (${res.code.indexOf('.cg-card')}/${res.code.length})`);
           }
-          return { contents: res.code.trim(), loader: 'text' };
+          const css = res.code.trim();
+          if (args.path.includes(path.join('packages', 'terminal') + path.sep)) {
+            const packed = packTerminalCss(css);
+            if (packed) return packed;
+          }
+          return { contents: css, loader: 'text' };
         });
       }
       if (minifyHtml) {

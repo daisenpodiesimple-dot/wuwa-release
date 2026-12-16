@@ -106,6 +106,7 @@
 - `src_v2/tests/terminal-send-bounty.test.mjs` (156L)
 - `src_v2/tests/terminal-share-and-acl.test.mjs` (453L)
 - `src_v2/tests/terminal-share-draft.test.mjs` (312L)
+- `src_v2/tests/terminal-style-packing.test.mjs` (25L)
 - `src_v2/tests/terminal-tool-call.test.mjs` (471L)
 - `src_v2/tests/terminal-transfer-actions.test.mjs` (64L)
 - `src_v2/tests/terminal-ui-kit.test.mjs` (427L)
