@@ -3,19 +3,21 @@
  * @description 统一支线目录视图（14 项角色/版本支线、状态筛选、实时检索与零头图简洁清单）
  */
 
+import { resolvePlotWeightFromStat } from '../../../shared/contracts/actor-identity.js';
 import { buildUnifiedSideQuestList, compareSideQuestPriority, filterSideQuests } from './branch-tree-model.js';
 import { btn, el, toPillTone } from './dom-kit.js';
 import { createRetryableImgSlot, resolveActorAvatarRelPath } from './media-loader.js';
 
-function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal) {
+function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal, plotWeight) {
   const activeKey = String(activeCompanion?.character || '').trim();
+  const avatarOpts = { plotWeight };
   const item = sideList.find((q) => q.key === activeKey) || {
     key: activeKey,
     title: activeKey,
     displayTitle: activeKey,
     sourceVer: activeCompanion?.sourceVer || '1.0',
     acts: [{}],
-    avatarPath: resolveActorAvatarRelPath(activeKey, roverVariant),
+    avatarPath: resolveActorAvatarRelPath(activeKey, roverVariant, avatarOpts),
   };
   const totalActs = Math.max(1, item.acts?.length || 1);
   const currentAct = Math.min(totalActs, (Number(activeCompanion?.stepIdx) || 0) + 1);
@@ -23,7 +25,7 @@ function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinim
   const banner = el(doc, 'section', 'comp-active-banner');
   const info = el(doc, 'div', 'comp-active-info');
   if (!isMinimal) {
-    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant);
+    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant, avatarOpts);
     info.append(
       createRetryableImgSlot(doc, avatarPath, {
         slotClass: 'img-slot comp-avatar',
@@ -50,7 +52,7 @@ function buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinim
   return banner;
 }
 
-function buildQuestCard(doc, item, { isPostScript, canSwitchToSide, roverVariant, isMinimal }) {
+function buildQuestCard(doc, item, { isPostScript, canSwitchToSide, roverVariant, isMinimal, plotWeight }) {
   const isCompleted = Boolean(item.completed);
   const isActive = Boolean(item.isCurrent);
   const isNew = Boolean(item.isNewlyUnlocked && !isCompleted);
@@ -67,7 +69,7 @@ function buildQuestCard(doc, item, { isPostScript, canSwitchToSide, roverVariant
 
   const head = el(doc, 'div', 'comp-card-head');
   if (!isMinimal) {
-    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant);
+    const avatarPath = item.avatarPath || resolveActorAvatarRelPath(item.cast?.[0] || item.key, roverVariant, { plotWeight });
     head.append(
       createRetryableImgSlot(doc, avatarPath, {
         slotClass: 'img-slot comp-avatar',
@@ -183,9 +185,9 @@ function syncFilterPills(pillsBox, sideList, filter) {
   pillsBox.replaceChildren(...btns);
 }
 
-function renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal }) {
+function renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal, plotWeight }) {
   const filtered = applySearchAndFilter(sideList, filter, query);
-  const cardOpts = { isPostScript, canSwitchToSide, roverVariant, isMinimal };
+  const cardOpts = { isPostScript, canSwitchToSide, roverVariant, isMinimal, plotWeight };
   const sections = [];
 
   if (filter === 'all') {
@@ -232,6 +234,7 @@ export function renderCompanionsView(opts) {
   const doc = shadowRoot.ownerDocument;
   const isMinimal = displayMode === 'minimal';
   const query = String(searchQuery || sideSearchQuery || '');
+  const plotWeight = resolvePlotWeightFromStat(state);
 
   const sideList = buildUnifiedSideQuestList({
     companionMap: companionList,
@@ -260,13 +263,13 @@ export function renderCompanionsView(opts) {
       existingInput.value = query;
     }
     syncFilterPills(existingPills, sideList, filter);
-    renderResultsInto(existingResults, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal });
+    renderResultsInto(existingResults, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal, plotWeight });
     return;
   }
 
   const inner = el(doc, 'div', `companions-inner${isMinimal ? ' is-minimal' : ''}${animateStage ? ' is-entering' : ''}`);
   if (activeCompanion?.character) {
-    inner.append(buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal));
+    inner.append(buildActiveBanner(doc, activeCompanion, sideList, roverVariant, isMinimal, plotWeight));
   }
 
   const filterBar = el(doc, 'div', 'comp-filter-bar');
@@ -294,7 +297,7 @@ export function renderCompanionsView(opts) {
   inner.append(filterBar);
 
   const resultsBox = el(doc, 'div', 'comp-results');
-  renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal });
+  renderResultsInto(resultsBox, doc, sideList, { filter, query, isPostScript, canSwitchToSide, roverVariant, isMinimal, plotWeight });
   inner.append(resultsBox);
 
   container.replaceChildren(inner);

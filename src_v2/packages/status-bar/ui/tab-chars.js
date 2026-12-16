@@ -170,9 +170,9 @@ async function applyPortraitLayer(name, mySeq, portraitUrl, isOnChars, wasLayerS
   });
 }
 
-async function loadAndApplyPortrait(name, mySeq, card, wasLayerShowing) {
+async function loadAndApplyPortrait(name, mySeq, card, wasLayerShowing, sd) {
   pendingPortraitSeq = mySeq;
-  const portraitUrl = await matchPortrait(name);
+  const portraitUrl = await matchPortrait(name, sd);
   if (pendingPortraitSeq === mySeq) pendingPortraitSeq = 0;
   if (mySeq !== charRenderSeq || state.currentActiveChar !== name) return;
   const actualHas = Boolean(portraitUrl), latestOnChars = syncStageClasses(card, actualHas);
@@ -312,13 +312,13 @@ export function renderCharsTab(sd) {
     else btn.textContent = key;
     nav?.appendChild(btn);
   }
-  void renderCharDetail(state.currentActiveChar, roles[state.currentActiveChar]);
+  void renderCharDetail(state.currentActiveChar, roles[state.currentActiveChar], sd);
   if (!expanded) dragCleanup = bindCharNavDrag(nav);
   swipeCleanup = bindCharSwipe(pageChars, cKeys, (nextKey) => { void renderCharDetail(nextKey, getRoleByName(nextKey)); });
   navOverflowRaf = getRaf()(() => { navOverflowRaf = null; syncCharNavOverflow(nav); });
 }
 
-export async function renderCharDetail(name, d) {
+export async function renderCharDetail(name, d, sd) {
   const role = d || getRoleByName(name);
   if (!role) return;
   if (!state.isCharNavExpanded) {
@@ -345,5 +345,5 @@ export async function renderCharDetail(name, d) {
     detailEl.innerHTML = `<div class="char-portrait-content"><div class="char-portrait-spacer" aria-hidden="true"></div>${buildCharDetailHtml(name, role)}</div>`;
   }
   if (!state.showCharPortrait) { pendingPortraitSeq = 0; await applyPortraitLayer(name, mySeq, '', isOnChars, wasLayerShowing); return; }
-  await loadAndApplyPortrait(name, mySeq, card, wasLayerShowing);
+  await loadAndApplyPortrait(name, mySeq, card, wasLayerShowing, sd);
 }

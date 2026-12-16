@@ -363,3 +363,27 @@ export function enqueueWorldbookWrite(taskFn) {
   );
   return run;
 }
+
+/**
+ * 运行时安全读取玩家名称（绝不输出字面量 `{{user}}`）
+ * @returns {string}
+ */
+export function getUserName(hostWin = getHostWindow(), fallback = '漂泊者') {
+  try {
+    const ctxName =
+      hostWin?.SillyTavern?.getContext?.()?.name1 ??
+      globalThis.SillyTavern?.getContext?.()?.name1;
+    if (typeof ctxName === 'string') {
+      const trimmed = ctxName.trim();
+      if (trimmed && !trimmed.includes('{{')) return trimmed;
+    }
+    const subFn = hostWin?.substituteParams || globalThis.substituteParams;
+    if (typeof subFn === 'function') {
+      const resolved = String(subFn('{{user}}') ?? '').trim();
+      if (resolved && !resolved.includes('{{')) return resolved;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}

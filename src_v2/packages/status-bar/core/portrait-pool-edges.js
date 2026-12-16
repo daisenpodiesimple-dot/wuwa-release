@@ -3,8 +3,10 @@
  * @description 立绘候选池匹配/轮切与 Blob URL / 纹理预解码生命周期管理（并重导出舞台边缘工具）
  */
 
+import { resolvePlotWeightFromStat, storyPortraitStage } from '../../../shared/contracts/actor-identity.js';
+import { getData } from './mvu-service.js';
 import { getHostWindow } from '../../../shared/bridge/host.js';
-import { PORTRAIT_MAP, findAltPortrait } from '../data/portraits.js';
+import { PORTRAIT_MAP, findBuiltinPortraitKey, findAltPortrait } from '../data/portraits.js';
 import { state, saveSettings } from './state-settings.js';
 import { fetchAndCachePortrait, getCustomPortraitArray } from './portrait-db.js';
 import {
@@ -74,6 +76,16 @@ function matchCustomTriggers(name) {
   );
 }
 
+function customPortraitKey(name, builtinKey) {
+  if (state.customPortraitConfig?.[name]) return name;
+  return state.customPortraitConfig?.[builtinKey] ? builtinKey : '';
+}
+
+function cachedPortraitCount(key) {
+  const cached = key && state.customPortraitCache?.[key];
+  return Array.isArray(cached) ? cached.length : Number(Boolean(cached));
+}
+
 /** 同步估算角色立绘候选总数（消除渲染前等待导致的布局弹跳） */
 export function getPortraitCountSync(name) {
   if (!name || typeof name !== 'string') return 0;
@@ -82,10 +94,12 @@ export function getPortraitCountSync(name) {
     const cached = state.customPortraitCache?.[trigger];
     total += Array.isArray(cached) ? cached.length : 1;
   }
-  if (Object.keys(PORTRAIT_MAP).some((k) => name.includes(k))) {
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) {
     total += 1;
-    const customArr = state.customPortraitConfig?.[name] ? state.customPortraitCache?.[name] : null;
-    if (Array.isArray(customArr) && customArr.length > 0) total += customArr.length;
+    const customKey = customPortraitKey(name, builtinKey);
+    const count = cachedPortraitCount(customKey);
+    if (count) total += count;
     else if (findAltPortrait(name)) total += 1;
   }
   return total;
@@ -93,45 +107,80 @@ export function getPortraitCountSync(name) {
 
 export const hasPortraitSync = (name) => getPortraitCountSync(name) > 0;
 
-export async function getPortraitPool(name) {
+// 仅暴露官方形态编号，不把玩家自定义图片或存储内容传给行迹。
+export function getPortraitStage(name, weight) {
+  const stage = storyPortraitStage(name, weight);
+  if (stage === null) return null;
+  const key = findBuiltinPortraitKey(name);
+  // 存档可能来自其他设备，只有本机确实有自定义图时才隐藏官方轮换。
+  if (cachedPortraitCount(customPortraitKey(name, key))) return stage;
+  const choice = state.portraitStageChoice[key];
+  if (choice?.stage === stage && (choice.index === 0 || choice.index === 1)) return choice.index;
+  return stage;
+}
+
+function selectedIndex(name, pool, weight) {
+  const index = Math.min(state.portraitSwitchIndex[name] || 0, pool.length - 1);
+  const stage = getPortraitStage(name, weight);
+  if (stage === null || pool[index]?.local) return index;
+  const official = pool.findIndex((item) => item.stage === stage);
+  return official < 0 ? index : official;
+}
+
+export async function getPortraitPool(name, weight = resolvePlotWeightFromStat(getData())) {
   const pool = [];
   for (const trigger of matchCustomTriggers(name)) {
     const arr = await getCustomPortraitArray(trigger);
     if (arr?.length) arr.forEach((img) => pool.push({ local: img }));
   }
-  const builtin = Object.entries(PORTRAIT_MAP).find(([k]) => name.includes(k));
-  if (builtin) {
-    pool.push({ remote: builtin[1] });
-    const customArr = state.customPortraitConfig[name] ? await getCustomPortraitArray(name) : null;
-    if (customArr?.length) customArr.forEach((img) => pool.push({ local: img }));
-    else if (findAltPortrait(name)) pool.push({ remote: findAltPortrait(name) });
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) {
+    const alt = findAltPortrait(name);
+    const customKey = customPortraitKey(name, builtinKey);
+    const customArr = customKey ? await getCustomPortraitArray(customKey) : null;
+    if (customArr?.length) {
+      const useAlt = alt && storyPortraitStage(name, weight) === 1;
+      pool.push({ remote: useAlt ? alt : PORTRAIT_MAP[builtinKey] });
+      customArr.forEach((img) => pool.push({ local: img }));
+    } else {
+      pool.push({ remote: PORTRAIT_MAP[builtinKey], stage: 0 });
+      if (alt) pool.push({ remote: alt, stage: 1 });
+    }
   }
   return pool;
 }
 
-export async function getPortraitCount(name) { return (await getPortraitPool(name)).length; }
+export async function getPortraitCount(name) { return (await getPortraitPool(name, 0)).length; }
 
-export async function matchPortrait(name) {
-  const pool = await getPortraitPool(name);
+export async function matchPortrait(name, sd) {
+  const weight = resolvePlotWeightFromStat(sd ?? getData());
+  const pool = await getPortraitPool(name, weight);
   if (!pool.length) return '';
-  const cand = pool[Math.min(state.portraitSwitchIndex[name] || 0, pool.length - 1)];
+  const cand = pool[selectedIndex(name, pool, weight)];
   return cand.remote ? await fetchAndCachePortrait(cand.remote) : cand.local;
 }
 
 export async function precacheAllPortraits(name) {
   const tasks = [];
-  for (const [keyword, url] of Object.entries(PORTRAIT_MAP)) {
-    if (name.includes(keyword)) { tasks.push(fetchAndCachePortrait(url)); break; }
-  }
+  const builtinKey = findBuiltinPortraitKey(name);
+  if (builtinKey) tasks.push(fetchAndCachePortrait(PORTRAIT_MAP[builtinKey]));
   const altUrl = findAltPortrait(name);
   if (altUrl) tasks.push(fetchAndCachePortrait(altUrl));
   await Promise.all(tasks);
 }
 
-export async function switchPortraitIndex(name) {
-  const count = await getPortraitCount(name);
-  if (count <= 1) return false;
-  state.portraitSwitchIndex[name] = ((state.portraitSwitchIndex[name] || 0) + 1) % count;
+export async function switchPortraitIndex(name, sd) {
+  const weight = resolvePlotWeightFromStat(sd ?? getData());
+  const pool = await getPortraitPool(name, weight);
+  if (pool.length <= 1) return false;
+  const next = (selectedIndex(name, pool, weight) + 1) % pool.length;
+  state.portraitSwitchIndex[name] = next;
+  const stage = storyPortraitStage(name, weight);
+  if (stage !== null) {
+    const key = findBuiltinPortraitKey(name);
+    if (pool[next].stage != null) state.portraitStageChoice[key] = { stage, index: pool[next].stage };
+    else delete state.portraitStageChoice[key];
+  }
   saveSettings();
   return true;
 }

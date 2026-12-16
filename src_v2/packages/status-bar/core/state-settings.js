@@ -19,7 +19,7 @@ export const state = {
   isFloatHudOpen: false,
   tabRendered: { 'page-user': false, 'page-story': false, 'page-chars': false, 'page-opt': false, 'page-settings': false },
 
-  // 设置面板持久化字段（共 14 项）
+  // 设置面板持久化字段（共 15 项）
   optTagOpen: '<selection>',
   optTagClose: '</selection>',
   isDarkMode: true,
@@ -34,6 +34,7 @@ export const state = {
   customPortraitConfig: {},
   customAddedPortraits: {},
   portraitSwitchIndex: {},
+  portraitStageChoice: {},
 };
 
 const TOAST_LEVELS = new Set(['info', 'success', 'warning', 'error']);
@@ -104,6 +105,7 @@ function buildPersistedSettingsPayload() {
     customPortraitConfig: { ...state.customPortraitConfig },
     customAddedPortraits: { ...state.customAddedPortraits },
     portraitSwitchIndex: { ...state.portraitSwitchIndex },
+    portraitStageChoice: { ...state.portraitStageChoice },
   };
 }
 
@@ -131,6 +133,7 @@ export async function loadSettings() {
     }
     if (s.customPortraitConfig && typeof s.customPortraitConfig === 'object') state.customPortraitConfig = { ...s.customPortraitConfig };
     if (s.customAddedPortraits && typeof s.customAddedPortraits === 'object') state.customAddedPortraits = { ...s.customAddedPortraits };
+    if (s.portraitStageChoice && typeof s.portraitStageChoice === 'object') state.portraitStageChoice = { ...s.portraitStageChoice };
     if (s.portraitSwitchIndex && typeof s.portraitSwitchIndex === 'object') state.portraitSwitchIndex = { ...s.portraitSwitchIndex };
   } catch (e) {
     console.warn('[StatusBar] loadSettings failed:', e);

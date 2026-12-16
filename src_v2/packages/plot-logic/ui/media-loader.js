@@ -11,10 +11,13 @@ import {
 } from '../../../shared/utils/cdn-image.js';
 import {
   ACTOR_AVATAR_PATHS,
+  YANGYANG_XUANLING_AVATAR_PATH,
   JOURNEY_ART_PATHS,
   getActorAvatarPath,
   getChapterArtPath,
 } from '../data/journey-assets.js';
+import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
+import { storyPortraitStage } from '../../../shared/contracts/actor-identity.js';
 import { REGIONS } from '../data/catalog.js';
 import { btn, el } from './dom-kit.js';
 
@@ -57,13 +60,17 @@ export function resolveRegionRomanPath(regionId) {
   return JOURNEY_ART_PATHS[key] || '';
 }
 
-export function resolveActorAvatarRelPath(name, roverVariant) {
+export function resolveActorAvatarRelPath(name, roverVariant, opts = null) {
   if (!name) return '';
-  if (name === '漂泊者') {
-    const key = roverVariant === 'f' ? 'rover-f' : 'rover-m';
-    return JOURNEY_ART_PATHS[key] || ACTOR_AVATAR_PATHS['漂泊者'] || 'Avatars/rovermale.webp';
+  if (opts?.hostWin && storyPortraitStage(name, opts.plotWeight) !== null) {
+    const api = opts.hostWin[ALLOWED_GLOBAL_KEYS.WUWA_STATUS_BAR_READY];
+    const stage = api?.getPortraitStage?.(name, opts.plotWeight);
+    if (stage === 0) return ACTOR_AVATAR_PATHS.秧秧;
+    if (stage === 1) return YANGYANG_XUANLING_AVATAR_PATH;
   }
-  return getActorAvatarPath(name, roverVariant) || ACTOR_AVATAR_PATHS[name] || '';
+  const resolved = getActorAvatarPath(name, roverVariant, opts);
+  if (resolved) return resolved;
+  return Object.hasOwn(ACTOR_AVATAR_PATHS, name) ? ACTOR_AVATAR_PATHS[name] : '';
 }
 
 const sessionLazyObservers = new Set();

@@ -3,7 +3,6 @@
  * @description 状态栏 Shadow DOM 查询作用域、玩家名称运行时解析与宿主窗口 API 安全桥接
  */
 
-import { getHostWindow } from '../../../shared/bridge/host.js';
 import { getHostDoc, resolveTavernFn } from '../../../shared/bridge/tavern-api.js';
 import { hostRaf, hostCancelRaf } from '../../../shared/bridge/lifecycle.js';
 
@@ -79,29 +78,5 @@ export function byId(id) {
     : null;
 }
 
-/**
- * 运行时安全读取玩家名称（绝不输出字面量 `{{user}}`）
- * @returns {string}
- */
-export function getUserName() {
-  try {
-    const hostWin = getHostWindow();
-    const ctxName =
-      hostWin?.SillyTavern?.getContext?.()?.name1 ??
-      globalThis.SillyTavern?.getContext?.()?.name1;
-    if (typeof ctxName === 'string') {
-      const trimmed = ctxName.trim();
-      if (trimmed && !trimmed.includes('{{')) return trimmed;
-    }
-    const subFn = hostWin?.substituteParams || globalThis.substituteParams;
-    if (typeof subFn === 'function') {
-      const resolved = String(subFn('{{user}}') ?? '').trim();
-      if (resolved && !resolved.includes('{{')) return resolved;
-    }
-  } catch {
-    // ignore
-  }
-  return '漂泊者';
-}
-
+export { getUserName } from '../../../shared/bridge/tavern-api.js';
 export { getHostDoc as getHostDocument, resolveTavernFn as resolveApiFn, hostRaf, hostCancelRaf };

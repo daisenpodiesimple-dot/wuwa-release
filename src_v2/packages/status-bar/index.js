@@ -15,7 +15,7 @@ import { bindHeaderInteractions, clearHeaderInteractionState, createActionDelega
 import { dispatchOpenPlotTrail } from './core/plot-entry.js';
 import * as settings from './core/state-settings.js';
 import { openPortraitDB, closePortraitDB, abortAllPortraitCaching, loadAllCustomPortraits } from './core/portrait-db.js';
-import { bindPortraitResize, matchPortrait, portraitToBlobUrl, predecodePortrait } from './core/portrait-pool-edges.js';
+import { bindPortraitResize, getPortraitStage, matchPortrait, portraitToBlobUrl, predecodePortrait } from './core/portrait-pool-edges.js';
 import { getData } from './core/mvu-service.js';
 import { resetProfileStore } from './core/profile-store.js';
 import {
@@ -281,7 +281,7 @@ export async function mount() {
   if (hostDoc?.readyState === 'loading') store.listen(hostDoc, 'DOMContentLoaded', () => floorInjector?.syncNow(null, true), { once: true });
   bindRuntimeUnload(store, () => teardown());
 
-  readyApiRef = Object.freeze({ version: '2.1.0', rerender: render, switchTab, openSettings, toggleFloatHud, getMountHost: () => floorInjector?.getMountHost() || null });
+  readyApiRef = Object.freeze({ version: '2.1.0', rerender: render, switchTab, openSettings, toggleFloatHud, getPortraitStage, getMountHost: () => floorInjector?.getMountHost() || null });
   publishGlobalContract(READY_KEY, readyApiRef);
 }
 
