@@ -1,4 +1,56 @@
 <div class="fx-view" id="fx-view-home">
+    <section class="fx-ios" aria-label="iOS 桌面">
+      <div class="fx-ios-wall" aria-hidden="true"><div class="fx-app-wall"></div></div>
+      <div class="fx-ios-content">
+        <div class="fx-ios-main">
+          <div class="fx-ios-widgets">
+            <div class="ios-widget" data-widget="world">
+              <button type="button" class="ios-glass ios-clock" data-ios="world">
+                <span class="ios-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8q0 5 8 13 8-8 8-13a8 8 0 0 0-8-8m0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6" fill-rule="evenodd"/></svg>
+                  <b data-field="place"></b><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 15 12-12q1-1 3 1t1 3L8 19l-5 1zM12 20h9"/></svg>
+                </span>
+                <strong data-field="time"></strong><span data-field="date"></span><span data-field="weather"></span>
+              </button>
+            </div>
+            <div class="ios-widget" data-widget="player">
+              <div class="ios-glass ios-player">
+                <button type="button" class="ios-song" data-home-app="radio" aria-label="打开先约电台">
+                  <span class="ios-album"><img alt="" hidden referrerpolicy="no-referrer"></span><span class="ios-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <b data-field="track"></b><span data-field="artist"></span>
+                  <span class="ios-progress"><i></i></span>
+                </button>
+                <div class="ios-transport">
+                  <button type="button" data-ios="prev" aria-label="上一首"><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zm12 0L7 10l9 6z"/></svg></button>
+                  <button type="button" data-ios="toggle" aria-label="播放"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7z"/></svg></button>
+                  <button type="button" data-ios="next" aria-label="下一首"><svg viewBox="0 0 20 20"><path d="M14 4h2v12h-2zM4 4l9 6-9 6z"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ios-grid" data-zone="grid"></div>
+        </div>
+        <section class="ios-library" aria-label="应用库" hidden>
+          <h2>应用库</h2>
+          <div class="ios-glass"><h3>未在主屏显示</h3><div class="ios-grid" data-zone="more"></div></div>
+          <div class="ios-glass"><h3>已在主屏</h3><div class="ios-grid" data-zone="shown"></div></div>
+        </section>
+      </div>
+      <div class="ios-pages ios-glass">
+        <button type="button" data-ios="main">主屏</button>
+        <button type="button" data-ios="library">应用库</button>
+        <button type="button" data-ios="done" hidden>完成</button>
+      </div>
+      <div class="ios-dock ios-glass" data-zone="dock"></div>
+      <div class="ios-shade" hidden>
+        <section class="ios-glass ios-quick" aria-label="快捷控制">
+          <div><b>快捷控制</b><button type="button" data-ios="close" aria-label="关闭快捷控制">×</button></div>
+          <button type="button" data-ios="theme">深色模式</button><button type="button" data-ios="dim">深色壁纸压暗</button>
+          <button type="button" data-ios="labels">底栏名称</button><button type="button" data-ios="auto">世界书自动控灯</button>
+          <button type="button" data-ios="edit">编辑桌面</button><button type="button" data-ios="update">检查更新</button>
+          <button type="button" data-ios="reset">恢复默认排列</button><button type="button" data-ios="settings">通用设置</button>
+        </section>
+      </div>
+    </section>
     <nav class="fx-app-home" aria-label="应用桌面">
       <div class="fx-app-wall" aria-hidden="true">
       <svg class="fx-app-sky" id="fx-app-landscape" viewBox="0 0 400 460" preserveAspectRatio="xMidYMid slice">

@@ -350,7 +350,7 @@ export function bindShellDragAndBall(disposables) {
   ensureRouterWired();
   bindShellHeader(disposables);
   bindContactDivider(disposables, p$('#fx-main-panel')[0]);
-  bindMobileHome(disposables, p$('#fx-main-panel')[0], switchRootTab, executeCloseTerminal);
+  bindMobileHome(disposables, p$('#fx-main-panel')[0], switchRootTab, executeCloseTerminal, () => fxEditGlobalCurrentTime(true));
   initPanelDragAndFloatingBall(disposables, () => openTerminalPanel({ tab: 'home' }));
   const viewport = getHostWin()?.matchMedia?.(PHONE_VIEWPORT);
   if (viewport?.addEventListener) disposables.listen(viewport, 'change', () => {

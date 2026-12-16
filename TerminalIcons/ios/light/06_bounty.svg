@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="地区委托">
+  <defs>
+    <clipPath id="v2g-bt-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <linearGradient id="v2g-bt-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFC436"/>
+      <stop offset="52%" stop-color="#F9A81E"/>
+      <stop offset="100%" stop-color="#EF8A0C"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-rear-edge" x1="67" y1="19" x2="67" y2="97" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.64"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-card" x1="61" y1="24" x2="61" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFFDF5"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-ribbon" x1="80.5" y1="20.5" x2="80.5" y2="46.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5F7A"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-seal" x1="87" y1="74" x2="87" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5C6F"/>
+      <stop offset="100%" stop-color="#E11D48"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-bt-seal-edge" x1="87" y1="74" x2="87" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <filter id="v2g-bt-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2.0" flood-color="#9A4202" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-bt-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-bt-bg)"/>
+
+    <rect
+      x="34" y="19" width="66" height="78" rx="14"
+      fill="#FFFFFF" fill-opacity="0.38"
+      stroke="url(#v2g-bt-rear-edge)" stroke-width="0.85"
+      transform="rotate(4.5 67 58)"
+    />
+
+    <g filter="url(#v2g-bt-shadow)">
+      <rect x="25" y="24" width="72" height="78" rx="14" fill="url(#v2g-bt-card)"/>
+      <rect x="25.4" y="24.4" width="71.2" height="77.2" rx="13.6" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="0.8"/>
+
+      <path d="M 73,20.5 L 88,20.5 L 88,46.5 L 80.5,41 L 73,46.5 Z" fill="url(#v2g-bt-ribbon)"/>
+
+      <circle cx="39" cy="43.5" r="3.8" fill="#F59E0B"/>
+      <rect x="48" y="40.3" width="19" height="6.4" rx="3.2" fill="#F59E0B"/>
+
+      <circle cx="39" cy="60.5" r="3.8" fill="#F59E0B"/>
+      <rect x="48" y="57.3" width="36" height="6.4" rx="3.2" fill="#FBBF24"/>
+
+      <circle cx="39" cy="77.5" r="3.8" fill="#F59E0B"/>
+      <rect x="48" y="74.3" width="22" height="6.4" rx="3.2" fill="#FCD34D"/>
+
+      <circle cx="87" cy="87" r="15.5" fill="#FFFFFF" fill-opacity="0.96"/>
+      <circle cx="87" cy="87" r="13" fill="url(#v2g-bt-seal)"/>
+      <circle cx="87" cy="87" r="12.6" stroke="url(#v2g-bt-seal-edge)" stroke-width="0.8"/>
+      <path
+        d="M 81.2,87.4 L 85.2,91.4 L 93.2,82.8"
+        stroke="#FFFFFF"
+        stroke-width="3.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-bt-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

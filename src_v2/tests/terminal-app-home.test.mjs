@@ -30,10 +30,10 @@ function mountHome(t) {
   return { panel, win, variables, bind, change, items };
 }
 
-test('手机默认显示应用桌面，已选的风车桌面会保留，电脑不会改写手机偏好', t => {
+test('手机默认显示 iOS 桌面，保留已选桌面，电脑不会改写手机偏好', t => {
   const { panel, win, variables, bind, change, items } = mountHome(t);
   const mode = () => panel.dataset.phoneHome;
-  assert.equal(mode(), 'apps');
+  assert.equal(mode(), 'ios');
   assert.equal(items.size, 0);
   change('wind');
   bind();
@@ -51,15 +51,19 @@ test('手机默认显示应用桌面，已选的风车桌面会保留，电脑�
   bind();
   assert.equal(mode(), 'wind');
   assert.deepEqual(variables, {});
+  change('ios');
+  assert.equal(items.get('wuwa.fx.phoneHome'), 'ios');
+  bind();
+  assert.equal(mode(), 'ios');
   win.localStorage.getItem = () => 'invalid';
   bind();
-  assert.equal(mode(), 'apps');
+  assert.equal(mode(), 'ios');
   win.localStorage.getItem = () => { throw new Error('storage disabled'); };
   bind();
-  assert.equal(mode(), 'apps');
+  assert.equal(mode(), 'ios');
 });
 
-test('手机默认使用鸣潮图标，保留用户选择，移除的扩展包回退到原版', t => {
+test('应用桌面默认使用鸣潮图标，保留用户选择，移除的扩展包回退到原版', t => {
   const { panel, win, bind, change, variables, items } = mountHome(t);
   const icons = value => change(value, 'fx-app-icons');
   assert.equal(panel.dataset.appIcons, 'wuwa');
@@ -93,18 +97,21 @@ test('手机默认使用鸣潮图标，保留用户选择，移除的扩展包�
   assert.equal(panel.dataset.appIcons, 'wuwa');
 });
 
-test('恢复默认后重开仍显示鸣潮应用桌面，实际存储返回 null 时也使用相同默认值', t => {
+test('恢复默认和首次读取返回 null 时都显示 iOS 桌面', t => {
   const { panel, win, items, bind, change } = mountHome(t);
   win.localStorage.getItem = k => items.get(k) ?? null;
   bind();
+  assert.equal(panel.dataset.phoneHome, 'ios');
   assert.equal(panel.dataset.appIcons, 'wuwa');
+  change('apps');
   change('classic', 'fx-app-icons');
+  assert.equal(panel.dataset.appIcons, 'classic');
   change('wind');
   setPhoneHome(panel);
   setAppIcons(panel);
   panel.dataset = {};
   bind();
-  assert.equal(panel.dataset.phoneHome, 'apps');
+  assert.equal(panel.dataset.phoneHome, 'ios');
   assert.equal(panel.dataset.appIcons, 'wuwa');
 });
 

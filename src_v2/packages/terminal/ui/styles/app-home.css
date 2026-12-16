@@ -166,7 +166,7 @@
 
 /* 壁纸只影响应用桌面，预览中的图标不受亮度和模糊影响。 */
 #fx-app-paper { display: none; }
-#fx-main-panel:not(.fx-desktop)[data-phone-home="apps"] #fx-app-paper {
+#fx-main-panel:not(.fx-desktop):is([data-phone-home="apps"], [data-phone-home="ios"]) #fx-app-paper {
   display: block; border-block: 1px solid var(--s-line-soft); color: var(--s-text); font-size: calc(13px * var(--fx-font-scale, 1));
 }
 #fx-app-paper summary {
