@@ -12,6 +12,9 @@ export const OPENING_CREDITS_PRESETS = Object.freeze([50000, 200000, 600000, 200
 /** MVU 只读账本 `玩家._贝币账本` 最多保留的终端结算条数（极省 Token） */
 export const MAX_MVU_LEDGER_ENTRIES = 5;
 
+/** 飞讯红包单次发送金额上限（私聊与群聊同步为 50,000 贝币） */
+export const MAX_REDPACKET_AMOUNT = 50000;
+
 /**
  * 将任意输入钳制为非负整贝币数
  * @param {any} val

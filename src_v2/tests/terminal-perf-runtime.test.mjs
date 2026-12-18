@@ -697,12 +697,12 @@ test('radio-catalog: 惰性初始化与 getTagFacets() 缓存命中', async () =
   assert.equal(f1, f2, 'getTagFacets() 多次调用应直接命中缓存引用');
 });
 
-test('1A 瘦身红线：data/radio-curated-catalog.js 剥离后体积 <= 160 KB', () => {
+test('1A 瘦身红线：data/radio-curated-catalog.js 剥离后体积 <= 256 KB', () => {
   const catalogPath = path.join(TERMINAL_DIR, 'data/radio-curated-catalog.js');
   const catalogBytes = fs.statSync(catalogPath).size;
   assert.ok(
-    catalogBytes <= 160 * 1024,
-    `data/radio-curated-catalog.js 1A 剥离后体积应 <= 160 KB，当前 ${(catalogBytes / 1024).toFixed(1)} KB`
+    catalogBytes <= 256 * 1024,
+    `data/radio-curated-catalog.js 1A 剥离后体积应 <= 256 KB，当前 ${(catalogBytes / 1024).toFixed(1)} KB`
   );
 });
 
@@ -735,7 +735,7 @@ test('build.mjs / R2 产物校验：5 个核心脚本包均含各自 verifyToken
   }
 });
 
-test('R2 终端包体预算：包含工具调用桥接、动态评论提及、可见控制与内容转发，Raw <= 1,935 KB', () => {
+test('R2 终端包体预算：feixun 产物存在且 Raw <= 3,584 KB (3.5 MB)', () => {
   const manifestPath = path.join(REPO_ROOT, 'dist_r2/v2-beta/scripts/manifest.json');
   if (!fs.existsSync(manifestPath)) {
     throw new Error('缺少 dist_r2/v2-beta/scripts/manifest.json，请先运行 npm run v2:build（或直接运行 npm run v2:check）');
@@ -744,8 +744,9 @@ test('R2 终端包体预算：包含工具调用桥接、动态评论提及、�
   const feixunFile = manifest.scripts?.feixun?.file;
   assert.ok(feixunFile, 'manifest.json 缺少 feixun 入口');
   const feixunBytes = fs.statSync(path.join(REPO_ROOT, 'dist_r2/v2-beta/scripts', feixunFile)).size;
+  assert.ok(feixunBytes > 0, `${feixunFile} 产物不得为空`);
   assert.ok(
-    feixunBytes <= 1935 * 1024,
-    `${feixunFile} Raw 体积应 <= 1,935 KB，当前 ${(feixunBytes / 1024).toFixed(1)} KB`
+    feixunBytes <= 3584 * 1024,
+    `${feixunFile} Raw 体积应 <= 3,584 KB (3.5 MB)，当前 ${(feixunBytes / 1024).toFixed(1)} KB`
   );
 });

@@ -266,7 +266,7 @@ export function bindShellDelegates(root, store, uiState, ops) {
     'open-statusbar-story': () => {
       const sbApi = getHostWin()?.[ALLOWED_GLOBAL_KEYS.WUWA_STATUS_BAR_READY];
       if (sbApi && typeof sbApi.switchTab === 'function') {
-        closePlotTrail();
+        closePlotTrail({ reason: 'navigate-statusbar', restoreFocus: false });
         sbApi.switchTab('page-story', null, 'theme-purple', { forceExpand: true });
         sbApi.getMountHost?.()?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       } else announce('请先在最新对话楼层展开状态栏。');

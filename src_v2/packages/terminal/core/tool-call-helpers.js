@@ -5,7 +5,10 @@
 
 export const TERMINAL_REPLY_TOOL_NAME = 'wuwa_terminal_reply';
 export const CONTEXT_TOOL_NAME = 'context';
-export const THOUGHT_SIG = 'skip_thought_signature_validator';
+export const WUWA_CTX_BEGIN = '[[WUWA_CTX_BEGIN_9f4a2c]]';
+export const WUWA_CTX_END = '[[WUWA_CTX_END_9f4a2c]]';
+
+const RESCUE_CONTENT_KEYS = ['content', 'actual_content', 'text', 'reply', 'response'];
 
 function unescapeJsonStr(str) {
   return String(str || '').replace(/\\(n|r|t|"|\\|\/|u([0-9a-fA-F]{4}))/g, (m, code, hex) => {
@@ -42,8 +45,8 @@ export function formatTerminalReplyArgs(args, fallbackRaw = '') {
   const thinking = typeof args.thinking === 'string' ? args.thinking.trim() : '';
   const content = typeof args.content === 'string' ? args.content : '';
   if (!thinking && !content) return String(fallbackRaw || '');
-  if (!thinking) return content;
-  const safeThinking = thinking.replace(/<\/konatan_planning~>/gi, '');
+  const safeThinking = thinking.replace(/<\/?konatan_planning~>/gi, '').trim();
+  if (!safeThinking) return content;
   return `<konatan_planning~>\n${safeThinking}\n</konatan_planning~>\n${content}`;
 }
 
@@ -52,9 +55,25 @@ export function extractFormattedFromRawArgs(rawArgs) {
   return formatTerminalReplyArgs(parsed, typeof rawArgs === 'string' ? rawArgs : '');
 }
 
+/** 误调 context 工具时的正文抢救提取（仅含 query/acknowledged 等控制字段返回空串） */
+export function extractRescuedContextArgs(rawArgs) {
+  const parsed = parsePartialArgs(rawArgs);
+  if (!parsed || typeof parsed !== 'object') return '';
+  const thinking = typeof parsed.thinking === 'string' ? parsed.thinking.trim() : '';
+  let content = '';
+  for (const key of RESCUE_CONTENT_KEYS) {
+    if (typeof parsed[key] === 'string' && parsed[key].trim()) {
+      content = parsed[key];
+      break;
+    }
+  }
+  if (!thinking && !content) return '';
+  return formatTerminalReplyArgs({ thinking, content }, '');
+}
+
 const isBridgeManagedTool = (name) => name === TERMINAL_REPLY_TOOL_NAME || name === CONTEXT_TOOL_NAME;
 
-/** 解包非流式响应体（支持 OpenAI / Gemini / Anthropic；仅含 context 伪工具时剥离；纯文本原样透传） */
+/** 解包非流式响应体（支持 OpenAI / Gemini / Anthropic；误调 context 时抢救正文；纯文本原样透传） */
 export function unwrapNonStreamingPayload(payload) {
   if (!payload || typeof payload !== 'object') return { changed: false, payload };
 
@@ -64,21 +83,30 @@ export function unwrapNonStreamingPayload(payload) {
     const replyCalls = Array.isArray(msg.tool_calls)
       ? msg.tool_calls.filter((c) => (c?.function?.name || c?.name) === TERMINAL_REPLY_TOOL_NAME)
       : [];
-    const hasContextOnly = replyCalls.length === 0 && Array.isArray(msg.tool_calls)
-      && msg.tool_calls.some((c) => (c?.function?.name || c?.name) === CONTEXT_TOOL_NAME);
-    if (replyCalls.length > 0 || hasContextOnly) {
-      msg.content = replyCalls.length > 0
-        ? replyCalls.map((c) => extractFormattedFromRawArgs(c?.function?.arguments ?? c?.arguments)).filter(Boolean).join('\n\n')
-        : (typeof msg.content === 'string' ? msg.content : '');
+    const contextCalls = replyCalls.length === 0 && Array.isArray(msg.tool_calls)
+      ? msg.tool_calls.filter((c) => (c?.function?.name || c?.name) === CONTEXT_TOOL_NAME)
+      : [];
+    if (replyCalls.length > 0 || contextCalls.length > 0) {
+      if (replyCalls.length > 0) {
+        msg.content = replyCalls.map((c) => extractFormattedFromRawArgs(c?.function?.arguments ?? c?.arguments)).filter(Boolean).join('\n\n');
+      } else {
+        const existing = typeof msg.content === 'string' ? msg.content : '';
+        const rescued = contextCalls.map((c) => extractRescuedContextArgs(c?.function?.arguments ?? c?.arguments)).filter(Boolean).join('\n\n');
+        msg.content = [existing, rescued].filter(Boolean).join('\n\n');
+      }
       delete msg.tool_calls;
       delete msg.function_call;
       choice.finish_reason = 'stop';
       return { changed: true, payload };
     }
     if (isBridgeManagedTool(msg.function_call?.name)) {
-      msg.content = msg.function_call.name === TERMINAL_REPLY_TOOL_NAME
-        ? extractFormattedFromRawArgs(msg.function_call.arguments)
-        : (typeof msg.content === 'string' ? msg.content : '');
+      if (msg.function_call.name === TERMINAL_REPLY_TOOL_NAME) {
+        msg.content = extractFormattedFromRawArgs(msg.function_call.arguments);
+      } else {
+        const existing = typeof msg.content === 'string' ? msg.content : '';
+        const rescued = extractRescuedContextArgs(msg.function_call.arguments);
+        msg.content = [existing, rescued].filter(Boolean).join('\n\n');
+      }
       delete msg.function_call;
       choice.finish_reason = 'stop';
       return { changed: true, payload };
@@ -90,9 +118,11 @@ export function unwrapNonStreamingPayload(payload) {
     const cand = payload.candidates[0];
     const parts = cand.content.parts;
     const fnParts = parts.filter((p) => p?.functionCall?.name === TERMINAL_REPLY_TOOL_NAME);
-    const hasContextOnly = fnParts.length === 0 && parts.some((p) => p?.functionCall?.name === CONTEXT_TOOL_NAME);
-    if (fnParts.length === 0 && !hasContextOnly) return { changed: false, payload };
-    const text = fnParts.map((p) => extractFormattedFromRawArgs(p.functionCall.args)).filter(Boolean).join('\n\n');
+    const ctxParts = fnParts.length === 0 ? parts.filter((p) => p?.functionCall?.name === CONTEXT_TOOL_NAME) : [];
+    if (fnParts.length === 0 && ctxParts.length === 0) return { changed: false, payload };
+    const text = fnParts.length > 0
+      ? fnParts.map((p) => extractFormattedFromRawArgs(p.functionCall.args)).filter(Boolean).join('\n\n')
+      : ctxParts.map((p) => extractRescuedContextArgs(p.functionCall.args)).filter(Boolean).join('\n\n');
     const keptTextParts = parts.filter((p) => !p?.functionCall && typeof p?.text === 'string' && !p.thought);
     cand.content.parts = text ? [...keptTextParts, { text }] : (keptTextParts.length > 0 ? keptTextParts : [{ text: '' }]);
     cand.finishReason = 'STOP';
@@ -101,9 +131,11 @@ export function unwrapNonStreamingPayload(payload) {
 
   if (Array.isArray(payload.content)) {
     const toolUses = payload.content.filter((b) => b?.type === 'tool_use' && b?.name === TERMINAL_REPLY_TOOL_NAME);
-    const hasContextOnly = toolUses.length === 0 && payload.content.some((b) => b?.type === 'tool_use' && b?.name === CONTEXT_TOOL_NAME);
-    if (toolUses.length === 0 && !hasContextOnly) return { changed: false, payload };
-    const text = toolUses.map((b) => extractFormattedFromRawArgs(b.input)).filter(Boolean).join('\n\n');
+    const ctxUses = toolUses.length === 0 ? payload.content.filter((b) => b?.type === 'tool_use' && b?.name === CONTEXT_TOOL_NAME) : [];
+    if (toolUses.length === 0 && ctxUses.length === 0) return { changed: false, payload };
+    const text = toolUses.length > 0
+      ? toolUses.map((b) => extractFormattedFromRawArgs(b.input)).filter(Boolean).join('\n\n')
+      : ctxUses.map((b) => extractRescuedContextArgs(b.input)).filter(Boolean).join('\n\n');
     const kept = payload.content.filter((b) => !(b?.type === 'tool_use' && isBridgeManagedTool(b?.name)));
     payload.content = text ? [...kept, { type: 'text', text }] : kept;
     payload.stop_reason = 'end_turn';
@@ -127,9 +159,12 @@ export function createToolCallSseStream(bodyStream) {
   const openAiCalls = new Map();
   const geminiObjCalls = [];
   let geminiArgStr = '';
+  const geminiCtxObjCalls = [];
+  let geminiCtxArgStr = '';
   let anthropicIdx = -1;
   let anthropicToolName = '';
   let anthropicArgs = '';
+  let anthropicStartInput = null;
   let seenTool = false;
   let emittedFinal = false;
 
@@ -144,24 +179,41 @@ export function createToolCallSseStream(bodyStream) {
     if (!seenTool || emittedFinal) return '';
     emittedFinal = true;
     if (dialect === 'openai') {
-      const text = [...openAiCalls.entries()].sort((a, b) => a[0] - b[0])
-        .filter(([, c]) => !c.name || c.name === TERMINAL_REPLY_TOOL_NAME)
-        .map(([, c]) => extractFormattedFromRawArgs(c.args)).filter(Boolean).join('\n\n');
+      const sorted = [...openAiCalls.entries()].sort((a, b) => a[0] - b[0]);
+      const replyEntries = sorted.filter(([, c]) => c.name === TERMINAL_REPLY_TOOL_NAME);
+      const ctxEntries = replyEntries.length === 0
+        ? sorted.filter(([, c]) => !c.name || c.name === CONTEXT_TOOL_NAME)
+        : [];
+      const text = replyEntries.length > 0
+        ? replyEntries.map(([, c]) => extractFormattedFromRawArgs(c.args)).filter(Boolean).join('\n\n')
+        : ctxEntries.map(([, c]) => extractRescuedContextArgs(c.args)).filter(Boolean).join('\n\n');
       return [
         `data: ${JSON.stringify({ ...openAiMeta, choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }] })}\n\n`,
         `data: ${JSON.stringify({ ...openAiMeta, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`,
       ].join('');
     }
     if (dialect === 'gemini') {
-      const partsOut = [
+      const replyParts = [
         ...geminiObjCalls.map((args) => extractFormattedFromRawArgs(args)),
         ...(geminiArgStr ? [extractFormattedFromRawArgs(geminiArgStr)] : []),
       ].filter(Boolean);
+      const partsOut = replyParts.length > 0
+        ? replyParts
+        : [
+            ...geminiCtxObjCalls.map((args) => extractRescuedContextArgs(args)),
+            ...(geminiCtxArgStr ? [extractRescuedContextArgs(geminiCtxArgStr)] : []),
+          ].filter(Boolean);
       const text = partsOut.join('\n\n');
       return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`;
     }
     if (dialect === 'anthropic') {
-      const text = anthropicToolName === TERMINAL_REPLY_TOOL_NAME ? extractFormattedFromRawArgs(anthropicArgs) : '';
+      const rawAnthropic = anthropicArgs || anthropicStartInput;
+      const text = anthropicToolName === TERMINAL_REPLY_TOOL_NAME
+        ? extractFormattedFromRawArgs(rawAnthropic)
+        : anthropicToolName === CONTEXT_TOOL_NAME
+          ? extractRescuedContextArgs(rawAnthropic)
+          : '';
+      if (!text && anthropicToolName === CONTEXT_TOOL_NAME) return '';
       return [
         `event: content_block_start\ndata: ${JSON.stringify({ type: 'content_block_start', index: Math.max(0, anthropicIdx), content_block: { type: 'text', text: '' } })}\n\n`,
         `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index: Math.max(0, anthropicIdx), delta: { type: 'text_delta', text } })}\n\n`,
@@ -230,6 +282,10 @@ export function createToolCallSseStream(bodyStream) {
       }
       if (seenTool && dialect === 'openai' && c.finish_reason) {
         swallowBlankLine = true;
+        if (typeof c.delta?.content === 'string' && c.delta.content) {
+          const contentChunk = { ...obj, choices: [{ ...c, delta: { ...c.delta }, finish_reason: null }] };
+          emit(`data: ${JSON.stringify(contentChunk)}\n\n`);
+        }
         const flushed = flushToolText();
         if (flushed) emit(flushed);
         return;
@@ -250,6 +306,10 @@ export function createToolCallSseStream(bodyStream) {
             const rawArgs = p.functionCall.args;
             if (typeof rawArgs === 'string') geminiArgStr += rawArgs;
             else if (rawArgs && typeof rawArgs === 'object') geminiObjCalls.push(rawArgs);
+          } else if (p?.functionCall?.name === CONTEXT_TOOL_NAME) {
+            const rawArgs = p.functionCall.args;
+            if (typeof rawArgs === 'string') geminiCtxArgStr += rawArgs;
+            else if (rawArgs && typeof rawArgs === 'object') geminiCtxObjCalls.push(rawArgs);
           }
         }
         const rest = parts.filter((p) => !p?.functionCall && !p?.thought);
@@ -266,6 +326,14 @@ export function createToolCallSseStream(bodyStream) {
       }
       if (seenTool && dialect === 'gemini' && cand.finishReason) {
         swallowBlankLine = true;
+        if (Array.isArray(parts)) {
+          const rest = parts.filter((p) => !p?.functionCall && !p?.thought);
+          if (rest.length > 0) {
+            const { finishReason: _drop, ...candRest } = cand;
+            const contentChunk = { ...obj, candidates: [{ ...candRest, content: { ...cand.content, parts: rest } }] };
+            emit(`data: ${JSON.stringify(contentChunk)}\n\n`);
+          }
+        }
         const f = flushToolText();
         if (f) emit(f);
         return;
@@ -277,8 +345,13 @@ export function createToolCallSseStream(bodyStream) {
     if (obj?.type === 'content_block_start' && obj.content_block?.type === 'tool_use' && isBridgeManagedTool(obj.content_block.name)) {
       dialect = 'anthropic';
       seenTool = true;
+      emittedFinal = false;
       anthropicIdx = Number.isFinite(obj.index) ? obj.index : 0;
       anthropicToolName = obj.content_block.name;
+      anthropicArgs = '';
+      anthropicStartInput = obj.content_block.input && Object.keys(obj.content_block.input).length > 0
+        ? obj.content_block.input
+        : null;
       pendingEventLine = '';
       swallowBlankLine = true;
       return;
@@ -299,6 +372,7 @@ export function createToolCallSseStream(bodyStream) {
     if (seenTool && dialect === 'anthropic' && obj?.type === 'message_delta' && obj.delta) {
       emitPendingEvent(emit);
       obj.delta.stop_reason = 'end_turn';
+      swallowBlankLine = true;
       emit(`data: ${JSON.stringify(obj)}\n\n`);
       return;
     }

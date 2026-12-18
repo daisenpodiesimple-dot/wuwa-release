@@ -772,6 +772,13 @@ test('剧情控制台 ESC 与触屏右滑按详情、路线、总览逐级返回
       assert.equal(root.querySelector('.scene').dataset.page, 'map');
       assert.equal(root.querySelector('.scene').dataset.view, 'region');
       const t = (x) => ({ identifier: 1, clientX: x, clientY: 0 });
+      // PC 视口（matchMedia matches: false）下触屏右滑不应触发返回
+      root.dispatchEvent({ type: 'touchstart', touches: [t(0)] });
+      root.dispatchEvent({ type: 'touchmove', touches: [t(100)], cancelable: true });
+      root.dispatchEvent({ type: 'touchend', changedTouches: [t(100)] });
+      assert.equal(root.querySelector('.scene').dataset.view, 'region');
+      // 手机视口下触屏右滑正常逐级返回至总览
+      env.hostWin.matchMedia = (q) => ({ matches: String(q || '').includes('max-width: 640px'), addEventListener() {}, removeEventListener() {} });
       root.dispatchEvent({ type: 'touchstart', touches: [t(0)] });
       root.dispatchEvent({ type: 'touchmove', touches: [t(100)], cancelable: true });
       root.dispatchEvent({ type: 'touchend', changedTouches: [t(100)] });

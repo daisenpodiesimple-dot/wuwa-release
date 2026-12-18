@@ -229,12 +229,13 @@ export function updateDiscoverBadge() {
   const postludeUnlocked = isPostludeModeActive();
   const bountyPending = postludeUnlocked ? getBountyPendingBadgeCount() : 0;
 
-  p$('#fx-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  p$('#fx-discover-badge, #fx-classic-discover-badge').toggle(hasMomUnread || hasForumUnread || bountyPending > 0);
+  setEntryBadge(p$, '#fx-app-moments-badge', count + notifCount, true);
   const $btyCell = p$('#fx-discover-open-bounty');
   if ($btyCell.length) $btyCell.toggleClass('is-locked', !postludeUnlocked);
   p$('#fx-discover-bounty-lock').css('display', postludeUnlocked ? 'none' : 'inline-flex');
-  setEntryBadge(p$, '#fx-discover-bounty-badge', bountyPending, false);
-  setEntryBadge(p$, '#fx-discover-forum-badge', forumUnread.count + forumUnread.notifCount, true);
+  setEntryBadge(p$, '#fx-discover-bounty-badge, #fx-app-bounty-badge', bountyPending, false);
+  setEntryBadge(p$, '#fx-discover-forum-badge, #fx-app-forum-badge', forumUnread.count + forumUnread.notifCount, true);
 
   const $prev = p$('#fx-discover-mom-preview');
   if ($prev.length) {
@@ -340,7 +341,7 @@ export function buildMomentsStreamHtml(plan, { activeReplyPostId = '', activeRep
   if (allPosts.length === 0) {
     return renderEmptyState({
       desc: plan.friends.length > 0
-        ? '这里还很安静。点右下角刷新看看好友动态，或点右下角相机按钮发一条。'
+        ? '这里还很安静，刷新看看好友动态，或发一条新动态。'
         : '发下来的日常会留在这里。解锁好友后，大家就能互相看到新动态。',
     });
   }

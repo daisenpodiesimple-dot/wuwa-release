@@ -5,6 +5,8 @@
 
 import { escHtml } from '../../../shared/utils/dom.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
+import { EMPTY_CREST_SVG } from './kit/list-widgets.js';
+const EMPTY_MARK_HTML = `<div class="fx-empty-mark-wrap" aria-hidden="true">${EMPTY_CREST_SVG}</div>`;
 
 export const RADIO_TRACK_BATCH_SIZE = 45;
 
@@ -207,7 +209,7 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
         + renderDetailVocalFilter(safeRaw, vocalFilter, getVocalFn) + (safeTracks.length ? pills : ''),
       listHtml: safeTracks.length
         ? renderTrackRows(shownTracks, isAlbum ? rowOpts : { ...rowOpts, showAlbum: true, numbered: true })
-        : '<div class="empty-state"><div class="empty-state-title">暂无符合条件的歌曲</div></div>',
+        : `<div class="empty-state">${EMPTY_MARK_HTML}<div class="empty-state-title">暂无符合条件的歌曲</div></div>`,
     };
   }
   if (detailContext.kind === 'playlists') {
@@ -220,7 +222,7 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
       listHtml: groups.length
         ? groups.map((grp) => (groups.length > 1 ? `<div class="detail-group-title">${escHtml(grp.title)}</div>` : '')
           + `<div class="album-grid">${grp.items.map((pl) => renderPlaylistCard(pl, { coverUrl, variant: 'grid' })).join('')}</div>`).join('')
-        : '<div class="empty-state"><div class="empty-state-title">暂无歌单</div></div>',
+        : `<div class="empty-state">${EMPTY_MARK_HTML}<div class="empty-state-title">暂无歌单</div></div>`,
     };
   }
   if (detailContext.kind === 'albums') {
@@ -239,7 +241,7 @@ export function buildDetailViewHtml({ detailContext, album, playlist, rawTracks,
     heroHtml: `<div class="detail-title">${escHtml(detailContext.title || '曲目列表')}</div><div class="detail-meta">${tracks.length} 首歌曲</div>${filterHtml}${tracks.length ? pills : ''}`,
     listHtml: tracks.length
       ? renderTrackRows(shownTracks, { ...rowOpts, showAlbum: true, numbered: true })
-      : '<div class="empty-state"><div class="empty-state-title">暂无记录</div></div>',
+      : `<div class="empty-state">${EMPTY_MARK_HTML}<div class="empty-state-title">暂无记录</div></div>`,
   };
 }
 

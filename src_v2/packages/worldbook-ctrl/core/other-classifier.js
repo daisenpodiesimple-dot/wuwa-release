@@ -205,6 +205,7 @@ export function buildClassifiedOtherEntries(allEntries) {
         uid: (liteEntry || proEntry || plainEntry).uid,
         name: (g.entries[0].name || '').replace(/\[\s*(pro|lite)\s*\]/gi, '').trim(),
         enabled: anyEnabled,
+        strategyType: g.entries.some((sub) => sub.strategyType === 'constant') ? 'constant' : 'selective',
         bookName: g.entries[0].bookName,
       },
       l1: g.gender === 'female' ? '♀️ 女性角色' : '♂️ 男性角色',
@@ -261,6 +262,7 @@ export async function loadOtherEntriesData() {
     uid: e.uid,
     name: e.name,
     enabled: e.enabled,
+    strategyType: e.strategy?.type || (e.constant ? 'constant' : 'selective'),
     bookName,
   }));
   OTHER_ENTRIES_STATE.classified = buildClassifiedOtherEntries(OTHER_ENTRIES_STATE.allEntries);

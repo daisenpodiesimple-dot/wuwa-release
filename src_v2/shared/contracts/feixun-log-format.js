@@ -18,11 +18,11 @@ export const FX_PHOTO_TAG_RE = /^\[(?:照片|图片)(?:[·•]([^\]：:]+))?[：
 /** 匹配整条位置标签：`[位置: 地点名称]`、`[定位: 地点名称]` */
 export const FX_LOCATION_TAG_RE = /^\[(?:位置|定位)[：:]\s*([\s\S]+?)\]$/;
 
-/** 匹配整条转账标签：`[转账: 20000贝币 | 备注 | 待收款]` */
-export const FX_TRANSFER_TAG_RE = /^\[转账[：:]\s*(\d[\d,]*)\s*贝币(?:\s*\|\s*([^|\]]*))?(?:\s*\|\s*([^|\]]*))?\]$/;
+/** 匹配整条转账标签：`[转账: 20000贝币 | 备注 | 待收款]` 或群聊定向 `[转账给秧秧: 20000贝币 | 备注 | 待收款]` */
+export const FX_TRANSFER_TAG_RE = /^\[转账(?:给([^：:\]]+))?[：:]\s*(\d[\d,]*)\s*贝币(?:\s*\|\s*([^|\]]*))?(?:\s*\|\s*([^|\]]*))?\]$/;
 
-/** 匹配整条红包标签：`[红包: 恭喜发财 | 拼手气 10000贝币/5份 | 待领取]` */
-export const FX_REDPACKET_TAG_RE = /^\[红包[：:]\s*([^|\]]+?)(?:\s*\|\s*(拼手气|普通)\s*(\d[\d,]*)\s*贝币\/(\d+)份)?(?:\s*\|\s*([^|\]]*))?\]$/;
+/** 匹配整条红包标签：兼容群聊 `[红包: 祝福语 | 拼手气 10000贝币/5份 | 待领取]` 与私聊 `[红包: 祝福语 | 私聊红包 | 未拆开]` / `[红包: 祝福语 | 私聊红包 50000贝币 | 已领取]` */
+export const FX_REDPACKET_TAG_RE = /^\[红包[：:]\s*([^|\]]+?)(?:\s*\|\s*(?:(拼手气|普通)\s*(\d[\d,]*)\s*贝币\/(\d+)份|(私聊红包)(?:\s*(\d[\d,]*)\s*贝币)?))?(?:\s*\|\s*([^|\]]*))?\]$/;
 
 /** 匹配引用回复后缀：`发送者 (回复 [#id] 目标「内容」)` */
 export const FX_QUOTE_SENDER_RE = /^(.+?)\s+\(回复\s+(?:#?\S+\s+)?(.+?)「([\s\S]*?)」\)$/;
@@ -136,31 +136,47 @@ export function parseFeixunLocationTag(rawContent) {
   return { place };
 }
 
-export function formatFeixunTransferTag({ amount, note = '', status = 'pending' }) {
+export function formatFeixunTransferTag({ amount, note = '', status = 'pending', targetName = '' }) {
   const amt = Math.max(1, Math.round(Number(amount) || 0));
   const cleanNote = String(note || '').replace(/[|\[\]\r\n]+/g, ' ').trim();
+  const cleanTarget = String(targetName || '').replace(/[|\[\]：:\r\n]+/g, ' ').trim();
   const stMap = { pending: '待收款', accepted: '已收款', refunded: '已退还' };
   const stLabel = stMap[status] || status || '待收款';
-  return `[转账: ${amt}贝币 | ${cleanNote || '飞讯转账'} | ${stLabel}]`;
+  const prefix = cleanTarget ? `转账给${cleanTarget}` : '转账';
+  return `[${prefix}: ${amt}贝币 | ${cleanNote || '飞讯转账'} | ${stLabel}]`;
 }
 
 export function parseFeixunTransferTag(rawContent) {
   const clean = cleanFeixunMessageText(rawContent);
   const m = FX_TRANSFER_TAG_RE.exec(clean);
   if (!m) return null;
-  const amount = Math.max(0, parseInt(String(m[1] || '0').replace(/,/g, ''), 10) || 0);
+  const targetName = String(m[1] || '').trim();
+  const amount = Math.max(0, parseInt(String(m[2] || '0').replace(/,/g, ''), 10) || 0);
   if (!amount) return null;
-  const note = String(m[2] || '').trim();
-  const stRaw = String(m[3] || '').trim();
+  const note = String(m[3] || '').trim();
+  const stRaw = String(m[4] || '').trim();
   const status = stRaw.includes('已收') ? 'accepted' : stRaw.includes('退') ? 'refunded' : 'pending';
-  return { amount, note, status };
+  return { amount, note, status, targetName };
 }
 
-export function formatFeixunRedPacketTag({ total, count, mode = 'lucky', note = '', status = 'open' }) {
+export function formatFeixunRedPacketTag({
+  total,
+  count,
+  mode = 'lucky',
+  note = '',
+  status = 'open',
+  scope = 'group',
+}) {
   const tot = Math.max(1, Math.round(Number(total) || 0));
   const cnt = Math.max(1, Math.round(Number(count) || 1));
-  const modeLabel = mode === 'normal' ? '普通' : '拼手气';
   const cleanNote = String(note || '恭喜发财，大吉大利').replace(/[|\[\]\r\n]+/g, ' ').trim();
+  if (scope === 'private') {
+    if (status === 'open') {
+      return `[红包: ${cleanNote} | 私聊红包 | 未拆开]`;
+    }
+    return `[红包: ${cleanNote} | 私聊红包 ${tot}贝币 | 已领取]`;
+  }
+  const modeLabel = mode === 'normal' ? '普通' : '拼手气';
   const stMap = { open: '待领取', claimed: '已领取', empty: '已被领完' };
   const stLabel = stMap[status] || status || '待领取';
   return `[红包: ${cleanNote} | ${modeLabel} ${tot}贝币/${cnt}份 | ${stLabel}]`;
@@ -171,10 +187,14 @@ export function parseFeixunRedPacketTag(rawContent) {
   const m = FX_REDPACKET_TAG_RE.exec(clean);
   if (!m) return null;
   const note = String(m[1] || '恭喜发财，大吉大利').trim();
-  const mode = m[2] === '普通' ? 'normal' : 'lucky';
-  const total = Math.max(0, parseInt(String(m[3] || '0').replace(/,/g, ''), 10) || 0);
-  const count = Math.max(1, parseInt(String(m[4] || '1'), 10) || 1);
-  const stRaw = String(m[5] || '').trim();
+  const isPrivate = Boolean(m[5]);
+  const scope = isPrivate ? 'private' : 'group';
+  const mode = isPrivate ? 'normal' : (m[2] === '普通' ? 'normal' : 'lucky');
+  const total = isPrivate
+    ? Math.max(0, parseInt(String(m[6] || '0').replace(/,/g, ''), 10) || 0)
+    : Math.max(0, parseInt(String(m[3] || '0').replace(/,/g, ''), 10) || 0);
+  const count = isPrivate ? 1 : Math.max(1, parseInt(String(m[4] || '1'), 10) || 1);
+  const stRaw = String(m[7] || '').trim();
   const status = stRaw.includes('领完') ? 'empty' : stRaw.includes('已领') ? 'claimed' : 'open';
-  return { note, mode, total, count, status };
+  return { note, mode, scope, total, count, status };
 }

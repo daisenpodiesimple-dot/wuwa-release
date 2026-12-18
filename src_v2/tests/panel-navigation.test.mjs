@@ -45,3 +45,40 @@ test('剧情触屏右滑只消费一次，纵向滚动、编辑控件和横向�
   swipe(100, 2);
   assert.equal(backs, 2);
 });
+
+test('剧情触屏右滑返回仅手机视口且无文字选区时触发，PC 触屏笔记本拦截', () => {
+  const listeners = new Map();
+  let phoneViewport = false;
+  let selectionText = '';
+  const root = {
+    ownerDocument: {
+      defaultView: {
+        matchMedia: () => ({ matches: phoneViewport }),
+        getSelection: () => ({ toString: () => selectionText }),
+        getComputedStyle: () => ({ overflowX: 'hidden' }),
+      },
+    },
+  };
+  const store = { listen: (_el, type, handler) => listeners.set(type, handler), add() {} };
+  let backs = 0;
+  bindTrailSwipeBack(root, store, { canStart: () => true, onBack: () => { backs++; } });
+  const target = { matches: () => false };
+  function swipe(dx, dy) {
+    const touch = (x, y) => ({ identifier: 1, clientX: x, clientY: y });
+    listeners.get('touchstart')({ target, touches: [touch(0, 0)], composedPath: () => [target, root] });
+    listeners.get('touchmove')({ touches: [touch(dx, dy)], cancelable: true, preventDefault() {} });
+    listeners.get('touchend')({ changedTouches: [touch(dx, dy)], preventDefault() {} });
+  }
+  // PC 桌面/触屏笔记本视口：绝不触发
+  swipe(110, 2);
+  assert.equal(backs, 0);
+  // 切到手机视口但存在文字选区：不触发
+  phoneViewport = true;
+  selectionText = '已选文字';
+  swipe(110, 2);
+  assert.equal(backs, 0);
+  // 手机视口且无文字选区：正常触发
+  selectionText = '';
+  swipe(110, 2);
+  assert.equal(backs, 1);
+});

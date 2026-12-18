@@ -8,6 +8,7 @@
   "verifyToken": "__WUWA_V2_SYNC_HUB__",
   "localCardScriptFile": "云端同步.js",
   "tavernButtons": [
-    { "name": "🔄 检查云端更新", "visible": true }
+    { "name": "🎬 剧情控制台", "visible": true },
+    { "name": "📚 世界书控制", "visible": true }
   ]
 }

@@ -16,30 +16,46 @@ import {
   cgViewerResetZoom, cgViewerSetZoom, cgViewerZoomAt, cgViewerPan, cgLoadImgWithProgress, cgViewerPreloadNeighbors,
 } from './cg-viewer-loader.js';
 
-let cgViewerList = [];
-let cgViewerPos = 0;
-let domDisposables = null;
-let progressRafId = 0;
+let [cgViewerList, cgViewerPos, domDisposables, progressRafId] = [[], 0, null, 0];
+let [desktopHintShown, hintTimer] = [false, 0];
 const gestureState = { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null };
 const imgOutcomeHooks = { handleDone: null, handleFail: null };
-
-const getRafHost = () => {
-  const hw = getHostWin();
-  return typeof hw?.requestAnimationFrame === 'function' ? hw : globalThis;
+const cgIco = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CG_ICONS = {
+  scenePrev: cgIco('<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>'),
+  zoomOut: cgIco('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M8 11h6"/>'),
+  prev: cgIco('<path d="M15 18l-6-6 6-6"/>'),
+  next: cgIco('<path d="M9 18l6-6-6-6"/>'),
+  zoomIn: cgIco('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/>'),
+  zoomReset: cgIco('<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>'),
+  sceneNext: cgIco('<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>'),
+  close: cgIco('<path d="M18 6L6 18M6 6l12 12"/>'),
 };
 
-function cancelProgressRaf() {
-  if (!progressRafId) return;
-  try { getRafHost().cancelAnimationFrame?.(progressRafId); } catch { /* ignore */ }
-  progressRafId = 0;
+const getRafHost = () => { const hw = getHostWin(); return typeof hw?.requestAnimationFrame === 'function' ? hw : globalThis; };
+function cancelProgressRaf() { if (!progressRafId) return; try { getRafHost().cancelAnimationFrame?.(progressRafId); } catch { /* ignore */ } progressRafId = 0; }
+const resetGestureState = () => Object.assign(gestureState, { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null });
+
+function clearHintTimer(doc = getHostDoc()) {
+  if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; }
+  doc?.getElementById('cg-v-hint')?.classList.remove('show');
 }
 
-function resetGestureState() {
-  Object.assign(gestureState, { tStart: null, tPrev: null, pinch: null, multiTouch: false, mDrag: null });
+function maybeShowDesktopHint(doc) {
+  if (desktopHintShown) return;
+  const hw = getHostWin();
+  if ((hw?.innerWidth ?? globalThis.innerWidth ?? 0) < 768) return;
+  const hint = doc?.getElementById('cg-v-hint');
+  if (!hint) return;
+  desktopHintShown = true;
+  clearHintTimer(doc);
+  hint.classList.add('show');
+  hintTimer = setTimeout(() => { hintTimer = 0; hint.classList.remove('show'); }, 2500);
 }
 
 function cleanupViewerSession(overlay) {
   cancelProgressRaf();
+  clearHintTimer();
   resetGestureState();
   cgViewerResetZoom();
   if (overlay) overlay._cgSeq = (overlay._cgSeq || 0) + 1;
@@ -166,22 +182,16 @@ async function cgViewerShowPos() {
 function cgViewerStep(dir) {
   if (!cgViewerList.length) return;
   cgViewerPos = (cgViewerPos + dir + cgViewerList.length) % cgViewerList.length;
-  cgViewerResetZoom();
-  cgViewerShowPos();
+  cgViewerResetZoom(); cgViewerShowPos();
 }
 
 function cgViewerJumpScene(dir) {
-  if (!cgViewerList.length) return;
-  const curScene = cgViewerList[cgViewerPos].场景;
   const len = cgViewerList.length;
+  if (!len) return;
+  const curScene = cgViewerList[cgViewerPos].场景;
   for (let step = 1; step < len; step++) {
     const idx = (cgViewerPos + dir * step + len) % len;
-    if (cgViewerList[idx].场景 !== curScene) {
-      cgViewerPos = idx;
-      cgViewerResetZoom();
-      cgViewerShowPos();
-      return;
-    }
+    if (cgViewerList[idx].场景 !== curScene) { cgViewerPos = idx; cgViewerResetZoom(); cgViewerShowPos(); return; }
   }
 }
 
@@ -204,7 +214,7 @@ function bindViewerDomListeners(overlay, img) {
   });
   s.listen(overlay, 'click', (e) => {
     const t = asElement(e.target);
-    if (e.target === overlay || t === overlay) closeCgViewer('backdrop');
+    if (e.target === overlay || t === overlay) { e.stopPropagation(); closeCgViewer('backdrop'); }
   });
   s.listen(overlay, 'wheel', (e) => {
     if (!overlay.classList.contains('open')) return;
@@ -220,10 +230,8 @@ function bindViewerDomListeners(overlay, img) {
     const ts = e.touches;
     if (ts.length >= 2) {
       gestureState.multiTouch = true;
-      const dist = Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
-      gestureState.pinch = { startDist: Math.max(dist, 1), startZoom: viewerTransformState.zoom };
-      gestureState.tStart = null;
-      gestureState.tPrev = null;
+      gestureState.pinch = { startDist: Math.max(Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY), 1), startZoom: viewerTransformState.zoom };
+      gestureState.tStart = gestureState.tPrev = null;
     } else if (ts[0]) {
       gestureState.tStart = { x: ts[0].clientX, y: ts[0].clientY };
       gestureState.tPrev = { x: ts[0].clientX, y: ts[0].clientY };
@@ -240,10 +248,7 @@ function bindViewerDomListeners(overlay, img) {
       return;
     }
     if (ts[0] && gestureState.tStart && gestureState.tPrev) {
-      if (viewerTransformState.zoom > 1) {
-        e.preventDefault();
-        cgViewerPan(ts[0].clientX - gestureState.tPrev.x, ts[0].clientY - gestureState.tPrev.y);
-      }
+      if (viewerTransformState.zoom > 1) { e.preventDefault(); cgViewerPan(ts[0].clientX - gestureState.tPrev.x, ts[0].clientY - gestureState.tPrev.y); }
       gestureState.tPrev = { x: ts[0].clientX, y: ts[0].clientY };
     }
   }, { passive: false });
@@ -260,12 +265,10 @@ function bindViewerDomListeners(overlay, img) {
     }
     const t = e.changedTouches[0];
     if (t && viewerTransformState.zoom <= 1 && gestureState.tStart) {
-      const dx = t.clientX - gestureState.tStart.x;
-      const dy = t.clientY - gestureState.tStart.y;
+      const [dx, dy] = [t.clientX - gestureState.tStart.x, t.clientY - gestureState.tStart.y];
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) cgViewerStep(dx < 0 ? 1 : -1);
     }
-    gestureState.tStart = null;
-    gestureState.tPrev = null;
+    gestureState.tStart = gestureState.tPrev = null;
   }, { passive: true });
 
   s.listen(overlay, 'touchcancel', resetGestureState, { passive: true });
@@ -282,11 +285,21 @@ function bindViewerDomListeners(overlay, img) {
   });
 }
 
+function syncViewerFontScale(doc, overlay) {
+  const s = doc?.getElementById?.('fx-main-panel')?.style;
+  if (!s || !overlay?.style) return;
+  for (const p of ['--fx-font-scale', '--fx-font-size', '--fx-ui-font']) { const v = s.getPropertyValue?.(p); if (v) overlay.style.setProperty(p, v); }
+}
+
 function ensureCgViewerDom() {
   const doc = getHostDoc();
   if (!doc || !doc.body) return null;
+  const mountHost = doc.fullscreenElement || doc.webkitFullscreenElement || doc.body;
   let overlay = doc.getElementById('cg-viewer');
   if (overlay) {
+    if (overlay.parentElement !== mountHost && mountHost?.appendChild) mountHost.appendChild(overlay);
+    if (overlay.style) overlay.style.zIndex = '10200';
+    syncViewerFontScale(doc, overlay);
     if (!domDisposables || domDisposables._disposed) {
       const existingImg = /** @type {HTMLImageElement | null} */ (doc.getElementById('cg-viewer-img'));
       if (existingImg) bindViewerDomListeners(overlay, existingImg);
@@ -296,19 +309,22 @@ function ensureCgViewerDom() {
 
   overlay = doc.createElement('div');
   overlay.id = 'cg-viewer';
+  if (overlay.style) overlay.style.zIndex = '10200';
+  syncViewerFontScale(doc, overlay);
   overlay.innerHTML =
-    '<img id="cg-viewer-img" decoding="async" alt=""><div id="cg-v-scene-name"></div><div class="cg-v-nav">' +
-    '<button type="button" id="cg-v-scene-prev" data-action="scene-prev" title="上一场景"><i class="fa-solid fa-angles-left"></i></button>' +
-    '<button type="button" id="cg-v-zoom-out" data-action="zoom-out" class="cg-v-zoom-btn" title="缩小"><i class="fa-solid fa-magnifying-glass-minus"></i></button>' +
-    '<button type="button" id="cg-v-prev" data-action="prev" title="上一张"><i class="fa-solid fa-chevron-left"></i></button>' +
+    '<img id="cg-viewer-img" decoding="async" alt=""><div id="cg-v-scene-name"></div>' +
+    '<div id="cg-v-hint" aria-hidden="true">← → 切换 · + / - 缩放 · Esc 关闭</div><div class="cg-v-nav">' +
+    `<button type="button" id="cg-v-scene-prev" data-action="scene-prev" title="上一场景">${CG_ICONS.scenePrev}</button>` +
+    `<button type="button" id="cg-v-zoom-out" data-action="zoom-out" class="cg-v-zoom-btn" title="缩小">${CG_ICONS.zoomOut}</button>` +
+    `<button type="button" id="cg-v-prev" data-action="prev" title="上一张">${CG_ICONS.prev}</button>` +
     '<span id="cg-v-idx">1/2</span>' +
-    '<button type="button" id="cg-v-next" data-action="next" title="下一张"><i class="fa-solid fa-chevron-right"></i></button>' +
-    '<button type="button" id="cg-v-zoom-in" data-action="zoom-in" class="cg-v-zoom-btn" title="放大"><i class="fa-solid fa-magnifying-glass-plus"></i></button>' +
-    '<button type="button" id="cg-v-zoom-reset" data-action="zoom-reset" class="cg-v-zoom-btn" title="还原缩放"><i class="fa-solid fa-rotate"></i></button>' +
-    '<button type="button" id="cg-v-scene-next" data-action="scene-next" title="下一场景"><i class="fa-solid fa-angles-right"></i></button>' +
+    `<button type="button" id="cg-v-next" data-action="next" title="下一张">${CG_ICONS.next}</button>` +
+    `<button type="button" id="cg-v-zoom-in" data-action="zoom-in" class="cg-v-zoom-btn" title="放大">${CG_ICONS.zoomIn}</button>` +
+    `<button type="button" id="cg-v-zoom-reset" data-action="zoom-reset" class="cg-v-zoom-btn" title="还原缩放">${CG_ICONS.zoomReset}</button>` +
+    `<button type="button" id="cg-v-scene-next" data-action="scene-next" title="下一场景">${CG_ICONS.sceneNext}</button>` +
     '</div><div id="cg-v-loading"><div class="cg-v-loading-mask"></div><div class="cg-v-loading-pill"><span class="cg-v-spinner"></span><span class="cg-v-loading-text">加载中…</span></div></div>' +
-    '<button type="button" id="cg-v-close" data-action="close" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>';
-  doc.body.appendChild(overlay);
+    `<button type="button" id="cg-v-close" data-action="close" aria-label="关闭">${CG_ICONS.close}</button>`;
+  mountHost.appendChild(overlay);
   bindViewerDomListeners(overlay, /** @type {HTMLImageElement} */ (doc.getElementById('cg-viewer-img')));
   return overlay;
 }
@@ -350,12 +366,14 @@ export function showCgViewer(src) {
   const hw = getHostWin();
   if (hw && hw !== doc && typeof hw.addEventListener === 'function') sessionStore.listen(hw, 'blur', endDrag);
   sessionStore.listen(doc, 'keydown', (e) => {
-    if (!overlay.classList.contains('open') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (!overlay.classList.contains('open') || e.ctrlKey || e.metaKey || e.altKey) return;
     const targetEl = asElement(e.target);
     const tg = targetEl?.tagName;
     if (tg === 'INPUT' || tg === 'TEXTAREA' || targetEl?.isContentEditable) return;
-    e.preventDefault();
-    cgViewerStep(e.key === 'ArrowLeft' ? -1 : 1);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); cgViewerStep(e.key === 'ArrowLeft' ? -1 : 1); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); cgViewerSetZoom(viewerTransformState.zoom + 0.5); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); cgViewerSetZoom(viewerTransformState.zoom - 0.5); }
+    else if (e.key === '0') { e.preventDefault(); cgViewerResetZoom(); }
   });
   bindOverlayStackEscape(sessionStore, {
     doc,
@@ -363,22 +381,18 @@ export function showCgViewer(src) {
   });
 
   pushOverlay({
-    id: 'cg-viewer',
-    el: overlay,
-    kind: 'lightbox',
-    layer: 'host-viewer',
-    openClass: 'open',
-    removeOnClose: false,
-    lockScrollEl: doc.body,
-    disposables: sessionStore,
+    id: 'cg-viewer', el: overlay, kind: 'lightbox', layer: 'host-viewer', openClass: 'open',
+    removeOnClose: false, lockScrollEl: doc.body, disposables: sessionStore,
     onClose: () => cleanupViewerSession(overlay),
   });
+  maybeShowDesktopHint(doc);
   cgViewerShowPos();
 }
 
 export function destroyCgViewer() {
   closeOverlay('cg-viewer', { immediate: true, restoreFocus: false });
   cleanupViewerSession(getHostDoc()?.getElementById('cg-viewer'));
+  desktopHintShown = false;
   if (domDisposables) { domDisposables.dispose(); domDisposables = null; }
   try { getHostDoc()?.getElementById('cg-viewer')?.remove(); } catch { /* ignore */ }
 }

@@ -377,7 +377,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
   document.addEventListener('DOMContentLoaded', () => {
     renderHostPanels();
-    document.getElementById('host-open-console')?.addEventListener('click', () => emitEv('SCRIPT_BTN_' + activeButtonName));
+    document.getElementById('host-open-console')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('wuwa:plot-open', { detail: { action: 'toggle' }, cancelable: true })));
     document.querySelectorAll('[data-host-plot-view]').forEach((btn) => {
       btn.addEventListener('click', () => window.dispatchEvent(new CustomEvent('wuwa:plot-open', { detail: { view: btn.dataset.hostPlotView || 'current' }, cancelable: true })));
     });

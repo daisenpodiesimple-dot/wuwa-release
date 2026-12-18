@@ -28,6 +28,10 @@ export function createRadioNowPlayingUI(opts) {
 
   const normalizeMode = (m) => (m === 'lyrics' || m === 'queue' || m === 'fullcover' ? m : 'cover');
   const clearAutoHide = () => { if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; } };
+  const syncPanelNpOpen = (isOpen) => {
+    const panel = viewEl?.closest?.('#fx-main-panel') || appEl?.closest?.('#fx-main-panel') || sheetEl?.closest?.('#fx-main-panel') || doc?.getElementById?.('fx-main-panel');
+    if (panel?.dataset) { if (isOpen) panel.dataset.radioNpOpen = 'true'; else delete panel.dataset.radioNpOpen; }
+  };
   const isMoreOpen = () => Boolean(els.npMorePopover?.classList.contains('open'));
   const isQueueOpen = () => Boolean(sheetOpen && mode === 'queue');
   const isBusy = () => Boolean(isScrubbing || isVolScrubbing || isMoreOpen());
@@ -38,7 +42,7 @@ export function createRadioNowPlayingUI(opts) {
     const btn = els.npLyricsToggleBtn;
     if (!btn) return;
     btn.disabled = !lyricsAvailable;
-    btn.setAttribute('aria-disabled', lyricsAvailable ? 'false' : 'true');
+    btn.setAttribute('aria-disabled', String(!lyricsAvailable));
     btn.classList.toggle('is-disabled', !lyricsAvailable);
   }
 
@@ -110,17 +114,11 @@ export function createRadioNowPlayingUI(opts) {
   function toggleMorePopover(forceState, fromCompact = false) {
     const openState = typeof forceState === 'boolean' ? forceState : !isMoreOpen();
     if (openState && els.npMorePopover) {
-      els.npMorePopover.classList.toggle('anchor-meta', !fromCompact && mode !== 'lyrics' && mode !== 'queue');
+      els.npMorePopover.classList.toggle('anchor-meta', !fromCompact);
       clearAutoHide();
       pushOverlay({
-        id: NP_MORE_ID,
-        el: els.npMorePopover,
-        backdropEl: els.npMoreBackdrop,
-        kind: 'popover',
-        layer: 'popover',
-        openClass: 'open',
-        blocking: false,
-        removeOnClose: false,
+        id: NP_MORE_ID, el: els.npMorePopover, backdropEl: els.npMoreBackdrop,
+        kind: 'popover', layer: 'popover', openClass: 'open', blocking: false, removeOnClose: false,
         onClose: () => { if (!destroyed) scheduleAutoHide(); },
       });
       return;
@@ -141,23 +139,34 @@ export function createRadioNowPlayingUI(opts) {
     if (target === 'lyrics' && !lyricsAvailable) target = 'cover';
     if (target === 'lyrics' && lyricsAvailable) preferLyrics = true;
     sheetOpen = true;
+    syncPanelNpOpen(true);
     applyModeClasses(target, { preserveControls });
     viewEl?.classList.add('fx-radio-np-open');
     syncProgressNow();
     if (mode === 'lyrics' || mode === 'fullcover') lyricsUI.syncNow?.();
-    hw?.requestAnimationFrame?.(() => uiKit.setMarqueeText(els.npTitle, audio.getCurrentTrack()?.title || '先约电台'));
+    hw?.requestAnimationFrame?.(() => {
+      uiKit.setMarqueeText(els.npTitle, audio.getCurrentTrack()?.title || '先约电台');
+      if (mode === 'lyrics' && sheetOpen) lyricsUI.scrollToCurrent(true);
+    });
     morph.animateOpen({ animate, fromIsland, onComplete: () => { if (mode === 'lyrics') lyricsUI.scrollToCurrent(true); } });
     callbacks.onStateChange?.();
   }
 
   function close({ animate = true, fromDrag = false } = {}) {
-    if (!sheetOpen && !appEl?.classList.contains('np-open') && !sheetEl?.classList.contains('open')) return;
+    if (!sheetOpen && !appEl?.classList.contains('np-open') && !sheetEl?.classList.contains('open')) {
+      syncPanelNpOpen(false);
+      return;
+    }
     if (callbacks.onBeforeClose?.({ animate, fromDrag })) return;
     sheetOpen = false;
+    syncPanelNpOpen(false);
     toggleMorePopover(false);
     clearAutoHide();
     lyricsUI.resetBrowse(false);
-    morph.animateClose({ animate, fromDrag, onComplete: () => viewEl?.classList.remove('fx-radio-np-open') });
+    morph.animateClose({
+      animate, fromDrag,
+      onComplete: () => { viewEl?.classList.remove('fx-radio-np-open'); if (!sheetOpen) syncPanelNpOpen(false); },
+    });
     callbacks.onStateChange?.();
   }
 
@@ -253,14 +262,8 @@ export function createRadioNowPlayingUI(opts) {
   }
 
   const spawnFavBurst = (added, clientX, clientY) => spawnFavBurstDom({
-    coverCardEl: els.npCoverCard,
-    doc,
-    starFilledSvg: uiKit.ICONS.starFilled,
-    scale: Number(callbacks.getScale?.()) || 1,
-    added,
-    clientX,
-    clientY,
-    burstTimers,
+    coverCardEl: els.npCoverCard, doc, starFilledSvg: uiKit.ICONS.starFilled,
+    scale: Number(callbacks.getScale?.()) || 1, added, clientX, clientY, burstTimers,
   });
 
   function bindControls() {
@@ -337,7 +340,7 @@ export function createRadioNowPlayingUI(opts) {
 
   gestures = bindRadioSheetGestures({
     els, sheetEl, viewEl, appEl, store, hw, doc, audio, morph, lyricsUI, uiKit,
-    getScale: callbacks.getScale, isSheetOpen: () => sheetOpen, setSheetOpen: (v) => { sheetOpen = Boolean(v); },
+    getScale: callbacks.getScale, isSheetOpen: () => sheetOpen, setSheetOpen: (v) => { sheetOpen = Boolean(v); syncPanelNpOpen(sheetOpen); },
     getMode: () => mode, isMoreOpen, applyModeClasses, scheduleAutoHide, wakeControls, open, close, onStateChange: callbacks.onStateChange,
   });
   bindControls();
@@ -363,14 +366,13 @@ export function createRadioNowPlayingUI(opts) {
     },
     updateFavorite: (fav) => { [els.npFavBtn, els.npCompactFavBtn].forEach((b) => uiKit.setStarBtn(b, fav)); },
     destroy: () => {
-      destroyed = true;
+      destroyed = sheetOpen = false;
+      syncPanelNpOpen(false);
       clearAutoHide();
       if (coverClickTimer) { clearTimeout(coverClickTimer); coverClickTimer = null; }
-      burstTimers.forEach(clearTimeout);
-      burstTimers.clear();
+      burstTimers.forEach(clearTimeout); burstTimers.clear();
       closeOverlay(NP_MORE_ID, { immediate: true, restoreFocus: false });
-      morph.destroy();
-      store.dispose();
+      morph.destroy(); store.dispose();
     },
   };
 }

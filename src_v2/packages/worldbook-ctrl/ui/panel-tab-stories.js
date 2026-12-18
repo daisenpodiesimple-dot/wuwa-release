@@ -1,11 +1,10 @@
 /**
  * @file panel-tab-stories.js
- * @description 主控制面板「✍️ 剧情」与「🎬 梗概」标签页批量渲染与委托策略/开关交互
+ * @description 主控制面板「剧情」与「梗概」标签页批量渲染与委托策略/iOS 开关交互
  */
 
 import { isValidUid } from '../../../shared/utils/common.js';
 import { escHtml } from '../../../shared/utils/dom.js';
-import { SWITCHER_CONFIG } from '../data/config.js';
 import { getJQ, getMessageVars, toast } from '../core/host-env.js';
 import { SWITCHER_STATE, currentData, uiHooks } from '../core/state.js';
 import {
@@ -16,15 +15,27 @@ import {
 } from '../core/entry-scanner.js';
 import { applyChanges } from '../core/worldbook-ops.js';
 import { toggleStrategy } from '../core/blue-strategy-sync.js';
+import { highlightMatchHtml } from './panel-tab-chars.js';
+import {
+  ICON_LAMP_BLUE,
+  ICON_LAMP_BLUE_AUTO,
+  ICON_LAMP_BLUE_TEMP,
+  ICON_LAMP_GREEN,
+  ICON_LAMP_OFF,
+  ICON_LAMP_BLUE_SM,
+  ICON_LAMP_BLUE_AUTO_SM,
+  ICON_LAMP_BLUE_TEMP_SM,
+  ICON_LAMP_GREEN_SM,
+} from './icons.js';
 
 let currentKind = 'story';
 let storyItemByUid = new Map();
 
 const STRATEGY_LABEL_MAP = {
-  manualBlue: { text: '🔵常驻', icon: '🔵 ' },
-  tempBlue: { text: '🔷临时', icon: '🔷 ' },
-  autoBlue: { text: '🔷自动', icon: '🔷 ' },
-  green: { text: '🟢触', icon: '⚡️ ' },
+  manualBlue: { text: '常驻', lamp: ICON_LAMP_BLUE, lampSm: ICON_LAMP_BLUE_SM },
+  tempBlue: { text: '临时', lamp: ICON_LAMP_BLUE_TEMP, lampSm: ICON_LAMP_BLUE_TEMP_SM },
+  autoBlue: { text: '自动', lamp: ICON_LAMP_BLUE_AUTO, lampSm: ICON_LAMP_BLUE_AUTO_SM },
+  green: { text: '触发', lamp: ICON_LAMP_GREEN, lampSm: ICON_LAMP_GREEN_SM },
 };
 
 function renderStoryOrSummaryGlobalBtns(kind) {
@@ -32,13 +43,12 @@ function renderStoryOrSummaryGlobalBtns(kind) {
   if (!$) return;
   currentKind = kind;
   const isStory = kind === 'story';
-  const color = isStory ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
-  const icon = isStory ? '✍️' : '🎬';
+  const onCls = isStory ? 'wb-gbtn-story' : 'wb-gbtn-summary';
   const prefix = isStory ? 'wb-story' : 'wb-summary';
 
   $('#wb-global-btns').html(
-    `<button id='${prefix}-all-on' class='wb-gbtn-lg' data-action='stories-all-on' data-kind='${kind}' style='background:${color};'>${icon} 全部开启</button>` +
-      `<button id='${prefix}-all-off' class='wb-gbtn-lg' data-action='stories-all-off' data-kind='${kind}' style='background:${SWITCHER_CONFIG.colors.inactive};'>⛔ 全部关闭</button>`
+    `<button id='${prefix}-all-on' class='wb-gbtn-lg ${onCls}' data-action='stories-all-on' data-kind='${kind}'>全部开启</button>` +
+      `<button id='${prefix}-all-off' class='wb-gbtn-lg wb-gbtn-muted' data-action='stories-all-off' data-kind='${kind}'>全部关闭</button>`
   );
 }
 
@@ -50,9 +60,8 @@ async function renderStoryOrSummaryList(kind) {
   const isStory = kind === 'story';
   const sourceList = isStory ? currentData.stories : currentData.summaries;
   const emptyText = isStory
-    ? '未找到当前模式下的剧情条目(需包含✍️)'
-    : '未找到当前模式下的梗概条目(需包含🎬️)';
-  const onColor = isStory ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
+    ? '未找到当前模式下的剧情条目'
+    : '未找到当前模式下的梗概条目';
   const btnPrefix = isStory ? 'wb-btn-story' : 'wb-btn-summary';
 
   const mode = SWITCHER_STATE.simpTradMode;
@@ -68,27 +77,33 @@ async function renderStoryOrSummaryList(kind) {
   const scanText = await getFullContextVar(msgVars);
   const displayText = await getStoryDisplayText(msgVars);
 
+  const q = String($('#wb-switcher-search').val() || '').trim();
   const parts = [];
   for (const item of visibleItems) {
     const stState = getStoryActivationState(item, scanText, displayText);
     const meta = STRATEGY_LABEL_MAP[stState.mode] || STRATEGY_LABEL_MAP.green;
     const strategyMode = stState.mode || 'green';
 
-    let displayName = escHtml(item.name.replace(/🎬\uFE0F?|✍️/g, '').trim());
+    const rawTitle = item.name.replace(/🎬\uFE0F?|✍️/g, '').trim();
+    const cleanTitle = highlightMatchHtml(rawTitle, q);
     let nameCls = 'wb-story-name';
+    let lampCls = 'wb-story-lamp';
+    let lampSvg = meta.lamp;
     if (!item.enabled) {
       nameCls += ' is-disabled';
+      lampSvg = ICON_LAMP_OFF;
     } else if (stState.active) {
-      displayName = meta.icon + displayName;
       nameCls += isStory ? ' is-active' : ' is-active-sum';
+    } else {
+      lampCls += ' is-standby';
     }
 
     parts.push(
       `<div class='wb-item-row' data-name='${escHtml(item.name)}'>` +
-        `<div class='${nameCls}'>${displayName}</div>` +
+        `<div class='${nameCls}'><span class='${lampCls}'>${lampSvg}</span><span class='wb-story-title' data-raw-name='${escHtml(rawTitle)}'>${cleanTitle}</span></div>` +
         `<div class='wb-item-actions'>` +
-          `<button class='wb-strategy-btn ${btnPrefix}-strategy' data-action='story-strategy' data-uid='${item.uid}' data-mode='${strategyMode}'>${meta.text}</button>` +
-          `<button class='wb-toggle-btn ${btnPrefix}-toggle' data-action='story-toggle' data-uid='${item.uid}' style='background:${item.enabled ? onColor : SWITCHER_CONFIG.colors.inactive};'>${item.enabled ? 'ON' : 'OFF'}</button>` +
+          `<button type='button' class='wb-strategy-btn ${btnPrefix}-strategy' data-action='story-strategy' data-uid='${item.uid}' data-mode='${strategyMode}'>${meta.lampSm}<span>${meta.text}</span></button>` +
+          `<button type='button' role='switch' aria-checked='${item.enabled ? 'true' : 'false'}' aria-label='${item.enabled ? '关闭条目' : '开启条目'}' class='wb-toggle-btn ${btnPrefix}-toggle${item.enabled ? ' is-on' : ''}' data-action='story-toggle' data-uid='${item.uid}'></button>` +
         `</div>` +
       `</div>`
     );
@@ -130,18 +145,30 @@ export function getStoriesTabActions() {
       const target = storyItemByUid.get(uidKey);
       if (!target || !isValidUid(target.uid)) return;
       const nextState = !target.enabled;
-      const onColor =
-        currentKind === 'story' ? SWITCHER_CONFIG.colors.storyOn : SWITCHER_CONFIG.colors.summaryOn;
       await applyChanges(target.bookName, [{ uid: target.uid, enable: nextState }]);
       target.enabled = nextState;
-      actionEl.style.background = nextState ? onColor : SWITCHER_CONFIG.colors.inactive;
-      actionEl.textContent = nextState ? 'ON' : 'OFF';
+      actionEl.classList.toggle('is-on', nextState);
+      actionEl.setAttribute('aria-checked', nextState ? 'true' : 'false');
+      actionEl.setAttribute('aria-label', nextState ? '关闭条目' : '开启条目');
+      const $ = getJQ();
+      if ($) {
+        const $row = $(actionEl).closest('.wb-item-row');
+        const mode = $row.find('.wb-strategy-btn').attr('data-mode') || 'green';
+        const meta = STRATEGY_LABEL_MAP[mode] || STRATEGY_LABEL_MAP.green;
+        $row.find('.wb-story-name').toggleClass('is-disabled', !nextState);
+        $row
+          .find('.wb-story-lamp')
+          .toggleClass('is-standby', nextState && mode === 'green')
+          .html(nextState ? meta.lamp : ICON_LAMP_OFF);
+      }
+      uiHooks.updateFooterSummary?.();
     },
     'story-strategy': async (_e, actionEl) => {
       const uidKey = actionEl.getAttribute('data-uid') || '';
       const target = storyItemByUid.get(uidKey);
       if (!target || !isValidUid(target.uid)) return;
       await toggleStrategy(target.bookName, target.uid);
+      uiHooks.updateFooterSummary?.();
     },
   };
 }

@@ -35,6 +35,7 @@ const aiGen = await import('../packages/terminal/core/ai-generate.js');
 const prompts = await import('../packages/terminal/data/konata-prompts-data.js');
 const { buildMomentsUserInput } = await import('../packages/terminal/data/moments-prompts.js');
 const { buildAutoBgmPromptPayloadHelper } = await import('../packages/terminal/core/radio-auto-bgm-helpers.js');
+const bridge = await import('../packages/terminal/core/tool-call-bridge.js');
 const { DisposableStore } = await import('../shared/utils/dom.js');
 const { bindApiAndSummaryModalsEvents } = await import('../packages/terminal/ui/api-summary-modals-ui.js');
 
@@ -65,36 +66,102 @@ test('verbatim wordlists: ZHUYIN_MAP(15) + EN(55) + ZH(127) match canonical SHA-
   assert.equal(sha256Json(dict.SENSITIVE_WORDS_ZH), '23bb309494b457b2494a92a68f1868025d0ff0fb87514aec6d300dbb90c27e95');
 });
 
-test('config & legacy migration: defaults, master OFF preserves sub-toggles, legacy 5->3 migration', () => {
-  const legacy = storage.normalizeFxGlobalConfig({ jb_enhance: true });
-  assert.deepEqual(legacy.jb_enhance_options, {
-    tool_call: false, random_perturb: true, keyword_replace: true,
+test('config & legacy migration: defaults, legacy 3->4 & 5->4 migration, parent-child cascade, master OFF preserves sub-toggles', () => {
+  // 1. New defaults (3-mode tool_call_mode)
+  assert.deepEqual(shieldCfg.DEFAULT_JB_ENHANCE_OPTIONS, {
+    tool_call: true, tool_call_mode: 'langchao', random_perturb: true, keyword_replace: true,
   });
-  assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: false, whitespace_jitter: false, keyword_replace: 'bad' }), {
-    tool_call: false, random_perturb: false, keyword_replace: true,
+  const fresh = storage.normalizeFxGlobalConfig({ jb_enhance: true });
+  assert.deepEqual(fresh.jb_enhance_options, {
+    tool_call: true, tool_call_mode: 'langchao', random_perturb: true, keyword_replace: true,
   });
-  assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: true, whitespace_jitter: false, keyword_split: false, keyword_replace: false, sampling_jitter: true }), {
-    tool_call: false, random_perturb: true, keyword_replace: false,
-  });
-  assert.equal('jitterTemperature' in shield, false);
-  assert.equal('jitterTopP' in shield, false);
 
-  resetEnv({
-    jb_enhance: false,
-    jb_enhance_options: { tool_call: true, random_perturb: false, keyword_replace: false },
-  });
-  const offFlags = shield.getEffectiveJbShieldFlags();
-  assert.equal(offFlags.masterEnabled, false);
-  assert.equal(offFlags.anyEnabled, false);
-  assert.equal(offFlags.tool_call, false);
-  assert.equal(aiGen.fxTailNoise(), '');
+  // Default state: meowssiah is disabled and safely falls back to langchao
+  assert.equal(shieldCfg.isMeowssiahToolModeEnabled(), false);
+  assert.equal(shieldCfg.normalizeJbEnhanceOptions({ tool_call: true, tool_call_mode: 'meowssiah' }).tool_call_mode, 'langchao');
+  assert.equal(shieldCfg.normalizeJbEnhanceOptions({ tool_call: true, tool_call_output: true }).tool_call_mode, 'langchao');
+  assert.equal(shieldCfg.resolveEffectiveJbShieldFlags({
+    jb_enhance: true,
+    jb_enhance_options: { tool_call: true, tool_call_mode: 'meowssiah', random_perturb: false, keyword_replace: false },
+  }).tool_call_mode, 'langchao');
 
-  env.global.fx_global_config.jb_enhance = true;
-  const restored = shield.getEffectiveJbShieldFlags();
-  assert.deepEqual(
-    { tc: restored.tool_call, rp: restored.random_perturb, kr: restored.keyword_replace },
-    { tc: true, rp: false, kr: false }
-  );
+  // Re-enabling meowssiah flag restores full legacy migration & meowssiah mode
+  shieldCfg.setMeowssiahToolModeEnabled(true);
+  try {
+    // 2. Legacy migration (no tool_call_mode / no tool_call_output field)
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call: false, random_perturb: true, keyword_replace: true }), {
+      tool_call: true, tool_call_mode: 'langchao', random_perturb: true, keyword_replace: true,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call: true, random_perturb: false, keyword_replace: true }), {
+      tool_call: true, tool_call_mode: 'meowssiah', random_perturb: false, keyword_replace: true,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: false, whitespace_jitter: false, keyword_replace: 'bad' }), {
+      tool_call: true, tool_call_mode: 'langchao', random_perturb: false, keyword_replace: true,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ random_comment: true, whitespace_jitter: false, keyword_split: false, keyword_replace: false, sampling_jitter: true }), {
+      tool_call: true, tool_call_mode: 'langchao', random_perturb: true, keyword_replace: false,
+    });
+
+    // 3. Explicit legacy tool_call_output & new tool_call_mode preserve tool_call: false and remembered mode strictly
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call: false, tool_call_output: false, random_perturb: true, keyword_replace: true }), {
+      tool_call: false, tool_call_mode: 'langchao', random_perturb: true, keyword_replace: true,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call: false, tool_call_output: true, random_perturb: false, keyword_replace: false }), {
+      tool_call: false, tool_call_mode: 'meowssiah', random_perturb: false, keyword_replace: false,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call_mode: 'off', random_perturb: false, keyword_replace: true }), {
+      tool_call: false, tool_call_mode: 'langchao', random_perturb: false, keyword_replace: true,
+    });
+    assert.deepEqual(shieldCfg.normalizeJbEnhanceOptions({ tool_call: false, tool_call_mode: 'turing', random_perturb: true, keyword_replace: false }), {
+      tool_call: false, tool_call_mode: 'turing', random_perturb: true, keyword_replace: false,
+    });
+    assert.equal('jitterTemperature' in shield, false);
+    assert.equal('jitterTopP' in shield, false);
+
+    // 4. Parent-child cascade (manual mode): tool_call=false forces effective tool_call_mode='off' & tool_call_output=false
+    const cascaded = shieldCfg.resolveEffectiveJbShieldFlags({
+      auto_adapt_model: false,
+      jb_enhance: true,
+      jb_enhance_options: { tool_call: false, tool_call_output: true, random_perturb: false, keyword_replace: false },
+    });
+    assert.deepEqual(cascaded, {
+      masterEnabled: true, tool_call_mode: 'off', tool_call: false, tool_call_output: false,
+      is_turing_mode: false, uses_tool_output: false, random_perturb: false, keyword_replace: false, anyEnabled: false,
+    });
+
+    // Legacy saves without explicit auto_adapt_model=false always default to auto-adapt ON
+    assert.equal(shieldCfg.resolveAutoAdaptModel({ jb_enhance: true, jb_enhance_options: { tool_call: false } }), true);
+    assert.equal(shieldCfg.resolveAutoAdaptModel({ jb_enhance: true, fx_custom_api: { thinking_mode_auto: false } }), true);
+    assert.equal(shieldCfg.resolveEffectiveJbShieldFlags(
+      { jb_enhance: true, jb_enhance_options: { tool_call: false } },
+      { modelName: 'gemini-4-neon-low' }
+    ).tool_call_mode, 'turing');
+
+    // 5. Master OFF disables everything while preserving stored sub-toggles
+    resetEnv({
+      auto_adapt_model: false,
+      jb_enhance: false,
+      jb_enhance_options: { tool_call: true, tool_call_output: true, random_perturb: false, keyword_replace: false },
+    });
+    const offFlags = shield.getEffectiveJbShieldFlags();
+    assert.equal(offFlags.masterEnabled, false);
+    assert.equal(offFlags.anyEnabled, false);
+    assert.equal(offFlags.tool_call_mode, 'off');
+    assert.equal(offFlags.tool_call, false);
+    assert.equal(offFlags.tool_call_output, false);
+    assert.equal(offFlags.is_turing_mode, false);
+    assert.equal(offFlags.uses_tool_output, false);
+    assert.equal(aiGen.fxTailNoise(), '');
+
+    env.global.fx_global_config.jb_enhance = true;
+    const restored = shield.getEffectiveJbShieldFlags();
+    assert.deepEqual(
+      { tc: restored.tool_call, tco: restored.tool_call_output, mode: restored.tool_call_mode, rp: restored.random_perturb, kr: restored.keyword_replace },
+      { tc: true, tco: true, mode: 'meowssiah', rp: false, kr: false }
+    );
+  } finally {
+    shieldCfg.setMeowssiahToolModeEnabled(shieldCfg.DEFAULT_MEOWSSIAH_ENABLED);
+  }
   const settingsModalSrc = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/settings-modals-ui.js'), 'utf8');
   assert.match(settingsModalSrc, /jb_enhance_options:\s*normalizeJbEnhanceOptions\(cur\.jb_enhance_options\)/);
 });
@@ -105,7 +172,7 @@ test('3 sub-toggle matrix & pipeline order', () => {
     '另一行足够长的自然语言文本用于检测空白扰动与随机注释逻辑，确保覆盖240字符门槛。'.repeat(4),
   ].join('\n');
 
-  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: false, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, tool_call_output: false, random_perturb: false, keyword_replace: false } });
   assert.equal(aiGen.fxTailNoise(), '');
   const bgm = buildAutoBgmPromptPayloadHelper({
     ctx: { recentFloors: [{ id: 1, role: 'assistant', name: '秧秧', text: '微风拂过今州城门。' }], statData: {} },
@@ -117,7 +184,7 @@ test('3 sub-toggle matrix & pipeline order', () => {
   });
   assert.doesNotMatch(bgm.ordered_prompts[3].content, /<!--/);
 
-  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: true, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, tool_call_output: false, random_perturb: true, keyword_replace: false } });
   assert.match(aiGen.fxTailNoise(), /<!-- /);
   const rp = shield.shieldGenerateConfig({ ordered_prompts: [{ role: 'system', content: longSample }], custom_api: { temperature: 1.0 } });
   assert.match(rp.config.ordered_prompts[0].content, /<!-- /);
@@ -231,6 +298,21 @@ test('protection zones: prefill, format locks, tags, multiline JSON, MVU paths, 
   assert.ok(radioOut.includes('【可选曲库】\nID|曲名|声类|地区|角色|标签\ntrk_small_1|少女的祈祷|纯音乐|今州|小满(角色曲)|日常\ntrk_ass_2|Classic Night|纯音乐|拉古那||夜色'));
   assert.ok(radioOut.includes('<!-- draft-scene note rev.101 (abc123def456) -->'));
 
+  // Context boundary markers must remain 100% untouched under random_perturb + keyword_replace
+  assert.equal(sanitize.isWholeProtected(bridge.WUWA_CTX_BEGIN), true);
+  assert.equal(sanitize.isWholeProtected(bridge.WUWA_CTX_END), true);
+  assert.equal(sanitize.sanitizeShieldText(bridge.WUWA_CTX_BEGIN, fullFlags), bridge.WUWA_CTX_BEGIN);
+  assert.equal(sanitize.sanitizeShieldText(bridge.WUWA_CTX_END, fullFlags), bridge.WUWA_CTX_END);
+  const embeddedBoundary = [
+    bridge.WUWA_CTX_BEGIN,
+    '这里包含少女与sex，并且需要足够长度触发随机注释和空白微调。'.repeat(6),
+    bridge.WUWA_CTX_END,
+  ].join('\n');
+  const boundaryOut = sanitize.sanitizeShieldText(embeddedBoundary, fullFlags);
+  assert.ok(boundaryOut.includes(bridge.WUWA_CTX_BEGIN));
+  assert.ok(boundaryOut.includes(bridge.WUWA_CTX_END));
+  assert.ok(boundaryOut.includes('ㄕㄠˇ ㄋㄩˇ') && boundaryOut.includes('s\u200Be\u200Bx'));
+
   // Prefill untouched in BOTH shieldGenerateConfig & handleTerminalShieldSettingsReady; MVU floor prose processed
   const preCfg = shield.shieldGenerateConfig({
     ordered_prompts: [{ role: 'system', content: '前文提示少女。' }, { role: 'assistant', content: prompts.KONATA_PLANNING_PREFILL }],
@@ -269,7 +351,7 @@ test('AI output restoration: tolerant reverse, streaming helper, non-string pari
     assert.deepEqual(res.data, { title: '少女的sex秘密' });
   }
 
-  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: true, keyword_replace: false } });
+  resetEnv({ jb_enhance_options: { tool_call: false, tool_call_output: false, random_perturb: true, keyword_replace: false } });
   const offRes = await aiClient.requestAi({
     orderedPrompts: [{ role: 'system', content: '测试关闭关键词替换' }],
     maxAttempts: 1,
@@ -281,7 +363,7 @@ test('AI output restoration: tolerant reverse, streaming helper, non-string pari
 test('main-chat isolation (random_perturb true & false), short user_input & multimodal SETTINGS_READY', async () => {
   // P0 regression: terminal buildFeixunChatConfig in flight must NEVER leak into concurrent SillyTavern main chat
   for (const rp of [true, false]) {
-    resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: rp, keyword_replace: true } });
+    resetEnv({ jb_enhance_options: { tool_call: false, tool_call_output: false, random_perturb: rp, keyword_replace: true } });
     const termCfg = await aiGen.buildFeixunChatConfig({ prompt: '这是飞讯私聊任务请求内容。', taskId: `leak_${rp}`, enableRel: false });
     termCfg.injects = [{ role: 'system', content: '主聊天扫描内容：少女今天去乘霄山找岁主。', position: 'none', depth: 0 }];
     const { release } = shield.shieldGenerateConfig(termCfg);
@@ -303,7 +385,7 @@ test('main-chat isolation (random_perturb true & false), short user_input & mult
   }
 
   // Short user_input-only (< 12 chars) with random_perturb = false still matches terminal request
-  resetEnv({ jb_enhance_options: { tool_call: false, random_perturb: false, keyword_replace: true } });
+  resetEnv({ jb_enhance_options: { tool_call: false, tool_call_output: false, random_perturb: false, keyword_replace: true } });
   const shortSent = shield.shieldGenerateConfig({ user_input: '你好呀' });
   const shortReady = {
     messages: [{ role: 'system', content: '展开世界书含少女' }, { role: 'user', content: shortSent.config.user_input }],
@@ -340,48 +422,70 @@ test('main-chat isolation (random_perturb true & false), short user_input & mult
   release();
 });
 
-test('UI binding & fold state: #fx-view-api 3 sub-toggles, fold shell, persistence & wordlist', async () => {
+test('UI binding & fold state: #fx-view-api Plan A auto-adapt, manual tool seg, fold shells, persistence & wordlist', async () => {
   const html = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/templates/settings-views.html'), 'utf8');
   assert.doesNotMatch(html, /\bon(?:click|change|input)=/i);
-  assert.match(html, /id="fx-jb-options"/);
+  assert.match(html, /class="fx-set-sub-group" id="fx-jb-options"/);
+  assert.match(html, /class="fx-set-sub-branch"/);
+  assert.match(html, /id="fx-jb-tool-output-wrap"/);
+  assert.doesNotMatch(html, /fx-jb-subpanel/);
   assert.match(html, /id="fx-jb-wordlist"/);
-  assert.match(html, /id="fx-cfg-jb-tool-call"/);
+  assert.doesNotMatch(html, /id="fx-cfg-jb-tool-call"/);
+  assert.match(html, /id="fx-jb-tool-mode-seg"/);
+  assert.match(html, /data-val="off"/);
+  assert.match(html, /data-val="langchao"/);
+  assert.match(html, /data-val="meowssiah"/);
+  assert.match(html, /data-val="turing"/);
   assert.match(html, /id="fx-cfg-jb-random-perturb"/);
   assert.match(html, /id="fx-cfg-jb-keyword-replace"/);
   assert.doesNotMatch(html, /id="fx-cfg-jb-sampling-jitter"/);
-  const toolCallIdx = html.indexOf('id="fx-cfg-jb-tool-call"');
-  const randomPerturbIdx = html.indexOf('id="fx-cfg-jb-random-perturb"');
-  const keywordReplaceIdx = html.indexOf('id="fx-cfg-jb-keyword-replace"');
-  assert.ok(toolCallIdx > 0 && toolCallIdx < randomPerturbIdx && randomPerturbIdx < keywordReplaceIdx);
 
   class MockEl {
-    constructor(id, type = 'div') {
-      Object.assign(this, { id, type, checked: true, value: '', innerHTML: '', textContent: '', classes: new Set(), listeners: new Map(), style: { display: '', setProperty() {} } });
+    constructor(id, type = 'div', attrs = {}) {
+      Object.assign(this, { id, type, nodeType: 1, tagName: type === 'button' ? 'BUTTON' : 'DIV', checked: true, value: '', hidden: false, innerHTML: '', textContent: '', attrs: { ...attrs }, classes: new Set(), listeners: new Map(), style: { display: '', setProperty() {} } });
       this.classList = { toggle: (cls, force) => (force ? this.classes.add(cls) : this.classes.delete(cls)), contains: (cls) => this.classes.has(cls) };
     }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    closest(sel) { return sel.includes('data-val') && 'data-val' in this.attrs ? this : null; }
+    contains() { return true; }
     addEventListener(ev, fn) { if (!this.listeners.has(ev)) this.listeners.set(ev, []); this.listeners.get(ev).push(fn); }
     removeEventListener(ev, fn) { const l = this.listeners.get(ev); if (l) this.listeners.set(ev, l.filter((f) => f !== fn)); }
-    dispatch(ev) { for (const fn of this.listeners.get(ev) || []) fn({ target: this }); }
+    dispatch(ev, targetEl = this) { for (const fn of this.listeners.get(ev) || []) fn({ target: targetEl, currentTarget: this }); }
   }
+
+  const segButtons = ['off', 'langchao', 'meowssiah', 'turing'].map((v) => new MockEl(`btn-${v}`, 'button', { 'data-val': v }));
+  const segEl = new MockEl('fx-jb-tool-mode-seg');
+  segEl.querySelectorAll = (sel) => (sel.includes('data-val') ? segButtons : []);
 
   const els = new Map([
     ['#fx-view-api', new MockEl('fx-view-api')], ['#fx-api-enable', new MockEl('fx-api-enable', 'checkbox')],
     ['#fx-api-url', new MockEl('fx-api-url', 'text')], ['#fx-api-key', new MockEl('fx-api-key', 'text')],
     ['#fx-api-model', new MockEl('fx-api-model', 'text')], ['#fx-api-temp', new MockEl('fx-api-temp', 'range')],
     ['#fx-api-temp-val', new MockEl('fx-api-temp-val', 'number')], ['#fx-api-stream', new MockEl('fx-api-stream', 'checkbox')],
+    ['#fx-use-builtin-preset', new MockEl('fx-use-builtin-preset', 'checkbox')],
+    ['#fx-builtin-preset-off-hint', new MockEl('fx-builtin-preset-off-hint')],
+    ['#fx-builtin-preset-options', new MockEl('fx-builtin-preset-options')],
     ['#fx-cfg-jbenhance', new MockEl('fx-cfg-jbenhance', 'checkbox')],
-    ['#fx-cfg-jb-tool-call', new MockEl('fx-cfg-jb-tool-call', 'checkbox')],
+    ['#fx-jb-tool-output-wrap', new MockEl('fx-jb-tool-output-wrap')],
+    ['#fx-jb-tool-mode-seg', segEl],
+    ['#fx-jb-tool-mode', new MockEl('fx-jb-tool-mode', 'hidden')],
+    ['#fx-jb-tool-mode-hint', new MockEl('fx-jb-tool-mode-hint')],
     ['#fx-cfg-jb-random-perturb', new MockEl('fx-cfg-jb-random-perturb', 'checkbox')],
     ['#fx-cfg-jb-keyword-replace', new MockEl('fx-cfg-jb-keyword-replace', 'checkbox')],
-    ['#fx-api-think-auto', new MockEl('fx-api-think-auto', 'checkbox')], ['#fx-api-think-select', new MockEl('fx-api-think-select', 'select')],
+    ['#fx-api-think-auto', new MockEl('fx-api-think-auto', 'checkbox')],
+    ['#fx-api-think-select-wrap', new MockEl('fx-api-think-select-wrap')],
+    ['#fx-api-think-select', new MockEl('fx-api-think-select', 'select')],
+    ['#fx-api-think-override-hint', new MockEl('fx-api-think-override-hint')],
     ['#fx-jb-options', new MockEl('fx-jb-options')], ['#fx-jb-wordlist', new MockEl('fx-jb-wordlist')],
     ['#fx-api-fields', new MockEl('fx-api-fields')], ['#fx-api-think-manual', new MockEl('fx-api-think-manual')],
     ['#fx-api-think-auto-info', new MockEl('fx-api-think-auto-info')], ['#fx-api-preset', new MockEl('fx-api-preset')],
     ['#fx-api-modelselect', new MockEl('fx-api-modelselect')], ['#fx-api-btn', new MockEl('fx-api-btn')],
   ]);
-  const root = els.get('#fx-view-api');
-  root.querySelector = (sel) => els.get(sel) || null;
-  root.querySelectorAll = () => [];
+  for (const container of [els.get('#fx-view-api'), els.get('#fx-builtin-preset-options')]) {
+    container.querySelector = (sel) => els.get(sel) || null;
+    container.querySelectorAll = (sel) => (sel.includes('data-val') ? segButtons : []);
+  }
   const mockDoc = { getElementById: (id) => els.get(`#${id}`) || null, querySelector: (sel) => els.get(sel) || null };
   const mockJq = (sel) => {
     const el = typeof sel === 'string' ? els.get(sel) : sel;
@@ -397,34 +501,92 @@ test('UI binding & fold state: #fx-view-api 3 sub-toggles, fold shell, persisten
   globalThis.document = mockDoc;
   globalThis.window = { document: mockDoc, jQuery: mockJq, $: mockJq };
 
-  resetEnv({ jb_enhance: true, jb_enhance_options: { tool_call: true, random_perturb: false, keyword_replace: true } });
+  resetEnv({ auto_adapt_model: false, jb_enhance: true, jb_enhance_options: { tool_call: true, tool_call_mode: 'langchao', random_perturb: false, keyword_replace: true } });
   const uiStore = new DisposableStore();
   try {
     bindApiAndSummaryModalsEvents(uiStore);
     els.get('#fx-api-btn').dispatch('click');
-    assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), true);
-    assert.equal(els.get('#fx-cfg-jb-tool-call').checked, true);
+    assert.equal(els.get('#fx-jb-options').classList.contains('is-cond-hidden'), false);
+    assert.equal(els.get('#fx-api-think-manual').classList.contains('is-open'), true);
+    assert.equal(els.get('#fx-jb-tool-mode').value, 'langchao');
     assert.equal(els.get('#fx-cfg-jb-random-perturb').checked, false);
     assert.equal(els.get('#fx-cfg-jb-keyword-replace').checked, true);
-    assert.match(els.get('#fx-api-think-auto-info').textContent, /已启用工具调用分离思考与正文/);
+    assert.equal(els.get('#fx-api-think-select-wrap').hidden, false);
+    assert.equal(els.get('#fx-api-think-override-hint').hidden, true);
     const wl = els.get('#fx-jb-wordlist').innerHTML;
     assert.ok(wl.includes('<summary>查看词表</summary>') && wl.includes('CRITICAL INSTRUCTIONS') && wl.includes('未成年') && wl.includes('洞穴') && wl.includes('hentai'));
 
+    // Switching mode to turing hides thinking select & persists; meowssiah stays hidden
+    assert.equal(segButtons[2].hidden, true);
+    segEl.dispatch('click', segButtons[3]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(els.get('#fx-api-think-select-wrap').hidden, true);
+    assert.equal(els.get('#fx-api-think-override-hint').hidden, false);
+    assert.equal(env.savedGlobal.jb_enhance_options.tool_call, true);
+    assert.equal(env.savedGlobal.jb_enhance_options.tool_call_mode, 'turing');
+
+    // Switching mode to off saves tool_call: false and re-opens thinking select
+    segEl.dispatch('click', segButtons[0]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(els.get('#fx-api-think-select-wrap').hidden, false);
+    assert.equal(els.get('#fx-api-think-override-hint').hidden, true);
+    assert.equal(env.savedGlobal.jb_enhance_options.tool_call, false);
+
+    // Master toggle OFF preserves sub-toggles and disables manual tool row
+    segEl.dispatch('click', segButtons[3]);
+    await new Promise((r) => setTimeout(r, 20));
     els.get('#fx-cfg-jbenhance').checked = false;
     els.get('#fx-cfg-jbenhance').dispatch('change');
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), false);
+    assert.equal(els.get('#fx-jb-options').classList.contains('is-cond-hidden'), true);
+    assert.equal(els.get('#fx-jb-tool-output-wrap').classList.contains('is-disabled'), true);
+    assert.equal(els.get('#fx-api-think-select-wrap').hidden, false);
     assert.equal(env.savedGlobal.jb_enhance, false);
     assert.equal(env.savedGlobal.jb_enhance_options.tool_call, true);
+    assert.equal(env.savedGlobal.jb_enhance_options.tool_call_mode, 'turing');
     assert.equal(env.savedGlobal.jb_enhance_options.random_perturb, false);
     assert.equal(env.savedGlobal.jb_enhance_options.keyword_replace, true);
 
     els.get('#fx-cfg-jbenhance').checked = true;
     els.get('#fx-cfg-jbenhance').dispatch('change');
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(els.get('#fx-jb-options').classList.contains('is-open'), true);
+    assert.equal(els.get('#fx-jb-options').classList.contains('is-cond-hidden'), false);
+    assert.equal(els.get('#fx-jb-tool-output-wrap').classList.contains('is-disabled'), false);
+    assert.equal(els.get('#fx-api-think-select-wrap').hidden, true);
     assert.equal(els.get('#fx-cfg-jb-random-perturb').checked, false);
   } finally {
     uiStore.dispose();
+  }
+});
+
+test('notify() routes to registered panel toast handler when panel visible and falls back to host toastr when hidden', async () => {
+  const { notify, registerNotifyHandler } = await import('../packages/terminal/core/host-env.js');
+  const panelHits = [];
+  const hostHits = [];
+  const prevToastr = globalThis.toastr;
+  globalThis.toastr = {
+    info: (m) => hostHits.push(['info', m]),
+    warning: (m) => hostHits.push(['warning', m]),
+    error: (m) => hostHits.push(['error', m]),
+    success: (m) => hostHits.push(['success', m]),
+  };
+  let visible = true;
+  registerNotifyHandler((type, msg) => {
+    if (!visible) return false;
+    panelHits.push([type, msg]);
+    return true;
+  });
+  try {
+    notify('warning', '全屏模式可见提示A');
+    assert.deepEqual(panelHits, [['warning', '全屏模式可见提示A']]);
+    assert.equal(hostHits.length, 0);
+
+    visible = false;
+    notify('info', '面板关闭回退提示B');
+    assert.equal(panelHits.length, 1);
+    assert.deepEqual(hostHits, [['info', '面板关闭回退提示B']]);
+  } finally {
+    registerNotifyHandler(null);
+    globalThis.toastr = prevToastr;
   }
 });

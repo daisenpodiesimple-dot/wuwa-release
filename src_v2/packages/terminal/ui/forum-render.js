@@ -60,7 +60,7 @@ export function buildSubReplyThreads(floorReply) {
   return threads;
 }
 
-export function buildForumGridHtml(unlockStatus = {}, unreadByForum = {}) {
+export function buildForumGridHtml(unlockStatus = {}, unreadByForum = {}, activeForum = 'all') {
   return FORUM_CHANNELS.map((ch) => {
     const st = unlockStatus[ch.id] || { unlocked: false, count: 0, minRequired: 3 };
     const unread = st.unlocked ? Number(unreadByForum[ch.id]) || 0 : 0;
@@ -68,10 +68,11 @@ export function buildForumGridHtml(unlockStatus = {}, unreadByForum = {}) {
     const badgeHtml = !st.unlocked
       ? `<span class="fx-frm-orb-lock" title="需结识 ${st.minRequired} 位${escHtml(ch.region)}好友">${ICON_LOCK}</span>`
       : unread > 0 ? '<span class="fx-frm-orb-dot"></span>' : '';
+    const activeCls = ch.id === activeForum ? ' is-active' : '';
     return (
-      `<button type="button" class="fx-frm-grid-card${st.unlocked ? '' : ' is-locked'}" data-frm-action="select-forum" data-forum="${escHtml(ch.id)}">` +
+      `<button type="button" class="fx-frm-grid-card ${escHtml(ch.orbClass)}${activeCls}${st.unlocked ? '' : ' is-locked'}" data-frm-action="select-forum" data-forum="${escHtml(ch.id)}" aria-pressed="${ch.id === activeForum ? 'true' : 'false'}">` +
         `<div class="fx-frm-logo-orb ${escHtml(ch.orbClass)}" data-flip-orb="${escHtml(ch.id)}">${buildLogoImgHtml(ch)}${badgeHtml}</div>` +
-        `<span class="fx-frm-grid-name">${escHtml(ch.name)}</span><span class="fx-frm-grid-sub">${escHtml(subText)}</span>` +
+        `<span class="fx-frm-grid-meta"><span class="fx-frm-grid-name">${escHtml(ch.name)}</span><span class="fx-frm-grid-sub">${escHtml(subText)}</span></span>` +
       `</button>`
     );
   }).join('');
@@ -115,7 +116,7 @@ export function buildForumFeedHtml(posts, activeForum, opts = {}) {
   if (!posts.length) {
     if (searchQuery) return renderEmptyState({ desc: '没有找到匹配的帖子' });
     if (unlockedCount === 0) return renderEmptyState({ desc: '在任一地区结识至少 3 位好友后，将开放对应地区论坛。' });
-    return renderEmptyState({ desc: '这里还很安静。点右下角刷新看看大家在聊什么，或发一篇新帖。' });
+    return renderEmptyState({ desc: '这里还很安静，刷新看看大家在聊什么，或发一篇新帖。' });
   }
   const st = store || getForumStore();
   const uSet = unlockedContactSet || getUnlockedContactSet();

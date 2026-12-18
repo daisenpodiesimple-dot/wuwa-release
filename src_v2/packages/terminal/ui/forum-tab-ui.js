@@ -23,7 +23,7 @@ import { createImmersiveScrollController } from './kit/media.js';
 import { bindEmojiTokenInput } from './composer-tokens.js';
 import { bindForumPersonaEvents, openForumPersonaSheet, closeForumPersonaSheet, isForumPersonaSheetOpen, renderPersonaBars } from './forum-persona-ui.js';
 import { setForumComposeForum, clearPendingForumPhoto, clearPendingForumScene, closeForumSheets, isForumSheetOpen, bindForumComposeEvents } from './forum-compose-ui.js';
-import { getDetailPostId, resetForumDetailState, renderForumDetail, openPostDetail, closePostDetail, submitDetailReply, resizeForumReplyInput } from './forum-detail-ui.js';
+import { getDetailPostId, resetForumDetailState, renderForumDetail, openPostDetail, closePostDetail, submitDetailReply, resizeForumReplyInput, isForumPcSplitActive } from './forum-detail-ui.js';
 import { bindForumGuessEvents } from './forum-guess-ui.js';
 import { buildMainlineSyncChipHtml } from './moments-render.js';
 import { buildForumHotBarHtml, buildForumFeedHtml, buildForumPostSearchText, applyFlipAvatarMotion, hydrateForumMediaImages } from './forum-render.js';
@@ -37,12 +37,10 @@ let forumMountStore = null;
 let syncHotChipsFn = null;
 let [lastStageSig, lastHotSig, lastFeedBaseSig, lastFeedLimit] = ['', '', '', 0];
 
-const resetForumRenderCache = () => {
-  lastStageSig = '';
-  lastHotSig = '';
-  lastFeedBaseSig = '';
-  lastFeedLimit = 0;
-};
+const resetForumRenderCache = () => { lastStageSig = ''; lastHotSig = ''; lastFeedBaseSig = ''; lastFeedLimit = 0; };
+
+export const getForumListScroller = (doc = getHostDoc()) =>
+  doc?.getElementById?.('fx-frm-scroll') || null;
 
 function computeStageSig(unlockStatus, store) {
   const uSig = Object.entries(unlockStatus || {}).map(([k, v]) => `${k}:${v?.unlocked ? 1 : 0}:${v?.count || 0}`).join(',');
@@ -84,20 +82,12 @@ const showForumToast = (msg, opts = {}) => {
 };
 
 const syncForumScrollHeader = createImmersiveScrollController({
-  scrollSel: '#fx-frm-scroll',
-  scrolledClass: 'fx-forum-scrolled',
-  enterTop: 32,
-  exitTop: 12,
-  forceTop: 28,
+  scrollSel: '#fx-frm-scroll', scrolledClass: 'fx-forum-scrolled', enterTop: 32, exitTop: 12, forceTop: 28,
   isViewActive: () => uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView === 'forum' && !uiState.activeOverlayView,
   isDisabled: () => Boolean(getDetailPostId()),
 });
 
-const syncChrome = () => applyForumHeaderChrome({
-  activeForum: forumState.activeForum,
-  syncForumScrollHeader,
-  onBack: () => Boolean(uiHooks.handleForumBack?.()),
-});
+const syncChrome = () => applyForumHeaderChrome({ activeForum: forumState.activeForum, syncForumScrollHeader, onBack: () => Boolean(uiHooks.handleForumBack?.()) });
 
 function renderForumNotifPill() {
   const p$ = getJQ();
@@ -202,6 +192,8 @@ export const doOpenPostDetail = (postId, focusInput = false) => openPostDetail(p
 
 function selectForumWithMotion(nextForum, triggerEl) {
   const p$ = getJQ();
+  const pcSplit = isForumPcSplitActive();
+  if (pcSplit && nextForum !== 'all' && nextForum === forumState.activeForum) nextForum = 'all';
   if (!p$ || nextForum === forumState.activeForum) return;
   const unlockStatus = getForumUnlockStatus();
   if (nextForum !== 'all' && !unlockStatus[nextForum]?.unlocked) {
@@ -213,9 +205,9 @@ function selectForumWithMotion(nextForum, triggerEl) {
 
   const prevForum = forumState.activeForum;
   resetForumPageLimit();
-  let sourceRect = null;
-  if (nextForum !== 'all' && triggerEl) sourceRect = triggerEl.querySelector('.fx-frm-logo-orb, .fx-frm-dock-ico')?.getBoundingClientRect() || null;
-  else if (nextForum === 'all' && prevForum !== 'all') sourceRect = p$('#fx-frm-hero-avatar')[0]?.getBoundingClientRect() || null;
+  const sourceRect = pcSplit ? null
+    : (nextForum !== 'all' && triggerEl) ? (triggerEl.querySelector('.fx-frm-logo-orb, .fx-frm-dock-ico')?.getBoundingClientRect() || null)
+    : (nextForum === 'all' && prevForum !== 'all') ? (p$('#fx-frm-hero-avatar')[0]?.getBoundingClientRect() || null) : null;
 
   forumState.activeForum = nextForum;
   forumState.hotExpanded = false;
@@ -229,15 +221,20 @@ function selectForumWithMotion(nextForum, triggerEl) {
   lastStageSig = computeStageSig(unlockStatus, store);
   renderForumFeed(true, { store, unlockStatus });
 
-  const targetEl = nextForum !== 'all' ? p$('#fx-frm-hero-avatar')[0] : p$(`#fx-frm-grid [data-flip-orb="${prevForum}"]`)[0];
-  applyFlipAvatarMotion(sourceRect, targetEl, forumMountStore);
   const sheetEl = p$('#fx-frm-sheet')[0];
-  if (sheetEl) {
-    sheetEl.style.transition = 'none'; sheetEl.style.transform = 'translate3d(0, 10px, 0)';
-    void sheetEl.offsetWidth;
-    sheetEl.style.transition = 'transform 340ms var(--frm-ease-out)'; sheetEl.style.transform = 'translate3d(0, 0, 0)';
+  if (!pcSplit) {
+    const targetEl = nextForum !== 'all' ? p$('#fx-frm-hero-avatar')[0] : p$(`#fx-frm-grid [data-flip-orb="${prevForum}"]`)[0];
+    applyFlipAvatarMotion(sourceRect, targetEl, forumMountStore);
+    if (sheetEl) {
+      sheetEl.style.transition = 'none'; sheetEl.style.transform = 'translate3d(0, 10px, 0)';
+      void sheetEl.offsetWidth;
+      sheetEl.style.transition = 'transform 340ms var(--frm-ease-out)'; sheetEl.style.transform = 'translate3d(0, 0, 0)';
+    }
+    p$('#fx-frm-scroll')[0]?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  } else if (sheetEl) {
+    sheetEl.style.transition = ''; sheetEl.style.transform = '';
+    if (sheetEl.scrollTop > 0) sheetEl.scrollTop = 0;
   }
-  p$('#fx-frm-scroll')[0]?.scrollTo?.({ top: 0, behavior: 'smooth' });
 }
 
 export const openForumDigestModal = () => openForumDigestDialog();
@@ -248,7 +245,7 @@ export function renderForumView() {
   const store = getForumStore();
   const unlockStatus = getForumUnlockStatus();
   const spinning = isTaskInFlight('forum', (t) => !t._finished && t.payload?.mode === 'feed');
-  const $fab = p$('#fx-frm-fab-refresh');
+  const $fab = p$('#fx-frm-fab-refresh, #fx-frm-pc-refresh');
   if (spinning) $fab.removeClass('is-spin-once');
   $fab.toggleClass('is-spinning', spinning);
   const stageSig = computeStageSig(unlockStatus, store);
@@ -264,7 +261,7 @@ export function renderForumView() {
   const ret = uiState.pendingForumReturnState;
   if (ret) {
     uiState.pendingForumReturnState = null;
-    const listScroll = p$('#fx-frm-scroll')[0];
+    const listScroll = getForumListScroller();
     if (listScroll && ret.listScrollTop) listScroll.scrollTop = ret.listScrollTop;
     if (ret.detailPostId && store.posts.some((x) => x.id === ret.detailPostId)) {
       doOpenPostDetail(ret.detailPostId, false);
@@ -313,7 +310,7 @@ export async function openForumSubView(opts = {}) {
   uiState.activeDiscoverSubView = 'forum';
   await markForumRead('all');
   uiHooks.updateDiscoverBadge();
-  syncHeaderAndViews();
+  syncHeaderAndViews({ ...(opts?.push ? { push: true } : {}), ...(opts?.root ? { root: true } : {}) });
 }
 
 export function resetForumUiForChatChange() {
@@ -352,18 +349,18 @@ export function mountAndBindForumUI(disposables = null) {
 
   const onIdClick = (id, fn) => { const el = doc.getElementById(id); if (el) store.listen(el, 'click', fn); };
   const scrollEl = doc.getElementById('fx-frm-scroll');
+  const sheetScrollEl = doc.getElementById('fx-frm-sheet');
   onIdClick('fx-discover-open-forum', () => { openForumSubView().catch(() => {}); });
+  const loadMoreOpts = { threshold: 140, onLoadMore: () => { if (expandForumPageLimit(forumState.filteredTotal || 0)) appendForumFeedPage(); }, disposables: store };
   if (scrollEl) {
     store.listen(scrollEl, 'scroll', () => syncForumScrollHeader(false), { passive: true });
-    bindScrollLoadMore(scrollEl, {
-      threshold: 140,
-      onLoadMore: () => { if (expandForumPageLimit(forumState.filteredTotal || 0)) appendForumFeedPage(); },
-      disposables: store,
-    });
+    bindScrollLoadMore(scrollEl, loadMoreOpts);
   }
+  if (sheetScrollEl) bindScrollLoadMore(sheetScrollEl, loadMoreOpts);
   onIdClick('fx-frm-pop-sort', async () => {
     const on = await toggleForumSortByTime();
     if (scrollEl) scrollEl.scrollTop = 0;
+    if (sheetScrollEl) sheetScrollEl.scrollTop = 0;
     renderForumView();
     showForumToast(on ? '已按时间从新到旧排序' : '已恢复默认排序');
   });

@@ -14,8 +14,9 @@
 #fx-main-panel .dynamic-island {
   --island-exp-w: min(340px, calc(100% - 20px));
   --island-exp-h: 150px;
+  --island-tx: -50%;
   position: absolute; top: 4px; left: 50%; width: var(--island-exp-w); height: var(--island-exp-h);
-  transform: translate3d(calc(-50% + var(--island-swipe-x, 0px)), 0, 0);
+  transform: translate3d(calc(var(--island-tx) + var(--island-swipe-x, 0px)), 0, 0);
   z-index: var(--fx-z-island, 66); contain: layout style; pointer-events: none;
   color: #ffffff; font-family: var(--am-apple-font, inherit);
   transition: transform 0.3s var(--spring-snappy);
@@ -31,10 +32,10 @@
 
 /* 紧凑胶囊态（独立纯合成胶囊表面，避免布局尺寸变更） */
 @keyframes islandAbsorbPop {
-  0% { transform: translate3d(-50%, 0, 0) scale(0.94); }
-  38% { transform: translate3d(-50%, 0, 0) scale(1.14, 1.15); }
-  70% { transform: translate3d(-50%, 0, 0) scale(0.97); }
-  100% { transform: translate3d(-50%, 0, 0) scale(1); }
+  0% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(0.94); }
+  38% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1.14, 1.15); }
+  70% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(0.97); }
+  100% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1); }
 }
 #fx-main-panel .island-compact-view {
   position: absolute; top: 0; left: 50%; width: 92px; height: 26px; border-radius: 13px; padding: 3px 9px 3px 4px; z-index: 1;
@@ -43,7 +44,7 @@
   background: rgba(12, 14, 20, 0.96); border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 0 14px rgba(var(--album-accent-rgb), 0.22);
   cursor: pointer; touch-action: manipulation;
-  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(-50%, 0, 0) scale(0.68);
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(var(--island-tx, -50%), 0, 0) scale(0.68);
   transition: opacity 0.16s ease, transform 0.24s var(--spring-snappy), visibility 0s linear 0.24s;
 }
 #fx-main-panel .island-compact-view::after {
@@ -51,17 +52,17 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, transparent 60%);
 }
 #fx-main-panel .dynamic-island.state-compact .island-compact-view {
-  z-index: 3; opacity: 1; visibility: visible; pointer-events: auto; transform: translate3d(-50%, 0, 0) scale(1);
+  z-index: 3; opacity: 1; visibility: visible; pointer-events: auto; transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1);
   transition: opacity 0.2s ease 0.06s, transform 0.32s var(--spring-snappy) 0.04s, visibility 0s linear 0s;
 }
 #fx-main-panel .dynamic-island.state-compact.island-absorb .island-compact-view {
   animation: islandAbsorbPop 0.54s var(--spring-island);
 }
 #fx-main-panel .dynamic-island.state-compact .island-compact-view:active {
-  transform: translate3d(-50%, 0, 0) scale(0.95);
+  transform: translate3d(var(--island-tx, -50%), 0, 0) scale(0.95);
 }
 #fx-main-panel .dynamic-island.state-expanded .island-compact-view {
-  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(-50%, 0, 0) scale(1.16);
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1.16);
   transition: opacity 0.14s ease, transform 0.22s ease, visibility 0s linear 0.22s;
 }
 #fx-main-panel .island-mini-cover { width: 19px; height: 19px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
@@ -73,7 +74,7 @@
   background: rgba(14, 16, 22, 0.96); border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   contain: layout style paint; transform-origin: 50% 0%;
-  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(-50%, 0, 0) scale(0.27, 0.14);
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(var(--island-tx, -50%), 0, 0) scale(0.27, 0.14);
   transition: opacity 0.16s ease, transform 0.28s var(--spring-smooth), visibility 0s linear 0.28s;
 }
 #fx-main-panel .island-expanded-view::before {
@@ -86,7 +87,7 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -0.5px 0 rgba(255, 255, 255, 0.06);
 }
 #fx-main-panel .dynamic-island.state-expanded .island-expanded-view {
-  opacity: 1; visibility: visible; pointer-events: auto; transform: translate3d(-50%, 0, 0) scale(1);
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1);
   transition: opacity 0.2s ease 0.04s, transform 0.36s var(--spring-island), visibility 0s linear 0s;
 }
 #fx-main-panel .dynamic-island.state-expanded .island-expanded-view::before { opacity: 1; }
@@ -94,12 +95,12 @@
 #fx-main-panel .island-expanded-view.swipe-feedback-next { animation: islandSwipeNext 0.32s var(--spring-snappy); }
 #fx-main-panel .island-expanded-view.swipe-feedback-prev { animation: islandSwipePrev 0.32s var(--spring-snappy); }
 @keyframes islandSwipeNext {
-  0% { transform: translate3d(calc(-50% + 16px), 0, 0) scale(1); opacity: 0.7; }
-  100% { transform: translate3d(-50%, 0, 0) scale(1); opacity: 1; }
+  0% { transform: translate3d(calc(var(--island-tx, -50%) + 16px), 0, 0) scale(1); opacity: 0.7; }
+  100% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1); opacity: 1; }
 }
 @keyframes islandSwipePrev {
-  0% { transform: translate3d(calc(-50% - 16px), 0, 0) scale(1); opacity: 0.7; }
-  100% { transform: translate3d(-50%, 0, 0) scale(1); opacity: 1; }
+  0% { transform: translate3d(calc(var(--island-tx, -50%) - 16px), 0, 0) scale(1); opacity: 0.7; }
+  100% { transform: translate3d(var(--island-tx, -50%), 0, 0) scale(1); opacity: 1; }
 }
 
 #fx-main-panel .island-exp-top { position: relative; z-index: 2; display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -111,10 +112,10 @@
 #fx-main-panel .island-exp-cover { width: 100%; height: 100%; object-fit: cover; }
 #fx-main-panel .island-exp-meta { flex: 1; min-width: 0; cursor: pointer; }
 #fx-main-panel .island-exp-title {
-  font-size: 15px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(15px * var(--fx-font-scale-tight, 1)); font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #fx-main-panel .island-exp-artist {
-  font-size: 12.5px; color: rgba(255, 255, 255, 0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+  font-size: calc(12.5px * var(--fx-font-scale-tight, 1)); color: rgba(255, 255, 255, 0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
 }
 
 /* 有歌词时显示独立一行，无歌词时收起并缩短展开卡片。 */
@@ -133,12 +134,12 @@
 #fx-main-panel .island-lyric-row:hover { background: rgba(255, 255, 255, 0.14); }
 #fx-main-panel .island-lyric-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; background: rgb(var(--album-accent-rgb)); }
 #fx-main-panel .island-lyric-text {
-  flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.92);
+  flex: 1; min-width: 0; font-size: calc(11.5px * var(--fx-font-scale-tight, 1)); font-weight: 600; color: rgba(255, 255, 255, 0.92);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 #fx-main-panel .island-exp-progress { position: relative; z-index: 2; display: flex; align-items: center; gap: 9px; }
-#fx-main-panel .island-time { font-size: 11px; font-weight: 500; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; min-width: 34px; }
+#fx-main-panel .island-time { font-size: calc(11px * var(--fx-font-scale-tight, 1)); font-weight: 500; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; min-width: 34px; }
 #fx-main-panel .island-time.right { text-align: right; cursor: pointer; }
 #fx-main-panel .island-progress-track {
   position: relative; flex: 1; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); overflow: hidden; cursor: pointer; touch-action: none;
@@ -158,15 +159,15 @@
 
 #fx-main-panel .island-exp-controls { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
 #fx-main-panel .island-ctrl-btn {
-  width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #ffffff;
+  width: clamp(34px, calc(38px * var(--fx-icon-scale, 1)), 46px); height: clamp(34px, calc(38px * var(--fx-icon-scale, 1)), 46px); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #ffffff;
   touch-action: manipulation; transition: background-color 0.16s ease, transform 0.16s var(--spring-snappy), color 0.18s ease;
 }
 #fx-main-panel .island-ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
 #fx-main-panel .island-ctrl-btn:active { transform: scale(0.84); }
-#fx-main-panel .island-ctrl-btn.primary svg { width: 26px; height: 26px; }
-#fx-main-panel .island-ctrl-btn svg { width: 21px; height: 21px; }
+#fx-main-panel .island-ctrl-btn.primary svg { width: clamp(23px, calc(26px * var(--fx-icon-scale, 1)), 32px); height: clamp(23px, calc(26px * var(--fx-icon-scale, 1)), 32px); }
+#fx-main-panel .island-ctrl-btn svg { width: clamp(19px, calc(21px * var(--fx-icon-scale, 1)), 26px); height: clamp(19px, calc(21px * var(--fx-icon-scale, 1)), 26px); }
 #fx-main-panel .island-ctrl-btn.subtle { color: rgba(255, 255, 255, 0.72); }
-#fx-main-panel .island-ctrl-btn.subtle svg { width: 18px; height: 18px; }
+#fx-main-panel .island-ctrl-btn.subtle svg { width: clamp(16px, calc(18px * var(--fx-icon-scale, 1)), 22px); height: clamp(16px, calc(18px * var(--fx-icon-scale, 1)), 22px); }
 #fx-main-panel .island-ctrl-btn.favorited { color: var(--am-accent); }
 
 /* Pure CSS @keyframes Waveform（暂停态平滑收束至横向平铺） */
@@ -193,6 +194,37 @@
 #fx-main-panel .dynamic-island:not(.state-compact) .island-compact-view .waveform-bar,
 #fx-main-panel .dynamic-island:not(.state-expanded) .island-expanded-view .waveform-bar {
   animation: none; transform: scaleY(0.18); opacity: 0.52;
+}
+
+/* PC 宽屏（统一 44px 顶栏 & 36px 飞讯分栏）：灵动岛锚定于 #fx-pc-win-profile 右侧，绝不遮挡居中标题 */
+#fx-main-panel.fx-pc-wide .dynamic-island {
+  --island-tx: 0px; --island-top: 5px;
+  top: var(--island-top); left: var(--fx-island-left, 136px);
+}
+#fx-main-panel.fx-pc-wide.fx-pc-classic .dynamic-island { left: var(--fx-island-left, 168px); }
+#fx-main-panel.fx-pc-unified-bar .dynamic-island { --island-top: 9px; }
+#fx-main-panel.fx-pc-wide .island-compact-view {
+  left: 0; transform-origin: 50% 50%;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 10px rgba(var(--album-accent-rgb), 0.18);
+}
+#fx-main-panel[data-theme="dark"].fx-pc-wide .island-compact-view {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 12px rgba(var(--album-accent-rgb), 0.24);
+}
+#fx-main-panel.fx-pc-wide .island-expanded-view {
+  left: 0; top: calc(var(--fx-pc-winbar-h, 44px) - var(--island-top, 9px) + 4px); transform-origin: 46px -14px;
+}
+#fx-main-panel.fx-pc-wide #dynamicIsland.state-expanded { pointer-events: none; }
+#fx-main-panel.fx-pc-wide #dynamicIsland.state-expanded .island-expanded-view { pointer-events: auto; touch-action: pan-y; }
+#fx-main-panel.fx-pc-wide:is(.island-compact, .island-expanded) #fx-pc-win-sig { display: none !important; }
+#fx-main-panel.fx-pc-wide .fx-pc-win-name { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+
+/* PC 居中手机桌面（40px 单行状态栏）与 PC 紧凑单行状态栏（38px）：灵动岛居中并隐去拖柄 */
+#fx-main-panel.fx-desktop:not(.fx-pc-wide):not([data-pc-companion]) .dynamic-island { top: 7px; }
+#fx-main-panel.fx-desktop[data-pc-companion] .dynamic-island { top: 6px; }
+#fx-main-panel.fx-desktop:not(.fx-pc-wide):is(.island-compact, .island-expanded) .fx-pc-win-pill { opacity: 0 !important; }
+/* 移动端异形屏状态栏避让 */
+#fx-backdrop.fx-screen #fx-main-panel:not(.fx-desktop) .dynamic-island {
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
 }
 
 /* 触屏移动端（2A 降级：轻量阴影与禁用无意义 hover 重绘） */

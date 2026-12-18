@@ -24,7 +24,11 @@ import {
 } from './emoji-panel-render.js';
 
 let customEmojiCtx = null, lastEmojiAnchorEl = null, panelShellStore = null, mgrBodyStore = null;
-let activeChatKey = '', pendingBatchHandle = null, searchFocusTimer = null, searchDebounceTimer = null;
+let activeChatKey = '', pendingBatchHandle = null, searchFocusTimer = null, searchDebounceTimer = null, emojiCloseTimer = null;
+
+function clearEmojiCloseTimer() {
+  if (emojiCloseTimer) { clearTimeout(emojiCloseTimer); emojiCloseTimer = null; }
+}
 
 function clearSearchDebounce() {
   if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
@@ -41,10 +45,13 @@ function cancelScheduledBatch() {
 function disposeEmojiPanelRuntime() {
   cancelScheduledBatch();
   clearSearchDebounce();
+  clearEmojiCloseTimer();
   if (searchFocusTimer) { clearTimeout(searchFocusTimer); searchFocusTimer = null; }
   mgrBodyStore?.dispose(); mgrBodyStore = null;
   panelShellStore?.dispose(); panelShellStore = null;
-  stopEmojiAnchorTracker(); lastEmojiAnchorEl = null; customEmojiCtx = null;
+  stopEmojiAnchorTracker();
+  lastEmojiAnchorEl?.classList?.remove?.('is-open');
+  lastEmojiAnchorEl = null; customEmojiCtx = null;
 }
 
 function resetEmojiPanelSession() {
@@ -64,26 +71,41 @@ export function fxSetEmojiPickerContext(ctx) {
   customEmojiCtx = ctx || null;
 }
 
-export function fxCloseEmojiPanel() {
+export function fxCloseEmojiPanel(immediate = false) {
   const p$ = getJQ();
   cancelScheduledBatch();
   clearSearchDebounce();
+  lastEmojiAnchorEl?.classList?.remove?.('is-open');
   lastEmojiAnchorEl = null;
   stopEmojiAnchorTracker();
-  if (!p$) return;
+  if (!p$) { clearEmojiCloseTimer(); return; }
+  p$('#fx-emoji-toggle').removeClass('is-open');
   const $ep = p$('#fx-emoji-panel');
-  if (!$ep.length || !$ep.is(':visible')) return;
-  $ep.removeClass('is-open is-closing').hide();
+  if (!$ep.length) { clearEmojiCloseTimer(); return; }
+  if (!immediate && $ep.hasClass('is-closing')) return;
+  clearEmojiCloseTimer();
+  if (immediate || !$ep.hasClass('is-open')) {
+    $ep.removeClass('is-open is-closing').hide();
+    return;
+  }
+  $ep.removeClass('is-open').addClass('is-closing');
+  emojiCloseTimer = setTimeout(() => {
+    emojiCloseTimer = null;
+    $ep.removeClass('is-closing').hide();
+  }, 200);
 }
 
 export function fxRestoreEmojiPanelToChat() {
   const p$ = getJQ();
   cancelScheduledBatch();
   clearSearchDebounce();
+  clearEmojiCloseTimer();
   customEmojiCtx = null;
+  lastEmojiAnchorEl?.classList?.remove?.('is-open');
   lastEmojiAnchorEl = null;
   stopEmojiAnchorTracker();
   if (!p$) return;
+  p$('#fx-emoji-toggle').removeClass('is-open');
   const $ep = p$('#fx-emoji-panel');
   if ($ep.length) $ep.removeClass('is-open is-closing is-moments-picker is-simple-picker is-below').hide();
 }
@@ -92,9 +114,13 @@ export function fxOpenAnchoredEmojiPanel(triggerEl, renderFn) {
   ensureEmojiPanelResetRegistered();
   const p$ = getJQ(), $ep = p$?.('#fx-emoji-panel'), $host = p$?.('#fx-main-panel');
   if (!$ep?.length || !$host?.length) return false;
-  if ($ep.is(':visible') && triggerEl && lastEmojiAnchorEl === triggerEl) { fxCloseEmojiPanel(false); return false; }
+  if ($ep.hasClass('is-open') && triggerEl && lastEmojiAnchorEl === triggerEl) { fxCloseEmojiPanel(false); return false; }
+  clearEmojiCloseTimer();
+  $ep.removeClass('is-closing');
   if ($ep.parent()[0] !== $host[0]) $ep.appendTo($host);
+  if (lastEmojiAnchorEl && lastEmojiAnchorEl !== triggerEl) lastEmojiAnchorEl.classList?.remove?.('is-open');
   lastEmojiAnchorEl = triggerEl || null;
+  p$('#fx-emoji-toggle').toggleClass('is-open', triggerEl?.id === 'fx-emoji-toggle');
   if (typeof renderFn === 'function') renderFn();
 
   $ep.css({ display: 'flex', visibility: 'hidden', left: '8px', top: '8px', bottom: 'auto', right: 'auto' });
@@ -120,7 +146,7 @@ export function bindEmojiPanelOutsideClick(disposables) {
   if (!p$ || !doc || !disposables) return;
   disposables.add(disposeEmojiPanelRuntime);
   disposables.listen(doc, 'click', (e) => {
-    if (!p$('#fx-emoji-panel').is(':visible')) return;
+    if (!p$('#fx-emoji-panel').hasClass('is-open')) return;
     if (!p$(e.target).closest('#fx-emoji-panel, #fx-emoji-unlock-modal, [data-emoji-trigger]').length) fxCloseEmojiPanel(false);
   });
 }
@@ -350,7 +376,7 @@ export function fxRenderEmojiPanel(chatKey, forceRebuildTabs = false, preserveMg
           try { el.focus(); } catch { /* ignore */ }
         }
       }
-      fxCloseEmojiPanel(true);
+      fxCloseEmojiPanel(false);
     },
   });
 

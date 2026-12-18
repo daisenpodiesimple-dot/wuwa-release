@@ -147,7 +147,7 @@ export async function jumpToSharedTarget(shareMeta) {
     }
     uiState.chatReturnTarget = null;
     uiState.currentChatChar = null;
-    await uiHooks.openForumSubView?.({ detailPostId: post.id });
+    await uiHooks.openForumSubView?.({ detailPostId: post.id, push: true });
     if (getDetailPostId() !== post.id) {
       doOpenPostDetail(post.id, false);
     }
@@ -162,7 +162,7 @@ export async function jumpToSharedTarget(shareMeta) {
     }
     uiState.chatReturnTarget = null;
     uiState.currentChatChar = null;
-    await uiHooks.openMomentsSubView?.({ targetPostId: targetId });
+    await uiHooks.openMomentsSubView?.({ targetPostId: targetId, push: true });
     ensureMomentsPageForIndex(idx);
     const doc = getHostDoc();
     let cardEl = doc?.querySelector?.(`#fx-mom-stream .fx-mom-card[data-post-id="${targetId}"]`);

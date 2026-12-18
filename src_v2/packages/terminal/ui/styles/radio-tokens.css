@@ -75,6 +75,12 @@
   box-shadow: none;
 }
 
+#fx-main-panel #fx-view-radio .search-mood-toggle:focus-visible,
+#fx-main-panel #fx-view-radio .search-chip:focus-visible {
+  outline: 2px solid var(--am-accent);
+  outline-offset: 2px;
+}
+
 #fx-main-panel #fx-view-radio img,
 #fx-main-panel .dynamic-island img {
   display: block;
@@ -195,6 +201,12 @@
   border-bottom-left-radius: var(--phone-radius);
   border-bottom-right-radius: var(--phone-radius);
 }
+#fx-main-panel.fx-pc-classic #fx-view-radio.is-exiting,
+#fx-main-panel.fx-pc-classic #fx-view-radio.is-swiping-back {
+  left: 60px;
+  z-index: 35;
+  border-bottom-left-radius: 0;
+}
 #fx-main-panel #fx-view-radio.is-exiting,
 #fx-main-panel #fx-view-radio.is-exiting * { pointer-events: none !important; }
 #fx-main-panel #fx-view-radio:not(.active) .marquee-track,
@@ -242,5 +254,32 @@
 }
 #fx-main-panel #fx-view-radio .apple-music-app.exiting-to-island { animation: fxRadioExitIsland 0.24s var(--spring-smooth) forwards; }
 #fx-main-panel #fx-view-radio.fx-radio-exit-back .apple-music-app.exiting-to-island { animation: fxRadioExitSlide 0.24s var(--fx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards; }
+
+/* PC 宽屏模式统一电台转场（消除灵动岛顶部坠落与侧滑方向冲突；紧凑模式沿用移动端原生侧滑） */
+@keyframes fxRadioPcFadeIn { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes fxRadioPcFadeOut { from { opacity: 1; } to { opacity: 0; } }
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-icon > .am-views,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-icon > .am-bottom-nav,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-icon > .mini-player,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-island > .am-views,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-island > .am-bottom-nav,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.launch-from-island > .mini-player,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.return-from-overlay > .am-views,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.return-from-overlay > .am-bottom-nav,
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.return-from-overlay > .mini-player {
+  animation: fxRadioPcFadeIn var(--fx-dur-tab, 180ms) var(--fx-ease-out, ease-out) both;
+}
+#fx-main-panel.fx-pc-wide #fx-view-radio .apple-music-app.exiting-to-island,
+#fx-main-panel.fx-pc-wide #fx-view-radio.fx-radio-exit-back .apple-music-app.exiting-to-island {
+  animation: fxRadioPcFadeOut var(--fx-dur-fast, 160ms) ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fx-view-radio .apple-music-app,
+  #fx-view-radio .apple-music-app * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 
 /* 发现页电台入口图标与胶囊波形样式已上提至核心表 me-tab.css */

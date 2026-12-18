@@ -9,7 +9,7 @@ import {
   updateGlobalVars, getChatVars, saveChatVar, clearChatVar, getMessageVars, enqueueWorldbookWrite,
 } from '../../../shared/bridge/tavern-api.js';
 import { getByPath, setByPath, unsetByPath } from '../../../shared/utils/common.js';
-import { dispatchHostEvent as sharedDispatchHostEvent } from '../../../shared/contracts/events.js';
+import { WUWA_EVENTS, dispatchHostEvent as sharedDispatchHostEvent } from '../../../shared/contracts/events.js';
 
 export const getHostWin = getHostWindow;
 export const resolveHelperFn = resolveTavernFn;
@@ -22,6 +22,11 @@ export {
 export const toast = (type, message) => showHostToast(type, message);
 export const dispatchHostEvent = (eventName, detail) =>
   sharedDispatchHostEvent(eventName, detail, { allTargets: true });
+export const dispatchWorldbookState = (state) =>
+  dispatchHostEvent(WUWA_EVENTS.WORLDBOOK_STATE, {
+    autoMode: Boolean(state?.autoMode),
+    floatVisible: Boolean(state?.floatVisible),
+  });
 
 export function confirmDialog(msg) {
   return typeof confirm === 'function' ? confirm(msg) : Boolean(getHostWin()?.confirm?.(msg));

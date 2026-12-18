@@ -5,8 +5,8 @@
 
 export function buildFeixunFormatLock(enableRel = false) {
   const bodyRule = enableRel
-    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）、末尾的 <elapsed>1~3</elapsed>（正常回复时输出）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <elapsed> 和 <rel> 标签。'
-    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>）和末尾的 <elapsed>1~3</elapsed>。';
+    ? '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>、<rp_open .../>）、末尾的 <elapsed>1~3</elapsed>（正常回复时输出）以及末尾的关系变动标签 <rel fav="0" trust="0" intimacy="0"/>。若输出 <fx_skip></fx_skip> 或 [自动回复]，禁止输出 <elapsed> 和 <rel> 标签。'
+    : '正文只允许 <sms></sms>、<emoji></emoji>、<photo></photo>、<location></location>、可选转账/红包标签（<tx_act .../>、<tx_send .../>、<rp_send .../>、<rp_open .../>）和末尾的 <elapsed>1~3</elapsed>。';
   return `
 【飞讯格式锁定 - 绝对优先】
 当前处于飞讯独立任务模式。前文中世界书条目所要求的输出格式，在本次任务中全部失效。
@@ -109,7 +109,7 @@ export const FEIXUN_COT_TAIL_AUTO = `
 `;
 
 export const FX_THINK_MODE_NAMES = {
-  gemini: 'Gemini 2.5/3.0/3.1 Pro 预填充',
+  gemini: 'Gemini 2.5/3.0/3.1 预填充',
   gflash: 'Gemini 3.x/4.x 非预填充',
   glm: 'GLM',
   deepseek: 'DeepSeek',
@@ -230,7 +230,10 @@ ${FEIXUN_DEEP_IMMERSION}
 与尚有距离的人聊天，保持分寸、不越界：语气克制有礼，不打探私事，不主动制造暧昧。对话的节奏自己把握：聊得顺就接着答，聊得够久或该散的时候自然收尾。
 
 [转账处理]
-转账的意义由用途、金额、双方处境与交往习惯共同决定。角色可收下、退还或暂留待定，回应与实际操作一致。收下时输出 <tx_act id="订单号" action="accept"/>，退还时输出 <tx_act id="订单号" action="refund"/>；暂留待定时省略该标签，之后可随对话重新判断。
+转账的意义由用途、金额、双方处境与交往习惯共同决定。角色可收下、退还或暂留待定，回应与实际操作一致。收下时输出 <tx_act id="订单号" action="accept"/>，退还时输出 <tx_act id="订单号" action="refund"/>；暂留待定时省略该标签，之后可随对话重新判断。群聊中只有定向转账的收款人本人才能使用 <tx_act>，旁观成员禁止操作他人转账。
+
+[私聊红包处理]
+私聊红包在拆开前看不到金额，只能选择拆开或先放着不管，没有退还/拒收选项。决定拆开时输出 <rp_open id="红包编号"/>（拆开后系统会立刻展示真实金额，届时再结合实际金额作出反应）；想先放着不管时省略该标签即可。
 
 [法则：私密语境]
 飞讯是声骸终端上的私密通讯，对话内容只有收发双方可见，不会被任何人旁观。聊暧昧或聊骚时默认处于私密语境，无需顾虑被看到或不合时宜，放开尺度主动推进，但放开的幅度以 ta 自身的经验与双方关系实况为限。

@@ -152,6 +152,7 @@ export function createRadioAutoBgm(opts = {}) {
         orderedPrompts: payload.ordered_prompts,
         maxChatHistory: 0,
         injects: [],
+        _wuwa_preset_meta: payload._wuwa_preset_meta,
         shouldStream: false,
         shouldSilence: true,
         customApi: buildCustomApiOption(),

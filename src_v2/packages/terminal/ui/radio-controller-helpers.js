@@ -3,13 +3,15 @@
  * @description 先约电台根控制器辅助：唯一顶栏状态同步、主题色计算与状态快照构造
  */
 
+import { canHandlePanelKeyboard } from '../../../shared/utils/panel-keyboard.js';
 import { uiState } from '../core/state.js';
-import { getFxGlobalConfig } from '../core/storage-config.js';
 import { showToast } from './kit/toast.js';
 import { hasAnyOpenOverlay } from './kit/overlay.js';
-import { getDefaultOverlayStack } from './kit/overlay-stack.js';
+import { getDefaultOverlayStack, ownsTerminalKey } from './kit/overlay-stack.js';
 import { ALL_CTX_HDR_BTNS_SEL } from './kit/view-routes.js';
 import { setHeaderState } from './shell/shell-header.js';
+import { resolveViewShowBack } from './shell/nav-topology.js';
+import { isPanelMorphing } from './shell/pc-window-morph.js';
 
 const SEARCH_ICON_SVG =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -43,6 +45,7 @@ export function getRadioHeaderActions({ isSearchActive = false, onSearch, onSett
 export function detectRadioPanelVisible(hostPanelEl, hw) {
   if (!hostPanelEl) return true;
   if (hostPanelEl.style?.display === 'none' || hostPanelEl.classList?.contains('fx-anim-down')) return false;
+  if (hostPanelEl.style?.display) return true;
   try { const cs = hw?.getComputedStyle?.(hostPanelEl); if (cs && cs.display === 'none') return false; } catch { /* ignore */ }
   return true;
 }
@@ -54,18 +57,24 @@ export function resetRadioViewInline(viewEl) {
   viewEl.style.removeProperty('--fx-radio-top');
 }
 
-export function applyRadioOpenMotion({ viewEl, appEl, source, openNP, isBackFromOverlay, isNpOpen, scheduleClear }) {
+export function applyRadioOpenMotion({ viewEl, appEl, hostPanelEl, source, openNP, isBackFromOverlay, isNpOpen, skipOpenMotion = false, scheduleClear }) {
   viewEl?.classList.remove('is-exiting', 'is-swiping-back', 'fx-radio-exit-back', 'fx-anim-slide-in', 'fx-anim-slide-back', 'fx-anim-fade-up');
   resetRadioViewInline(viewEl);
   viewEl?.classList.add('active');
   appEl?.classList.remove('exiting-to-island', 'launch-from-icon', 'launch-from-island', 'return-from-overlay');
   appEl?.classList.add('is-open');
+  if (skipOpenMotion) return;
+  const isPcExpandingFromHome = Boolean(
+    hostPanelEl?.classList?.contains?.('fx-desktop') &&
+    !hostPanelEl?.hasAttribute?.('data-pc-companion') &&
+    (hostPanelEl?.classList?.contains?.('fx-phone-home') || isPanelMorphing(hostPanelEl))
+  );
   if (isBackFromOverlay) {
     if (!isNpOpen) {
       appEl?.classList.add('return-from-overlay');
       scheduleClear('return-from-overlay');
     }
-  } else if (!(openNP && source === 'island')) {
+  } else if (!(openNP && source === 'island') && !(isPcExpandingFromHome && source !== 'island')) {
     const cls = source === 'island' ? 'launch-from-island' : 'launch-from-icon';
     appEl?.classList.add(cls);
     scheduleClear(cls);
@@ -115,23 +124,28 @@ export function buildRadioStateSnapshot({ audio, catalogApi, configApi, libraryU
   };
 }
 
-export function syncRadioShellHeader({ title = '先约电台', animateTitle = false, isSearchActive = false, onSearch, onSettings } = {}) {
+export function resolveRadioShowBack(hostPanelEl, inDetail = false) {
+  return resolveViewShowBack('radio:main', { panel: hostPanelEl, radioInDetail: Boolean(inDetail) });
+}
+
+export function syncRadioShellHeader({ title = '先约电台', animateTitle = false, isSearchActive = false, showBack, onSearch, onSettings } = {}) {
   if (uiState.activeOverlayView) return;
-  let hideBd = false;
-  try { hideBd = Boolean(getFxGlobalConfig().hide_backdrop); } catch { hideBd = false; }
   setHeaderState({
     title: title || '先约电台',
     subtitle: '',
     animateTitle: Boolean(animateTitle),
     allBtnSelector: ALL_CTX_HDR_BTNS_SEL,
     visibleSelectors: ['#fx-back-btn'],
-    floatCloseVisible: hideBd,
+    showBack: typeof showBack === 'boolean' ? showBack : undefined,
     actions: getRadioHeaderActions({ isSearchActive, onSearch, onSettings }),
   });
 }
 
 export function startRadioCloseExitAnimation({ viewEl, appEl, hostPanelEl, viaBack, islandEnabled, hasCurrentTrack, fromSwipe, hw, onFinish }) {
-  const topPx = viewEl ? (viewEl.offsetTop || hostPanelEl?.querySelector?.('.fx-header')?.offsetHeight || 68) : 68;
+  const hdrHeight = hostPanelEl?.classList?.contains?.('fx-pc-unified-bar')
+    ? hostPanelEl?.querySelector?.('#fx-pc-titlebar')?.offsetHeight
+    : hostPanelEl?.querySelector?.('.fx-header')?.offsetHeight;
+  const topPx = viewEl ? (viewEl.offsetTop || hdrHeight || 68) : 68;
   viewEl?.style?.setProperty('--fx-radio-top', `${topPx}px`);
   const useBackSlide = Boolean(viaBack) || !islandEnabled || !hasCurrentTrack;
   viewEl?.classList.remove('is-swiping-back');
@@ -217,11 +231,14 @@ export function bindRadioAudioEvents({ audio, store, getDeps, isPanelVisible = (
 
 export function bindRadioKeyboardShortcuts({ doc, store, audio, isOpenOrExpanded, handleBack }) {
   store.listen(doc, 'keydown', (e) => {
-    if (isTypingTarget(doc?.activeElement) || isTypingTarget(e.target)) return;
+    if (e.defaultPrevented || e.isComposing) return;
+    const panelEl = doc?.getElementById?.('fx-main-panel');
+    if (panelEl && (panelEl.classList?.contains?.('fx-suspended') || !canHandlePanelKeyboard(panelEl))) return;
+    if (!ownsTerminalKey(e) || isTypingTarget(doc?.activeElement) || isTypingTarget(e.target)) return;
     if (uiState.activeOverlayView || hasAnyOpenOverlay() || getDefaultOverlayStack().size() > 0) return;
     if (!isOpenOrExpanded()) return;
     if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); audio.togglePlay(); }
-    else if (e.key === 'Escape') { e.preventDefault(); handleBack(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation?.(); handleBack(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); audio.prev(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); audio.next(); }
   });
@@ -234,7 +251,7 @@ export function subscribeRadioRuntimeStores({ store, catalogApi, configApi, audi
     libraryUI?.updateCatalog();
     const cur = audio.getCurrentTrack();
     const fresh = cur?.id ? snap?.trackById?.get?.(cur.id) : null;
-    if (fresh) { paintAccent(fresh); nowPlayingUI?.refreshTrackTags?.(fresh); }
+    if (fresh) { paintAccent(fresh); nowPlayingUI?.refreshTrackTags?.(fresh); audio.syncMediaSession?.(); }
     emitState();
   }));
   store.add(configApi.subscribeRadioConfig((nextCfg) => {

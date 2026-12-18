@@ -1,0 +1,50 @@
+/* 快速回复栏与悬浮球 */
+#fx-floating-ball.fx-ball-disabled { display: none !important; }
+#fx-main-panel #fx-ball-options[hidden], #fx-main-panel #fx-quick-picker[hidden] { display: none !important; }
+#fx-quick-settings summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  min-height: 44px; height: auto; padding: 10px 0; list-style: none;
+  color: var(--s-text); cursor: pointer; font-size: calc(13px * var(--fx-font-scale, 1)); font-weight: 600;
+}
+#fx-quick-settings summary::-webkit-details-marker { display: none; }
+#fx-quick-settings summary::after {
+  content: ""; width: 7px; height: 7px; flex: none;
+  border: solid var(--s-sub); border-width: 0 1.5px 1.5px 0;
+  transform: translateY(0) rotate(-45deg); margin-right: 4px;
+  transition: transform 220ms var(--fx-ease-std, cubic-bezier(0.22, 1, 0.36, 1)), border-color 180ms ease;
+}
+#fx-quick-settings:is(.is-expanded, [open]:not(.is-collapsing)) summary::after {
+  transform: translateY(-2px) rotate(45deg);
+  border-color: var(--s-acc-text);
+}
+#fx-quick-settings:is(.is-expanded, [open]:not(.is-collapsing)) #fx-quick-count {
+  color: var(--s-acc-text);
+}
+#fx-quick-count { margin-left: auto; color: var(--s-sub); font-size: .93em; font-weight: 400; transition: color 180ms ease; }
+#fx-quick-settings .fx-quick-row {
+  display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--s-line-soft);
+}
+#fx-quick-settings .fx-quick-row b { flex: 1; color: var(--s-text); font-size: calc(13px * var(--fx-font-scale, 1)); font-weight: 600; }
+#fx-quick-settings :is(.fx-quick-icon, #fx-quick-presets button) {
+  display: grid; place-items: center; font-size: 19px; color: var(--s-sub); cursor: pointer;
+  min-height: 36px; min-width: 0; padding: 0; border-radius: 9px; border: none;
+  background: var(--s-seg-bg); box-shadow: none;
+}
+#fx-quick-settings .fx-quick-icon { width: 38px; }
+#fx-quick-settings :is(.fx-quick-icon[aria-expanded="true"], #fx-quick-presets button:hover, :focus-visible) {
+  outline: 2px solid var(--s-acc); outline-offset: 1px;
+}
+#fx-quick-picker { padding: 12px 0; border-bottom: 1px solid var(--s-line-soft); }
+#fx-quick-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(34px, 1fr)); gap: 5px; }
+#fx-quick-settings .fx-quick-custom, #fx-quick-settings .fx-quick-footer {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px;
+}
+#fx-quick-settings .fx-quick-custom input { flex: 1; min-width: 0; width: 0; }
+#fx-quick-settings .fx-set-btn { min-height: 36px; flex-shrink: 0; }
+#fx-quick-settings .fx-quick-caption, #fx-quick-preview, #fx-quick-settings .fx-quick-footer {
+  color: var(--s-sub); font-size: calc(11px * var(--fx-font-scale, 1)); line-height: 1.5;
+}
+#fx-quick-settings .fx-quick-caption { margin-top: 12px; }
+#fx-quick-preview { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+#fx-quick-preview button { cursor: pointer; border: 0; box-shadow: none; font: inherit; background: var(--s-seg-bg); border-radius: 8px; color: var(--s-text); padding: 5px 9px; }
+#fx-quick-settings .fx-quick-footer { padding-bottom: 12px; }

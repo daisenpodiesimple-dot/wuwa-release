@@ -12,7 +12,7 @@
 | **全局防重入与外部调用句柄** | `__WUWA_V2_SYNC_HUB__` | 已在 `src_v2/shared/contracts/registry.js` 登记；暴露 `{ version, isSyncing, runSyncCheck, openChangelogViewer, isAutoUpdateEnabled, setAutoUpdateEnabled, isAutoChangelogEnabled, setAutoChangelogEnabled, getLatestVersionInfo }`，同时作为 R2 Loader `verifyToken`；`teardown()` 按引用比对安全卸载 |
 | **运行时单例销毁槽** | `__WUWA_V2_RUNTIME__['sync-hub']` | 热重载或 `pagehide` 卸载时通过 `DisposableStore` 幂等清理按钮监听与定时器 |
 | **持久化互斥锁** | `__WUWA_V2_RUNTIME__.__syncHubLock` | 跨热重载共享互斥状态（`syncing`、`popupOpen`、`worldbookUpdating`、`worldbookStatus`、`handoffState`） |
-| **酒馆助手脚本按钮** | `🔄 检查云端更新` | 通过 `appendInexistentScriptButtons` + `getButtonEvent` + `listenTavernEvent` 暴露手动全量检查入口（并发联动全部 6 个外置 R2 Loader 脚本在线热重载 + 24 条官方正则 + 脚本树 + 主世界书），并在启动时通过 `cleanupLegacyScriptButtons`（带切卡锁）清理残留旧按钮 |
+| **酒馆助手脚本按钮** | 默认显示剧情控制台和世界书控制 | 通过 `getScriptButtons`、`replaceScriptButtons` 和 `getButtonEvent` 注册并校验四个可选入口，只有检测到终端按钮可用后才隐藏悬浮球。 |
 | **世界书内嵌版本印章条目** | `🔧[系统]世界书版本印章` | 位于主世界书内的禁用词条（`enabled: false`，0 Token 消耗），正文存储 JSON `{ "versionLabel": "丨vMMDD", "build": YYYYMMDDNN }` |
 | **正则与脚本树角色隔离缓存键** | `localStorage['wuwa_v2_sync_regex_hash::<charScope>']` / `['wuwa_v2_sync_script_trees_hash::<charScope>']` | 按当前角色卡标识分桶存储 `{ hash, sig }`（含本地快照指纹），彻底防止多副本鸣潮卡或重导旧 PNG 误跳过同步 |
 | **世界书拒绝打扰记忆键** | `localStorage['wuwa_v2_declined_wb_build::<charScope|book>']` | 玩家点击「暂不更新」后按角色卡与世界书分桶记录 `cloud.build`，同卡同版本不再自动弹窗打扰；手动点击按钮可随时唤起 |
@@ -51,7 +51,8 @@
 - `core/codec-verify.js`：带 1 次重试的文本/JSON/二进制 fetch、双模 SHA-256 校验、`v1`/`v2` 世界书解码与版本印章提取
 - `core/regex-sync.js`：全量官方正则切卡双锁增量同步器（角色隔离缓存 + 完整核心字段对比）
 - `core/script-tree-sync.js`：全量官方脚本树切卡双锁增量同步与按废弃名单精准清理器
-- `core/script-hot-sync.js`：旧版脚本按钮清理（切卡锁）与 6 个 R2 Loader 并发热重载
+- `core/quick-buttons.js`：统一管理终端、剧情控制台、世界书控制、检查云端更新，默认启用中间两项。
+- `core/script-hot-sync.js`：旧版 MVU 按钮清理（切卡锁）与 6 个 R2 Loader 并发热重载
 - `core/worldbook-sync.js`：世界书版本比对、动态健康阈值、防切卡双锁与整本替换器
 - `core/prefs-handoff.js`：自动更新/日志偏好、更新日志懒加载缓存与 `worldbook-only` 热重载交接
 - `ui/popup-html.js`：更新日志与红框备份警告弹窗纯 HTML 渲染（零内联事件）

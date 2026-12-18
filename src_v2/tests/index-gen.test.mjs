@@ -189,7 +189,10 @@ test('P1-1 回归：含空行与单行注释的 JS 导出与函数行号不偏�
   const fnHit = hits.find((h) => h.kind === 'func' && h.loc.startsWith('packages/terminal/ui/cg-tab-ui.js:'));
   assert.ok(expHit && fnHit);
   assert.equal(expHit.loc, fnHit.loc, 'openCGGallery 导出行号应与函数声明行号一致');
-  assert.equal(expHit.loc, 'packages/terminal/ui/cg-tab-ui.js:257');
+  const cgLines = fs.readFileSync(path.join(REPO_ROOT, 'src_v2/packages/terminal/ui/cg-tab-ui.js'), 'utf8').split(/\r?\n/);
+  const actualCgLine = cgLines.findIndex((l) => l.startsWith('export function openCGGallery')) + 1;
+  assert.ok(actualCgLine > 0);
+  assert.equal(expHit.loc, `packages/terminal/ui/cg-tab-ui.js:${actualCgLine}`);
 
   const data = extractWorkspaceData(REPO_ROOT);
   const plotPkg = data.packages.find((p) => p.name === 'plot-logic');

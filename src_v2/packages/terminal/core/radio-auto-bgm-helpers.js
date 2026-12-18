@@ -150,9 +150,15 @@ export function buildAutoBgmPromptPayloadHelper({ ctx = {}, getCatalog, getCompa
   const userPrompt = buildAutoBgmUserPrompt({ scene, recentFloors, catalogIndex, avoidTrackIds, currentTrackId, vocalPref: cfg?.autoBgmVocalPref || 'auto' });
   const tailNoise = fxTailNoise();
   return {
-    ordered_prompts: [...getFeixunFrontPrompts(), { role: 'system', content: RADIO_AUTO_BGM_SYSTEM_PROMPT }, { role: 'user', content: tailNoise ? `${userPrompt}\n\n${tailNoise}` : userPrompt }, ...fxThinkingMessages()],
+    ordered_prompts: [
+      ...getFeixunFrontPrompts(),
+      { role: 'system', content: RADIO_AUTO_BGM_SYSTEM_PROMPT },
+      { role: 'user', content: tailNoise ? `${userPrompt}\n\n${tailNoise}` : userPrompt, _wuwaContext: true },
+      ...fxThinkingMessages(),
+    ],
     max_chat_history: 0,
     injects: [],
+    _wuwa_preset_meta: { taskKind: 'radio_bgm', staticBlocks: [], preserveUpdateVariable: false, preferContentTag: false },
     meta: { floorCount: recentFloors.length, floorIds: recentFloors.map((f) => f.id), scene, catalogCount: catalogIndex.length, avoidTrackIds },
   };
 }

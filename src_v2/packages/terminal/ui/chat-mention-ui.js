@@ -18,6 +18,11 @@ let activeTriggerStart = -1;
 let activeCandidates = [];
 let activeFocusIdx = 0;
 let mentionStore = null;
+let mentionCloseTimer = null;
+
+function clearMentionCloseTimer() {
+  if (mentionCloseTimer) { clearTimeout(mentionCloseTimer); mentionCloseTimer = null; }
+}
 
 function emitInputEvent(el) {
   if (typeof el?.dispatchEvent === 'function') {
@@ -103,12 +108,25 @@ export function syncMentionMirrorScroll() {
   if (inputEl && mirrorEl) mirrorEl.scrollTop = inputEl.scrollTop;
 }
 
-export function closeMentionPopup() {
+export function closeMentionPopup(immediate = false) {
   activeTriggerStart = -1;
   activeCandidates = [];
   activeFocusIdx = 0;
   const p$ = getJQ();
-  if (p$) p$('#fx-mention-panel').removeClass('is-open').hide();
+  if (!p$) { clearMentionCloseTimer(); return; }
+  const $mp = p$('#fx-mention-panel');
+  if (!$mp.length) { clearMentionCloseTimer(); return; }
+  if (!immediate && $mp.hasClass('is-closing')) return;
+  clearMentionCloseTimer();
+  if (immediate || !$mp.hasClass('is-open')) {
+    $mp.removeClass('is-open is-closing').hide();
+    return;
+  }
+  $mp.removeClass('is-open').addClass('is-closing');
+  mentionCloseTimer = setTimeout(() => {
+    mentionCloseTimer = null;
+    $mp.removeClass('is-closing').hide();
+  }, 195);
 }
 
 export function isMentionPopupOpen() {
@@ -117,7 +135,7 @@ export function isMentionPopupOpen() {
 
 export function resetMentionState() {
   confirmedMentions.clear();
-  closeMentionPopup();
+  closeMentionPopup(true);
   syncMentionHighlight();
 }
 
@@ -153,7 +171,8 @@ function renderMentionPopup() {
     })
     .join('');
 
-  $mp.html(listHtml).css('display', 'flex').addClass('is-open');
+  clearMentionCloseTimer();
+  $mp.removeClass('is-closing').html(listHtml).css('display', 'flex').addClass('is-open');
   const activeEl = $mp.find('.fx-mention-item.is-active')[0];
   if (activeEl) {
     try { activeEl.scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ }
@@ -281,10 +300,12 @@ export function bindChatMentionEvents(disposables = null) {
   mentionStore?.dispose();
   const store = new DisposableStore();
   mentionStore = store;
+  store.add(clearMentionCloseTimer);
   registerRuntimeResettable('terminal:chat-mention:session', () => {
     resetMentionState();
   }, { scope: 'chat_changed' });
   registerRuntimeResettable('terminal:chat-mention', () => {
+    closeMentionPopup(true);
     mentionStore?.dispose();
     mentionStore = null;
   }, { scope: 'teardown' });

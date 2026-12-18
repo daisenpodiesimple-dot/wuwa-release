@@ -291,6 +291,7 @@ export function publishWuwaWbCtrl() {
     activateTempJumpSummaries,
     clearTempJumpSummaries,
     getTempJumpSummaryState,
+    getState: () => ({ autoMode: Boolean(SWITCHER_STATE.autoMode), floatVisible: Boolean(SWITCHER_STATE.floatVisible) }),
   });
   publishedApiRef = api;
   publishGlobalContract(ALLOWED_GLOBAL_KEYS.WUWA_WB_CTRL, api);

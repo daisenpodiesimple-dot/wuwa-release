@@ -1,6 +1,6 @@
 /**
  * @file radio-now-playing-lyrics.js
- * @description 同步歌词渲染、18% 高位锚点锁高、O(1) 增量邻域更新、弹簧滚动与锁定/交互双形态状态机
+ * @description 同步歌词渲染、27% 高位焦点锁高、O(1) 增量邻域景深距离更新、弹簧滚动与锁定/交互双形态状态机
  */
 
 import { getHostWin } from '../core/host-env.js';
@@ -11,6 +11,7 @@ import {
 } from './radio-lyrics-helpers.js';
 
 const [LONG_PRESS_MS, DRAG_THRESHOLD_PX, LYRICS_INTERACTIVE_MS] = [350, 8, 4500];
+const [LYRICS_PAD_TOP_PX, LYRICS_FOCAL_RATIO, LYRICS_FOCAL_MAX_PX] = [40, 0.21, 118];
 
 export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, audio, lyricsMgr, islandUI, callbacks = {} }) {
   const hw = getHostWin();
@@ -31,6 +32,8 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
   const clearTimer = (t) => { if (t) clearTimeout(t); return null; };
   const isHolding = () => isPointerHeld || isTouchHeld;
 
+  const computeFocalOffset = (h) => Math.max(LYRICS_PAD_TOP_PX, Math.min(LYRICS_FOCAL_MAX_PX, Math.round((Number(h) || 0) * LYRICS_FOCAL_RATIO)));
+
   function syncStagePadding() {
     if (!stageEl || !scrollEl) return 0;
     const h = stageEl.clientHeight || 0;
@@ -38,10 +41,10 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     const isHidden = Boolean(sheetEl?.classList.contains('controls-hidden'));
     const prevAnchor = anchorStageHeight;
     if (!isHidden || !anchorStageHeight) anchorStageHeight = h;
-    if (anchorStageHeight !== prevAnchor) scrollEl.style.setProperty('--lyrics-pad-top', `${Math.round(anchorStageHeight * 0.18)}px`);
+    if (anchorStageHeight !== prevAnchor) scrollEl.style.setProperty('--lyrics-pad-top', `${LYRICS_PAD_TOP_PX}px`);
     if (h !== lastStageHeight || anchorStageHeight !== prevAnchor) {
       lastStageHeight = h;
-      scrollEl.style.setProperty('--lyrics-pad-bot', `${Math.round(Math.max(anchorStageHeight, h) + 260)}px`);
+      scrollEl.style.setProperty('--lyrics-pad-bot', `${Math.round(Math.max(anchorStageHeight, h) + 240)}px`);
     }
     return anchorStageHeight;
   }
@@ -66,7 +69,8 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     if (!targetEl && !lineEls.length) return;
     const h = syncStagePadding() || stageEl.clientHeight || 0;
     const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-    const rawTop = targetEl ? (targetEl.offsetTop - Math.round(h * 0.18)) : 0;
+    const focalOffset = computeFocalOffset(h);
+    const rawTop = targetEl ? (targetEl.offsetTop - focalOffset) : 0;
     const targetTop = Math.max(0, Math.min(maxTop, rawTop));
 
     stopSpring();
@@ -92,24 +96,23 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
   }
 
   function updateCountdown(currentTime) {
-    if (!countdownEl || !lines.length) return;
+    if (!countdownEl || !lines.length) return { changed: false, collapsedTarget: -1 };
+    const [wasActive, prevTarget] = [lastCdActive, lastCdTarget];
     const cd = lyricsMgr.findVocalCountdown(lines, currentTime);
     if (!cd || !lineEls[cd.targetIdx]) {
       if (lastCdActive) {
         [lastCdActive, lastCdTarget, lastCdMask] = [false, -1, -1];
         countdownEl.classList.remove('active');
         cdSettleTimer = clearTimer(cdSettleTimer);
-        cdSettleTimer = setTimeout(() => {
-          cdSettleTimer = null;
-          if (!destroyed && !userBrowsing && sheetEl?.classList.contains('mode-lyrics')) scrollActiveIntoView(false);
-        }, 290);
+        cdSettleTimer = setTimeout(() => { cdSettleTimer = null; if (!destroyed && !userBrowsing && sheetEl?.classList.contains('mode-lyrics')) scrollActiveIntoView(false); }, 360);
       }
-      return;
+      return { changed: wasActive, collapsedTarget: wasActive ? prevTarget : -1 };
     }
     cdSettleTimer = clearTimer(cdSettleTimer);
     const cdState = { lastCdActive, lastCdTarget, lastCdMask };
     applyCountdownDom(countdownEl, countdownDots, scrollEl, lineEls[cd.targetIdx], cd, cdState);
     ({ lastCdActive, lastCdTarget, lastCdMask } = cdState);
+    return { changed: !wasActive || prevTarget !== lastCdTarget, collapsedTarget: -1 };
   }
 
   function syncFullcoverAndIsland() {
@@ -247,9 +250,11 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     dirtyTimeSync = false;
     if (!lines.length) { syncFullcoverAndIsland(); return; }
     const nextIdx = lyricsMgr.findActiveIndex(lines, currentTime);
-    if (needSheet && sheetEl?.classList?.contains('mode-lyrics')) updateCountdown(currentTime);
+    const cdRes = needSheet && sheetEl?.classList?.contains('mode-lyrics') ? updateCountdown(currentTime) : { changed: false, collapsedTarget: -1 };
+    const visualIdx = lastCdActive && nextIdx >= 0 && nextIdx < lastCdTarget && lines[nextIdx]?.isCredit ? -1 : nextIdx;
+    const focusCdIdx = lastCdActive && visualIdx < 0 ? lastCdTarget : -1;
     const idxChanged = nextIdx !== activeIdx;
-    const domChanged = (needSheet || forceJump) && nextIdx !== domSyncedIdx;
+    const domChanged = (needSheet || forceJump) && (visualIdx !== domSyncedIdx || cdRes.changed);
     if (!idxChanged && !domChanged && !forceJump) return;
     if (forceJump && scrollEl) {
       scrollEl.classList.add('no-lyric-trans');
@@ -257,11 +262,21 @@ export function createNowPlayingLyrics({ sheetEl, scrollEl, fullcoverPillEl, aud
     }
     activeIdx = nextIdx;
     if (needSheet || forceJump) {
-      applyActiveLineDistances(lineEls, domSyncedIdx, nextIdx, markedDistIndices);
-      domSyncedIdx = nextIdx;
+      const jumped = forceJump || cdRes.changed || domSyncedIdx < 0 || Math.abs(visualIdx - domSyncedIdx) > 1;
+      applyActiveLineDistances(lineEls, domSyncedIdx, visualIdx, markedDistIndices, focusCdIdx);
+      if (jumped && lineEls.length) {
+        const pastAnchor = visualIdx >= 0 ? visualIdx : (focusCdIdx >= 0 ? focusCdIdx : -1);
+        for (let i = 0; i < lineEls.length; i++) {
+          if (markedDistIndices.has(i)) continue;
+          const rest = pastAnchor >= 0 && i < pastAnchor ? 'past' : 'far';
+          if (lineEls[i].dataset.dist !== rest) lineEls[i].dataset.dist = rest;
+        }
+      }
+      domSyncedIdx = visualIdx;
     }
     syncFullcoverAndIsland();
-    if (!userBrowsing && sheetEl?.classList.contains('mode-lyrics') && (needSheet || forceJump)) scrollActiveIntoView(forceJump);
+    const waitCollapse = !forceJump && cdRes.collapsedTarget >= 0 && cdRes.collapsedTarget === nextIdx;
+    if (!userBrowsing && !waitCollapse && sheetEl?.classList.contains('mode-lyrics') && (needSheet || forceJump)) scrollActiveIntoView(forceJump);
   }
 
   function bindEvents() {

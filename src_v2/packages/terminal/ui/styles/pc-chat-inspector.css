@@ -1,0 +1,336 @@
+/* ===== PC 宽屏飞讯输入区紧凑调高 + 右侧统一会话侧边栏与成员快捷管理 ===== */
+
+/* 1. PC 宽屏输入区紧凑默认高度 (118px) 与顶部拖拽手柄 */
+#fx-main-panel.fx-split .fx-input-area {
+  position: relative;
+  height: var(--fx-pc-composer-h, 118px);
+  min-height: 104px; min-height: calc(104px * var(--fx-font-scale-tight, 1));
+  padding: 4px 16px 8px;
+  grid-template-rows: 32px minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2px 10px;
+}
+#fx-main-panel.fx-split .fx-input-box {
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+#fx-main-panel.fx-split .fx-input-box :is(.fx-input, .fx-input-mirror) {
+  height: 100% !important;
+  min-height: 0;
+  max-height: none;
+  padding: 2px 2px;
+}
+#fx-main-panel.fx-split .fx-input-box .fx-input {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#fx-main-panel:not(.fx-split) .fx-pc-composer-grip {
+  display: none;
+}
+#fx-main-panel.fx-split .fx-pc-composer-grip {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 6;
+  outline: none;
+}
+#fx-main-panel.fx-split .fx-pc-composer-grip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 2px;
+  background: var(--fx-accent, #2f7de0);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+#fx-main-panel.fx-split .fx-pc-composer-grip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 32px;
+  height: 3px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  background: var(--fx-text-sub, var(--fx-time));
+  opacity: 0;
+  transition: opacity 140ms ease, background 140ms ease;
+}
+#fx-main-panel.fx-split .fx-pc-composer-grip:is(:hover, :active, :focus-visible)::after,
+#fx-main-panel.fx-split.fx-composer-resizing .fx-pc-composer-grip::after {
+  opacity: 0.72;
+}
+#fx-main-panel.fx-split .fx-pc-composer-grip:is(:hover, :active, :focus-visible)::before,
+#fx-main-panel.fx-split.fx-composer-resizing .fx-pc-composer-grip::before {
+  opacity: 0.62;
+  background: var(--fx-accent, #2f7de0);
+}
+#fx-main-panel.fx-composer-resizing {
+  user-select: none;
+  cursor: ns-resize;
+}
+#fx-main-panel.fx-composer-resizing * {
+  cursor: ns-resize !important;
+}
+
+/* 2. PC 宽屏右侧栏就绪时收敛顶栏 ··· 按钮（仅保留单右侧栏切换键） */
+#fx-main-panel.fx-pc-drawer-ready.fx-split.fx-in-chat #fx-chat-more-btn {
+  display: none !important;
+}
+
+/* 3. 右侧栏 2×3 快捷操作网格 */
+.fx-pcd-qgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px 8px 6px;
+  flex-shrink: 0;
+}
+#fx-main-panel .fx-pcd-qbtn {
+  margin: 0;
+  padding: 6px 4px;
+  min-height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--fx-border);
+  background: var(--fx-input-field);
+  color: var(--fx-text);
+  font-size: clamp(10.5px, calc(11.5px * var(--fx-font-scale-tight, 1)), 13.2px);
+  font-weight: 500;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  cursor: pointer;
+  box-sizing: border-box;
+  outline: none;
+  box-shadow: none;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+#fx-main-panel .fx-pcd-qbtn svg {
+  width: clamp(13px, calc(14px * var(--fx-icon-scale, 1)), 15.5px);
+  height: clamp(13px, calc(14px * var(--fx-icon-scale, 1)), 15.5px);
+  flex-shrink: 0;
+  color: var(--fx-text-sub, var(--fx-time));
+  transition: color 150ms ease;
+}
+#fx-main-panel .fx-pcd-qbtn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#fx-main-panel .fx-pcd-qbtn:hover {
+  background: var(--fx-list-item-hover);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}
+#fx-main-panel .fx-pcd-qbtn:hover svg {
+  color: var(--fx-accent);
+}
+#fx-main-panel .fx-pcd-qbtn:active {
+  transform: scale(0.97);
+}
+#fx-main-panel .fx-pcd-qbtn:focus-visible {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 1px;
+}
+#fx-main-panel .fx-pcd-qbtn.is-active {
+  background: var(--fx-accent-soft);
+  border-color: var(--fx-accent);
+  color: var(--fx-accent);
+}
+#fx-main-panel .fx-pcd-qbtn.is-active svg {
+  color: var(--fx-accent);
+}
+
+/* 4. 群聊成员区「+ 邀请」胶囊按钮与悬停无回流请出按钮 */
+#fx-main-panel .fx-pcd-invite-btn {
+  margin: 0;
+  padding: 2px 8px;
+  min-height: 22px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent);
+  font-size: calc(11px * var(--fx-font-scale-tight, var(--fx-font-scale, 1)));
+  font-weight: 600;
+  line-height: 1.3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  box-shadow: none;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+#fx-main-panel .fx-pcd-invite-btn svg { width: calc(12px * var(--fx-icon-scale, 1)); height: calc(12px * var(--fx-icon-scale, 1)); flex-shrink: 0; }
+#fx-main-panel .fx-pcd-invite-btn:hover {
+  border-color: var(--fx-accent);
+  background: var(--fx-accent-soft);
+  filter: brightness(1.04);
+}
+#fx-main-panel .fx-pcd-invite-btn:active {
+  transform: scale(0.95);
+}
+#fx-main-panel .fx-pcd-invite-btn:focus-visible {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 1px;
+}
+
+#fx-main-panel .fx-pcd-m.is-owner {
+  gap: 6px;
+}
+#fx-main-panel .fx-pcd-m.is-member {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+#fx-main-panel .fx-pcd-m-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fx-text);
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+  text-align: left;
+  box-shadow: none;
+  outline: none;
+  box-sizing: border-box;
+}
+#fx-main-panel .fx-pcd-m.is-member .fx-pcd-m-main {
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+#fx-main-panel .fx-pcd-m.is-member:is(:hover, :has(:focus-visible)) .fx-pcd-m-main {
+  background: var(--fx-list-item-hover);
+}
+#fx-main-panel .fx-pcd-m.is-member .fx-pcd-pill {
+  transition: opacity 140ms ease;
+}
+#fx-main-panel .fx-pcd-kick {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: calc(22px * var(--fx-icon-scale, 1));
+  height: calc(22px * var(--fx-icon-scale, 1));
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-text-sub, var(--fx-time));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: none;
+  outline: none;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+#fx-main-panel .fx-pcd-kick svg { width: calc(13px * var(--fx-icon-scale, 1)); height: calc(13px * var(--fx-icon-scale, 1)); flex-shrink: 0; }
+#fx-main-panel .fx-pcd-m.is-member:is(:hover, :has(:focus-visible)) .fx-pcd-kick {
+  opacity: 1;
+  pointer-events: auto;
+}
+#fx-main-panel .fx-pcd-m.is-member:is(:hover, :has(:focus-visible)) .fx-pcd-pill {
+  opacity: 0;
+}
+#fx-main-panel .fx-pcd-kick:is(:hover, :focus-visible) {
+  color: #e05252;
+  background: rgba(224, 82, 82, 0.14);
+}
+#fx-main-panel[data-theme="dark"] .fx-pcd-kick:is(:hover, :focus-visible) {
+  color: #ff8080;
+  background: rgba(255, 128, 128, 0.18);
+}
+
+/* 5. 一键邀请轻量弹窗列表容器、统一线性搜索图标与主操作按钮 */
+.fx-qi-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-member-search-box svg {
+  width: 14px; width: calc(14px * var(--fx-icon-scale, 1));
+  height: 14px; height: calc(14px * var(--fx-icon-scale, 1));
+  display: block;
+  flex-shrink: 0;
+  color: var(--fx-text-sub, var(--fx-time));
+  pointer-events: none;
+}
+.fx-qi-list {
+  max-height: min(320px, 52vh);
+  max-height: min(320px, 52dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: calc(13px * var(--fx-font-scale, 1));
+}
+#fx-main-panel .fx-set-scope .fx-set-btn.is-primary,
+.fx-set-scope #fx-qi-confirm {
+  background: var(--fx-accent, #2f7de0);
+  color: #ffffff;
+  border: 1px solid transparent;
+  font-weight: 600;
+  transition: filter 150ms ease, opacity 150ms ease, transform 150ms ease;
+}
+#fx-main-panel .fx-set-scope .fx-set-btn.is-primary:hover:not(:disabled),
+.fx-set-scope #fx-qi-confirm:hover:not(:disabled) {
+  background: var(--fx-accent, #2f7de0);
+  color: #ffffff;
+  border-color: transparent;
+  filter: brightness(1.07);
+}
+#fx-main-panel .fx-set-scope .fx-set-btn.is-primary:active:not(:disabled),
+.fx-set-scope #fx-qi-confirm:active:not(:disabled) {
+  transform: scale(0.97);
+}
+#fx-main-panel .fx-set-scope .fx-set-btn.is-primary:focus-visible,
+.fx-set-scope #fx-qi-confirm:focus-visible {
+  outline: 2px solid var(--fx-accent, #2f7de0);
+  outline-offset: 2px;
+}
+#fx-main-panel .fx-set-scope .fx-set-btn.is-primary:disabled,
+.fx-set-scope #fx-qi-confirm:disabled {
+  background: var(--fx-accent, #2f7de0);
+  color: #ffffff;
+  border-color: transparent;
+  opacity: 0.42;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fx-main-panel.fx-split .fx-pc-composer-grip::before,
+  #fx-main-panel.fx-split .fx-pc-composer-grip::after,
+  #fx-main-panel .fx-pcd-qbtn,
+  #fx-main-panel .fx-pcd-invite-btn,
+  #fx-main-panel .fx-pcd-kick,
+  #fx-main-panel .fx-pcd-m.is-member .fx-pcd-pill,
+  #fx-main-panel .fx-set-scope .fx-set-btn.is-primary,
+  .fx-set-scope #fx-qi-confirm {
+    transition: none !important;
+    transform: none !important;
+  }
+}

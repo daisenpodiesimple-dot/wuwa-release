@@ -1,12 +1,12 @@
 /**
  * @file float-monitor.js
- * @description 实时监控悬浮窗 (#wb-float-monitor)：深浅色、1x/1.5x 缩放、原生 Pointer 拖拽、视口夹紧与批量渲染
+ * @description 实时监控悬浮窗 (#wb-float-monitor)：Liquid Glass 深浅双主题、1x/1.5x 缩放、原生 Pointer 拖拽、视口夹紧与批量渲染
  */
 
 import { asElement, DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import { getFloatColors } from '../data/config.js';
 import { ensureWbStyles } from '../data/styles.js';
-import { getHostDoc, getHostWin, getJQ, getMessageVars, toast } from '../core/host-env.js';
+import { getHostDoc, getHostWin, getJQ, getMessageVars, toast, dispatchWorldbookState } from '../core/host-env.js';
 import {
   SWITCHER_STATE,
   currentData,
@@ -23,6 +23,16 @@ import {
   getStoryActivationState,
   scanAndPairEntries,
 } from '../core/entry-scanner.js';
+import {
+  ICON_CHEVRON_DOWN,
+  ICON_CLOSE,
+  ICON_LAMP_BLUE_SM,
+  ICON_LAMP_GREEN_SM,
+  ICON_MOON,
+  ICON_SUN,
+  buildLampSvg,
+  getStrategyLampSvg,
+} from './icons.js';
 
 let floatStore = null;
 let isDragging = false;
@@ -66,11 +76,18 @@ export function wbClampFloat() {
   saveSettings();
 }
 
-function resolveStrategyVisual(mode, defaultAccent) {
-  if (mode === 'manualBlue') return { icon: '🔵', accent: '#63b3ed' };
-  if (mode === 'tempBlue') return { icon: '🔷', accent: '#38bdf8' };
-  if (mode === 'autoBlue') return { icon: '🔷', accent: '#4fd1e0' };
-  return { icon: '⚡', accent: defaultAccent };
+export function syncPanelThemeDom() {
+  const $ = getJQ();
+  if (!$) return;
+  const theme = SWITCHER_STATE.uiDarkMode ? 'dark' : 'light';
+  $('#wb-switcher-panel').attr('data-theme', theme);
+  $('#wb-switcher-backdrop').attr('data-theme', theme);
+  const $btn = $('#wb-theme-toggle');
+  if ($btn.length) {
+    $btn.html(SWITCHER_STATE.uiDarkMode ? ICON_SUN : ICON_MOON);
+    $btn.attr('title', SWITCHER_STATE.uiDarkMode ? '切换浅色模式' : '切换深色模式');
+    $btn.attr('aria-label', SWITCHER_STATE.uiDarkMode ? '切换浅色模式' : '切换深色模式');
+  }
 }
 
 export async function refreshFloatingWindowContent(
@@ -80,6 +97,10 @@ export async function refreshFloatingWindowContent(
 ) {
   const $ = getJQ();
   if (!$) return;
+  const autoOn = Boolean(SWITCHER_STATE.autoMode);
+  $('#wb-float-monitor .wb-float-status-dot')
+    .toggleClass('is-auto', autoOn)
+    .html(buildLampSvg(autoOn ? 'green' : 'blue', 10));
   const $listEl = $('#wb-float-list');
   if (!$listEl.length) return;
 
@@ -102,59 +123,55 @@ export async function refreshFloatingWindowContent(
   const proList = (data.pairs || []).filter((p) => p.proEnabled);
   const fmode = SWITCHER_STATE.simpTradMode;
 
-  const activeStories = (data.stories || []).filter(
-    (s) =>
-      s.enabled &&
-      matchSimpTradMode(s.simpTrad, fmode) &&
-      getStoryActivationState(s, scanText, displayText).active
-  );
-  const activeSummaries = (data.summaries || []).filter(
-    (s) =>
-      s.enabled &&
-      matchSimpTradMode(s.simpTrad, fmode) &&
-      getStoryActivationState(s, scanText, displayText).active
-  );
+  const activeStories = (data.stories || [])
+    .filter((s) => s.enabled && matchSimpTradMode(s.simpTrad, fmode))
+    .map((s) => ({ item: s, st: getStoryActivationState(s, scanText, displayText) }))
+    .filter((x) => x.st.active);
+  const activeSummaries = (data.summaries || [])
+    .filter((s) => s.enabled && matchSimpTradMode(s.simpTrad, fmode))
+    .map((s) => ({ item: s, st: getStoryActivationState(s, scanText, displayText) }))
+    .filter((x) => x.st.active);
 
   const parts = [];
   if (proList.length > 0) {
-    parts.push(`<div class='wb-float-sec'>🟢 Pro(${proList.length})</div>`);
+    parts.push(`<div class='wb-float-sec'>${ICON_LAMP_GREEN_SM}<span>Pro (${proList.length})</span></div>`);
     const COLLAPSED_MAX = 4;
     const EXPANDED_MAX = 8;
     const maxShow = runtimeState.floatProExpanded ? EXPANDED_MAX : COLLAPSED_MAX;
     for (const p of proList.slice(0, maxShow)) {
-      parts.push(`<div class='wb-float-item is-pro'>${escHtml(p.displayName)}</div>`);
+      parts.push(`<div class='wb-float-item is-pro'>${ICON_LAMP_GREEN_SM}<span class='wb-float-item-txt'>${escHtml(p.displayName)}</span></div>`);
     }
     if (proList.length > maxShow) {
-      parts.push(`<div class='wb-float-more'>+${proList.length - maxShow}</div>`);
+      parts.push(`<div class='wb-float-more'>另有 ${proList.length - maxShow} 项</div>`);
     }
     if (proList.length > COLLAPSED_MAX) {
-      const toggleText = runtimeState.floatProExpanded ? '收起 ▲' : '展开 ▼';
+      const toggleText = runtimeState.floatProExpanded ? '收起' : '展开全部';
       parts.push(
         `<div class='wb-float-toggle-expand' data-action='float-expand'>${toggleText}</div>`
       );
     }
   } else {
-    parts.push(`<div class='wb-float-empty'>无Pro</div>`);
+    parts.push(`<div class='wb-float-empty'>暂无 Pro 角色</div>`);
   }
 
   if (activeStories.length > 0) {
-    parts.push(`<div class='wb-float-sec'>✍️ 剧情(${activeStories.length})</div>`);
-    for (const s of activeStories) {
-      const stState = getStoryActivationState(s, scanText, displayText);
-      const { icon, accent } = resolveStrategyVisual(stState.mode, '#ecc94b');
+    const storySecLamp = activeStories.some((x) => x.st.mode !== 'green') ? ICON_LAMP_BLUE_SM : ICON_LAMP_GREEN_SM;
+    parts.push(`<div class='wb-float-sec'>${storySecLamp}<span>剧情 (${activeStories.length})</span></div>`);
+    for (const { item: s, st } of activeStories) {
+      const mode = st.mode || 'green';
       parts.push(
-        `<div class='wb-float-item' style='--wb-f-accent:${accent};'>${icon}${escHtml(s.name.replace('✍️', '').trim())}</div>`
+        `<div class='wb-float-item' data-mode='${mode}'>${getStrategyLampSvg(mode, 14)}<span class='wb-float-item-txt'>${escHtml(s.name.replace('✍️', '').trim())}</span></div>`
       );
     }
   }
 
   if (activeSummaries.length > 0) {
-    parts.push(`<div class='wb-float-sec'>🎬 梗概(${activeSummaries.length})</div>`);
-    for (const s of activeSummaries) {
-      const stState = getStoryActivationState(s, scanText, displayText);
-      const { icon, accent } = resolveStrategyVisual(stState.mode, '#9f7aea');
+    const sumSecLamp = activeSummaries.some((x) => x.st.mode !== 'green') ? ICON_LAMP_BLUE_SM : ICON_LAMP_GREEN_SM;
+    parts.push(`<div class='wb-float-sec'>${sumSecLamp}<span>梗概 (${activeSummaries.length})</span></div>`);
+    for (const { item: s, st } of activeSummaries) {
+      const mode = st.mode || 'green';
       parts.push(
-        `<div class='wb-float-item' style='--wb-f-accent:${accent};'>${icon}${escHtml(s.name.replace(/🎬\uFE0F?/g, '').trim())}</div>`
+        `<div class='wb-float-item' data-mode='${mode}'>${getStrategyLampSvg(mode, 14)}<span class='wb-float-item-txt'>${escHtml(s.name.replace(/🎬\uFE0F?/g, '').trim())}</span></div>`
       );
     }
   }
@@ -231,9 +248,10 @@ export function createFloatingWindow() {
   destroyFloatingWindow();
 
   const isLargeNow = SWITCHER_STATE.floatSizeMode === 'large';
-  const sizeIcon = isLargeNow ? '📏' : '📐';
-  const sizeTitle = isLargeNow ? '切换为小悬浮窗' : '切换为大悬浮窗 (1.5x)';
+  const sizeLabel = isLargeNow ? '1.5×' : '1×';
+  const sizeTitle = isLargeNow ? '切换为标准悬浮窗 (1×)' : '切换为大悬浮窗 (1.5×)';
   const sc = isLargeNow ? 1.5 : 1;
+  const theme = SWITCHER_STATE.uiDarkMode ? 'dark' : 'light';
   const FC = getFloatColors(SWITCHER_STATE.uiDarkMode);
 
   const cssVars = [
@@ -258,14 +276,21 @@ export function createFloatingWindow() {
     `display:${SWITCHER_STATE.floatVisible ? 'block' : 'none'}`,
   ].join(';');
 
+  const clsList = [];
+  if (runtimeState.floatCollapsed) clsList.push('is-collapsed');
+  if ($('#wb-switcher-panel').length > 0) clsList.push('wb-float-hidden-under-sheet');
+  const clsAttr = clsList.length ? ` class='${clsList.join(' ')}'` : '';
+  const expandTitle = runtimeState.floatCollapsed ? '展开悬浮窗' : '收起悬浮窗';
+
   const html =
-    `<div id='wb-float-monitor' style='${cssVars}'>` +
+    `<div id='wb-float-monitor'${clsAttr} data-theme='${theme}' style='${cssVars}'>` +
       `<div id='wb-float-header'>` +
-        `<div class='wb-float-title'><span>📡 实时监控</span></div>` +
+        `<div class='wb-float-title'><span class='wb-float-status-dot${SWITCHER_STATE.autoMode ? ' is-auto' : ''}'>${buildLampSvg(SWITCHER_STATE.autoMode ? 'green' : 'blue', 10)}</span><span>世界书</span></div>` +
         `<div class='wb-float-actions'>` +
-          `<span id='wb-float-dark-toggle' class='wb-float-act wb-float-act-dark' data-action='float-dark' title='${SWITCHER_STATE.uiDarkMode ? '切换为浅色模式' : '切换为深色模式'}'>${SWITCHER_STATE.uiDarkMode ? '🌙' : '☀️'}</span>` +
-          `<span id='wb-float-size-toggle' class='wb-float-act wb-float-act-size' data-action='float-size' title='${sizeTitle}'>${sizeIcon}</span>` +
-          `<span id='wb-float-close' class='wb-float-act wb-float-act-close' data-action='float-close' title='关闭'>✕</span>` +
+          `<span id='wb-float-expand-toggle' class='wb-float-act wb-float-act-expand' data-action='float-expand' aria-expanded='${runtimeState.floatCollapsed ? 'false' : 'true'}' title='${expandTitle}'>${ICON_CHEVRON_DOWN}</span>` +
+          `<span id='wb-float-dark-toggle' class='wb-float-act wb-float-act-dark' data-action='float-dark' title='${SWITCHER_STATE.uiDarkMode ? '切换浅色模式' : '切换深色模式'}'>${SWITCHER_STATE.uiDarkMode ? ICON_SUN : ICON_MOON}</span>` +
+          `<span id='wb-float-size-toggle' class='wb-float-act wb-float-act-size' data-action='float-size' title='${sizeTitle}'>${sizeLabel}</span>` +
+          `<span id='wb-float-close' class='wb-float-act wb-float-act-close' data-action='float-close' title='隐藏悬浮窗'>${ICON_CLOSE}</span>` +
         `</div>` +
       `</div>` +
       `<div id='wb-float-list'></div>` +
@@ -285,9 +310,18 @@ export function createFloatingWindow() {
 
   bindPointerDrag(floatStore, rootEl);
   floatStore.delegateActions(rootEl, 'click', {
-    'float-expand': (e) => {
+    'float-expand': (e, actionEl) => {
+      if (isDragging) return;
       e.stopPropagation();
       e.preventDefault();
+      if (actionEl && actionEl.id === 'wb-float-expand-toggle') {
+        runtimeState.floatCollapsed = !runtimeState.floatCollapsed;
+        rootEl.classList.toggle('is-collapsed', runtimeState.floatCollapsed);
+        actionEl.setAttribute('aria-expanded', runtimeState.floatCollapsed ? 'false' : 'true');
+        actionEl.title = runtimeState.floatCollapsed ? '展开悬浮窗' : '收起悬浮窗';
+        wbClampFloat();
+        return;
+      }
       runtimeState.floatProExpanded = !runtimeState.floatProExpanded;
       refreshFloatingWindowContent(currentData);
     },
@@ -298,6 +332,7 @@ export function createFloatingWindow() {
       SWITCHER_STATE.uiDarkMode = !SWITCHER_STATE.uiDarkMode;
       await saveWbUiDarkMode();
       createFloatingWindow();
+      syncPanelThemeDom();
       toast('info', SWITCHER_STATE.uiDarkMode ? '已切换为深色模式' : '已切换为浅色模式');
     },
     'float-size': (e) => {
@@ -311,11 +346,11 @@ export function createFloatingWindow() {
       createFloatingWindow();
       const $sizeBtn = $('#wb-float-size');
       if ($sizeBtn.length) {
-        $sizeBtn.css('background', isLarge ? '#e53e3e' : '#4a5568');
-        $sizeBtn.attr('title', isLarge ? '切换为小悬浮窗' : '切换为大悬浮窗 (1.5x)');
-        $sizeBtn.text(isLarge ? '📏' : '📐');
+        $sizeBtn.toggleClass('is-on', isLarge);
+        $sizeBtn.attr('title', isLarge ? '切换为标准悬浮窗 (1×)' : '切换为大悬浮窗 (1.5×)');
+        $sizeBtn.text(isLarge ? '1.5×' : '1×');
       }
-      toast('info', isLarge ? '悬浮窗已切换为大模式 (1.5x)' : '悬浮窗已切换为小模式');
+      toast('info', isLarge ? '悬浮窗已切换为大尺寸 (1.5×)' : '悬浮窗已切换为标准尺寸 (1×)');
     },
     'float-close': (e) => {
       if (isDragging) return;
@@ -324,7 +359,11 @@ export function createFloatingWindow() {
       SWITCHER_STATE.floatVisible = false;
       saveSettings();
       $('#wb-float-monitor').hide();
-      $('#wb-toggle-float').text('👁️ 悬浮');
+      const $toggleFloat = $('#wb-toggle-float');
+      if ($toggleFloat.length) {
+        $toggleFloat.toggleClass('is-on', false).text('悬浮窗');
+      }
+      dispatchWorldbookState(SWITCHER_STATE);
     },
   });
 

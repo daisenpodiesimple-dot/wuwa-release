@@ -4,7 +4,7 @@
  */
 
 import { FORUM_CHANNEL_MAP } from '../data/forum-config.js';
-import { getJQ } from '../core/host-env.js';
+import { getHostDoc, getJQ } from '../core/host-env.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { getForumConfig, getForumStore } from '../core/forum-store.js';
 import { addPlayerForumReply, toggleForumLike, deleteForumReply } from '../core/forum-mutations.js';
@@ -12,6 +12,8 @@ import { isForumUnlocked } from '../core/forum-planner.js';
 import { requestForumPostReplies } from '../core/forum-engine.js';
 import { confirmDialog } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
+import { armAnimClassCleanup } from './kit/anim-cleanup.js';
+import { EMPTY_CREST_SVG } from './kit/list-widgets.js';
 import { fxCloseEmojiPanel, fxRestoreEmojiPanelToChat } from './emoji-panel-ui.js';
 import { getForumPersona, renderPersonaBars } from './forum-persona-ui.js';
 import { openForumEmojiPicker, closeForumSheets } from './forum-compose-ui.js';
@@ -76,9 +78,72 @@ export function syncReplyTargetUI() {
   }
 }
 
+const PC_EMPTY_CREST_HTML = `<div class="fx-frm-pc-empty" aria-hidden="true">${EMPTY_CREST_SVG.replace('width="56" height="56"', 'width="64" height="64"')}</div>`;
+
+export function isForumPcSplitActive(panelEl = null) {
+  const panel = panelEl || getHostDoc()?.getElementById?.('fx-main-panel') || getJQ()?.('#fx-main-panel')?.[0];
+  if (!panel || !panel.classList?.contains?.('fx-desktop')) return false;
+  if (panel.classList?.contains?.('fx-phone-home')) return false;
+  const comp = panel.getAttribute?.('data-pc-companion') || panel.dataset?.pcCompanion || '';
+  if (comp === 'left' || comp === 'right' || comp === 'float') return false;
+  const width = Number(panel.clientWidth || panel.getBoundingClientRect?.().width || 0);
+  return width >= 720;
+}
+
+export function syncForumSelectedCard(postId = detailState.postId) {
+  const p$ = getJQ();
+  const list = getHostDoc()?.querySelectorAll?.('#fx-frm-feed .fx-frm-card');
+  const items = list?.length ? list : (p$ ? p$('#fx-frm-feed .fx-frm-card') : null);
+  const targetId = postId ? String(postId) : '';
+  for (let i = 0; i < (items?.length || 0); i++) {
+    const el = items[i];
+    const matched = Boolean(targetId) && (el?.getAttribute?.('data-id') === targetId || el?.getAttribute?.('data-post-id') === targetId);
+    el?.classList?.toggle?.('is-selected', matched);
+  }
+}
+
+function renderForumPcEmptyCrest(p$) {
+  const $scroll = p$('#fx-frm-detail-scroll');
+  if (!$scroll.length) return;
+  if (!$scroll.find('.fx-frm-pc-empty').length) $scroll.html(PC_EMPTY_CREST_HTML);
+}
+
+export function syncForumPcSplitState() {
+  const p$ = getJQ();
+  if (!p$) return false;
+  const pcSplit = isForumPcSplitActive();
+  syncForumSelectedCard(detailState.postId);
+  if (pcSplit) {
+    const sheetEl = p$('#fx-frm-sheet')[0];
+    if (sheetEl && (sheetEl.style.transform || sheetEl.style.transition)) {
+      sheetEl.style.transform = '';
+      sheetEl.style.transition = '';
+    }
+    p$('#fx-frm-list-screen').removeClass('is-receded');
+    p$('#fx-frm-fab-stack').removeClass('is-hidden');
+    p$('#fx-frm-detail-screen').attr('aria-hidden', 'false');
+    if (!detailState.postId) {
+      p$('#fx-frm-detail-screen').removeClass('is-open');
+      renderForumPcEmptyCrest(p$);
+    }
+  } else if (detailState.postId) {
+    p$('#fx-frm-list-screen').addClass('is-receded');
+    p$('#fx-frm-fab-stack').addClass('is-hidden');
+    p$('#fx-frm-detail-screen').addClass('is-open').attr('aria-hidden', 'false');
+  } else {
+    p$('#fx-frm-detail-screen').removeClass('is-open').attr('aria-hidden', 'true');
+  }
+  return pcSplit;
+}
+
 export function renderForumDetail(resetScroll = false, onMissingPost = null) {
   const p$ = getJQ();
-  if (!p$ || !detailState.postId) return;
+  if (!p$) return;
+  if (!detailState.postId) {
+    syncForumSelectedCard(null);
+    if (isForumPcSplitActive()) renderForumPcEmptyCrest(p$);
+    return;
+  }
   const post = getForumStore().posts.find((x) => x.id === detailState.postId);
   if (!post) {
     onMissingPost?.();
@@ -92,12 +157,15 @@ export function renderForumDetail(resetScroll = false, onMissingPost = null) {
   hydrateForumMediaImages($scroll[0]);
   if (scrollEl) scrollEl.scrollTop = prevTop;
   syncReplyTargetUI();
+  syncForumSelectedCard(detailState.postId);
 }
 
 export function openPostDetail(postId, focusInput = false, { onSyncChrome } = {}) {
   const p$ = getJQ();
   if (!p$) return;
   if (!getForumStore().posts.some((x) => x.id === postId)) return;
+  const prevPostId = detailState.postId;
+  if (prevPostId === postId && !focusInput && p$('#fx-frm-detail-screen').hasClass('is-open')) return;
   closeForumSheets();
   clearFocusTimer();
   detailState.postId = postId;
@@ -105,9 +173,19 @@ export function openPostDetail(postId, focusInput = false, { onSyncChrome } = {}
   clearReplyTarget();
   renderForumDetail(true);
   renderPersonaBars();
-  p$('#fx-frm-list-screen').addClass('is-receded');
+  const pcSplit = isForumPcSplitActive();
+  p$('#fx-frm-list-screen').toggleClass('is-receded', !pcSplit);
   p$('#fx-frm-detail-screen').addClass('is-open').attr('aria-hidden', 'false');
-  p$('#fx-frm-fab-stack').addClass('is-hidden');
+  p$('#fx-frm-fab-stack').toggleClass('is-hidden', !pcSplit);
+  if (pcSplit && prevPostId !== postId) {
+    const scrollEl = p$('#fx-frm-detail-scroll')[0];
+    if (scrollEl?.classList) {
+      scrollEl.classList.remove('fx-frm-detail-fade');
+      void scrollEl.offsetWidth;
+      scrollEl.classList.add('fx-frm-detail-fade');
+      armAnimClassCleanup(scrollEl, 'fx-frm-detail-fade', 180);
+    }
+  }
   onSyncChrome?.();
   if (focusInput) {
     detailState.focusTimer = setTimeout(() => {
@@ -124,9 +202,13 @@ export function closePostDetail({ onAfterClose } = {}) {
   detailState.postId = null;
   clearReplyTarget();
   fxRestoreEmojiPanelToChat();
-  p$('#fx-frm-detail-screen').removeClass('is-open').attr('aria-hidden', 'true');
+  const pcSplit = isForumPcSplitActive();
+  syncForumSelectedCard(null);
+  p$('#fx-frm-detail-screen').removeClass('is-open').attr('aria-hidden', pcSplit ? 'false' : 'true');
+  p$('#fx-frm-detail-scroll').removeClass('fx-frm-detail-fade');
   p$('#fx-frm-list-screen').removeClass('is-receded');
   p$('#fx-frm-fab-stack').removeClass('is-hidden');
+  if (pcSplit) renderForumPcEmptyCrest(p$);
   onAfterClose?.();
 }
 

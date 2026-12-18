@@ -18,7 +18,7 @@ import * as settings from './core/state-settings.js';
 import { openPortraitDB, closePortraitDB, abortAllPortraitCaching, loadAllCustomPortraits } from './core/portrait-db.js';
 import { bindPortraitResize, getPortraitStage, matchPortrait, portraitToBlobUrl, predecodePortrait } from './core/portrait-pool-edges.js';
 import { getData } from './core/mvu-service.js';
-import { resetProfileStore } from './core/profile-store.js';
+import { invalidateProfileCache, resetProfileStore } from './core/profile-store.js';
 import {
   activateTabPage, applyThemeClass, collapseCard, resetNavIndicatorCache, showTabRenderError,
   syncFloatBtnActive, syncGearActive, syncHostVisualFlags, syncNavIndicator, syncUiChromeState,
@@ -289,6 +289,7 @@ export async function mount() {
   syncNavIndicator();
   if (!didInitialPrewarm && floorInjector.getMountHost()?.style.display !== 'none') scheduleInitialPortraitPrewarm();
   floorInjector.bindWatchers();
+  if (hostWin?.addEventListener) store.listen(hostWin, WUWA_EVENTS.MVU_UPDATED, (ev) => { if (!isDisposed && ev?.detail?.source !== 'status-bar') invalidateProfileCache(); });
   const hostDoc = getHostDocument();
   if (hostDoc?.readyState === 'loading') store.listen(hostDoc, 'DOMContentLoaded', () => floorInjector?.syncNow(null, true), { once: true });
   bindRuntimeUnload(store, () => teardown());

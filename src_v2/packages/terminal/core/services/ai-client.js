@@ -6,7 +6,11 @@
 import { getHostWin, generateUUID, resolveApiFn } from '../host-env.js';
 import { sharedQueue } from '../state.js';
 import { fxDecodeKey, getFxGlobalConfig } from '../storage-config.js';
-import { isJbSubFeatureEnabled, shieldGenerateConfig, unmaskShieldedOutput } from '../prompt-shield.js';
+import { getEffectiveJbShieldFlags, shieldGenerateConfig, unmaskShieldedOutput } from '../prompt-shield.js';
+import {
+  buildUserPresetGenerateArgs, isBuiltinPresetEnabled,
+  resolveMainConnectionStream, sanitizeExternalPresetOutput, usesToolOutputMode,
+} from '../preset-dispatch.js';
 import {
   abortGenerationByIds, createCancelledError, isCancelledError,
   isGenerationCancelled, isTaskCancelled,
@@ -129,13 +133,28 @@ export function extractJsonArray(text, options = {}) {
   return extractJsonByKind(text, '[', ']', (v) => Array.isArray(v), options);
 }
 
-function readCustomApiDefaults() {
-  const c = getFxGlobalConfig()?.fx_custom_api;
-  const customApi = c && c.enabled && c.apiurl ? {
+function readCustomApiDefaults(globalCfg, shieldFlags) {
+  const cfg = globalCfg || getFxGlobalConfig();
+  const c = cfg?.fx_custom_api;
+  const hasCustom = Boolean(c && c.enabled && c.apiurl);
+  const customApi = hasCustom ? {
     apiurl: c.apiurl, key: fxDecodeKey(c.key_enc) || undefined,
     model: c.model || undefined, source: c.source || 'openai', temperature: c.temperature ?? 1,
   } : undefined;
-  return { customApi, shouldStream: Boolean(c && c.enabled && c.apiurl && c.should_stream === true) };
+  if (hasCustom) return { customApi, shouldStream: c.should_stream === true };
+  const ms = resolveMainConnectionStream(cfg, shieldFlags, getHostWin());
+  return { customApi: undefined, shouldStream: ms.follow ? ms.shouldStream : false };
+}
+
+function resolveGeneratePresetFn(customFn) {
+  if (typeof customFn === 'function') return customFn;
+  const th = getHostWin()?.TavernHelper || globalThis.TavernHelper;
+  if (th && typeof th.generate === 'function') return th.generate.bind(th);
+  const resolved = resolveApiFn('generate');
+  if (resolved) return resolved;
+  const err = new Error('当前酒馆助手不支持 generate（主预设生成），请更新酒馆助手或重新开启内置预设');
+  err.fatal = true;
+  throw err;
 }
 
 function resolveGenerateRawFn(customFn) {
@@ -160,31 +179,44 @@ export async function invokeGenerateRaw(generateConfig, options = {}) {
   if (!(sharedQueue.inFlightGenIds instanceof Set)) sharedQueue.inFlightGenIds = new Set();
   sharedQueue.inFlightGenIds.add(genId);
 
+  const globalCfg = getFxGlobalConfig();
+  const useBuiltin = isBuiltinPresetEnabled(globalCfg);
   const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
-  const { config: shieldedCfg, flags: shieldFlags, release } = shieldGenerateConfig(cfg, shieldOpts);
+  if (!cfg.custom_api) {
+    const ms = resolveMainConnectionStream(globalCfg, getEffectiveJbShieldFlags(shieldOpts), getHostWin());
+    if (ms.follow && ms.hasSetting) cfg.should_stream = ms.shouldStream;
+  }
+
   let abortListener = null;
-
+  let cleanup = () => {};
   try {
-    const genFn = resolveGenerateRawFn(options?.generateRawFn);
-    const callPromise = Promise.resolve(genFn(shieldedCfg, signal));
-    const result = signal
-      ? await new Promise((resolve, reject) => {
-          const onAbort = () => {
-            abortGenerationByIds([genId], { allowStopAllFallback: false });
-            reject(createCancelledError());
-          };
-          if (signal.aborted) return onAbort();
-          abortListener = onAbort;
-          signal.addEventListener('abort', onAbort, { once: true });
-          callPromise.then(resolve, reject);
-        })
-      : await callPromise;
+    const runCall = (p) => (!signal ? p : new Promise((resolve, reject) => {
+      const onAbort = () => { abortGenerationByIds([genId], { allowStopAllFallback: false }); reject(createCancelledError()); };
+      if (signal.aborted) return onAbort();
+      abortListener = onAbort;
+      signal.addEventListener('abort', onAbort, { once: true });
+      p.then(resolve, reject);
+    }));
 
+    if (!useBuiltin) {
+      const { generateArgs, cleanupInject, meta } = buildUserPresetGenerateArgs(cfg, { hostWin: getHostWin(), generationId: genId });
+      cleanup = cleanupInject;
+      const genFn = resolveGeneratePresetFn(options?.generateFn);
+      const result = await runCall(Promise.resolve(genFn(generateArgs, signal)));
+      if (signal?.aborted || isGenerationCancelled(genId)) throw createCancelledError();
+      return typeof result === 'string' ? sanitizeExternalPresetOutput(result, meta) : result;
+    }
+
+    delete cfg._wuwa_preset_meta;
+    const { config: shieldedCfg, flags: shieldFlags, release } = shieldGenerateConfig(cfg, shieldOpts);
+    cleanup = release;
+    const genFn = resolveGenerateRawFn(options?.generateRawFn);
+    const result = await runCall(Promise.resolve(genFn(shieldedCfg, signal)));
     if (signal?.aborted || isGenerationCancelled(genId)) throw createCancelledError();
     return typeof result === 'string' ? unmaskShieldedOutput(result, shieldFlags) : result;
   } finally {
     if (signal && abortListener) { try { signal.removeEventListener('abort', abortListener); } catch { /* ignore */ } }
-    release();
+    try { cleanup(); } catch { /* ignore */ }
     sharedQueue.inFlightGenIds.delete(genId);
   }
 }
@@ -216,7 +248,8 @@ function resolveMaxAttempts(options) {
 }
 
 async function assembleRequestConfig(options, genId, attempt) {
-  const { customApi, shouldStream } = readCustomApiDefaults();
+  const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
+  const { customApi, shouldStream } = readCustomApiDefaults(getFxGlobalConfig(), getEffectiveJbShieldFlags(shieldOpts));
   if (typeof options.buildConfig === 'function') {
     const built = (await options.buildConfig(attempt, genId)) || {};
     return {
@@ -243,6 +276,8 @@ async function assembleRequestConfig(options, genId, attempt) {
   const maxHistory = options.maxChatHistory ?? options.max_chat_history;
   if (Number.isFinite(maxHistory)) cfg.max_chat_history = maxHistory;
   if (Array.isArray(options.injects)) cfg.injects = options.injects;
+  const presetMeta = options._wuwa_preset_meta ?? options.presetMeta;
+  if (presetMeta && typeof presetMeta === 'object') cfg._wuwa_preset_meta = presetMeta;
   return cfg;
 }
 
@@ -286,21 +321,21 @@ export async function requestAi(options = {}) {
     try {
       const cfg = await assembleRequestConfig(options, genId, attempt);
       if (isAborted()) return failRes(true, attempt - 1);
-      const rawResp = await invokeGenerateRaw(cfg, { signal, shield: options.shield, generateRawFn: options.generateRawFn });
+      const rawResp = await invokeGenerateRaw(cfg, { signal, shield: options.shield, generateRawFn: options.generateRawFn, generateFn: options.generateFn });
       if (isAborted()) return failRes(true, attempt);
 
       const rawText = typeof rawResp === 'string' ? rawResp : '';
-      const tail = cfg.ordered_prompts?.at(-1);
-      const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
-      const hasPlanningPrefill = !isJbSubFeatureEnabled('tool_call', shieldOpts)
-        && tail?.role === 'assistant'
-        && /<konatan_planning~>[\s\S]*$/i.test(String(tail.content || ''))
-        && !/<\/konatan_planning~>/i.test(String(tail.content || ''));
-      if (hasPlanningPrefill && !/<\/konatan_planning~>/i.test(rawText)) {
-        throw new Error('规划输出未闭合');
+      const useBuiltin = isBuiltinPresetEnabled();
+      if (useBuiltin) {
+        const tail = cfg.ordered_prompts?.at(-1);
+        const shieldOpts = typeof options?.shield === 'boolean' ? { enabled: options.shield } : undefined;
+        const tailStr = String(tail?.content || '');
+        const hasPlanningPrefill = !usesToolOutputMode(getEffectiveJbShieldFlags(shieldOpts))
+          && tail?.role === 'assistant' && /<konatan_planning~>[\s\S]*$/i.test(tailStr) && !/<\/konatan_planning~>/i.test(tailStr);
+        if (hasPlanningPrefill && !/<\/konatan_planning~>/i.test(rawText)) throw new Error('规划输出未闭合');
       }
       const visibleText = stripThinkTags(rawText).trim();
-      if (/^小此的创作思考开始啦！/.test(visibleText)) throw new Error('规划起始句出现在正文中');
+      if (useBuiltin && /^小此的创作思考开始啦！/.test(visibleText)) throw new Error('规划起始句出现在正文中');
       if (!options.allowSoftFailure && isAiSoftFailure(rawText, visibleText, options)) throw buildSoftFailError(rawText, visibleText);
 
       let parsedData = null;

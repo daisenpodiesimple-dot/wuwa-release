@@ -27,15 +27,25 @@
   color: var(--fx-text);
   background: var(--fx-input-field);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--fx-font-scale, 1));
   border: 1px solid var(--fx-border);
   border-radius: 6px;
   padding: 5px 8px;
 }
+#fx-wallpaper-link { min-width: 0; flex: 1; }
+#fx-wallpaper-apply { flex-shrink: 0; }
+#fx-wallpaper-scope, #fx-wallpaper {
+  max-width: min(170px, 45vw);
+  text-overflow: ellipsis;
+  appearance: auto;
+  cursor: pointer;
+}
+#fx-skin-preview [data-preview-name] { overflow-wrap: anywhere; }
+#fx-wallpaper-hint { overflow-wrap: anywhere; }
 #fx-appearance-note:not(:empty) {
   display: block;
   padding: 8px 14px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fx-font-scale, 1));
   color: var(--fx-time);
 }
 
@@ -53,6 +63,33 @@
 }
 #fx-main-panel[data-theme="dark"] .fx-has-wallpaper {
   background-image: linear-gradient(rgba(12, 18, 28, 0.35), rgba(12, 18, 28, 0.48)), var(--fx-scene);
+}
+
+/* 双层 GPU 壁纸舞台（固定于 #fx-view-chat 底层，无缝交叉淡入且不影响滚动重绘） */
+#fx-main-panel #fx-view-chat.fx-has-bg-stage { isolation: isolate; }
+#fx-main-panel .fx-chat-bg-stage { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+#fx-main-panel .fx-chat-bg-layer {
+  position: absolute; inset: 0; background-position: center; background-size: cover; background-repeat: no-repeat;
+  opacity: 0; transition: opacity 260ms ease; will-change: opacity; transform: translateZ(0);
+}
+#fx-main-panel .fx-chat-bg-layer.is-visible { opacity: 1; }
+#fx-main-panel .fx-chat-bg-layer.is-fading-out { transition-duration: 220ms; }
+#fx-main-panel .fx-chat-bg-scrim {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 260ms ease;
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.18));
+}
+#fx-main-panel[data-theme="dark"] .fx-chat-bg-scrim { background: linear-gradient(rgba(12, 18, 28, 0.35), rgba(12, 18, 28, 0.48)); }
+#fx-main-panel .fx-chat-bg-scrim.is-active { opacity: 1; }
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-chat-area { position: relative; z-index: 1; background: transparent; background-image: none; }
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-header-rel-bar,
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-batch-bar,
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-reply-bar,
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-attach-bar,
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-plus-drawer { position: relative; z-index: 2; }
+#fx-main-panel #fx-view-chat.fx-has-bg-stage .fx-input-area { position: relative; }
+#fx-main-panel #fx-view-chat.fx-has-bg-stage #fx-scroll-bottom-btn { z-index: var(--fx-z-scroll-btn, 3); }
+@media (prefers-reduced-motion: reduce) {
+  #fx-main-panel .fx-chat-bg-layer, #fx-main-panel .fx-chat-bg-scrim { transition: none; }
 }
 
 /* 壁纸模式 · 浅色紧凑毛玻璃（各子项按自身内容贴合包裹，未 hover 隐藏项不占视觉底条） */

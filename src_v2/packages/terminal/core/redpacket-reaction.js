@@ -28,7 +28,7 @@ export function computeBestLuckyClaim(claims) {
 }
 
 export function isRedPacketReadyForReaction(rp) {
-  if (!rp || rp.screenPending || rp.screenFailed || rp.reacted) return false;
+  if (!rp || rp.scope === 'private' || rp.screenPending || rp.screenFailed || rp.reacted) return false;
   const slotsLeft = Array.isArray(rp.slots) ? rp.slots.length : 0;
   if (slotsLeft === 0) return true;
   const schedLen = Array.isArray(rp.pendingSchedule) ? rp.pendingSchedule.length : 0;
@@ -55,6 +55,11 @@ export function buildPendingScheduleForRedPacket(groupId, rpObj) {
 
 export function formatRedPacketDetailParts(rp, groupId) {
   if (!rp) return '';
+  if (rp.scope === 'private') {
+    if (rp.status === 'open') return '私聊红包尚未拆开（金额未知）';
+    const claimerName = rp.claims?.[0]?.name || (rp.fromUser ? getDisplayName(groupId) : getPlayerName());
+    return `领取记录：${claimerName} ${formatShellCredits(rp.total)}贝币`;
+  }
   const claims = Array.isArray(rp.claims) ? rp.claims : [];
   const totalCount = Math.max(1, Number(rp.count) || 1);
   const slotsLeft = Array.isArray(rp.slots) ? rp.slots.length : Math.max(0, totalCount - claims.length);
@@ -119,10 +124,15 @@ export function formatRedPacketDetailParts(rp, groupId) {
 export function formatRedPacketContextLine(msg, groupId) {
   const rp = msg?.redpacket;
   if (!rp) return String(msg?.content || '');
+  const note = String(rp.note || '恭喜发财，大吉大利').trim();
+  if (rp.scope === 'private') {
+    if (rp.status === 'open') return `[红包: ${note} | 私聊红包 · 未拆开，金额未知]`;
+    const claimerName = rp.claims?.[0]?.name || (rp.fromUser ? getDisplayName(groupId) : getPlayerName());
+    return `[红包: ${note} | 私聊红包 · 已拆开，金额 ${formatShellCredits(rp.total)} 贝币（${claimerName}已领取）]`;
+  }
   const modeLabel = rp.mode === 'normal' ? '普通' : '拼手气';
   const claims = Array.isArray(rp.claims) ? rp.claims : [];
   const totalCount = Math.max(1, Number(rp.count) || 1);
-  const note = String(rp.note || '恭喜发财，大吉大利').trim();
   const detail = formatRedPacketDetailParts(rp, groupId);
   return `[红包: ${note} | ${modeLabel} 共${formatShellCredits(rp.total)}贝币 | 已领 ${claims.length}/${totalCount} 份]${detail ? `（${detail}）` : ''}`;
 }
@@ -130,6 +140,11 @@ export function formatRedPacketContextLine(msg, groupId) {
 export function formatRedPacketDetailSuffix(msg, groupId) {
   const rp = msg?.redpacket;
   if (!rp) return '';
+  if (rp.scope === 'private') {
+    if (rp.status === 'open') return '私聊红包尚未拆开（金额未知）';
+    const claimerName = rp.claims?.[0]?.name || (rp.fromUser ? getDisplayName(groupId) : getPlayerName());
+    return `私聊红包已拆开：${claimerName} 领取了 ${formatShellCredits(rp.total)} 贝币`;
+  }
   const claims = Array.isArray(rp.claims) ? rp.claims : [];
   const totalCount = Math.max(1, Number(rp.count) || 1);
   const detail = formatRedPacketDetailParts(rp, groupId);

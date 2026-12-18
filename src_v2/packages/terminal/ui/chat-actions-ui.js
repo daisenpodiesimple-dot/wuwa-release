@@ -372,10 +372,20 @@ export function bindChatSendAndBatchBar(doc, p$, disposables = null) {
 
   listenId('fx-batch-selectall', 'click', () => {
     if (!uiState.batchMode) return;
-    p$('#fx-chat-area .fx-msg-row[data-msgid], #fx-chat-area .fx-msg-poke-wrapper[data-msgid]').each(function () {
-      uiState.batchSelected.add(p$(this).attr('data-msgid'));
+    const $rows = p$('#fx-chat-area .fx-msg-row[data-batch-key], #fx-chat-area .fx-msg-poke-wrapper[data-batch-key]');
+    const keys = [];
+    $rows.each(function () {
+      const k = p$(this).attr('data-batch-key') || p$(this).attr('data-msgid');
+      if (k) keys.push(k);
     });
-    p$('#fx-chat-area .fx-msg-row, #fx-chat-area .fx-msg-poke-wrapper').addClass('fx-batch-selected');
+    const allSelected = keys.length > 0 && keys.every((k) => uiState.batchSelected.has(k));
+    if (allSelected) {
+      keys.forEach((k) => uiState.batchSelected.delete(k));
+      $rows.removeClass('fx-batch-selected');
+    } else {
+      keys.forEach((k) => uiState.batchSelected.add(k));
+      $rows.addClass('fx-batch-selected');
+    }
     updateBatchBarUI();
   });
   listenId('fx-batch-delete', 'click', () => fxBatchDelete());

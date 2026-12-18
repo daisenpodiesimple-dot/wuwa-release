@@ -4,11 +4,12 @@
  */
 
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
-import { getJQ } from '../core/host-env.js';
+import { getHostDoc, getJQ } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { getFxGlobalConfig, saveFxGlobalConfig } from '../core/storage-config.js';
 import { getCurrentGameTime, getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
+import { setConditionalVisible } from './kit/conditional-fold.js';
 import {
   getProactiveConfig,
   saveProactiveConfig,
@@ -56,7 +57,7 @@ export function fillProactiveSettingsUI(fxSyncSeg) {
   p$('#fx-cfg-proactive-quiet').prop('checked', qOn);
   p$('#fx-cfg-proquiet-start').val(String(pros.quiet_start ?? 0));
   p$('#fx-cfg-proquiet-end').val(String(pros.quiet_end ?? 8));
-  p$('#fx-proactive-quiet-row').css('display', qOn ? 'flex' : 'none');
+  setConditionalVisible(getHostDoc()?.getElementById?.('fx-proactive-quiet-row'), qOn, { display: 'flex' });
   const isCus = pros.mode === 'custom';
   p$('#fx-cfg-proactive-mode').prop('checked', isCus);
   fxSyncSeg('fx-seg-promode', isCus ? 'cus' : 'def');
@@ -132,7 +133,7 @@ export function bindProactiveModalsEvents(fxSyncSeg, disposables = null) {
     pros.quiet_start = parseInt(p$('#fx-cfg-proquiet-start').val(), 10) || 0;
     const rawEnd = parseInt(p$('#fx-cfg-proquiet-end').val(), 10);
     pros.quiet_end = Number.isNaN(rawEnd) ? 8 : rawEnd;
-    p$('#fx-proactive-quiet-row').css('display', pros.quiet_hours_enabled ? 'flex' : 'none');
+    setConditionalVisible(getHostDoc()?.getElementById?.('fx-proactive-quiet-row'), pros.quiet_hours_enabled, { display: 'flex' });
     await saveProactiveConfig(pros);
     fillProactiveSettingsUI(fxSyncSeg);
   };

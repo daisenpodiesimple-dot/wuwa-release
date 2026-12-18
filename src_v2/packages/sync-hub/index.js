@@ -9,9 +9,10 @@ import {
   publishGlobalContract,
   unpublishGlobalContract,
 } from '../../shared/bridge/host.js';
-import { bindRuntimeUnload, listenTavernEvent } from '../../shared/bridge/lifecycle.js';
+import { bindQuickButtons } from './core/quick-buttons.js';
+import { bindRuntimeUnload } from '../../shared/bridge/lifecycle.js';
 import { DisposableStore } from '../../shared/utils/dom.js';
-import { STARTUP_DELAY_MS, SYNC_BUTTON_NAME, SYNC_HUB_VERSION } from './data/constants.js';
+import { STARTUP_DELAY_MS, SYNC_HUB_VERSION } from './data/constants.js';
 import { getHostWin, getJQ, getSharedSyncLock, toast } from './core/host-env.js';
 import {
   collectBootUpdatedScripts,
@@ -214,6 +215,7 @@ export async function bootSyncHub(options = {}) {
   }
 
   const hubState = {
+    quickButtons: bindQuickButtons(store, runSyncCheck),
     version: SYNC_HUB_VERSION,
     isLocalDevMode,
     isSyncing: false,
@@ -265,14 +267,7 @@ export async function bootSyncHub(options = {}) {
     if (store._disposed) return;
   }
 
-  if (typeof appendInexistentScriptButtons === 'function') {
-    appendInexistentScriptButtons([{ name: SYNC_BUTTON_NAME, visible: true }]);
-  }
-  const btnEv = typeof getButtonEvent === 'function' ? getButtonEvent(SYNC_BUTTON_NAME) : null;
-  listenTavernEvent(store, btnEv, async () => {
-    await runSyncCheck({ manual: true });
-  });
-
+  await hubState.quickButtons.start();
   if (store._disposed || isLocalDevMode) return;
   const handoff = prefs.consumeHandoffState(getSharedSyncLock());
   if (handoff) {

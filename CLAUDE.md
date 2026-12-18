@@ -33,11 +33,15 @@
 7. **静态 UI 图标入库**：UI 图标等静态媒体须入库对应素材目录并通过 jsDelivr 引用，严禁塞 Base64 进脚本。
 8. **文案审美**：界面文字克制直白、说人话；严禁中二病、自夸或暴露技术元数据（如禁写“连接泰缇斯终端”“离线缓存加速”“V2 CLOUD EDITION”等）。
 
-## 4. 提交前必跑命令
+## 4. 本地测试卡联调与提交前必跑命令
 
 ```bash
 npm run v2:index   # 增删文件、导出或全局键后刷新自动索引
 npm run v2:check   # 自动执行 v2:build && v2:verify -- --strict-index && npm test
+npm run dev:build  # 编译本地测试卡（dev_card/card/）；若 dev:watch 已在 6620 端口运行会自动热推酒馆
+npm run dev:push   # 编译并单次推送至本地测试卡 WuWa Solaris-3 MVU Dev（未开 watch 时用）
+npm run dev:auto   # 自动监听 src_v2/ 重编并实时热同步到酒馆（端口 6620，详见 dev_card/README.md）
 ```
 
+- 日常修改 `src_v2/` 后默认先通过 `dev:build` / `dev:push` / `dev:auto` 同步本地测试卡验收；若 6620 端口已有 `dev:watch` 运行，直接跑 `dev:build` 即可，勿重复启第二个 `watch`。
 - 新增跨包契约或模块时同步更新 `src_v2/MODULE_INDEX.md`；提交 PR 时用 1~2 句面向玩家的大白话说明可见改动。

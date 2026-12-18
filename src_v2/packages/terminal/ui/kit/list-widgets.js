@@ -14,14 +14,29 @@ function attrsToHtml(attrs) {
     .join('');
 }
 
+export const EMPTY_CREST_SVG =
+  '<svg class="fx-empty-mark" width="56" height="56" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M58.94 19.94A28 28 0 0 1 19.94 58.94M13.06 52.06A28 28 0 0 1 52.06 13.06"/>' +
+    '<path d="M56.77 41.56A21.5 21.5 0 0 1 15.23 41.56M15.23 30.44A21.5 21.5 0 0 1 56.77 30.44" stroke-opacity="0.55"/>' +
+    '<path d="M14 36H19.5C21.5 36 22.3 31.5 24 31.5C26 31.5 27.2 45.5 29.5 45.5C32 45.5 33.4 22 36 22C38.6 22 40 45.5 42.5 45.5C44.8 45.5 46 31.5 48 31.5C49.7 31.5 50.5 36 52.5 36H58"/>' +
+    '<path d="M55.8 14.3L57.7 16.2L55.8 18.1L53.9 16.2Z" fill="currentColor" stroke="none"/>' +
+    '<path d="M16.2 53.9L18.1 55.8L16.2 57.7L14.3 55.8Z" fill="currentColor" stroke="none"/>' +
+  '</svg>';
+
 /** 渲染统一空状态或加载态（复用 `.fx-empty-state` 与 `.fx-spin-ring`） */
-export function renderEmptyState({ iconHtml = '', title = '', desc = '', loading = false, actionText = '', action = 'retry', actionData = null, className = '', compact = false } = {}) {
-  const padStyle = compact ? ' style="padding:26px 12px;"' : '';
-  const iconBlock = loading ? '<span class="fx-spin-ring" aria-hidden="true"></span>' : iconHtml ? `<div class="fx-empty-icon" aria-hidden="true">${iconHtml}</div>` : '';
+export function renderEmptyState({ iconHtml = '', title = '', desc = '', loading = false, actionText = '', action = 'retry', actionData = null, className = '', compact = false, showMark = true } = {}) {
+  const iconBlock = loading
+    ? '<span class="fx-spin-ring" aria-hidden="true"></span>'
+    : iconHtml
+      ? `<div class="fx-empty-icon" aria-hidden="true">${iconHtml}</div>`
+      : showMark !== false
+        ? `<div class="fx-empty-mark-wrap" aria-hidden="true">${EMPTY_CREST_SVG}</div>`
+        : '';
   const titleBlock = title ? `<div class="fx-empty-title">${escHtml(title)}</div>` : '';
   const descBlock = desc ? `<div class="fx-empty-desc">${escHtml(desc)}</div>` : '';
   const btnBlock = actionText ? `<button type="button" class="fx-set-btn fx-btn-compact" data-action="${escHtml(action)}"${attrsToHtml(actionData)}>${escHtml(actionText)}</button>` : '';
-  return `<div class="fx-empty-state${className ? ` ${escHtml(className)}` : ''}"${padStyle}>${iconBlock}${titleBlock}${descBlock}${btnBlock}</div>`;
+  const cls = `fx-empty-state${compact ? ' is-compact' : ''}${className ? ` ${escHtml(className)}` : ''}`;
+  return `<div class="${cls}">${iconBlock}${titleBlock}${descBlock}${btnBlock}</div>`;
 }
 
 /** 渲染横向可折叠筛选 Chip 栏（零内联事件，统一 `data-action` 委托） */
@@ -96,15 +111,15 @@ export function renderCharPicker({
         const name = String(it.name || key);
         const searchName = `${name} ${it.searchText || ''}`.trim().toLowerCase();
         const avHtml = renderAvatarHtml({ src: it.avatar || '', name, size: 30, imgClass: 'fx-picker-avatar', fallbackClass: 'fx-avatar-fallback' });
-        const subHtml = it.subText ? `<span class="fx-picker-sub" style="font-size:11px;color:var(--fx-time);margin-left:auto;">${escHtml(it.subText)}</span>` : '';
-        const badgeHtml = it.badgeText ? `<span class="${it.badgeDanger ? 'fx-danger-note' : ''}" style="font-size:10px;">（${escHtml(it.badgeText)}）</span>` : '';
+        const subHtml = it.subText ? `<span class="fx-picker-sub" style="font-size:calc(11px * var(--fx-font-scale, 1));color:var(--fx-time);margin-left:auto;">${escHtml(it.subText)}</span>` : '';
+        const badgeHtml = it.badgeText ? `<span class="${it.badgeDanger ? 'fx-danger-note' : ''}" style="font-size:calc(10px * var(--fx-font-scale, 1));">（${escHtml(it.badgeText)}）</span>` : '';
         const dis = it.disabled ? ' disabled' : '';
         if (mode === 'single') {
           return `<button type="button" class="fx-modal-char${selSet.has(key) ? ' is-selected' : ''}" data-action="${escHtml(itemAction)}" data-char-key="${escHtml(key)}" data-search-name="${escHtml(searchName)}"${dis}>${avHtml}<span>${escHtml(name)}${badgeHtml}</span>${subHtml}</button>`;
         }
         return `<label class="fx-modal-char" data-search-name="${escHtml(searchName)}"><input type="checkbox" value="${escHtml(key)}"${selSet.has(key) ? ' checked' : ''}${dis}>${avHtml}<span>${escHtml(name)}${badgeHtml}</span>${subHtml}</label>`;
       }).join('')
-    : renderEmptyState({ desc: emptyText, compact: true });
+    : renderEmptyState({ desc: emptyText, compact: true, showMark: false });
 
   const searchHtml = showSearch
     ? `<div class="fx-member-search-box"><i class="fa-solid fa-magnifying-glass fx-member-search-ico"></i><input type="text"${searchId ? ` id="${escHtml(searchId)}"` : ''} class="fx-member-search-input" data-role="picker-search" value="${escHtml(query)}" placeholder="${escHtml(searchPlaceholder)}"><span class="fx-member-search-clear"${clearId ? ` id="${escHtml(clearId)}"` : ''} data-role="picker-clear" style="display:${query ? 'inline' : 'none'};">✕</span></div>`
@@ -159,7 +174,7 @@ export function renderSummaryCard({ title = '', metaRight = '', body = '', sub =
       `<div class="fx-digest-head"><span>${escHtml(title)}</span><span>${escHtml(metaRight)}</span></div>` +
       (badge ? `<div>${badge}</div>` : '') +
       `<div>${escHtml(body)}</div>` +
-      (sub ? `<div style="margin-top:4px;font-size:11px;color:var(--fx-time);">${escHtml(sub)}</div>` : '') +
+      (sub ? `<div style="margin-top:4px;font-size:calc(11px * var(--fx-font-scale, 1));color:var(--fx-time);">${escHtml(sub)}</div>` : '') +
       (footer ? `<div>${footer}</div>` : '') +
     `</div>`
   );

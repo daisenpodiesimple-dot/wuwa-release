@@ -8,61 +8,70 @@ import { FEIXUN_DB, getDefaultAvatarBase64 } from '../data/feixun-db.js';
 import { getHostWin } from '../core/host-env.js';
 import { sharedQueue, uiState } from '../core/state.js';
 import { fxOrigEmojiUrls, fxMatchEmojiKey } from '../core/image-cache.js';
-import {
-  getCurrentGameTime,
-  fxParseGameTime,
-  fxFormatShortGameTime,
-  fxShouldShowTimeDivider,
-  fxWashEmojiTags,
-  getDisplayName,
-  fxResolveAvatar,
-} from '../core/time-quote.js';
+import { getCurrentGameTime, fxParseGameTime, fxFormatShortGameTime, fxShouldShowTimeDivider, fxWashEmojiTags, getDisplayName, fxResolveAvatar } from '../core/time-quote.js';
 import { chatMutationAttrs } from './chat-mutation-ui.js';
 import { fxGetFavoriteEmojis, fxResolveEmojiRenderSrc } from '../core/emoji-system.js';
 import { isProactiveErrorMsg, buildProactiveRerollBarHtml } from '../core/proactive-reroll.js';
+import { getMsgBatchKey, isMsgBatchSelected } from '../core/send-delete.js';
 import { renderRichTextWithEmojis } from './kit/avatar-media.js';
 import {
-  resolveChatPhotoMeta,
-  resolveChatLocationMeta,
-  resolveChatShareMeta,
-  resolveChatTransferMeta,
-  resolveChatRedPacketMeta,
-  buildChatPhotoCardHtml,
-  buildChatLocationCardHtml,
-  buildChatShareCardHtml,
-  buildChatTransferCardHtml,
-  buildChatRedPacketCardHtml,
-  formatChatMediaSummary,
+  resolveChatPhotoMeta, resolveChatLocationMeta, resolveChatShareMeta, resolveChatTransferMeta, resolveChatRedPacketMeta,
+  buildChatPhotoCardHtml, buildChatLocationCardHtml, buildChatShareCardHtml, buildChatTransferCardHtml, buildChatRedPacketCardHtml, formatChatMediaSummary,
 } from './chat-media-render.js';
 
-export function buildTypingRowHtml(charKey, animateLast) {
-  if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return '';
-  const activeTask = sharedQueue.generationQueue[0];
-  if (!activeTask || activeTask._cancelled || activeTask.charKey !== charKey) return '';
-  if (!['private', 'proactive', 'group', 'poke'].includes(activeTask.type)) return '';
-  let tName = '';
-  let tAvatar = getDefaultAvatarBase64();
-  if (activeTask.type === 'private' || activeTask.type === 'proactive') {
-    tName = getDisplayName(charKey);
-    tAvatar = fxResolveAvatar(charKey) || getDefaultAvatarBase64();
-  } else if (activeTask.type === 'group') {
-    tName = activeTask.payload.currentSpeaker;
-    tAvatar = fxResolveAvatar(tName) || getDefaultAvatarBase64();
-  } else if (activeTask.type === 'poke') {
-    tName = activeTask.payload.targetName;
-    tAvatar = fxResolveAvatar(tName) || getDefaultAvatarBase64();
+let [unreadJumpCount, userScrolledUp, pendingPreserveToken] = [0, false, 0];
+
+function syncScrollBtnPillDom(scrollBtnEl, show) {
+  if (!scrollBtnEl?.classList) return;
+  const hasUnread = unreadJumpCount > 0;
+  let txtEl = scrollBtnEl.querySelector?.('.fx-scroll-unread-txt') || null;
+  if (hasUnread && !txtEl && scrollBtnEl.ownerDocument?.createElement) {
+    txtEl = scrollBtnEl.ownerDocument.createElement('span');
+    txtEl.className = 'fx-scroll-unread-txt';
+    txtEl.classList?.add?.('fx-scroll-unread-txt');
+    scrollBtnEl.appendChild?.(txtEl);
   }
-  if (!tName) return '';
+  if (txtEl) txtEl.textContent = hasUnread ? `${unreadJumpCount} 条新消息` : '';
+  scrollBtnEl.classList.toggle('has-unread', hasUnread);
+  scrollBtnEl.classList.toggle('is-show', Boolean(show || hasUnread));
+}
+
+export function getUnreadJumpCount() { return unreadJumpCount; }
+export function setUserScrolledUpFlag(flag) { userScrolledUp = Boolean(flag); if (!userScrolledUp) pendingPreserveToken++; }
+
+export function resetUnreadJumpPill(doc = null) {
+  unreadJumpCount = 0; pendingPreserveToken++;
+  const btn = (doc || getHostWin()?.document)?.getElementById?.('fx-scroll-bottom-btn');
+  if (btn) { btn.classList?.remove?.('has-unread'); const t = btn.querySelector?.('.fx-scroll-unread-txt'); if (t) t.textContent = ''; }
+}
+
+export function bumpUnreadJumpPill(areaEl, addedCount = 1, doc = null) {
+  const n = Math.max(0, Math.round(Number(addedCount) || 0));
+  if (!n) return unreadJumpCount;
+  unreadJumpCount += n;
+  const btn = (areaEl?.ownerDocument || doc || getHostWin()?.document)?.getElementById?.('fx-scroll-bottom-btn');
+  if (btn) syncScrollBtnPillDom(btn, true);
+  return unreadJumpCount;
+}
+
+export function resolveTypingBubbleTarget(charKey) {
+  if (!sharedQueue.isQueueRunning || sharedQueue.generationQueue.length === 0) return null;
+  const activeTask = sharedQueue.generationQueue[0];
+  if (!activeTask || activeTask._cancelled || activeTask.charKey !== charKey) return null;
+  if (!['private', 'proactive', 'group', 'poke'].includes(activeTask.type)) return null;
+  const tName = activeTask.type === 'group' ? activeTask.payload.currentSpeaker
+    : activeTask.type === 'poke' ? activeTask.payload.targetName : getDisplayName(charKey);
+  if (!tName) return null;
+  return { activeTask, tName };
+}
+
+export function buildTypingRowHtml(charKey, animateLast) {
+  const target = resolveTypingBubbleTarget(charKey);
+  if (!target) return '';
+  const { activeTask, tName } = target;
+  const tAvatar = fxResolveAvatar(activeTask.type === 'private' || activeTask.type === 'proactive' ? charKey : tName) || getDefaultAvatarBase64();
   const anim = animateLast ? 'fx-anim-fade-up-delayed' : 'fx-anim-fade-up';
-  return (
-    `<div class="fx-msg-row other fx-typing-row ${anim}">` +
-      `<img src="${escHtml(tAvatar)}" class="fx-msg-avatar" loading="lazy" decoding="async" alt="">` +
-      `<div class="fx-msg-wrapper other">` +
-        `<div class="fx-msg-sender"><span>${escHtml(getDisplayName(tName))}</span></div>` +
-        `<div class="fx-msg-bubble fx-typing-bubble"><div class="fx-typing-indicator"><div class="fx-dot"></div><div class="fx-dot"></div><div class="fx-dot"></div></div></div>` +
-      `</div>` +
-    `</div>`
-  );
+  return `<div class="fx-msg-row other fx-typing-row ${anim}" data-typing-key="${escHtml(charKey)}" data-typing-name="${escHtml(tName)}"><img src="${escHtml(tAvatar)}" class="fx-msg-avatar" loading="lazy" decoding="async" alt=""><div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span>${escHtml(getDisplayName(tName))}</span></div><div class="fx-msg-bubble fx-typing-bubble"><div class="fx-typing-indicator"><div class="fx-dot"></div><div class="fx-dot"></div><div class="fx-dot"></div></div></div></div></div>`;
 }
 
 export function buildChatTextWithEmojisHtml(rawContent, { isMine, isStandaloneEmoji, favEmojiSet }) {
@@ -87,9 +96,9 @@ export function buildChatTextWithEmojisHtml(rawContent, { isMine, isStandaloneEm
 
 export function computeMsgRenderSig(msg, { index, totalCount, isLastUser, isHidden, isGroup, bm, isSelected }) {
   const pay = msg.transfer
-    ? `tx:${msg.transfer.status}:${msg.transfer.amount}:${msg.transfer.note || ''}`
+    ? `tx:${msg.transfer.status}:${msg.transfer.amount}:${msg.transfer.note || ''}:${msg.transfer.targetKey || ''}`
     : msg.redpacket
-      ? `rp:${msg.redpacket.status}:${msg.redpacket.screenPending ? 1 : 0}:${msg.redpacket.screenFailed ? 1 : 0}:${msg.redpacket.note || ''}`
+      ? `rp:${msg.redpacket.status}:${msg.redpacket.scope || ''}:${msg.redpacket.screenPending ? 1 : 0}:${msg.redpacket.screenFailed ? 1 : 0}:${msg.redpacket.note || ''}`
       : '';
   const photo = msg.photo ? `ph:${msg.photo.imageId || ''}:${msg.photo.place || ''}:${msg.photo.desc || ''}` : '';
   const loc = msg.location ? `loc:${msg.location.place || ''}` : '';
@@ -98,17 +107,17 @@ export function computeMsgRenderSig(msg, { index, totalCount, isLastUser, isHidd
   const reroll = index === totalCount - 1 && !bm && !isGroup && !msg.isUser && msg.type !== 'poke' ? 1 : 0;
   return `${msg.msgId}|${msg.type || ''}|${msg.isUser ? 1 : 0}|${msg.senderName || ''}|${msg.content || ''}|${msg.gameTime || ''}|${isLastUser ? 1 : 0}|${isHidden ? 1 : 0}|${isSelected ? 1 : 0}|${reroll}|${pay}|${photo}|${loc}|${sh}|${rep}`;
 }
-
 export function buildChatMsgRowHtml({
   msg, index, totalCount, charKey, isGroup, userName, userAvatar, bm, lastUserIndex, fxHiddenFromIdx, isTimeValid, favEmojiSet, animClass,
 }) {
+  const batchKey = getMsgBatchKey(msg);
   if (msg.type === 'poke') {
-    const pSel = bm && uiState.batchSelected.has(msg.msgId);
+    const pSel = bm && isMsgBatchSelected(msg, uiState.batchSelected);
     const pHiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
     const tail = bm
-      ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>`
-      : `<i class="fa-solid fa-trash-can fx-poke-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
-    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span class="fx-system-notice">${escHtml(msg.content)}</span>${!bm ? pHiddenIcon : ''}${tail}</div>`;
+      ? `<div class="fx-batch-row-mask" data-batch-key="${escHtml(batchKey)}" data-msgid="${escHtml(msg.msgId)}"></div>`
+      : `<i class="fa-solid fa-trash-can fx-poke-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" data-batch-key="${escHtml(batchKey)}" title="删除该记录"></i>`;
+    return `<div class="fx-msg-poke-wrapper ${animClass}${pSel ? ' fx-batch-selected' : ''}" data-row-key="${escHtml(batchKey)}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-batch-key="${escHtml(batchKey)}" data-msgid="${escHtml(msg.msgId)}"` : ''}>${bm ? '<span class="fx-batch-check"></span>' : ''}<span class="fx-system-notice">${escHtml(msg.content)}</span>${!bm ? pHiddenIcon : ''}${tail}</div>`;
   }
 
   const isMine = msg.isUser;
@@ -122,13 +131,7 @@ export function buildChatMsgRowHtml({
   const isMediaCard = Boolean(photoMeta || locMeta || shareMeta || txMeta || rpMeta);
   const isStandaloneEmoji = !isMediaCard && /^(\[表情[：:].*?\])+$/.test(rawContent);
   const isErrorMsg = isProactiveErrorMsg(msg);
-  const bubbleClass = isMediaCard
-    ? 'fx-msg-bubble fx-msg-bubble-media'
-    : isStandaloneEmoji
-      ? 'fx-msg-bubble fx-msg-bubble-transparent'
-      : isErrorMsg
-        ? 'fx-msg-bubble fx-msg-bubble-error'
-        : 'fx-msg-bubble';
+  const bubbleClass = isMediaCard ? 'fx-msg-bubble fx-msg-bubble-media' : isStandaloneEmoji ? 'fx-msg-bubble fx-msg-bubble-transparent' : isErrorMsg ? 'fx-msg-bubble fx-msg-bubble-error' : 'fx-msg-bubble';
 
   let displayContent = '';
   if (photoMeta) displayContent = buildChatPhotoCardHtml(photoMeta, msg.msgId);
@@ -146,7 +149,7 @@ export function buildChatMsgRowHtml({
   const isPayMsg = msg.type === 'transfer' || msg.type === 'redpacket';
   const editBtnHtml = !bm && index === lastUserIndex ? `<i class="fa-solid fa-rotate-right fx-msg-edit"${chatMutationAttrs(charKey)} data-action="edit-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="${isPayMsg ? '撤回并退回贝币' : '撤回并重新编辑'}"></i>` : '';
   const replyBtnHtml = !bm && !isErrorMsg ? `<i class="fa-solid fa-quote-left fx-msg-reply" data-action="reply-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="引用此消息"></i>` : '';
-  const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" title="删除该记录"></i>`;
+  const delBtnHtml = `<i class="fa-solid fa-trash-can fx-msg-delete"${chatMutationAttrs(charKey)} data-action="delete-msg" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}" data-batch-key="${escHtml(batchKey)}" title="删除该记录"></i>`;
   const hiddenIcon = index < fxHiddenFromIdx ? '<i class="fa-solid fa-eye-slash fx-msg-hidden-tag" title="原文已隐藏：超出「保留最新的X条原文」范围，不会进入AI上下文"></i>' : '';
   const fixIcon = !isTimeValid ? `<i class="fa-solid fa-triangle-exclamation fx-time-fix" title="时间格式异常，点击修复" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}"></i> ` : '';
   const timeHtml = `<span class="fx-msg-time${isTimeValid ? ' fx-time-hover-only' : ''}" data-char="${escHtml(charKey)}" data-msgid="${escHtml(msg.msgId)}">${fixIcon}${escHtml(msg.gameTime || '未知时间')}</span>`;
@@ -155,13 +158,13 @@ export function buildChatMsgRowHtml({
   const washedQuote = msg.replyTo && msg.replyTo.content ? fxWashEmojiTags(msg.replyTo.content) : '';
   const quoteDisplay = washedQuote ? (formatChatMediaSummary(washedQuote) || washedQuote) : '';
   const quoteHtml = quoteDisplay ? `<div class="fx-msg-quote" data-char="${escHtml(charKey)}" data-target-msgid="${escHtml(msg.replyTo.msgId || '')}" title="点击定位原消息"><span class="fx-msg-quote-sender">${escHtml(getDisplayName(msg.replyTo.senderName || '未知'))}:</span>${escHtml(quoteDisplay)}</div>` : '';
-  const isSel = bm && uiState.batchSelected.has(msg.msgId);
+  const isSel = bm && isMsgBatchSelected(msg, uiState.batchSelected);
 
   return (
-    `<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-msgid="${escHtml(msg.msgId)}"` : ''}>` +
+    `<div class="fx-msg-row ${isMine ? 'mine' : 'other'} ${animClass}${isSel ? ' fx-batch-selected' : ''}" data-row-key="${escHtml(batchKey)}" data-row-msgid="${escHtml(msg.msgId)}"${bm ? ` data-batch-key="${escHtml(batchKey)}" data-msgid="${escHtml(msg.msgId)}"` : ''}>` +
       `${bm ? '<span class="fx-batch-check"></span>' : ''}${avatarHtml}` +
       `<div class="fx-msg-wrapper ${isMine ? 'mine' : 'other'}">${headerHtml}<div class="${bubbleClass}">${displayContent}</div>${quoteHtml}${buildProactiveRerollBarHtml(bm, isGroup, index, totalCount, charKey, msg, isErrorMsg)}</div>` +
-      `${bm ? `<div class="fx-batch-row-mask" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}` +
+      `${bm ? `<div class="fx-batch-row-mask" data-batch-key="${escHtml(batchKey)}" data-msgid="${escHtml(msg.msgId)}"></div>` : ''}` +
     `</div>`
   );
 }
@@ -188,8 +191,9 @@ export function buildChatSliceHtml({
     if (isTimeValid) lastValidTimeParsed = curTimeParsed;
     msgsSinceLastDivider++;
     chunks.push(buildChatMsgRowHtml({ msg, index: i, totalCount: logs.length, charKey, isGroup, userName, userAvatar, bm, lastUserIndex, fxHiddenFromIdx, isTimeValid, favEmojiSet, animClass }));
-    msgIds.push(msg.msgId);
-    sigs.set(msg.msgId, computeMsgRenderSig(msg, { index: i, totalCount: logs.length, isLastUser: i === lastUserIndex, isHidden: i < fxHiddenFromIdx, isGroup, bm, isSelected: Boolean(bm && uiState.batchSelected.has(msg.msgId)) }));
+    const bKey = getMsgBatchKey(msg);
+    msgIds.push(bKey);
+    sigs.set(bKey, computeMsgRenderSig(msg, { index: i, totalCount: logs.length, isLastUser: i === lastUserIndex, isHidden: i < fxHiddenFromIdx, isGroup, bm, isSelected: Boolean(bm && isMsgBatchSelected(msg, uiState.batchSelected)) }));
   }
   return { html: chunks.join(''), msgIds, sigs, dividerState: { lastValidTimeParsed, lastShownDividerParsed, msgsSinceLastDivider } };
 }
@@ -224,8 +228,7 @@ export function clearTimeHideTimers(p$, activeTimeHideTimers) {
 export function bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimers) {
   disposables.listen(areaEl, 'mouseover', (e) => {
     if (uiState.batchMode) return;
-    const row = asElement(e.target)?.closest('.fx-msg-row');
-    const rel = asElement(e.relatedTarget);
+    const row = asElement(e.target)?.closest('.fx-msg-row'), rel = asElement(e.relatedTarget);
     if (!row || (rel && row.contains(rel))) return;
     p$('#fx-chat-area .fx-msg-row.fx-time-revealed').each(function () {
       if (this !== row) {
@@ -236,15 +239,12 @@ export function bindChatHoverReveal(areaEl, p$, disposables, activeTimeHideTimer
     if (row._fxTimeHideTimer) { clearTimeout(row._fxTimeHideTimer); activeTimeHideTimers.delete(row._fxTimeHideTimer); row._fxTimeHideTimer = null; }
     p$(row).addClass('fx-time-revealed');
   });
-
   disposables.listen(areaEl, 'mouseout', (e) => {
-    const row = asElement(e.target)?.closest('.fx-msg-row');
-    const rel = asElement(e.relatedTarget);
+    const row = asElement(e.target)?.closest('.fx-msg-row'), rel = asElement(e.relatedTarget);
     if (!row || (rel && row.contains(rel))) return;
     if (row._fxTimeHideTimer) { clearTimeout(row._fxTimeHideTimer); activeTimeHideTimers.delete(row._fxTimeHideTimer); }
     const tid = setTimeout(() => { activeTimeHideTimers.delete(tid); row._fxTimeHideTimer = null; p$(row).removeClass('fx-time-revealed'); }, 120);
-    row._fxTimeHideTimer = tid;
-    activeTimeHideTimers.add(tid);
+    row._fxTimeHideTimer = tid; activeTimeHideTimers.add(tid);
   });
 }
 
@@ -258,34 +258,21 @@ export function bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, onNe
     rafId = 0; cancelFn = null;
     if (scrollPagState.suppressUntil && Date.now() < scrollPagState.suppressUntil) {
       if (areaEl.scrollHeight > areaEl.clientHeight) areaEl.scrollTop = areaEl.scrollHeight;
-      onBottomState(true);
-      if (scrollBtnEl) scrollBtnEl.classList.remove('is-show');
-      else p$('#fx-scroll-bottom-btn').removeClass('is-show');
+      onBottomState(true); resetUnreadJumpPill(areaEl.ownerDocument);
+      if (scrollBtnEl) scrollBtnEl.classList.remove('is-show'); else p$('#fx-scroll-bottom-btn').removeClass('is-show');
       return;
     }
-    if (
-      areaEl.scrollTop <= 8
-      && areaEl.scrollHeight > areaEl.clientHeight
-      && scrollPagState.startIdx > 0
-      && !scrollPagState.loading
-      && scrollPagState.charKey
-      && Date.now() >= (scrollPagState.cooldownUntil || 0)
-    ) {
+    if (areaEl.scrollTop <= 8 && areaEl.scrollHeight > areaEl.clientHeight && scrollPagState.startIdx > 0 && !scrollPagState.loading && scrollPagState.charKey && Date.now() >= (scrollPagState.cooldownUntil || 0)) {
       scrollPagState.loading = true;
-      const targetChar = scrollPagState.charKey;
+      const targetChar = scrollPagState.charKey, prevHeight = areaEl.scrollHeight;
       p$('#fx-load-more').html('<i class="fa-solid fa-spinner fa-spin"></i>');
-      const prevHeight = areaEl.scrollHeight;
-      scrollPagState.timer = setTimeout(() => {
-        scrollPagState.timer = null;
-        onNeedMore(targetChar, prevHeight);
-        scrollPagState.loading = false;
-        scrollPagState.cooldownUntil = Date.now() + 320;
-      }, 100);
+      scrollPagState.timer = setTimeout(() => { scrollPagState.timer = null; onNeedMore(targetChar, prevHeight); scrollPagState.loading = false; scrollPagState.cooldownUntil = Date.now() + 320; }, 100);
     }
     const dist = areaEl.scrollHeight - areaEl.scrollTop - areaEl.clientHeight;
+    if (dist <= 100) resetUnreadJumpPill(areaEl.ownerDocument);
     onBottomState(dist <= 100);
-    if (scrollBtnEl) scrollBtnEl.classList.toggle('is-show', dist > 200);
-    else p$('#fx-scroll-bottom-btn').toggleClass('is-show', dist > 200);
+    if (scrollBtnEl) syncScrollBtnPillDom(scrollBtnEl, dist > 200);
+    else p$('#fx-scroll-bottom-btn').toggleClass('is-show', dist > 200 || unreadJumpCount > 0);
   };
   disposables.listen(areaEl, 'scroll', () => {
     if (rafId) return;
@@ -295,19 +282,41 @@ export function bindChatAreaScroll(areaEl, p$, disposables, scrollPagState, onNe
   }, { passive: true });
 }
 
-export function findMsgRowEl(areaEl, msgId) {
-  const ch = areaEl && msgId ? areaEl.children : null;
+export function findMsgRowEl(areaEl, keyOrMsgId) {
+  const ch = areaEl && keyOrMsgId ? areaEl.children : null;
   if (!ch) return null;
-  for (let i = 0; i < ch.length; i++) if (ch[i]?.getAttribute?.('data-row-msgid') === msgId) return ch[i];
+  for (let i = 0; i < ch.length; i++) {
+    if (ch[i]?.getAttribute?.('data-row-key') === keyOrMsgId || ch[i]?.getAttribute?.('data-row-msgid') === keyOrMsgId) return ch[i];
+  }
   return null;
 }
 const parseHtmlNodes = (doc, html) => { if (!doc || !html) return []; const t = doc.createElement('div'); t.innerHTML = html; return t.children ? Array.from(t.children) : []; };
 
 export function appendHtmlToArea(areaEl, doc, html, beforeEl = null) {
+  const prevScrollTop = Number(areaEl?.scrollTop) || 0;
+  const prevDist = (Number(areaEl?.scrollHeight) || 0) - prevScrollTop - (Number(areaEl?.clientHeight) || 0);
   const nodes = parseHtmlNodes(doc, html);
+  let incoming = 0;
+  let hasMine = false;
   for (const node of nodes) {
     if (beforeEl && typeof areaEl.insertBefore === 'function') areaEl.insertBefore(node, beforeEl);
     else areaEl.appendChild(node);
+    const cls = node?.classList;
+    if (cls?.contains?.('fx-msg-row') && !cls.contains('fx-typing-row')) { if (cls.contains('mine')) hasMine = true; else incoming += 1; }
+    else if (cls?.contains?.('fx-msg-poke-wrapper')) incoming += 1;
+  }
+  if (hasMine) { userScrolledUp = false; resetUnreadJumpPill(areaEl?.ownerDocument || doc); }
+  else if (incoming > 0 && prevDist > 200) {
+    bumpUnreadJumpPill(areaEl, incoming, doc);
+    if (userScrolledUp) {
+      const token = ++pendingPreserveToken;
+      Promise.resolve().then(() => {
+        if (token !== pendingPreserveToken || !userScrolledUp || unreadJumpCount <= 0) return;
+        areaEl.scrollTop = prevScrollTop;
+        const btn = (areaEl?.ownerDocument || doc)?.getElementById?.('fx-scroll-bottom-btn');
+        if (btn) syncScrollBtnPillDom(btn, true);
+      });
+    }
   }
   return nodes;
 }
@@ -336,21 +345,13 @@ export function replaceRowElWithHtml(areaEl, doc, oldRow, html) {
 }
 
 export function bindChatAreaClicks(areaEl, p$, disposables, ops) {
-  let avatarClickTimer = null, lastAvatarClickTarget = null;
+  let [avatarClickTimer, lastAvatarClickTarget] = [null, null];
   disposables.add(() => { if (avatarClickTimer) { clearTimeout(avatarClickTimer); avatarClickTimer = null; } lastAvatarClickTarget = null; });
   disposables.listen(areaEl, 'click', (e) => {
     const target = asElement(e.target);
     if (!target) return;
     const loadMoreEl = target.closest('.fx-load-more');
-    if (loadMoreEl) {
-      e.stopPropagation();
-      ops.onLoadMore?.();
-      return;
-    }
-    const actEl = target.closest('[data-action]');
-    if (actEl) { e.stopPropagation(); ops.onAction(actEl.getAttribute('data-action'), actEl.getAttribute('data-char'), actEl.getAttribute('data-msgid')); return; }
-    const quoteEl = target.closest('.fx-msg-quote');
-    if (quoteEl) { e.stopPropagation(); ops.onQuote(quoteEl.getAttribute('data-char'), quoteEl.getAttribute('data-target-msgid')); return; }
+    if (loadMoreEl) { e.stopPropagation(); ops.onLoadMore?.(); return; }
     const pillEl = target.closest('.fx-time-divider-pill');
     if (pillEl) {
       e.stopPropagation();
@@ -359,43 +360,37 @@ export function bindChatAreaClicks(areaEl, p$, disposables, ops) {
       pillEl.setAttribute('data-expanded', exp ? '0' : '1');
       return;
     }
+    if (uiState.batchMode) {
+      const rowEl = target.closest('.fx-msg-row[data-batch-key], .fx-msg-poke-wrapper[data-batch-key], .fx-msg-row[data-msgid], .fx-msg-poke-wrapper[data-msgid]');
+      if (!rowEl) return;
+      e.stopPropagation();
+      const bKey = rowEl.getAttribute('data-batch-key') || rowEl.getAttribute('data-msgid');
+      if (!bKey) return;
+      if (uiState.batchSelected.has(bKey)) uiState.batchSelected.delete(bKey); else uiState.batchSelected.add(bKey);
+      p$(rowEl).toggleClass('fx-batch-selected', uiState.batchSelected.has(bKey));
+      ops.onBatchChange();
+      return;
+    }
+    const actEl = target.closest('[data-action]');
+    if (actEl) { e.stopPropagation(); ops.onAction(actEl.getAttribute('data-action'), actEl.getAttribute('data-char'), actEl.getAttribute('data-msgid'), actEl.getAttribute('data-batch-key')); return; }
+    const quoteEl = target.closest('.fx-msg-quote');
+    if (quoteEl) { e.stopPropagation(); ops.onQuote(quoteEl.getAttribute('data-char'), quoteEl.getAttribute('data-target-msgid')); return; }
     const timeEl = target.closest('.fx-msg-time');
     if (timeEl) {
       const [ck, mid] = [timeEl.getAttribute('data-char'), timeEl.getAttribute('data-msgid')];
       if (target.closest('.fx-time-fix')) { e.stopPropagation(); ops.onTimeFix(ck, mid); } else ops.onTimeEdit(ck, mid);
       return;
     }
-    const maskEl = target.closest('.fx-batch-row-mask');
-    if (maskEl) {
-      e.stopPropagation();
-      if (!uiState.batchMode) return;
-      const mid = maskEl.getAttribute('data-msgid');
-      if (!mid) return;
-      if (uiState.batchSelected.has(mid)) uiState.batchSelected.delete(mid); else uiState.batchSelected.add(mid);
-      p$(maskEl).closest('.fx-msg-row, .fx-msg-poke-wrapper').toggleClass('fx-batch-selected', uiState.batchSelected.has(mid));
-      ops.onBatchChange();
-      return;
-    }
     const shareEl = target.closest('.fx-share-card');
-    if (shareEl && !uiState.batchMode) {
-      e.stopPropagation();
-      ops.onShareCard?.(shareEl.getAttribute('data-msgid') || '');
-      return;
-    }
+    if (shareEl && !uiState.batchMode) { e.stopPropagation(); ops.onShareCard?.(shareEl.getAttribute('data-msgid') || ''); return; }
     const payEl = target.closest('.fx-pay-card');
-    if (payEl && !uiState.batchMode) {
-      e.stopPropagation();
-      ops.onPayCard(payEl.getAttribute('data-pay-card'), payEl.getAttribute('data-msgid') || '');
-      return;
-    }
+    if (payEl && !uiState.batchMode) { e.stopPropagation(); ops.onPayCard(payEl.getAttribute('data-pay-card'), payEl.getAttribute('data-msgid') || ''); return; }
     const avEl = target.closest('.fx-msg-avatar:not(.fx-msg-avatar-mine)');
     if (avEl) {
       const name = avEl.getAttribute('data-sender');
       if (!name) return;
       if (avatarClickTimer && lastAvatarClickTarget === avEl) {
-        clearTimeout(avatarClickTimer); avatarClickTimer = null; lastAvatarClickTarget = null;
-        ops.onAvatarDblClick(name);
-        return;
+        clearTimeout(avatarClickTimer); avatarClickTimer = null; lastAvatarClickTarget = null; ops.onAvatarDblClick(name); return;
       }
       if (avatarClickTimer) clearTimeout(avatarClickTimer);
       lastAvatarClickTarget = avEl;

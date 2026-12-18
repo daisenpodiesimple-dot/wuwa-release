@@ -2,7 +2,7 @@
 
 > **开发速查路由与运行态快照**：见 [INDEX.md](./INDEX.md)（Zone A 意图路由/37 项 `data-action`/红线 + Zone B 自动符号行号表）。
 > **当前版本**：`4.0.3-v2.1`（V2 模块化标准架构 + 事件驱动/零冗余读盘优化版）
-> **对应卡片脚本配置**：角色卡 `脚本/世界书控制.js`（R2 热更新 `VERIFY_TOKEN = 'SWITCHER_CONFIG'`，防盗哨兵 `[834守望]` 实例 `WC`，按钮 `📚 世界书控制`，静默启动）
+> **对应卡片脚本配置**：角色卡 `脚本/世界书控制.js`（R2 热更新 `VERIFY_TOKEN = 'SWITCHER_CONFIG'`，防盗哨兵 `[834守望]` 实例 `WC`，快捷按钮由云端同步脚本管理，静默启动）
 
 ---
 
@@ -15,7 +15,7 @@
 | **自定义宿主事件** | `wuwa:worldbook-synced` / `wuwa:wb-temp-summaries-changed` | `shared/contracts/events.js` | 监听 `WUWA_EVENTS.WORLDBOOK_SYNCED` 触发状态机；派发 `WUWA_EVENTS.WB_TEMP_SUMMARIES_CHANGED` 同步临时梗概蓝灯状态 |
 | **实时监控悬浮窗 DOM** | `#wb-float-monitor` | `ui/float-monitor.js` | 挂载于宿主 `body`（原生 Pointer Events 拖拽、深浅色与 1x/1.5x 缩放）；开场白环境自检探测锚点 |
 | **主控制面板 DOM** | `#wb-switcher-panel` | `ui/switcher-panel.js` | 挂载于宿主 `body`，含 `👥 角色`、`✍️ 剧情`、`🎬 梗概`、`📖 条目` 四大标签页 |
-| **酒馆脚本按钮** | `📚 世界书控制` | `package.meta.json`、`index.js` | `replaceScriptButtons` / `appendInexistentScriptButtons` + `listenTavernEvent` 切换 `#wb-switcher-panel` |
+| **酒馆脚本按钮** | `📚 世界书控制` | `index.js` | 通过 `wuwa:worldbook-open` 的 toggle 动作切换面板 |
 | **本地面板设置** | `localStorage['wuwa_wb_v4_0_settings']`、`localStorage['wuwa_wb_v4_0_tutorial_seen']` | `core/state.js`、`ui/switcher-panel.js` | 通过 `shared/bridge/host.js` 读写 `{ autoMode, floatVisible, floatPos, simpTradMode, floatSizeMode }` 与教程已读标记 |
 | **TavernHelper 全局变量** | `wuwa_wb_ui_dark`, `wuwa_wb_ui_size`, `wuwa_wb_simp_trad`, `wuwa_auto_blue_uids`, `wuwa_manual_blue_uids`, `wuwa_max_pro_count`, `wuwa_pinned_chars`, `wuwa_manual_pro_chars`, `wuwa_temp_lite_chars`, `wuwa_manual_pro_seen_present`, `wuwa_temp_lite_seen_present`, `wuwa_next_event_seen`, `wuwa_next_event_evicted_at` | `core/state.js`、`core/pro-queue-engine.js` | 持久化外观、蓝灯记忆与 Pro/Lite 惰性淘汰队列；空数组/空对象使用 `unsetByPath` 清理防深合并残留 |
 | **全局变量（只读镜像）** | `statusBarSettings.minimalMode` | `core/state.js`、`core/worldbook-ops.js` | 由 `status-bar` / `regex-opening` 写入，同步世界书 `[默认]`/`[精简]` 条目严格互斥 |

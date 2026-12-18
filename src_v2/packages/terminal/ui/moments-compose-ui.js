@@ -6,7 +6,7 @@
 import { DisposableStore, asElement } from '../../../shared/utils/dom.js';
 import { inferRegionFromPlace } from '../data/char-regions.js';
 import { getHostDoc, getJQ } from '../core/host-env.js';
-import { uiState } from '../core/state.js';
+import { uiHooks, uiState } from '../core/state.js';
 import { getCurrentPlotWeight, getCurrentWorldPlace } from '../core/time-quote.js';
 import { syncMomentsToWorldbookIfNeeded } from '../core/worldbook-sync.js';
 import { makeUniqueMomentId, getMomentsConfig, getMomentsStore, addPlayerMomentPost } from '../core/moments-store.js';
@@ -18,6 +18,7 @@ import { closeAllHdrPopovers } from './kit/overlay.js';
 import { openSheet, closeSheet } from './kit/dialog.js';
 import { bindRefreshCountSlider, buildRefreshCountSliderHtml, readRefreshCountFrom } from './kit/settings-form.js';
 import { showToast } from './kit/toast.js';
+import { renderEmptyState } from './kit/list-widgets.js';
 import {
   buildRefreshRegionSheetHtml, buildComposePlaceSheetHtml, openMomentsDigestDialog, openMomentsNotifDialog,
 } from './moments-tab-helpers.js';
@@ -182,18 +183,28 @@ export function applyMomentsSearchFilter() {
   if (!p$) return;
   const q = String(p$('#fx-mom-search-input').val() || '').trim().toLowerCase();
   p$('#fx-mom-search-clear').toggle(Boolean(q));
+  const $stream = p$('#fx-mom-stream');
+  const $empty = $stream.find?.('.fx-mom-search-empty, .fx-mom-pc-empty');
+  if ($empty?.remove) $empty.remove(); else $stream[0]?.querySelectorAll?.('.fx-mom-search-empty, .fx-mom-pc-empty').forEach((el) => el.remove?.());
   const postMap = new Map((getMomentsStore().posts || []).map((x) => [x.id, x]));
-  p$('#fx-mom-stream .fx-mom-card').each(function () {
-    if (!q) { p$(this).show(); return; }
-    const post = postMap.get(p$(this).attr('data-post-id'));
-    const parts = [p$(this).text()];
+  let total = 0;
+  let visible = 0;
+  $stream.find('.fx-mom-card').each(function () {
+    total += 1;
+    const $c = p$(this);
+    if (!q) { $c.show(); if (!$c.hasClass('is-pc-filtered-out')) visible += 1; return; }
+    const post = postMap.get($c.attr('data-post-id'));
+    const parts = [$c.text()];
     if (post) {
       parts.push(post.author, resolveMomentActorName(post.author), post.text, post.place, post.regionTag, post.scene, post.imageCaption, post.time);
       (post.likes || []).forEach((k) => parts.push(k, resolveMomentActorName(k)));
       (post.comments || []).forEach((c) => parts.push(c.author, resolveMomentActorName(c.author), c.replyTo, c.replyTo ? resolveMomentActorName(c.replyTo) : '', c.text, c.time));
     }
-    p$(this).toggle(parts.filter(Boolean).join(' ').toLowerCase().includes(q));
+    const hit = parts.filter(Boolean).join(' ').toLowerCase().includes(q);
+    $c.toggle(hit);
+    if (hit && !$c.hasClass('is-pc-filtered-out')) visible += 1;
   });
+  if (q && total > 0 && visible === 0) $stream.append?.(renderEmptyState({ desc: '没有匹配的动态', className: 'fx-mom-search-empty' }));
 }
 
 function bindComposeSearch(doc, store, renderMomentsView, onSyncScrollHeader) {
@@ -288,6 +299,7 @@ export function bindMomentsComposeAndOverlays({
   onIdClick('fx-mom-sheet-pick', () => { closeSheetById('fx-mom-cover-sheet'); doc.getElementById('fx-mom-cover-input')?.click?.(); });
   onIdClick('fx-mom-sheet-remove', async () => {
     closeSheetById('fx-mom-cover-sheet'); await clearMomentsCover(); hasCustomCover = false;
+    uiHooks.updateHomeRecord?.();
     p$('#fx-mom-cover-img').attr('src', '').hide(); p$('#fx-mom-set-cover-thumb').attr('src', '').hide();
     showToast('已移除背景图片', { type: 'info' });
   });
@@ -298,6 +310,7 @@ export function bindMomentsComposeAndOverlays({
       const file = coverInputEl.files?.[0]; coverInputEl.value = ''; if (!file) return;
       try {
         const url = await saveMomentsCoverFile(file); hasCustomCover = true;
+        uiHooks.updateHomeRecord?.();
         p$('#fx-mom-cover-img').attr('src', url).show(); p$('#fx-mom-set-cover-thumb').attr('src', url).show();
         showToast('背景图片已更新', { type: 'success' });
       } catch (err) { showToast(err?.message || '背景更新失败', { type: 'error' }); }

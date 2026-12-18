@@ -1,5 +1,5 @@
-<div id="fx-backdrop"></div>
-<div id="fx-main-panel" data-theme="light">
+<div id="fx-backdrop">
+<div id="fx-main-panel" class="fx-phone" data-theme="light">
   <div id="fx-unauth-mask" class="fx-lock-mask">
     <div class="fx-lock-ring"><i class="fa-solid fa-lock"></i></div>
     <div class="fx-lock-title-row">
@@ -17,6 +17,46 @@
     <span id="fx-img-progress-count" class="fx-img-progress-txt">0/0</span>
   </div>
 
+  <nav id="fx-pc-rail" class="fx-pc-rail" aria-label="终端导航">
+    <div class="fx-rail-group fx-rail-main">
+      <button type="button" class="fx-rail-btn is-active" data-rail-action="feixun" title="飞讯" aria-label="飞讯" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H9.8l-3.6 2.65V17.5H5.5A2.5 2.5 0 0 1 3 15V7a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.25 11h1.75l1.3-2.5 2.1 5 1.45-2.5h2.9"/></svg><span class="fx-rail-badge" id="fx-rail-unread-badge" hidden>0</span></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="moments" title="动态" aria-label="动态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M10.41 9.25L19.78 9.25M13.59 9.25L18.27 17.36M15.18 12L10.49 20.11M13.59 14.75L4.22 14.75M10.41 14.75L5.73 6.64M8.82 12L13.51 3.89"/></svg><span class="fx-rail-dot" id="fx-rail-moments-badge" hidden></span></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="forum" title="论坛" aria-label="论坛"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><ellipse cx="12" cy="12" rx="3.4" ry="8.25"/><path d="M3.75 12h16.5M4.58 8.4q7.42 1.8 14.84 0M4.58 15.6q7.42-1.8 14.84 0"/></svg></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="radio" title="先约电台" aria-label="先约电台"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.35 17.25V6.6l9.75-2.1v11"/><path d="M9.35 9.85l9.75-2.1"/><circle cx="7" cy="17.25" r="2.35"/><circle cx="16.75" cy="15.5" r="2.35"/></svg></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="cg" title="CG图鉴" aria-label="CG图鉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.5" cy="9.25" r="1.45"/><path d="M3.75 16.5l3.65-3.45a1.2 1.2 0 0 1 1.66.04l1.64 1.66 3.18-3.55a1.2 1.2 0 0 1 1.8.02L20.25 16.5"/></svg></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="bounty" title="地区委托" aria-label="地区委托"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.94 3.56a1.5 1.5 0 0 1 2.12 0l7.38 7.38a1.5 1.5 0 0 1 0 2.12l-7.38 7.38a1.5 1.5 0 0 1-2.12 0l-7.38-7.38a1.5 1.5 0 0 1 0-2.12Z"/><path d="M12 7.5l1.55 2.95L16.5 12l-2.95 1.55L12 16.5l-1.55-2.95L7.5 12l2.95-1.55Z"/></svg></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="oracle" title="故事神鱼" aria-label="故事神鱼"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12c2.6-5.8 8.5-6.2 13-1.3 1.7-2 3.4-3.1 5.1-3.6-2 3-2 6.8 0 9.8-1.7-.5-3.4-1.6-5.1-3.6-4.5 4.9-10.4 4.5-13-1.3Z"/><path d="M9.7 9.6c1.05 1.4 1.05 3.4 0 4.8"/><circle cx="6.7" cy="11.2" r="1" fill="currentColor" stroke="none"/></svg><span class="fx-rail-dot" id="fx-rail-oracle-dot" hidden></span></button>
+    </div>
+    <div class="fx-rail-group fx-rail-util">
+      <button type="button" class="fx-rail-btn" data-rail-action="plot" title="漂泊行迹" aria-label="漂泊行迹"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.25l5.5-2.1 6 2.1 5.5-2.1v13.6l-5.5 2.1-6-2.1-5.5 2.1Z"/><path d="M9 4.15v13.6M15 6.25v13.6"/></svg></button>
+      <button type="button" class="fx-rail-btn" data-rail-action="worldbook" title="世界书" aria-label="世界书"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5c-2.2-1.5-5.2-2-8.25-1.75v13c3.05-.25 6.05.25 8.25 1.75 2.2-1.5 5.2-2 8.25-1.75v-13C17.2 4.5 14.2 5 12 6.5Z"/><path d="M12 6.5v13"/></svg><span class="fx-rail-dot fx-rail-wb-dot" id="fx-rail-wb-dot" hidden></span></button>
+      <button type="button" class="fx-rail-btn" id="fx-rail-menu-btn" data-rail-action="rail-menu" title="更多菜单" aria-label="更多菜单" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg></button>
+    </div>
+  </nav>
+
+  <div class="fx-resize-edge" data-edge="left" title="拖动调整窗口宽度，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="right" title="拖动调整窗口宽度，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="top" title="拖动调整窗口高度，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="bottom" title="拖动调整窗口高度，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="top-left" title="拖动调整窗口大小，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="top-right" title="拖动调整窗口大小，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="bottom-left" title="拖动调整窗口大小，双击恢复"></div>
+  <div class="fx-resize-edge" data-edge="bottom-right" title="拖动调整窗口大小，双击恢复"></div>
+
+  <div class="fx-thread-pages">
+  <div class="fx-pc-window-bar" id="fx-pc-titlebar" title="按住拖动窗口，双击居中">
+    <div class="fx-pc-win-left" id="fx-pc-win-left">
+      <button type="button" class="fx-hdr-icon-btn fx-pc-list-expand-btn" id="fx-pc-list-expand" data-action="pc-list-toggle" title="展开联系人列表" aria-label="展开联系人列表" aria-expanded="true"><svg class="fx-sb-ico fx-sb-ico-left" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fx-sb-fill" d="M6 4h3v16H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" fill="currentColor" stroke="none"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+      <strong class="fx-window-title">飞讯</strong>
+      <button type="button" class="fx-pc-win-profile" id="fx-pc-win-profile" data-action="pc-open-profile" title="个人资料"><span class="fx-pc-win-av"><img id="fx-pc-win-av-img" src="" alt="" hidden><span id="fx-pc-win-av-fb">漂</span></span><span class="fx-pc-win-name" id="fx-pc-win-name">漂泊者</span><span class="fx-pc-win-sig" id="fx-pc-win-sig" hidden></span></button>
+    </div>
+    <div class="fx-pc-win-grab" aria-hidden="true"><span class="fx-pc-win-pill"></span></div>
+    <div class="fx-pc-win-right" id="fx-pc-win-right">
+      <button type="button" class="fx-pc-win-weather" id="fx-pc-win-weather" data-action="pc-edit-time" title="点击修改时间、地点与天气"><svg class="fx-pc-win-wico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18h9.25a3.75 3.75 0 0 0 .5-7.46A5.25 5.25 0 0 0 7.1 9.1 3.5 3.5 0 0 0 7.5 18Z"/></svg><span id="fx-pc-win-weather-txt">晴</span></button>
+      <button type="button" class="fx-pc-win-btn fx-pc-companion-btn" id="fx-pc-companion-btn" data-action="pc-companion-toggle" title="窗口模式：居中大窗（点击切换）" aria-label="窗口模式：居中大窗（点击切换）" aria-pressed="false" aria-expanded="false" data-mode="off"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg><span class="fx-pc-mode-txt">居中</span></button>
+      <button type="button" class="fx-pc-win-btn fx-pc-win-close fx-float-close-btn" id="fx-ios-home-close-btn" data-action="pc-close-terminal" title="关闭终端" aria-label="关闭终端"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
   <div class="fx-header">
     <div class="fx-statusbar">
       <div id="fx-header-time" title="点击修改当前游戏时间">
@@ -24,12 +64,12 @@
         <i class="fa-solid fa-triangle-exclamation" id="fx-current-time-warn" title="当前时间变量格式异常，点击修改"></i>
         <i class="fa-solid fa-pen fx-ctb-edit"></i>
       </div>
+      <button type="button" class="fx-ios-control" title="快捷控制" aria-label="快捷控制" aria-expanded="false"></button>
       <div class="fx-status-icons" aria-hidden="true">
         <svg width="14" height="10" viewBox="0 0 14 10" fill="currentColor" title="终端信号满格">
           <rect x="0.5" y="6.8" width="2.2" height="2.7" rx="0.6"/><rect x="4" y="4.9" width="2.2" height="4.6" rx="0.6"/>
           <rect x="7.5" y="2.8" width="2.2" height="6.7" rx="0.6"/><rect x="11" y="0.7" width="2.2" height="8.8" rx="0.6"/>
         </svg>
-        <span class="fx-status-net">36G</span>
         <span class="fx-status-battery" id="fx-status-battery" title="终端电量 100%">
           <svg width="22" height="11" viewBox="0 0 22 11" fill="none">
             <rect x="0.75" y="1" width="18.2" height="9" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.88"/>
@@ -94,7 +134,7 @@
 
   <div id="fx-global-status"></div>
 
-  <div class="fx-view active fx-anim-fade-up" id="fx-view-list">
+  <div class="fx-view active fx-anim-fade-up" id="fx-view-list" data-swipe-back="1">
     <div class="fx-top-search-bar" id="fx-list-search-bar">
       <div class="fx-top-search-inner">
         <div class="fx-top-search-box">
@@ -103,10 +143,17 @@
           <span class="fx-top-search-clear" id="fx-search-clear">✕</span>
         </div>
       </div>
+      <button type="button" class="fx-hdr-icon-btn fx-pc-list-toggle-btn" id="fx-pc-list-toggle" data-action="pc-list-toggle" title="收起联系人列表" aria-label="收起联系人列表" aria-expanded="true">
+        <svg class="fx-sb-ico fx-sb-ico-left" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fx-sb-fill" d="M6 4h3v16H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" fill="currentColor" stroke="none"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button>
     </div>
     <div id="fx-contact-container"></div>
   </div>
 
+  <div class="fx-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="fx-view-list" aria-label="联系人栏宽度" aria-valuenow="34" title="左右拖动调整宽度，双击收起或展开"></div>
+  <div class="fx-thread-empty" aria-hidden="true">
+    <svg class="fx-thread-empty-mark" width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M58.94 19.94A28 28 0 0 1 19.94 58.94M13.06 52.06A28 28 0 0 1 52.06 13.06"/><path d="M56.77 41.56A21.5 21.5 0 0 1 15.23 41.56M15.23 30.44A21.5 21.5 0 0 1 56.77 30.44" stroke-opacity="0.55"/><path d="M14 36H19.5C21.5 36 22.3 31.5 24 31.5C26 31.5 27.2 45.5 29.5 45.5C32 45.5 33.4 22 36 22C38.6 22 40 45.5 42.5 45.5C44.8 45.5 46 31.5 48 31.5C49.7 31.5 50.5 36 52.5 36H58"/><path d="M55.8 14.3L57.7 16.2L55.8 18.1L53.9 16.2Z" fill="currentColor" stroke="none"/><path d="M16.2 53.9L18.1 55.8L16.2 57.7L14.3 55.8Z" fill="currentColor" stroke="none"/></svg>
+  </div>
   <div class="fx-view" id="fx-view-chat" data-swipe-back="1">
     <div id="fx-header-rel-bar">
       <span class="fx-rel-chip is-fav" data-rel-axis="fav"><i class="fx-rel-dot"></i>好感 <b class="fx-rel-val">20</b></span>
@@ -117,7 +164,7 @@
     </div>
     <div id="fx-rel-toast" aria-live="polite"></div>
     <div id="fx-chat-area"></div>
-    <div id="fx-scroll-bottom-btn"><i class="fa-solid fa-arrow-down"></i></div>
+    <div class="fx-scroll-bottom-anchor"><div id="fx-scroll-bottom-btn"><i class="fa-solid fa-arrow-down"></i></div></div>
     <div id="fx-batch-bar">
       <span id="fx-batch-count">已选 0 条</span>
       <div class="fx-batch-actions">
@@ -132,59 +179,58 @@
     </div>
     <div id="fx-attach-bar"></div>
     <div class="fx-input-area">
-      <button type="button" class="fx-icon-btn fx-plus-btn" id="fx-plus-toggle" title="更多功能" aria-label="更多功能"><i class="fa-solid fa-plus"></i></button>
+      <button type="button" class="fx-icon-btn fx-plus-btn" id="fx-plus-toggle" title="更多功能" aria-label="更多功能"><svg class="fx-plus-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <div id="fx-emoji-panel"></div>
       <div id="fx-mention-panel"></div>
       <div class="fx-input-box">
         <div class="fx-input-mirror" id="fx-input-mirror" aria-hidden="true"></div>
         <textarea class="fx-input" id="fx-input" placeholder="发送飞讯..." rows="1"></textarea>
-        <button type="button" class="fx-inline-emoji-btn" id="fx-emoji-toggle" data-emoji-trigger="1" title="表情包" aria-label="表情包"><i class="fa-regular fa-face-smile"></i></button>
+        <button type="button" class="fx-inline-emoji-btn" id="fx-emoji-toggle" data-emoji-trigger="1" title="表情包" aria-label="表情包"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.35 2.15 2.05 3.5 2.05s2.6-.7 3.5-2.05"/><circle cx="9.2" cy="10" r="0.95" fill="currentColor" stroke="none"/><circle cx="14.8" cy="10" r="0.95" fill="currentColor" stroke="none"/></svg></button>
       </div>
-      <button type="button" class="fx-icon-btn fx-quiet-btn" id="fx-newline-btn" title="仅发出（暂不触发回复）" aria-label="仅发出"><i class="fa-solid fa-comment-medical"></i></button>
+      <button type="button" class="fx-icon-btn fx-quiet-btn" id="fx-newline-btn" title="仅发出（暂不触发回复）" aria-label="仅发出"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5h13A2.5 2.5 0 0 1 21 7v8a2.5 2.5 0 0 1-2.5 2.5H9.8l-3.6 2.65V17.5H5.5A2.5 2.5 0 0 1 3 15V7a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M12 8.25v5.5M9.25 11h5.5"/></svg></button>
       <button type="button" class="fx-icon-btn" id="fx-send-btn" title="发送并触发回复" aria-label="发送"><i class="fa-solid fa-paper-plane" id="fx-send-icon"></i><span class="fx-quiet-badge" id="fx-quiet-badge">0</span></button>
     </div>
     <div id="fx-plus-drawer">
       <div class="fx-plus-drawer-inner">
         <div class="fx-plus-grid">
-          <button type="button" class="fx-plus-tile" id="fx-plus-photo-btn">
-            <span class="fx-plus-tile-ico"><i class="fa-regular fa-image"></i></span>
+          <button type="button" class="fx-plus-tile" id="fx-plus-photo-btn" title="照片">
+            <span class="fx-plus-tile-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.7" cy="9.4" r="1.4"/><path d="M4.2 16.6l3.7-3.5a1.2 1.2 0 0 1 1.66.04l1.64 1.66 3.1-3.45a1.2 1.2 0 0 1 1.78.02L19.8 16.6"/></svg></span>
             <span class="fx-plus-tile-lbl">照片</span>
           </button>
-          <button type="button" class="fx-plus-tile" id="fx-plus-loc-btn">
-            <span class="fx-plus-tile-ico"><i class="fa-solid fa-location-dot"></i></span>
+          <button type="button" class="fx-plus-tile" id="fx-plus-loc-btn" title="位置">
+            <span class="fx-plus-tile-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s6.5-5.3 6.5-10.3a6.5 6.5 0 1 0-13 0c0 5 6.5 10.3 6.5 10.3Z"/><circle cx="12" cy="10.2" r="2.35"/></svg></span>
             <span class="fx-plus-tile-lbl">位置</span>
           </button>
-          <button type="button" class="fx-plus-tile" id="fx-plus-pay-btn">
-            <span class="fx-plus-tile-ico" id="fx-plus-pay-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 10h8l-2.3-2.3"/><path d="M16 14H8l2.3 2.3"/></svg></span>
-            <span class="fx-plus-tile-lbl" id="fx-plus-pay-lbl">转账</span>
+          <button type="button" class="fx-plus-tile" id="fx-plus-transfer-btn" title="转账">
+            <span class="fx-plus-tile-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 10h8l-2.3-2.3"/><path d="M16 14H8l2.3 2.3"/></svg></span>
+            <span class="fx-plus-tile-lbl">转账</span>
+          </button>
+          <button type="button" class="fx-plus-tile" id="fx-plus-redpacket-btn" title="红包">
+            <span class="fx-plus-tile-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/><path d="M4.5 8Q7 10 9.8 10.6"/><path d="M19.5 8Q17 10 14.2 10.6"/><circle cx="12" cy="10.8" r="2.2"/></svg></span>
+            <span class="fx-plus-tile-lbl">红包</span>
           </button>
         </div>
       </div>
     </div>
   </div>
 
+  </div>
   <div class="fx-view" id="fx-view-add-char" data-swipe-back="1">
     <div class="fx-addchar-body">
       <div class="fx-addchar-lbl is-first">选择头像</div>
       <div id="fx-addchar-avatar-placeholder" title="点击选择头像">
         <img id="fx-addchar-avatar-preview" src="" loading="lazy" decoding="async" alt="">
-        <i class="fa-solid fa-camera"></i>
+        <span class="fa-camera fx-addchar-cam-ico" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
       </div>
       <div class="fx-addchar-hint">推荐比例 1:1，非正方形图将裁取中心正方形区域</div>
       <input type="file" id="fx-addchar-avatar-input" accept="image/*" hidden>
       <div class="fx-addchar-lbl is-name">角色名字</div>
       <input type="text" id="fx-addchar-name" class="fx-addchar-input" placeholder="请输入角色名">
       <div class="fx-addchar-lbl">角色性别</div>
-      <select id="fx-addchar-gender" class="fx-addchar-input">
-        <option value="女">女</option><option value="男">男</option><option value="未知">未知</option>
-      </select>
+      <select id="fx-addchar-gender" class="fx-addchar-input"><option value="女">女</option><option value="男">男</option><option value="未知">未知</option></select>
       <div class="fx-addchar-lbl">归属地区（可选）</div>
       <select id="fx-addchar-region" class="fx-addchar-input">
-        <option value="">其他（暂不指定）</option><option value="今州">瑝珑 · 今州</option><option value="玄方地界">瑝珑 · 玄方地界</option>
-        <option value="明庭">瑝珑 · 明庭</option><option value="梦州">瑝珑 · 梦州</option><option value="越州">瑝珑 · 越州</option>
-        <option value="华胥研究院">瑝珑 · 华胥研究院</option><option value="黑海岸">黑海岸</option><option value="拉古那">黎那汐塔 · 拉古那</option>
-        <option value="七丘">黎那汐塔 · 七丘</option><option value="拉海洛">拉海洛</option><option value="新联邦">新联邦</option>
-        <option value="残星会">残星会</option><option value="苇原">苇原</option>
+        <option value="">其他（暂不指定）</option><option value="今州">瑝珑 · 今州</option><option value="玄方地界">瑝珑 · 玄方地界</option><option value="明庭">瑝珑 · 明庭</option><option value="梦州">瑝珑 · 梦州</option><option value="越州">瑝珑 · 越州</option><option value="华胥研究院">瑝珑 · 华胥研究院</option><option value="黑海岸">黑海岸</option><option value="拉古那">黎那汐塔 · 拉古那</option><option value="七丘">黎那汐塔 · 七丘</option><option value="拉海洛">拉海洛</option><option value="新联邦">新联邦</option><option value="残星会">残星会</option><option value="苇原">苇原</option>
       </select>
       <div class="fx-addchar-lbl">个性签名</div>
       <input type="text" id="fx-addchar-sig" class="fx-addchar-input" placeholder="一句话个性签名（可选）">
@@ -203,7 +249,7 @@
       <button type="button" class="fx-btn fx-btn-primary" id="fx-addchar-confirm">创建角色</button>
     </div>
   </div>
-  <div class="fx-view" id="fx-view-cg">
+  <div class="fx-view" id="fx-view-cg" data-swipe-back="1">
     <div class="fx-top-search-bar" id="cg-search-bar">
       <div class="fx-top-search-inner">
         <div class="fx-top-search-box">
@@ -234,14 +280,19 @@
     <div class="cg-form-tabs" id="cg-form-tabs" style="display:none" title="按住左右拖动或滚轮切换"></div>
     <div class="cg-grid" id="cg-grid"></div>
   </div>
-  <div class="fx-view" id="fx-view-discover">
+  <div class="fx-view" id="fx-view-discover" data-swipe-back="1">
     <div class="fx-discover-empty">
       <div class="fx-discover-empty-ico"><i class="fa-regular fa-compass"></i></div>
       <div class="fx-discover-empty-text">功能暂未上线，敬请期待</div>
     </div>
   </div>
-
-  <div class="fx-view" id="fx-view-me">
+  <aside id="fx-pc-settings-nav" class="fx-pc-settings-nav" aria-label="设置分类"><div class="fx-pc-set-nav-head">设置</div><div class="fx-pc-set-nav-scroll" role="tablist" aria-orientation="vertical">
+    <div class="fx-pc-set-grp">个人与常规</div><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="me"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.25" r="3.75"/><path d="M5 19.5a7 7 0 0 1 14 0"/></svg><span>个人资料</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-general"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="17" r="2"/></svg><span>通用设置</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="api"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v4M15 4v4M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8ZM12 16.5V20.5"/></svg><span>独立 API</span></button>
+    <div class="fx-pc-set-grp">应用设置</div><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-feixun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H9.8l-3.6 2.65V17.5H5.5A2.5 2.5 0 0 1 3 15V7a2.5 2.5 0 0 1 2.5-2.5Z"/><path d="M7.25 11h1.75l1.3-2.5 2.1 5 1.45-2.5h2.9"/></svg><span>飞讯</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-moments"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M10.41 9.25L19.78 9.25M13.59 9.25L18.27 17.36M15.18 12L10.49 20.11M13.59 14.75L4.22 14.75M10.41 14.75L5.73 6.64M8.82 12L13.51 3.89"/></svg><span>好友动态</span></button>
+    <button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-forum"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><ellipse cx="12" cy="12" rx="3.4" ry="8.25"/><path d="M3.75 12h16.5M4.58 8.4q7.42 1.8 14.84 0M4.58 15.6q7.42-1.8 14.84 0"/></svg><span>索拉论坛</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-bounty"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.94 3.56a1.5 1.5 0 0 1 2.12 0l7.38 7.38a1.5 1.5 0 0 1 0 2.12l-7.38 7.38a1.5 1.5 0 0 1-2.12 0l-7.38-7.38a1.5 1.5 0 0 1 0-2.12Z"/><path d="M12 7.5l1.55 2.95L16.5 12l-2.95 1.55L12 16.5l-1.55-2.95L7.5 12l2.95-1.55Z"/></svg><span>地区委托</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-oracle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12c2.6-5.8 8.5-6.2 13-1.3 1.7-2 3.4-3.1 5.1-3.6-2 3-2 6.8 0 9.8-1.7-.5-3.4-1.6-5.1-3.6-4.5 4.9-10.4 4.5-13-1.3Z"/><path d="M9.7 9.6c1.05 1.4 1.05 3.4 0 4.8"/><circle cx="6.7" cy="11.2" r="1" fill="currentColor" stroke="none"/></svg><span>故事神鱼</span></button><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="set-radio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.35 17.25V6.6l9.75-2.1v11"/><path d="M9.35 9.85l9.75-2.1"/><circle cx="7" cy="17.25" r="2.35"/><circle cx="16.75" cy="15.5" r="2.35"/></svg><span>先约电台</span></button>
+    <div class="fx-pc-set-grp">系统</div><button type="button" class="fx-pc-set-item" role="tab" data-pc-set="about"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.25v4.5"/><circle cx="12" cy="8.25" r="0.9" fill="currentColor" stroke="none"/></svg><span>关于角色卡</span></button>
+  </div></aside>
+  <div class="fx-view" id="fx-view-me" data-swipe-back="1">
     <div class="fx-me-profile">
       <div class="fx-me-avatar-wrap" id="fx-me-avatar-trigger" title="点击上传或更换本人头像">
         <img id="fx-me-avatar-img" src="" loading="lazy" decoding="async" alt="">
@@ -262,43 +313,24 @@
         </button>
       </div>
     </div>
-    <div class="fx-me-group">
-      <button type="button" class="fx-me-cell" id="fx-me-open-wallet">
-        <span class="fx-me-ico is-teal" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span>
-        <span class="fx-me-label">贝币钱包</span>
-        <span class="fx-me-val" id="fx-me-wallet-bal">50,000 贝币</span>
-        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <div class="fx-me-cell fx-me-cell-toggle" id="fx-me-theme-row">
-        <span class="fx-me-ico is-indigo" aria-hidden="true"><i class="fa-solid fa-moon"></i></span>
-        <span class="fx-me-label">深色模式</span>
-        <label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label>
-      </div>
+  </div>
+  <div class="fx-view" id="fx-view-settings" data-swipe-back="1">
+    <button type="button" class="fx-set-profile-card" id="fx-settings-profile-card">
+      <span class="fx-set-av"><img id="fx-set-av-img" src="" alt="" hidden><span class="fx-set-av-fb" id="fx-set-av-fb">漂</span></span>
+      <span class="fx-set-prof-meta"><span class="fx-set-prof-name" id="fx-set-name">漂泊者</span><span class="fx-set-prof-sig" id="fx-set-sig">添加个性签名</span></span>
+      <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <div class="fx-me-group" id="fx-settings-quick-group">
+      <button type="button" class="fx-me-cell" id="fx-settings-open-wallet"><span class="fx-me-ico is-teal" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span><span class="fx-me-label">贝币钱包</span><span class="fx-me-val" id="fx-settings-wallet-bal">50,000 贝币</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="fx-me-cell fx-me-cell-toggle" id="fx-me-theme-row"><span class="fx-me-ico is-indigo" aria-hidden="true"><i class="fa-solid fa-moon"></i></span><span class="fx-me-label">深色模式</span><label class="fx-toggle"><input type="checkbox" id="fx-theme-switch"><span class="fx-slider"></span></label></div>
     </div>
-    <div class="fx-me-group">
-      <button type="button" class="fx-me-cell" id="fx-me-open-general">
-        <span class="fx-me-ico is-blue" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span>
-        <span class="fx-me-label">通用设置</span>
-        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button type="button" class="fx-me-cell" id="fx-api-btn">
-        <span class="fx-me-ico is-cyan" aria-hidden="true"><i class="fa-solid fa-plug"></i></span>
-        <span class="fx-me-label">独立 API 设置</span>
-        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button type="button" class="fx-me-cell" id="fx-me-open-features">
-        <span class="fx-me-ico is-indigo" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
-        <span class="fx-me-label">功能设置</span>
-        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
+    <div class="fx-me-group fx-phone-tools">
+      <button type="button" class="fx-me-cell" id="fx-me-open-general"><span class="fx-me-ico is-blue" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span><span class="fx-me-label">通用设置</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button type="button" class="fx-me-cell" id="fx-api-btn"><span class="fx-me-ico is-cyan" aria-hidden="true"><i class="fa-solid fa-plug"></i></span><span class="fx-me-label">独立 API 设置</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button type="button" class="fx-me-cell" id="fx-me-open-features"><span class="fx-me-ico is-indigo" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span><span class="fx-me-label">功能设置</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
-    <div class="fx-me-group">
-      <button type="button" class="fx-me-cell" id="fx-me-open-about">
-        <span class="fx-me-ico is-slate" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span>
-        <span class="fx-me-label">关于角色卡</span>
-        <span class="fx-me-val" id="fx-me-about-ver"></span>
-        <svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
+    <div class="fx-me-group fx-phone-about">
+      <button type="button" class="fx-me-cell" id="fx-me-open-about"><span class="fx-me-ico is-slate" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="fx-me-label">关于角色卡</span><span class="fx-me-val" id="fx-me-about-ver"></span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
   </div>
 
@@ -327,37 +359,7 @@
     </div>
   </div>
 
-  <div id="fx-bottom-tabs">
-    <button type="button" class="fx-bottom-tab active" data-root-tab="feixun">
-      <span class="fx-bottom-tab-icon-wrap">
-        <svg class="fx-tab-ico fx-tab-ico-outline" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.75C6.89 3.75 2.75 7.36 2.75 11.82c0 2.18.99 4.16 2.61 5.61.22.2.32.5.25.79l-.58 2.22a.55.55 0 0 0 .74.65l2.48-1.08c.24-.1.51-.12.76-.04 1 .31 2.08.48 3.21.48 5.11 0 9.25-3.61 9.25-8.07S17.11 3.75 12 3.75Z" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.75" cy="11.8" r="1.05" fill="currentColor"/><circle cx="12" cy="11.8" r="1.05" fill="currentColor"/><circle cx="15.25" cy="11.8" r="1.05" fill="currentColor"/></svg>
-        <svg class="fx-tab-ico fx-tab-ico-solid" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5C6.75 3.5 2.5 7.22 2.5 11.82c0 2.26 1.03 4.31 2.71 5.8.18.16.26.41.2.65l-.62 2.36a.6.6 0 0 0 .81.71l2.64-1.15c.21-.09.45-.1.67-.03 1.03.32 2.14.49 3.31.49 5.25 0 9.5-3.72 9.5-8.32S17.25 3.5 12 3.5Z" fill="currentColor"/><circle cx="8.7" cy="11.8" r="1.15" class="fx-tab-ico-cutout"/><circle cx="12" cy="11.8" r="1.15" class="fx-tab-ico-cutout"/><circle cx="15.3" cy="11.8" r="1.15" class="fx-tab-ico-cutout"/></svg>
-        <span id="fx-tab-unread-badge">0</span>
-      </span>
-      <span class="fx-bottom-tab-label">飞讯</span>
-    </button>
-    <button type="button" class="fx-bottom-tab" data-root-tab="cg">
-      <span class="fx-bottom-tab-icon-wrap">
-        <svg class="fx-tab-ico fx-tab-ico-outline" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.25" width="17" height="15.5" rx="4.2" stroke="currentColor" stroke-width="1.65"/><circle cx="8.8" cy="9.3" r="1.45" stroke="currentColor" stroke-width="1.5"/><path d="M4.2 17.2l4.35-4.15a1.25 1.25 0 0 1 1.74.02l2.46 2.42 2.18-2.05a1.2 1.2 0 0 1 1.66.02l3.25 3.24" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <svg class="fx-tab-ico fx-tab-ico-solid" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.25" y="4" width="17.5" height="16" rx="4.4" fill="currentColor"/><circle cx="8.8" cy="9.2" r="1.65" class="fx-tab-ico-cutout"/><path d="M5.1 17.6l4.05-4.05a1.15 1.15 0 0 1 1.63 0l2.32 2.32 1.95-1.95a1.15 1.15 0 0 1 1.62 0l2.43 2.43c.32.32.1.87-.36.87H5.46c-.46 0-.68-.55-.36-.87Z" class="fx-tab-ico-cutout"/></svg>
-      </span>
-      <span class="fx-bottom-tab-label">CG图鉴</span>
-    </button>
-    <button type="button" class="fx-bottom-tab" data-root-tab="discover">
-      <span class="fx-bottom-tab-icon-wrap">
-        <svg class="fx-tab-ico fx-tab-ico-outline" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.75" stroke="currentColor" stroke-width="1.65"/><polygon points="15.6,8.4 13.4,13.4 8.4,15.6 10.6,10.6" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/></svg>
-        <svg class="fx-tab-ico fx-tab-ico-solid" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor"/><polygon points="15.8,8.2 13.5,13.5 8.2,15.8 10.5,10.5" class="fx-tab-ico-cutout"/></svg>
-        <span id="fx-discover-badge"></span>
-      </span>
-      <span class="fx-bottom-tab-label">发现</span>
-    </button>
-    <button type="button" class="fx-bottom-tab" data-root-tab="me">
-      <span class="fx-bottom-tab-icon-wrap">
-        <svg class="fx-tab-ico fx-tab-ico-outline" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6" stroke="currentColor" stroke-width="1.65"/><path d="M5.2 19.4c.7-3.3 3.45-5.4 6.8-5.4s6.1 2.1 6.8 5.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>
-        <svg class="fx-tab-ico fx-tab-ico-solid" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.1" r="3.9" fill="currentColor"/><path d="M4.8 19.2c.65-3.45 3.6-5.6 7.2-5.6s6.55 2.15 7.2 5.6c.12.6-.34 1.15-.95 1.15H5.75c-.61 0-1.07-.55-.95-1.15Z" fill="currentColor"/></svg>
-      </span>
-      <span class="fx-bottom-tab-label">我</span>
-    </button>
-  </div>
+  <!-- 经典桌面底部页签与懒加载锚点 -->
+  <div id="fx-bottom-tabs"></div>
 </div>
-<div id="fx-panel-reset-pill" role="button" tabindex="0" title="将终端窗口恢复到屏幕正中"><i class="fa-solid fa-rotate-left"></i><span>恢复默认位置</span></div>
+</div>

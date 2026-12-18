@@ -9,6 +9,7 @@
 
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
 import { bindRuntimeUnload, listenTavernEvent } from '../../shared/bridge/lifecycle.js';
+import { removeLegacyQuickButton } from '../../shared/contracts/quick-buttons.js';
 import { resolveTavernFn } from '../../shared/bridge/tavern-api.js';
 import { WUWA_EVENTS, listenHostEvent } from '../../shared/contracts/events.js';
 import { isOracleMvuPatchActive, waitForMvuApi } from '../../shared/contracts/mvu-keys.js';
@@ -43,7 +44,6 @@ import {
   togglePlotTrail,
 } from './ui/plot-trail-shell.js';
 
-const CONSOLE_BTN_NAME = '🎬 剧情控制台';
 const HEARTBEAT_INTERVAL_MS = 2500;
 
 // 顶层立即发布跨模块共享契约（0ms 零延迟供开场白正则与状态栏正则读取）
@@ -193,30 +193,15 @@ async function bootPlotLogicRuntime() {
       }
       if (disposed) return;
       const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
-      openPlotTrail(detail);
+      if (detail.action === 'toggle') void togglePlotTrail();
+      else openPlotTrail(detail);
     },
     { allTargets: true }
   );
 
   clearStartupLegacyInjections();
 
-  const replaceBtns = resolveTavernFn('replaceScriptButtons');
-  const appendBtns = resolveTavernFn('appendInexistentScriptButtons');
-  if (replaceBtns || appendBtns) {
-    if (replaceBtns) {
-      replaceBtns([{ name: CONSOLE_BTN_NAME, visible: true }]);
-    } else {
-      appendBtns([{ name: CONSOLE_BTN_NAME, visible: true }]);
-    }
-    const getBtnEvent = resolveTavernFn('getButtonEvent');
-    const btnEvent = getBtnEvent ? getBtnEvent(CONSOLE_BTN_NAME) : null;
-    if (btnEvent) {
-      listenTavernEvent(store, btnEvent, async () => {
-        if (disposed) return;
-        await togglePlotTrail();
-      });
-    }
-  }
+  void removeLegacyQuickButton(store, '🎬 剧情控制台');
 
   const mvu = getMvuInstance();
   if (mvu?.events?.VARIABLE_UPDATE_ENDED) {

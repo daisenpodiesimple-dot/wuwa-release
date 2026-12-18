@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { bundleCssEntry, createAssetMinifyPlugin, injectVerifyToken } from './build-minify-plugin.mjs';
+import { buildDevIosIconsMap } from './dev-card-icons.mjs';
 import { runAuto, runBundle, runPush, runWatch } from './dev-card-runner.mjs';
 import { runInitDevCard, runPromoteWb, runPullProdWb } from './dev-card-wb.mjs';
 import { checkBuiltRegexContent, checkHtmlDivBalance } from './verify.mjs';
@@ -149,16 +150,21 @@ async function buildDevRegex(pkg, { noMinify, regexOutDir }) {
   return { outFileName, openingPayload };
 }
 
-async function buildDevScriptTarget(dir, targetSpec, { noMinify, scriptsOutDir, openingPayload, changelogText }) {
+async function buildDevScriptTarget(dir, targetSpec, { noMinify, scriptsOutDir, openingPayload, changelogText, devIosIconsMap }) {
   if (!targetSpec.localCardScriptFile) return;
   const isSyncHub = targetSpec.name === 'sync_hub';
+  const isFeixun = targetSpec.name === 'feixun';
   const define = isSyncHub
     ? {
         __WUWA_DEV_LOCAL_MODE__: 'true',
         __WUWA_DEV_OPENING_PAYLOAD__: JSON.stringify(openingPayload || null),
         __WUWA_DEV_CHANGELOG__: JSON.stringify(changelogText || ''),
       }
-    : undefined;
+    : isFeixun
+      ? {
+          __WUWA_DEV_IOS_ICONS__: JSON.stringify(devIosIconsMap || null),
+        }
+      : undefined;
 
   const bundled = await bundleJsWithDefine(path.join(dir, targetSpec.entry || 'index.js'), {
     minify: !noMinify, minifyIdentifiers: !noMinify, minifyAssets: !noMinify, define,
@@ -169,7 +175,9 @@ async function buildDevScriptTarget(dir, targetSpec, { noMinify, scriptsOutDir, 
 
   fs.writeFileSync(path.join(scriptsOutDir, targetSpec.localCardScriptFile), finalCode.replace(/\r?\n/g, '\r\n'), 'utf8');
   const kb = (Buffer.byteLength(finalCode, 'utf8') / 1024).toFixed(1);
-  console.log(`📦 [dev:script] ${targetSpec.name}: ${kb} KB → dev_card/card/脚本/${targetSpec.localCardScriptFile}${isSyncHub ? ' (纯本地模式)' : ''}`);
+  const iconCount = isFeixun && devIosIconsMap ? Object.keys(devIosIconsMap).length : 0;
+  const tag = isSyncHub ? ' (纯本地模式)' : iconCount ? ` (+${iconCount} 枚内嵌 iOS 图标)` : '';
+  console.log(`📦 [dev:script] ${targetSpec.name}: ${kb} KB → dev_card/card/脚本/${targetSpec.localCardScriptFile}${tag}`);
 }
 
 export async function runBuild({ noMinify = false } = {}) {
@@ -193,11 +201,12 @@ export async function runBuild({ noMinify = false } = {}) {
 
   const changelogPath = path.join(WORKSPACE_ROOT, 'changelog.md');
   const changelogText = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '';
+  const devIosIconsMap = buildDevIosIconsMap(WORKSPACE_ROOT);
   for (const pkg of pkgs) {
     if (pkg.meta.kind !== 'script') continue;
-    await buildDevScriptTarget(pkg.dir, pkg.meta, { noMinify, scriptsOutDir, openingPayload, changelogText });
+    await buildDevScriptTarget(pkg.dir, pkg.meta, { noMinify, scriptsOutDir, openingPayload, changelogText, devIosIconsMap });
     for (const sub of pkg.meta.extraEntries || []) {
-      await buildDevScriptTarget(pkg.dir, { version: pkg.meta.version, ...sub }, { noMinify, scriptsOutDir, openingPayload, changelogText });
+      await buildDevScriptTarget(pkg.dir, { version: pkg.meta.version, ...sub }, { noMinify, scriptsOutDir, openingPayload, changelogText, devIosIconsMap });
     }
   }
 

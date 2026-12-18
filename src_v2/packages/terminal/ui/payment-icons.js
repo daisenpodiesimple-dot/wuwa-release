@@ -37,10 +37,18 @@ export function buildWechatTransferSvg(status = 'pending', size = 38) {
 }
 
 /** 底部「+」抽屉转账瓷砖细线图标（与照片/位置瓷砖同一视觉重量） */
-export const COMPOSER_TRANSFER_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+export const COMPOSER_TRANSFER_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <circle cx="12" cy="12" r="9"/>
   <path d="M8 10h8l-2.3-2.3"/>
   <path d="M16 14H8l2.3 2.3"/>
+</svg>`;
+
+/** 底部「+」抽屉与钱包快捷按钮红包细线图标（无填充单色线条） */
+export const COMPOSER_REDPACKET_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/>
+  <path d="M4.5 8Q7 10 9.8 10.6"/>
+  <path d="M19.5 8Q17 10 14.2 10.6"/>
+  <circle cx="12" cy="10.8" r="2.2"/>
 </svg>`;
 
 /** 多层同心指纹 SVG（对照微信指纹验证参考图） */
@@ -53,11 +61,11 @@ export const WECHAT_FINGERPRINT_SVG = `<svg class="fx-fp-svg" width="46" height=
   <path d="M19.8 30.2C19.4 32.5 18.3 34.7 16.6 36.4"/>
 </svg>`;
 
-/** 指纹验证顶部绿色支付图标 */
+/** 指纹验证顶部蓝色支付图标 */
 export const WECHAT_PAY_BADGE_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
   <path d="M12 3.5C7 3.5 3 6.9 3 11.1C3 13.4 4.2 15.5 6.2 16.9L5.4 20.1L8.8 18.4C9.8 18.7 10.9 18.8 12 18.8C17 18.8 21 15.4 21 11.1C21 6.9 17 3.5 12 3.5Z" fill="#FFFFFF"/>
-  <circle cx="9.2" cy="11.1" r="1.1" fill="#07C160"/>
-  <circle cx="14.8" cy="11.1" r="1.1" fill="#07C160"/>
+  <circle cx="9.2" cy="11.1" r="1.1" fill="#2f7de0"/>
+  <circle cx="14.8" cy="11.1" r="1.1" fill="#2f7de0"/>
 </svg>`;
 
 /** 红包领取详情「手气最佳」金色小皇冠 SVG */

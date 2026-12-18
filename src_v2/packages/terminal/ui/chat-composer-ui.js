@@ -12,13 +12,14 @@ import { compressLocalImageFile, loadMomentMediaUrl } from '../core/moments-medi
 import { openModal, closeModal } from './kit/dialog.js';
 import { showToast } from './kit/toast.js';
 import { closeMentionPopup } from './chat-mention-ui.js';
+import { fxCloseEmojiPanel } from './emoji-panel-ui.js';
 import {
   registerReplyToken, registerPhotoToken, registerLocationToken,
   registerShareToken, hasRegisteredInlineTokens,
 } from './composer-tokens.js';
 import { insertBlockTokenAtCaret } from './composer-draft.js';
-import { openTransferPage, openRedPacketPage } from './payment-ui.js';
-import { COMPOSER_TRANSFER_SVG, buildWechatRedPacketSvg } from './payment-icons.js';
+import { openTransferFlow, openRedPacketFlow } from './payment-ui.js';
+import { COMPOSER_REDPACKET_SVG } from './payment-icons.js';
 
 let composerStore = null;
 
@@ -39,17 +40,17 @@ export function closePlusDrawer() {
   p$('#fx-plus-toggle').removeClass('is-open');
 }
 
+/** 兼容旧调用点（转账与红包已固定拆为独立按钮） */
+export function syncPaymentTile() {}
+
 export function togglePlusDrawer(forceOpen) {
   const p$ = getJQ();
   if (!p$) return;
   const $drawer = p$('#fx-plus-drawer');
   const next = typeof forceOpen === 'boolean' ? forceOpen : !$drawer.hasClass('is-open');
   if (next) {
-    p$('#fx-emoji-panel').hide();
+    fxCloseEmojiPanel(false);
     closeMentionPopup();
-    const isGroup = Boolean(uiState.currentChatChar && String(uiState.currentChatChar).startsWith('group_'));
-    p$('#fx-plus-pay-lbl').text(isGroup ? '红包' : '转账');
-    p$('#fx-plus-pay-ico').html(isGroup ? buildWechatRedPacketSvg(24, 27) : COMPOSER_TRANSFER_SVG);
   }
   $drawer.toggleClass('is-open', next);
   p$('#fx-plus-toggle').toggleClass('is-open', next);
@@ -349,13 +350,19 @@ export function bindChatComposerEvents(disposables = null) {
   listenSel('#fx-plus-toggle', 'click', (e) => { e.stopPropagation(); togglePlusDrawer(); });
   listenSel('#fx-plus-photo-btn', 'click', (e) => { e.stopPropagation(); openChatPhotoModal(); });
   listenSel('#fx-plus-loc-btn', 'click', (e) => { e.stopPropagation(); openChatLocationModal(); });
-  listenSel('#fx-plus-pay-btn', 'click', (e) => {
+  const rpIco = p$('#fx-plus-redpacket-btn .fx-plus-tile-ico')[0];
+  if (rpIco) rpIco.innerHTML = COMPOSER_REDPACKET_SVG;
+  listenSel('#fx-plus-transfer-btn', 'click', (e) => {
     e.stopPropagation();
     closePlusDrawer();
     const key = uiState.currentChatChar;
-    if (!key) return;
-    if (String(key).startsWith('group_')) openRedPacketPage(key);
-    else openTransferPage(key);
+    if (key) openTransferFlow({ chatKey: key, source: 'chat' });
+  });
+  listenSel('#fx-plus-redpacket-btn', 'click', (e) => {
+    e.stopPropagation();
+    closePlusDrawer();
+    const key = uiState.currentChatChar;
+    if (key) openRedPacketFlow({ chatKey: key, source: 'chat' });
   });
   listenSel('#fx-attach-bar', 'click', (e) => {
     if (e.target?.closest?.('#fx-attach-clear')) { e.stopPropagation(); clearPendingAttachment(); }

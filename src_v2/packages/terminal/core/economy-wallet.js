@@ -68,8 +68,10 @@ export async function applyWalletTransaction({
   summary,
   category = 'transfer',
   counterpart = '',
+  chatKey = '',
   refId = '',
   mvuLine = '',
+  redactMvuAmount = false,
   allowClamp = false,
 }) {
   const rawAmt = Math.round(Number(delta) || 0);
@@ -101,9 +103,16 @@ export async function applyWalletTransaction({
       gameTime = getCurrentGameTime();
       const shortT = formatSolarisCompactTime(gameTime);
       const signStr = amt > 0 ? `+${formatShellCredits(amt)}` : `-${formatShellCredits(Math.abs(amt))}`;
-      ledgerEntryText =
-        mvuLine ||
-        `[${shortT}] ${String(summary || '终端结算').trim()} | ${signStr}贝币 | 终端已结算`;
+      if (redactMvuAmount) {
+        const rawLine = String(mvuLine || '').trim();
+        ledgerEntryText = rawLine
+          ? rawLine.replace(/[+-]?\d[\d,]*\s*贝币/g, '金额待拆开揭晓')
+          : `[${shortT}] ${String(summary || '终端结算').trim()} | 金额待拆开揭晓 | 终端已扣款`;
+      } else {
+        ledgerEntryText =
+          mvuLine ||
+          `[${shortT}] ${String(summary || '终端结算').trim()} | ${signStr}贝币 | 终端已结算`;
+      }
 
       player['贝币'] = clampShellCredits(next, 0);
       const prevMvuLedger = Array.isArray(player['_贝币账本']) ? player['_贝币账本'].slice() : [];
@@ -125,7 +134,7 @@ export async function applyWalletTransaction({
 
     try {
       const localList = getWalletLedger().slice();
-      localList.unshift({
+      const localEntry = {
         id: generateUUID(),
         time: gameTime,
         ts: Date.now(),
@@ -135,7 +144,10 @@ export async function applyWalletTransaction({
         category,
         counterpart: String(counterpart || '').trim(),
         refId: String(refId || '').trim(),
-      });
+      };
+      const cleanChatKey = String(chatKey || '').trim();
+      if (cleanChatKey) localEntry.chatKey = cleanChatKey;
+      localList.unshift(localEntry);
       await apiInsertOrAssignVariables({ [WALLET_LEDGER_KEY]: localList }, { type: 'chat' });
     } catch { /* ignore */ }
 

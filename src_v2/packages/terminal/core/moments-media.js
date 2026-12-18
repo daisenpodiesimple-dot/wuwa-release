@@ -18,7 +18,7 @@ const mediaStore = openIdbStore({
 });
 const mediaBlobPool = createManagedBlobUrlPool();
 
-function readFileAsDataUrl(file) {
+export function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener('load', () => resolve(String(reader.result || '')));

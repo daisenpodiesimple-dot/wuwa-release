@@ -64,7 +64,7 @@
 | `core/render-signatures.js` (161L) | 顶栏 / 当前激活页签 / 悬浮窗… | `computeFloatSignature:37, computeHeaderSignature:24, computeTabSignature:51` (+6) | sh:actor-identity |
 | `core/state-settings.js` (239L) | 状态栏响应式运行状态、防抖串行全局… | `applyActionUiNav:210, applyDayNight:201, applyMinimal:215` (+15) | sh:tavern-api(+1) |
 | `data/portraits.js` (131L) `[DATA]` | 状态栏内置角色立绘映射、多立绘配置… | `OFFICIAL_ALT_PORTRAITS:57, PF_ATTR_OPTIONS:62, PORTRAIT_MAP:6` (+5) | sh:actor-identity |
-| `index.js` (301L) | 浪潮状态栏 V2 独立脚本装配入口… | `dispatchOpenPlotTrail:104, mount:225, openSettings:143` (+5) | sh:registry(+5)·ev:TERMINAL·gk:WUWA_STATUS_BAR_READY |
+| `index.js` (302L) | 浪潮状态栏 V2 独立脚本装配入口… | `dispatchOpenPlotTrail:104, mount:225, openSettings:143` (+5) | sh:registry(+5)·ev:TERMINAL(+1)·gk:WUWA_STATUS_BAR_READY |
 | `ui/custom-portrait-panel.js` (220L) | 设置页自定义立绘列表渲染、上传替换… | `addCustomPortraitBtn:142, deleteCustomAdded:181, filterCustomCharSelect:77` (+7) | sh:dom·act:upload-custom-portrait:33(+4) |
 | `ui/edit-modal-collect.js` (211L) | 弹窗表单字段实时同步（tags /… | `addTagValue:97, calcPct:36, clampNum:23` (+14) | sh:dom |
 | `ui/edit-modal-fields.js` (187L) | 弹窗表单字段状态初始化、控件渲染（… | `buildCardHtml:167, createFormState:47, renderFieldBlock:122` | sh:dom |
@@ -100,7 +100,7 @@
 - `src_v2/tests/asset-portrait-budget.test.mjs` (52L)
 - `src_v2/tests/asset-story-status-proxy.test.mjs` (136L)
 - `src_v2/tests/plot-trail-appearance.test.mjs` (168L)
-- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1667L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `剧情控制台 ESC 与触屏右滑按详情、路线、总…:754`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:787`, `独立预览器 Mock 世界书梗概与宿主面板结构…:860`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:879` (+5)）
+- `src_v2/tests/plot-trail-handoff-ui.test.mjs` (1674L)（聚合测试段：`静态结构与规范：Dev B 全文件 <= 45…:406`, `骨架 DOM 与跳转弹窗动态计算跳过版本、文案…:451`, `剧情控制台 ESC 与触屏右滑按详情、路线、总…:754`, `壳状态隔离：引导、简洁模式持久化、搜索输入框保…:794`, `独立预览器 Mock 世界书梗概与宿主面板结构…:867`, `P1-1 简洁模式展开保滚动、/ 键搜索、th…:886` (+5)）
 - `src_v2/tests/statusbar-generation-gate.test.mjs` (1665L)
 - `src_v2/tests/statusbar-plot-entry.test.mjs` (894L)
 - `src_v2/tests/terminal-delete-floor-sync.test.mjs` (905L)

@@ -4,8 +4,26 @@
  */
 
 import { asElement } from '../../../../shared/utils/dom.js';
-import { getHostDoc, getHostWin } from '../../core/host-env.js';
+import { getHostDoc, getHostWin, isPhoneViewport } from '../../core/host-env.js';
 import { registerRuntimeResettable } from '../../core/services/store-kit.js';
+
+// 点过空白处、切换视图时浏览器可能把焦点放回 body，这时沿用最后一次点按的位置。
+let pressedInside = false;
+const isTerminalTarget = target => Boolean(target?.closest?.('#fx-main-panel, #fx-floating-ball'));
+
+export function bindTerminalKeyScope(store, doc) {
+  store.listen(doc, 'pointerdown', ev => { pressedInside = isTerminalTarget(ev.target); }, true);
+  store.add(() => { pressedInside = false; });
+}
+
+export function setTerminalKeyScope(inside = true) {
+  pressedInside = Boolean(inside);
+}
+
+export function ownsTerminalKey(ev) {
+  const target = ev.target;
+  return isPhoneViewport() || isTerminalTarget(target) || (target === getHostDoc()?.body && pressedInside);
+}
 
 export const OVERLAY_LAYER_TOKENS = Object.freeze({
   popover: { cssVar: 'var(--fx-z-popover, 60)', rank: 60 },
@@ -195,21 +213,21 @@ export function createOverlayStack({ getDoc, getPanel, getWin } = {}) {
     if (!ev || ev.key !== 'Escape' || ev.defaultPrevented) return false;
     if (typeof isActive === 'function' && !isActive(ev)) return false;
     if (ev.isComposing) return false;
-    if (ev.repeat) { ev.preventDefault?.(); ev.stopPropagation?.(); return true; }
+    if (ev.repeat) { ev.preventDefault?.(); ev.stopPropagation?.(); ev.stopImmediatePropagation?.(); return true; }
     if (typeof onBeforeEscape === 'function' && onBeforeEscape(ev)) {
-      ev.preventDefault?.(); ev.stopPropagation?.(); return true;
+      ev.preventDefault?.(); ev.stopPropagation?.(); ev.stopImmediatePropagation?.(); return true;
     }
     for (let i = stack.length - 1; i >= 0; i--) {
       const entry = stack[i];
       if (entry.dismissible !== false) {
         close(entry.id, { reason: 'escape' });
-        ev.preventDefault?.(); ev.stopPropagation?.();
+        ev.preventDefault?.(); ev.stopPropagation?.(); ev.stopImmediatePropagation?.();
         return true;
       }
       if (entry.blocking !== false) return false;
     }
     if (typeof onFallbackEscape === 'function' && onFallbackEscape(ev)) {
-      ev.preventDefault?.(); ev.stopPropagation?.(); return true;
+      ev.preventDefault?.(); ev.stopPropagation?.(); ev.stopImmediatePropagation?.(); return true;
     }
     return false;
   }

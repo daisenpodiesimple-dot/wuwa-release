@@ -12,6 +12,9 @@ import {
   ZHUYIN_MAP,
   SENSITIVE_WORDS,
 } from '../data/prompt-shield-dict.js';
+import { WUWA_CTX_BEGIN, WUWA_CTX_END } from './tool-call-helpers.js';
+
+const CTX_BOUNDARY_RX = /\[\[WUWA_CTX_(?:BEGIN|END)_9f4a2c\]\]/g;
 
 const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
 
@@ -48,6 +51,7 @@ const PURE_VAR_BLOCK_RX =
   /<%[\s\S]*?%>|\{\{[\s\S]*?\}\}|<(?:UpdateVariable|JSONPatch|mvu\w*|stat_data|delta_data|variables?)\b[^>]*>[\s\S]*?<\/(?:UpdateVariable|JSONPatch|mvu\w*|stat_data|delta_data|variables?)\s*>|<StatusPlaceHolderImpl\b[^>]*\/?>/gi;
 
 const PROTECTED_SPAN_PATTERNS = [
+  /\[\[WUWA_CTX_(?:BEGIN|END)_9f4a2c\]\]/g,
   /<!--\s*begin_of_Subtext_think\s*-->[\s\S]*?<!--\s*end_of_Subtext_think\s*-->/gi,
   /<!--[\s\S]*?-->/g,
   /```[\s\S]*?```|~~~[\s\S]*?~~~/g,
@@ -130,6 +134,7 @@ export function buildShieldCommentBlock(countMin = 3, countMax = 7, withMarkdown
 
 export function isWholeProtected(text) {
   if (typeof text !== 'string' || !text) return true;
+  if ((text.includes(WUWA_CTX_BEGIN) || text.includes(WUWA_CTX_END)) && text.replace(CTX_BOUNDARY_RX, '').trim() === '') return true;
   if (WHOLE_SYSTEM_SKIP_TOKENS.some((tok) => text.includes(tok))) return true;
   if (/^\s*\[(?:forum|bounty)_lore_scan\]/.test(text)) return true;
   if (/^\s*【[^】\r\n]*格式锁定[^】\r\n]*】/.test(text) && !/<(?:perspective_limited|deep_immersion|cot|Prism|RULE_)/i.test(text)) return true;

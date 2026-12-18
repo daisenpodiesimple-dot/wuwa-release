@@ -1,0 +1,215 @@
+/* ==========================================================================
+   全窗口统一毛玻璃透明度样式表（Single-Owner Canvas，仅 panel_opacity < 100 时生效）
+   零 backdrop-filter transition，保持 100% 不透明态像素零侵入
+   ========================================================================== */
+
+/* 1. PC 居中遮罩柔化 & 手机全屏底板透视（告别死黑 #0b131e 与过重压暗） */
+#fx-backdrop.fx-pc-scrim.fx-backdrop-translucent,
+#fx-backdrop.fx-pc-ios-scrim.fx-backdrop-translucent,
+#fx-backdrop.fx-mobile-scrim.fx-backdrop-translucent { --fx-scrim-bg: rgba(8, 12, 22, 0.18); }
+#fx-backdrop.fx-pc-scrim.fx-backdrop-translucent:has(#fx-main-panel[data-theme="dark"]),
+#fx-backdrop.fx-pc-ios-scrim.fx-backdrop-translucent:has(#fx-main-panel[data-theme="dark"]),
+#fx-backdrop.fx-mobile-scrim.fx-backdrop-translucent:has(#fx-main-panel[data-theme="dark"]) { --fx-scrim-bg: rgba(8, 12, 22, 0.28); }
+#fx-backdrop.fx-screen.fx-backdrop-translucent { background: rgba(8, 12, 22, 0.14); }
+#fx-backdrop.fx-screen.fx-backdrop-translucent:has(#fx-main-panel[data-theme="dark"]) { background: rgba(8, 12, 22, 0.26); }
+
+/* 2. 全应用 14+ 子视图底板归零（消除 2x/3x Alpha 重复叠加与切页亮度跳变） */
+#fx-main-panel.fx-is-translucent :is(
+  #fx-view-list,
+  #fx-view-forum,
+  #fx-frm-list-screen,
+  #fx-frm-search-bar,
+  #fx-view-bounty,
+  #fx-view-moments,
+  .fx-mom-scroll,
+  #fx-mom-search-bar,
+  #fx-mom-pc-sidebar,
+  #fx-view-oracle,
+  .fx-wallet-scroll,
+  #fx-rpd-view,
+  .fx-rpd-view,
+  #fx-pc-info-drawer,
+  .fx-me-profile,
+  .fx-top-search-bar
+) { background: transparent; }
+#fx-main-panel.fx-is-translucent .fx-search-bar { background: var(--fx-header-bg); }
+#fx-main-panel.fx-me-seamless.fx-is-translucent::before { display: none; }
+
+/* 移动端论坛详情透视防透字守卫 */
+#fx-main-panel.fx-is-translucent:not(.fx-pc-wide) .fx-frm-list-screen.is-receded { opacity: 0; }
+#fx-main-panel.fx-is-translucent #fx-frm-detail-screen { background: transparent; }
+#fx-main-panel.fx-is-translucent.fx-pc-wide :is(#fx-frm-list-screen, #fx-frm-search-bar, #fx-frm-detail-screen) { background: transparent; }
+#fx-main-panel.fx-is-translucent.fx-pc-wide #fx-frm-sheet { background: transparent; }
+#fx-main-panel.fx-is-translucent.fx-pc-wide #fx-frm-list-screen .fx-frm-atmo-backdrop {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
+}
+
+/* 3. 地区委托子应用卡片与胶囊表面联动 */
+#fx-main-panel.fx-is-translucent #fx-view-bounty {
+  --bty-surface: var(--fx-list-item-bg);
+  --bty-glass: var(--fx-input-field);
+  --bty-glass-strong: var(--fx-surface-elevated);
+}
+
+/* 4. 索拉论坛子应用表面与列表过渡联动（消除顶部 0.92 白边） */
+#fx-main-panel.fx-is-translucent #fx-view-forum {
+  --frm-surface: var(--fx-list-item-bg);
+  --frm-surface-elev: var(--fx-surface-elevated);
+  --frm-glass: var(--fx-input-field);
+  --frm-glass-strong: var(--fx-surface-elevated);
+  --frm-box-bg: var(--fx-input-field);
+  --frm-sheet-grad: transparent;
+}
+
+/* 5. 好友动态卡片与交互区透明联动 */
+#fx-main-panel.fx-is-translucent #fx-view-moments {
+  --fx-mom-card-bg: transparent;
+  --fx-mom-box-bg: var(--fx-input-field);
+  --fx-mom-subtle-bg: var(--fx-input-field);
+}
+
+/* 6. 故事神鱼表面与文字对比度联动 */
+#fx-main-panel.fx-is-translucent #fx-view-oracle {
+  --fx-ora-sub: transparent;
+  --fx-ora-card: var(--fx-list-item-bg);
+  --fx-ora-text: var(--fx-text);
+  --fx-ora-muted: var(--fx-text-sub);
+}
+
+/* 7. CG 图鉴卡片、锁定格与自适应高对比度角色名联动 */
+#fx-main-panel.fx-is-translucent {
+  --cg-bg: transparent;
+  --cg-card: var(--fx-list-item-bg);
+  --cg-lockbg: var(--fx-input-field);
+  --cg-soft: var(--fx-input-field);
+  --cg-hover: var(--fx-list-item-hover);
+  --cg-text: var(--fx-text);
+  --cg-sub: var(--fx-text-sub);
+  --cg-sub2: var(--fx-time);
+}
+
+/* 8. 设置页、弹窗、钱包、电台与快捷菜单磨砂清晰度保护 */
+#fx-main-panel.fx-is-translucent .fx-set-scope {
+  --s-bg: var(--fx-popover-bg);
+  --s-text: var(--fx-text);
+  --s-sub: var(--fx-text-sub);
+  --s-muted: var(--fx-time);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) .fx-set-scope {
+  --s-sub-rail: #c4cfde;
+  --s-sub-rail-active: #8ea5c4;
+  --s-tree-pulse: rgba(22, 119, 255, 0.60);
+  --s-sub-bg: transparent;
+  --s-inset-bg: rgba(15, 23, 42, 0.068);
+}
+#fx-main-panel.fx-is-translucent[data-theme="dark"] .fx-set-scope,
+#fx-main-panel.fx-is-translucent .fx-set-scope[data-theme="dark"] {
+  --s-sub-rail: #485366;
+  --s-sub-rail-active: #6c7d96;
+  --s-tree-pulse: rgba(92, 168, 255, 0.66);
+  --s-sub-bg: transparent;
+  --s-inset-bg: rgba(0, 0, 0, 0.26);
+}
+#fx-main-panel.fx-is-translucent :is(.fx-modal-content, #fx-pc-rail-popover, #fx-pc-profile-popover, #fx-emoji-panel, #fx-mention-panel) {
+  background: var(--fx-popover-bg);
+}
+#fx-main-panel.fx-is-translucent #fx-view-radio,
+#fx-main-panel.fx-is-translucent .apple-music-app { background: var(--fx-radio-bg, transparent); }
+#fx-main-panel.fx-is-translucent #fx-view-radio .empty-state .fx-empty-mark-wrap { opacity: 0.24; }
+
+/* 9. 手机桌面主屏与壁纸舞台透视联动 */
+#fx-main-panel.fx-phone-home.fx-is-translucent:not(.fx-classic)[data-home-mode="ios"],
+#fx-main-panel.fx-phone-home.fx-is-translucent[data-theme="dark"]:not(.fx-classic)[data-home-mode="ios"] {
+  background: var(--fx-bg);
+}
+#fx-main-panel.fx-phone-home.fx-is-translucent .fx-ios-wall,
+#fx-main-panel.fx-is-translucent .fx-chat-bg-stage { opacity: var(--fx-wall-alpha, 1); }
+
+/* 10. Placeholder 与带壁纸输入区清晰度兜底 */
+#fx-main-panel.fx-is-translucent :where(input, textarea)::placeholder {
+  color: var(--fx-time);
+  opacity: 0.94;
+}
+#fx-main-panel.fx-is-translucent .fx-chat-bg-stage ~ .fx-input-area {
+  background: var(--fx-surface-elevated);
+}
+
+/* 11. 移动端半透明模式恢复真毛玻璃模糊（仅 .fx-is-translucent 启用，零 backdrop-filter transition） */
+@media (hover: none) and (pointer: coarse) {
+  #fx-main-panel.fx-is-translucent {
+    backdrop-filter: blur(18px) saturate(165%) brightness(1.08) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) brightness(1.08) !important;
+  }
+  #fx-main-panel.fx-is-translucent[data-theme="dark"] {
+    backdrop-filter: blur(18px) saturate(165%) brightness(0.88) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) brightness(0.88) !important;
+  }
+}
+
+/* 12. 浅色半透明 WCAG >= 4.5:1 对比度兜底（CG锁定格/电台侧栏/钱包胶囊/委托琥珀/左栏顶栏图标） */
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) {
+  --cg-lock: var(--fx-text-sub);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) .cg-item.locked {
+  color: var(--fx-text-sub);
+  border-color: rgba(30, 41, 59, 0.36);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) .cg-contrib-name {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #0a2458;
+  -webkit-text-fill-color: #0a2458;
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-radio #amBottomNav {
+  background: rgba(255, 255, 255, 0.24);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-radio #amBottomNav :is(.am-tab-btn, .am-pc-nav-link, .am-pc-nav-lbl),
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-radio .am-bottom-nav .am-tab-btn:not(.active) {
+  color: var(--fx-text-sub);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-radio #amBottomNav :is(.am-tab-btn.active, .am-pc-nav-link.is-active) {
+  background: #c81e3a;
+  color: #ffffff;
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) .fx-wallet-filter-pill.is-active {
+  background: #1d5fc4;
+  border-color: transparent;
+  color: #ffffff;
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-bounty {
+  --bty-accent: #5c2d02;
+  --bty-accent-soft: rgba(92, 45, 2, 0.14);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-bounty .fx-bty-badge.is-available {
+  color: #064e3b;
+  background: rgba(236, 253, 245, 0.72);
+  border: 1px solid rgba(6, 95, 70, 0.28);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-bounty .fx-bty-badge.is-active {
+  color: #1e3a8a;
+  background: rgba(239, 246, 255, 0.72);
+  border: 1px solid rgba(30, 58, 138, 0.26);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-bounty .fx-bty-badge.is-ready {
+  color: #5c2d02;
+  background: rgba(255, 251, 235, 0.72);
+  border: 1px solid rgba(92, 45, 2, 0.26);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) #fx-view-bounty .fx-bty-badge.is-done {
+  color: #334155;
+  background: rgba(241, 245, 249, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.24);
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]).fx-pc-classic #fx-pc-rail,
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]) .fx-header-right .fx-hdr-icon-btn:not(.is-active) {
+  color: #1e293b;
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]):not(.fx-rp-detail-hdr):not(.fx-moments-immersive):not([data-radio-np-open="true"]) .fx-statusbar :is(#fx-ios-home-close-btn, #fx-pc-companion-btn) {
+  color: #0b1120;
+  opacity: 0.94;
+}
+#fx-main-panel.fx-is-translucent:not([data-theme="dark"]).fx-moments-immersive:not(.fx-pc-wide):not(.fx-moments-scrolled):not(.fx-has-global-status) .fx-statusbar :is(#fx-ios-home-close-btn, #fx-pc-companion-btn) {
+  color: #ffffff;
+}

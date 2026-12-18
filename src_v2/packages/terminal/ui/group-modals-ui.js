@@ -46,6 +46,76 @@ import {
 
 let activeGrmGroupId = null;
 let groupModalsStore = null;
+const groupMutatedListeners = new Set();
+
+export function onGroupMutated(fn) {
+  if (typeof fn !== 'function') return () => {};
+  groupMutatedListeners.add(fn);
+  return () => groupMutatedListeners.delete(fn);
+}
+
+function emitGroupMutated(groupId) {
+  for (const fn of [...groupMutatedListeners]) {
+    try { fn(groupId); } catch { /* ignore */ }
+  }
+}
+
+export async function mutateGroupMembers(
+  groupId,
+  mode,
+  memberKeys,
+  { closeMgrModal = false, triggerReaction = true } = {}
+) {
+  const isInvite = mode === 'invite';
+  if (!groupId || !String(groupId).startsWith('group_') || (mode !== 'invite' && mode !== 'kick')) {
+    return { ok: false, changed: [], remaining: 0 };
+  }
+  const uniqueKeys = [...new Set((Array.isArray(memberKeys) ? memberKeys : []).map((k) => String(k || '').trim()).filter(Boolean))];
+  if (uniqueKeys.length === 0) return { ok: false, changed: [], remaining: 0 };
+
+  const rawPlayer = getPlayerName?.();
+  const displayPlayer = rawPlayer && rawPlayer !== '{{user}}' ? rawPlayer : '漂泊者';
+  const ownerSet = new Set([rawPlayer, displayPlayer].filter(Boolean));
+
+  let result = { ok: false, changed: [], remaining: 0 };
+  await withStoreLock(async () => {
+    const allGroups = getFeixunGroups() || {};
+    const group = allGroups[groupId];
+    if (!group) return;
+    if (!Array.isArray(group.members)) group.members = [];
+    const changed = isInvite
+      ? uniqueKeys.filter((key) => !group.members.includes(key))
+      : uniqueKeys.filter((key) => !ownerSet.has(key) && group.members.includes(key));
+    if (changed.length === 0) {
+      result = { ok: false, changed: [], remaining: group.members.length };
+      return;
+    }
+    if (isInvite) group.members.push(...changed);
+    else group.members = group.members.filter((m) => !changed.includes(m));
+
+    const allLogs = getFeixunLogs() || {};
+    if (!allLogs[groupId]) allLogs[groupId] = [];
+    const names = changed.map((k) => getDisplayName(k)).join('、');
+    const notice = isInvite ? `${names} 被 ${displayPlayer} 邀请进入了群聊` : `${names} 被 ${displayPlayer} 请出了群聊`;
+    allLogs[groupId].push(createGroupNoticeEntry(getNextMsgId(allLogs[groupId]), notice));
+    await saveFeixunGroups(allGroups);
+    await saveFeixunLogs(allLogs);
+    result = { ok: true, changed, remaining: group.members.length };
+  });
+
+  if (!result.ok) return result;
+  if (closeMgrModal) closeModal('#fx-group-mgr-modal');
+  showToast(isInvite ? `已邀请 ${result.changed.length} 位新成员入群。` : `已请出 ${result.changed.length} 位成员。`, { type: 'success' });
+  if (uiState.currentChatChar === groupId) {
+    uiHooks.renderChatMessages?.(groupId, true);
+    refreshGroupHeaderUI(groupId);
+  }
+  uiHooks.buildContactList?.();
+  emitGroupMutated(groupId);
+  screenGroupAvailability(groupId).catch(() => {});
+  if (triggerReaction) triggerRandomGroupReaction(groupId);
+  return result;
+}
 
 export function refreshGroupHeaderUI(groupId) {
   const p$ = getJQ();
@@ -160,7 +230,9 @@ export function bindGroupModalsEvents(disposables = null) {
         allGroups[groupId] = groupData;
         if (!allLogs[groupId]) allLogs[groupId] = [];
         allLogs[groupId].push(
-          createGroupNoticeEntry('No.001', `群聊"${groupName}"已由 ${getPlayerName()} 创建。`),
+          createGroupNoticeEntry(getNextMsgId(allLogs[groupId]), `群聊"${groupName}"已由 ${getPlayerName()} 创建。`)
+        );
+        allLogs[groupId].push(
           createGroupNoticeEntry(getNextMsgId(allLogs[groupId]), `群聊初始成员：${members.map((m) => getDisplayName(m)).join('、')}。`)
         );
         await apiInsertOrAssignVariables({ fx_groups: allGroups, feixun_logs: allLogs }, { type: 'chat' });
@@ -197,10 +269,12 @@ export function bindGroupModalsEvents(disposables = null) {
       await togglePinContact(activeGrmGroupId);
       renderGroupMgrOps(p$, activeGrmGroupId);
       uiHooks.buildContactList();
+      emitGroupMutated(activeGrmGroupId);
     } else if (op === 'bottom') {
       await toggleBottomContact(activeGrmGroupId);
       renderGroupMgrOps(p$, activeGrmGroupId);
       uiHooks.buildContactList();
+      emitGroupMutated(activeGrmGroupId);
     } else if (op === 'dissolve') {
       const targetId = activeGrmGroupId;
       if (await dissolveGroupChat(targetId)) {
@@ -208,6 +282,7 @@ export function bindGroupModalsEvents(disposables = null) {
         closeModal('#fx-group-mgr-modal');
         if (uiState.currentChatChar === targetId) { uiState.currentChatChar = null; uiHooks.renderContactList(); }
         else uiHooks.buildContactList();
+        emitGroupMutated(targetId);
       }
     }
   });
@@ -236,6 +311,7 @@ export function bindGroupModalsEvents(disposables = null) {
     }
     renderGroupMgrProfile(p$, activeGrmGroupId);
     uiHooks.buildContactList();
+    emitGroupMutated(activeGrmGroupId);
     closeModal('#fx-group-mgr-modal');
     showToast('群名称已修改', { type: 'success' });
   });
@@ -250,27 +326,7 @@ export function bindGroupModalsEvents(disposables = null) {
     const selected = [];
     p$(`${isInvite ? '#fx-grm-invite-list' : '#fx-grm-kick-list'} input:checked`).each(function () { selected.push(p$(this).val()); });
     if (selected.length === 0) return;
-    const groupId = activeGrmGroupId;
-    const allGroups = getFeixunGroups();
-    const group = allGroups[groupId];
-    if (!group) return;
-    const names = selected.map((k) => getDisplayName(k)).join('、');
-    if (isInvite) selected.forEach((key) => { if (!group.members.includes(key)) group.members.push(key); });
-    else group.members = (group.members || []).filter((m) => !selected.includes(m));
-    await saveFeixunGroups(allGroups);
-    await withStoreLock(async () => {
-      const allLogs = getFeixunLogs();
-      if (!allLogs[groupId]) allLogs[groupId] = [];
-      const notice = isInvite ? `${names} 被 ${getPlayerName()} 邀请进入了群聊` : `${names} 被 ${getPlayerName()} 请出了群聊`;
-      allLogs[groupId].push(createGroupNoticeEntry(getNextMsgId(allLogs[groupId]), notice));
-      await saveFeixunLogs(allLogs);
-    });
-    closeModal('#fx-group-mgr-modal');
-    showToast(isInvite ? `已邀请 ${selected.length} 位新成员入群。` : `已请出 ${selected.length} 位成员。`, { type: 'success' });
-    if (uiState.currentChatChar === groupId) { uiHooks.renderChatMessages(groupId, true); refreshGroupHeaderUI(groupId); }
-    uiHooks.buildContactList();
-    screenGroupAvailability(groupId).catch(() => {});
-    triggerRandomGroupReaction(groupId);
+    await mutateGroupMembers(activeGrmGroupId, mode, selected, { closeMgrModal: true });
   };
 
   listenSel('#fx-grm-invite-confirm', 'click', async (e) => { if (!p$(e.currentTarget).prop('disabled')) await commitMemberChange('invite'); });

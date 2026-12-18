@@ -174,7 +174,7 @@ export async function handleForumGuessAction(act, el, e, { getDetailPostId, onUp
     openCharTagsModal(roleKey, {
       chatOpts: {
         returnToForum: true,
-        forumListScrollTop: p$('#fx-frm-scroll')[0]?.scrollTop || 0,
+        forumListScrollTop: (p$('#fx-frm-sheet')[0]?.scrollTop || p$('#fx-frm-scroll')[0]?.scrollTop || 0),
         forumDetailPostId: typeof getDetailPostId === 'function' ? getDetailPostId() : null,
         forumDetailScrollTop: p$('#fx-frm-detail-scroll')[0]?.scrollTop || 0,
       },

@@ -223,6 +223,7 @@ export async function handlePrivateMessage(charKey, text, replyTo = null) {
   };
   if (replyTo) entry.replyTo = replyTo;
   fxAppendLogsOptimistic(charKey, [entry]);
+  sharedQueue.userSendAnimGuard = { charKey, until: Date.now() + 260 };
   uiHooks.renderChatMessages(charKey, true);
   if (isCharUnavailableToday(charKey)) {
     await emitLocalAutoReply(charKey);
@@ -271,6 +272,7 @@ export async function handleGroupSendMessage(groupId, text, isDice = false, repl
   };
   if (replyTo) entry.replyTo = replyTo;
   fxAppendLogsOptimistic(groupId, [entry]);
+  sharedQueue.userSendAnimGuard = { charKey: groupId, until: Date.now() + 260 };
   uiHooks.renderChatMessages(groupId, true);
 
   const mentionSource = quietText ? `${quietText}\n${text}` : text;
@@ -311,6 +313,7 @@ export async function handleSendMessageBatch(chatKey, parts, replyTo = null) {
   }
   if (entries.length === 0) return;
   fxAppendLogsOptimistic(chatKey, entries);
+  sharedQueue.userSendAnimGuard = { charKey: chatKey, until: Date.now() + 260 };
   uiHooks.renderChatMessages(chatKey, true, entries.length);
   if (chatKey.startsWith('group_')) {
     const group = await sanitizeGroup(chatKey);

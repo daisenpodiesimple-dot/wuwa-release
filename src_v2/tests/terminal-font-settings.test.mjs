@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { DisposableStore } from '../shared/utils/dom.js';
 import { bindFontSettings } from '../packages/terminal/ui/font-settings-ui.js';
 
@@ -69,4 +70,21 @@ test('卸载取消网络，迟到回调不写入旧 DOM', async () => {
   call.options.onProgress(1,2); call.resolve(); await tick();
   assert.equal(call.options.signal.aborted,true); assert.equal(f.styles.size,0);
   assert.equal(f.elements.get('#fx-font-status').textContent,text);
+});
+
+test('桌面主屏、控制中心、状态栏与浮层均继承 --fx-ui-font 且不写死系统字体覆盖', () => {
+  const readCss = (rel) => fs.readFileSync(new URL(`../packages/terminal/ui/styles/${rel}`, import.meta.url), 'utf8');
+  const iosHomeCss = readCss('ios-home.css');
+  const ccCss = readCss('ios-control-center.css');
+  const shellChatCss = readCss('shell-chat.css');
+  const cgCss = readCss('cg-gallery.css');
+
+  assert.match(iosHomeCss, /#fx-main-panel:not\(\.fx-classic\)\[data-home-mode="ios"\] \.fx-ios\s*\{[\s\S]*?font-family:\s*var\(--fx-ui-font,/);
+  assert.doesNotMatch(iosHomeCss, /\bfont:\s*\d+[^;]*(?:-apple-system|system-ui|Segoe UI)/);
+  assert.match(ccCss, /#fx-main-panel \.ios-shade\s*\{[\s\S]*?font-family:\s*var\(--fx-ui-font,/);
+  assert.doesNotMatch(ccCss, /\bfont:\s*\d+[^;]*(?:-apple-system|system-ui|Segoe UI)/);
+  assert.match(shellChatCss, /\.fx-status-icons > svg\s*\{[^}]*height: calc\(10\.5px \* var\(--fx-font-scale-tight/);
+  assert.match(shellChatCss, /\.fx-status-battery > svg\s*\{[^}]*height: calc\(11px \* var\(--fx-font-scale-tight/);
+  assert.match(shellChatCss, /\.fx-ball-notify\s*\{[^}]*font-family:\s*var\(--fx-ui-font,/);
+  assert.match(cgCss, /#cg-viewer\s*\{[^}]*font-family:\s*var\(--fx-ui-font,/);
 });

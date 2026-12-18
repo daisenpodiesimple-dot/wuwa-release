@@ -12,17 +12,14 @@ import {
   queueOtherEntryWrite,
   runOtherEntriesDetection,
 } from '../core/other-dryrun-queue.js';
+import { getOtherEntryLampSvg } from './other-entries-tab.js';
 
 export function updateRowVisual($row, entry) {
   if (!$row || !$row.length || !entry) return;
   const trig = isOtherEntryTriggered(entry, null);
   const enabled = Boolean(entry.enabled);
   $row.toggleClass('is-on', enabled).toggleClass('is-trig', trig);
-  const $lbl = $row.find('.wb-other-item-lbl');
-  if ($lbl.length) {
-    const text = $lbl.text().replace(/^⚡\s*/, '');
-    $lbl.text((trig ? '⚡ ' : '') + text);
-  }
+  $row.find('.wb-other-lamp').html(getOtherEntryLampSvg(entry));
 }
 
 export function rollbackVisualByUid(uid, entry) {
@@ -114,7 +111,7 @@ function applyOtherSearchFilter(rawVal) {
   if (!$) return;
   const v = String(rawVal || '').toLowerCase().trim();
   OTHER_ENTRIES_STATE._searchKw = String(rawVal || '');
-  $('#wb-other-search-clear').toggle(Boolean(rawVal));
+  $('#wb-other-search-clear').css('display', rawVal ? 'inline-flex' : 'none');
 
   $('.wb-other-item').each(function filterItem() {
     const name = String($(this).data('name') || '');
@@ -124,6 +121,8 @@ function applyOtherSearchFilter(rawVal) {
   if (v) {
     $('.wb-other-l1-body').show();
     $('.wb-other-l2-body').css('display', 'grid');
+    $('.wb-other-l1, .wb-other-l2').addClass('is-open');
+    $('.wb-other-l1-head, .wb-other-l2-head').addClass('is-open').attr('aria-expanded', 'true');
     $('.wb-other-l2, .wb-other-l1').each(function checkGroup() {
       const has =
         $(this)
@@ -136,6 +135,8 @@ function applyOtherSearchFilter(rawVal) {
   } else {
     $('.wb-other-item, .wb-other-l2, .wb-other-l1').css('display', '');
     $('.wb-other-l1-body, .wb-other-l2-body').hide();
+    $('.wb-other-l1, .wb-other-l2').removeClass('is-open');
+    $('.wb-other-l1-head, .wb-other-l2-head').removeClass('is-open').attr('aria-expanded', 'false');
   }
 }
 
@@ -166,14 +167,24 @@ export function getOtherTabActions({ renderList, reloadView }) {
     },
     'other-l1-toggle': (_e, actionEl) => {
       if (!$) return;
-      $(actionEl).siblings('.wb-other-l1-body').toggle();
+      const $group = $(actionEl).closest('.wb-other-l1');
+      const $body = $(actionEl).siblings('.wb-other-l1-body');
+      const nextOpen = !$group[0]?.classList?.contains('is-open');
+      if (nextOpen) $body.show();
+      else $body.hide();
+      $group.toggleClass('is-open', nextOpen);
+      $(actionEl).toggleClass('is-open', nextOpen).attr('aria-expanded', nextOpen ? 'true' : 'false');
     },
     'other-l2-toggle': (e, actionEl) => {
       if (!$) return;
       if (asElement(e.target)?.tagName === 'BUTTON') return;
+      const $group = $(actionEl).closest('.wb-other-l2');
       const $body = $(actionEl).siblings('.wb-other-l2-body');
-      if ($body.is(':visible')) $body.hide();
-      else $body.css('display', 'grid');
+      const nextOpen = !$group[0]?.classList?.contains('is-open');
+      if (nextOpen) $body.css('display', 'grid');
+      else $body.hide();
+      $group.toggleClass('is-open', nextOpen);
+      $(actionEl).toggleClass('is-open', nextOpen).attr('aria-expanded', nextOpen ? 'true' : 'false');
     },
     'other-l2-allon': async (e, actionEl) => {
       e.stopPropagation();
@@ -275,6 +286,8 @@ export function getOtherTabActions({ renderList, reloadView }) {
         if (isFinished && st.showOnlyTriggered && $) {
           $('.wb-other-l1-body').show();
           $('.wb-other-l2-body').css('display', 'grid');
+          $('.wb-other-l1, .wb-other-l2').addClass('is-open');
+          $('.wb-other-l1-head, .wb-other-l2-head').addClass('is-open').attr('aria-expanded', 'true');
         }
       });
     },

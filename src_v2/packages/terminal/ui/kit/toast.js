@@ -120,3 +120,13 @@ function getDefaultToast() {
 export const showToast = (msg, opts = {}) => getDefaultToast().show(msg, opts);
 export const hideToast = () => getDefaultToast().hide();
 export const teardownToast = () => getDefaultToast().teardown();
+
+/** 桥接核心层 notify()：面板可见时走面板内胶囊，收起时交回宿主 toastr */
+export function createPanelNotifyBridge(isPanelVisibleFn) {
+  return (type, msg, opts) => {
+    if (typeof isPanelVisibleFn === 'function' && !isPanelVisibleFn()) return false;
+    const rawDur = Number(opts?.timeOut);
+    const toastOpts = Number.isFinite(rawDur) && rawDur > 0 ? { type, duration: rawDur } : { type };
+    return Boolean(showToast(msg, toastOpts));
+  };
+}

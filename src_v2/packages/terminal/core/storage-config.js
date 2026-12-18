@@ -19,6 +19,7 @@ import { sharedQueue, withStoreLock } from './state.js';
 import {
   DEFAULT_JB_ENHANCE_OPTIONS,
   normalizeJbEnhanceOptions,
+  resolveAutoAdaptModel,
 } from './prompt-shield-config.js';
 import {
   STORE_LOCK_DOMAINS,
@@ -116,10 +117,10 @@ export function fxAppendLogsOptimistic(charKey, entries) {
   }).catch((err) => console.error('[终端] 乐观消息后台落盘失败:', err));
 }
 
-export function fxPurgePendingLogs(charKey, removedMsgIdSet) {
-  if (!Array.isArray(sharedQueue.pendingLogs?.[charKey])) return;
+export function fxPurgePendingLogs(charKey, removedKeySet) {
+  if (!Array.isArray(sharedQueue.pendingLogs?.[charKey]) || !removedKeySet?.size) return;
   sharedQueue.pendingLogs[charKey] = sharedQueue.pendingLogs[charKey].filter(
-    (m) => !removedMsgIdSet.has(m.msgId)
+    (m) => !(m && ((m.globalMsgId && removedKeySet.has(m.globalMsgId)) || (m.msgId && removedKeySet.has(m.msgId))))
   );
 }
 
@@ -190,6 +191,8 @@ export function createDefaultGlobalConfig() {
     fx_custom_api_presets: {},
     proactive_notify: true,
     auto_fix_time: false,
+    use_builtin_preset: true,
+    auto_adapt_model: true,
     think_enhance: true,
     jb_enhance: true,
     jb_enhance_options: { ...DEFAULT_JB_ENHANCE_OPTIONS },
@@ -263,6 +266,9 @@ export function normalizeFxGlobalConfig(config) {
   ]) {
     if (typeof config[k] !== 'boolean') config[k] = def;
   }
+  config.use_builtin_preset = config.use_builtin_preset !== false;
+  config.auto_adapt_model = resolveAutoAdaptModel(config);
+  if (config.fx_custom_api) config.fx_custom_api.thinking_mode_auto = config.auto_adapt_model;
   config.jb_enhance_options = normalizeJbEnhanceOptions(config.jb_enhance_options);
   if (typeof config.proactive !== 'object' || config.proactive === null) config.proactive = {};
   if (typeof config.moments !== 'object' || config.moments === null) {

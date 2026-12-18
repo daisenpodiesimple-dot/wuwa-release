@@ -11,10 +11,14 @@ import { getHostWindow } from '../bridge/host.js';
 export const WUWA_EVENTS = Object.freeze({
   MVU_UPDATED: 'wuwa:mvu-updated',
   TERMINAL: 'wuwa:terminal',
+  QUICK_CHANGED: 'wuwa:quick-buttons-changed',
   WORLDBOOK_SYNCED: 'wuwa:worldbook-synced',
   SYNC_PREFS_CHANGED: 'wuwa:sync-prefs-changed',
   WORLDBOOK_SYNC_STATUS: 'wuwa:worldbook-sync-status',
   PLOT_OPEN: 'wuwa:plot-open',
+  WORLDBOOK_OPEN: 'wuwa:worldbook-open',
+  WORLDBOOK_STATE: 'wuwa:worldbook-state',
+  TERMINAL_RETURN: 'wuwa:terminal-return',
   V1_MIGRATED: 'wuwa:v1-migrated',
   WB_TEMP_SUMMARIES_CHANGED: 'wuwa:wb-temp-summaries-changed',
 });

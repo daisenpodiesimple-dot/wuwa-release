@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="漂泊行迹">
+  <defs>
+    <clipPath id="v2g-pt-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+    <linearGradient id="v2g-pt-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="62%" stop-color="#F7F9FD"/>
+      <stop offset="100%" stop-color="#ECF1F8"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-dial" x1="64" y1="20" x2="64" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2BC0FF"/>
+      <stop offset="48%" stop-color="#0A84FF"/>
+      <stop offset="100%" stop-color="#005AE6"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-dial-rim" x1="64" y1="20" x2="64" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#003899" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-red-l" x1="64" y1="26" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF594D"/>
+      <stop offset="100%" stop-color="#F02A20"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-red-r" x1="64" y1="26" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA2C22"/>
+      <stop offset="100%" stop-color="#C91812"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-wht-l" x1="64" y1="64" x2="64" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F1F5FA"/>
+    </linearGradient>
+    <linearGradient id="v2g-pt-wht-r" x1="64" y1="64" x2="64" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6ECF5"/>
+      <stop offset="100%" stop-color="#CED9E8"/>
+    </linearGradient>
+    <filter id="v2g-pt-shadow" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="2.0" stdDeviation="2.0" flood-color="#002B75" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-pt-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-pt-bg)"/>
+
+    <circle cx="64" cy="64" r="44" fill="url(#v2g-pt-dial)"/>
+    <circle cx="64" cy="64" r="43.5" stroke="url(#v2g-pt-dial-rim)" stroke-width="1.0"/>
+
+    <path d="M97.40,64.00L103.80,64.00 M92.93,80.70L98.47,83.90 M80.70,92.93L83.90,98.47 M64.00,97.40L64.00,103.80 M47.30,92.93L44.10,98.47 M35.07,80.70L29.53,83.90 M30.60,64.00L24.20,64.00 M35.07,47.30L29.53,44.10 M47.30,35.07L44.10,29.53 M64.00,30.60L64.00,24.20 M80.70,35.07L83.90,29.53 M92.93,47.30L98.47,44.10" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="1.95" stroke-linecap="round"/>
+    <path d="M99.85,70.32L103.20,70.91 M98.20,76.45L101.40,77.61 M91.88,87.40L94.49,89.58 M87.40,91.88L89.58,94.49 M76.45,98.20L77.61,101.40 M70.32,99.85L70.91,103.20 M57.68,99.85L57.09,103.20 M51.55,98.20L50.39,101.40 M40.60,91.88L38.42,94.49 M36.12,87.40L33.51,89.58 M29.80,76.45L26.60,77.61 M28.15,70.32L24.80,70.91 M28.15,57.68L24.80,57.09 M29.80,51.55L26.60,50.39 M36.12,40.60L33.51,38.42 M40.60,36.12L38.42,33.51 M51.55,29.80L50.39,26.60 M57.68,28.15L57.09,24.80 M70.32,28.15L70.91,24.80 M76.45,29.80L77.61,26.60 M87.40,36.12L89.58,33.51 M91.88,40.60L94.49,38.42 M98.20,51.55L101.40,50.39 M99.85,57.68L103.20,57.09" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="1.35" stroke-linecap="round"/>
+
+    <g filter="url(#v2g-pt-shadow)">
+      <g transform="rotate(45 64 64)">
+        <polygon points="64,25.8 56.5,64 64,64" fill="url(#v2g-pt-red-l)"/>
+        <polygon points="64,25.8 71.5,64 64,64" fill="url(#v2g-pt-red-r)"/>
+        <polygon points="64,102.2 56.5,64 64,64" fill="url(#v2g-pt-wht-l)"/>
+        <polygon points="64,102.2 71.5,64 64,64" fill="url(#v2g-pt-wht-r)"/>
+      </g>
+    </g>
+
+    <path d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z" stroke="url(#v2g-pt-rim)" stroke-width="0.9"/>
+  </g>
+</svg>

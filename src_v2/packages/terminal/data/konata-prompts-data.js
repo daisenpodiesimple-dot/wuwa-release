@@ -27,8 +27,35 @@ export const KONATA_SUMMARY_PREFILL = "<konatan_planning~>\n好啦Master，小�
 
 export const KONATA_SUMMARY_GFLASH_TAIL = "<konatan_planning~>\n好啦Master，这轮是整理聊天记录，小此已经准备好啦，思考到这里结束！接下来直接输出 content 内容，写完用 </content> 收尾。\n</konatan_planning~>\n\n现在直接交付摘要：回复从 <content> 开始，到 </content> 结束，里面只放前面要求的摘要。";
 
-export const KONATA_TOOL_CALL_FORMAT = "<planning_output>\n本轮已启用工具调用模式，请直接调用 `wuwa_terminal_reply` 工具交付结果：\n- `thinking`：按前文 <cot> 的适用问题，全程用泉此方本人活泼的口吻完成分析与检查（不输出 <konatan_planning~> 或 <think> 标签）。\n- `content`：直接输出本轮任务规定的最终正文、回复或 JSON 结果，不含思考过程、作者旁白或多余解释。\n</planning_output>";
+export const KONATA_TOOL_CALL_FORMAT = "<planning_output>\n本轮已启用工具调用输出，不要进行原生思考，请直接调用 `wuwa_terminal_reply` 工具交付结果：\n- `thinking`：按前文 <cot> 的适用问题，全程用泉此方本人活泼的口吻完成分析与检查（不要包裹 <konatan_planning~> 或 <think> 标签）。\n- `content`：直接输出本轮任务规定的最终正文、回复或 JSON 结果，不含思考过程、作者旁白或多余解释。\n</planning_output>";
 
-export const KONATA_TOOL_CALL_T5_PROMPT = "即将开始创作规划，请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中完成泉此方的思考检查，并在 `content` 中交付本轮最终结果。";
+export const KONATA_TOOL_CALL_T5_PROMPT = "不要进行原生思考，请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中完成泉此方的思考检查，并在 `content` 中交付本轮最终结果。";
 
-export const KONATA_SUMMARY_TOOL_CALL_TAIL = "本轮已启用工具调用模式：请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中简要确认任务要求，在 `content` 中严格输出 `<content>摘要正文</content>`，不含角色扮演、对话或其他标签。";
+export const KONATA_SUMMARY_TOOL_CALL_TAIL = "本轮已启用工具调用输出：不要进行原生思考，请立即调用 `wuwa_terminal_reply` 工具，在 `thinking` 中简要确认任务要求，在 `content` 中严格输出 `<content>摘要正文</content>`，不含角色扮演、对话或其他标签。";
+
+export const KONATA_TURING_TOOL_CALL_FORMAT = "<planning_output>\n本轮已启用 `response_body` 工具交付，严禁进行原生思考，请立即调用 `response_body` 工具，并将本轮完整输出全部放入 `content` 参数中（不要在工具外重复正文）：\n- 必须在 `content` 字段最开头先使用 <konatan_planning~>\n小此的创作思考开始啦！\n（按前文 <cot> 的适用问题，全程用泉此方本人活泼的口吻逐项完成全部检查与规划）\n</konatan_planning~> 输出完整规划思考；\n- 关闭规划块后，紧接输出本轮任务规定的最终正文、回复或 JSON 结果，完整保留所需标签，不含多余解释或作者旁白。\n</planning_output>";
+
+export const KONATA_TURING_T5_PROMPT = "不要进行原生思考，请立即调用 `response_body` 工具，在 `content` 开头以 <konatan_planning~>\n小此的创作思考开始啦！ 完成泉此方的全部规划分析，随后直接交付本轮最终输出。";
+
+export const KONATA_TURING_SUMMARY_TOOL_CALL_TAIL = "不要进行原生思考，请立即调用 `response_body` 工具：可在 `content` 开头用 <konatan_planning~>小此的创作思考开始啦！...</konatan_planning~> 简要梳理要点后严格输出 `<content>摘要正文</content>`，不要输出角色扮演、对话或其他额外标签。";
+
+export const KONATA_BOILERPLATE_STRINGS = Object.freeze([
+  KONATA_IDENTITY_PROMPT,
+  KONATA_ACCEPT_PROMPT,
+  KONATA_B1_USER_PROMPT,
+  KONATA_B1_ASSISTANT_PROMPT,
+  KONATA_T5_PROMPT,
+  KONATA_GFLASH_T5_PROMPT,
+  KONATA_NATIVE_T5_PROMPT,
+  KONATA_PLANNING_FORMAT,
+  KONATA_PLANNING_PREFILL,
+  KONATA_GLM_FORMAT,
+  KONATA_SUMMARY_PREFILL,
+  KONATA_SUMMARY_GFLASH_TAIL,
+  KONATA_TOOL_CALL_FORMAT,
+  KONATA_TOOL_CALL_T5_PROMPT,
+  KONATA_SUMMARY_TOOL_CALL_TAIL,
+  KONATA_TURING_TOOL_CALL_FORMAT,
+  KONATA_TURING_T5_PROMPT,
+  KONATA_TURING_SUMMARY_TOOL_CALL_TAIL,
+]);

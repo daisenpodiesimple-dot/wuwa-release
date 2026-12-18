@@ -4,7 +4,11 @@
  */
 
 import panelHtml from './panel.html';
+import quickSettingsHtml from './quick-settings.html';
+import settingsGeneralHtml from './settings-general.html';
 import settingsViewsHtml from './settings-views.html';
+import homeSettingsHtml from '../shell/home-settings.html';
+import appWallpaperHtml from '../shell/app-wallpaper.html';
 import modalsHtml from './modals.html';
 import momentsViewHtml from './moments-view.html';
 import forumViewHtml from './forum-view.html';
@@ -19,6 +23,7 @@ const SETTINGS_VIEW_IDS = {
   'set-radio': 'fx-view-set-radio',
   api: 'fx-view-api',
   about: 'fx-view-about',
+  credits: 'fx-view-credits',
 };
 
 const DISCOVER_CELL_SPEC = {
@@ -56,12 +61,68 @@ const RADIO_FEATURES_ENTRY_HTML =
 
 let settingsMapCache = null;
 
+function extractFragmentParts(doc, html, selectors) {
+  const box = doc.createElement('div');
+  box.innerHTML = html;
+  return selectors.map((sel) => box.querySelector(sel)?.outerHTML || '');
+}
+
+function mountSlotNodes(doc, html, target, beforeNode = null) {
+  if (!html || !target) return;
+  const frag = doc.createElement('div');
+  frag.innerHTML = html;
+  while (frag.firstChild) {
+    if (beforeNode && typeof target.insertBefore === 'function') target.insertBefore(frag.firstChild, beforeNode);
+    else if (typeof target.appendChild === 'function') target.appendChild(frag.firstChild);
+    else break;
+  }
+}
+
+function buildGeneralSettingsHtml(doc) {
+  const [homeStyleHtml, homeResetHtml] = extractFragmentParts(doc, homeSettingsHtml, ['.fx-home-setting', '.fx-home-reset-row']);
+  const [ballSwitchHtml, quickPanelHtml] = extractFragmentParts(doc, quickSettingsHtml, ['#fx-ball-switch', '#fx-quick-settings']);
+  const hasAllCommentSlots = [
+    '<!--HOME_SETTINGS-->',
+    '<!--HOME_RESET-->',
+    '<!--APP_WALLPAPER-->',
+    '<!--BALL_SWITCH-->',
+    '<!--QUICK_SETTINGS-->',
+  ].every((slot) => settingsGeneralHtml.includes(slot));
+  const replaced = settingsGeneralHtml
+    .replace('<!--HOME_SETTINGS-->', () => homeStyleHtml)
+    .replace('<!--HOME_RESET-->', () => homeResetHtml)
+    .replace('<!--APP_WALLPAPER-->', () => appWallpaperHtml)
+    .replace('<!--BALL_SWITCH-->', () => ballSwitchHtml)
+    .replace('<!--QUICK_SETTINGS-->', () => quickPanelHtml);
+  if (hasAllCommentSlots || !doc) return replaced;
+
+  // 生产构建 minifyHtmlAsset 会剥离 HTML 注释槽位，此处按语义锚点无损补挂缺失区块
+  const box = doc.createElement('div');
+  box.innerHTML = replaced;
+  const homeSub = box.querySelector('.fx-home-sub-group');
+  if (homeSub) {
+    if (!box.querySelector('.fx-home-setting')) mountSlotNodes(doc, homeStyleHtml, homeSub.parentNode, homeSub);
+    const paperAnchor = homeSub.querySelector('#fx-app-paper');
+    if (!homeSub.querySelector('.fx-home-reset-row')) mountSlotNodes(doc, homeResetHtml, homeSub, paperAnchor);
+    if (!paperAnchor) mountSlotNodes(doc, appWallpaperHtml, homeSub, null);
+  }
+  const ballOpts = box.querySelector('#fx-ball-options');
+  if (ballOpts && !box.querySelector('#fx-ball-switch')) {
+    mountSlotNodes(doc, ballSwitchHtml, ballOpts.parentNode, ballOpts);
+  }
+  const quickWrap = box.querySelector('.fx-quick-card-wrap');
+  if (quickWrap && !quickWrap.querySelector('#fx-quick-settings')) {
+    mountSlotNodes(doc, quickPanelHtml, quickWrap, null);
+  }
+  return box.innerHTML;
+}
+
 function ensureSettingsMap(doc) {
   if (settingsMapCache) return settingsMapCache;
   settingsMapCache = new Map();
   if (!doc) return settingsMapCache;
   const holder = doc.createElement('div');
-  holder.innerHTML = settingsViewsHtml;
+  holder.innerHTML = buildGeneralSettingsHtml(doc) + settingsViewsHtml;
   for (const child of Array.from(holder.children || [])) {
     if (child?.id) settingsMapCache.set(child.id, child.outerHTML);
   }

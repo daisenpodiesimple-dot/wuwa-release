@@ -69,22 +69,15 @@ export function hydrateMediaImages($root, attrName, loadUrlFn) {
   });
 }
 
-const headerState = { obs: null, hdrEl: null, panelEl: null, lastH: 0, rafId: 0, cancelRaf: null };
+const isPanelMorphingEl = (el) => Boolean(el?.classList?.contains?.('fx-panel-morphing') || el?.dataset?.fxMorphing === '1');
+const headerState = { obs: null, hdrEl: null, panelEl: null, lastH: 0, rafId: 0, cancelRaf: null, pendingMorph: false, morphHandler: null };
 let emojiRetryCleanup = null;
 
 function cleanupHeaderHeightObserver() {
-  if (headerState.rafId) {
-    try { (headerState.cancelRaf || globalThis.cancelAnimationFrame || clearTimeout)(headerState.rafId); } catch { /* ignore */ }
-    headerState.rafId = 0;
-    headerState.cancelRaf = null;
-  }
-  if (headerState.obs) {
-    try { headerState.obs.disconnect(); } catch { /* ignore */ }
-    headerState.obs = null;
-  }
-  headerState.hdrEl = null;
-  headerState.panelEl = null;
-  headerState.lastH = 0;
+  if (headerState.rafId) { try { (headerState.cancelRaf || globalThis.cancelAnimationFrame || clearTimeout)(headerState.rafId); } catch { /* ignore */ } }
+  if (headerState.obs) { try { headerState.obs.disconnect(); } catch { /* ignore */ } }
+  if (headerState.panelEl && headerState.morphHandler) try { headerState.panelEl.removeEventListener?.('fx:panel-morph-end', headerState.morphHandler); } catch { /* ignore */ }
+  Object.assign(headerState, { obs: null, hdrEl: null, panelEl: null, lastH: 0, rafId: 0, cancelRaf: null, pendingMorph: false, morphHandler: null });
 }
 
 function applyPanelHeaderHeightValue(panelEl, rawHeight) {
@@ -95,13 +88,32 @@ function applyPanelHeaderHeightValue(panelEl, rawHeight) {
   }
 }
 
+function measurePanelHeaderHeight(panelEl, hdrEl, boxH = 0) {
+  if (panelEl?.classList?.contains?.('fx-pc-unified-bar')) {
+    const bar = panelEl.querySelector?.('#fx-pc-titlebar');
+    return bar?.offsetHeight || bar?.getBoundingClientRect?.().height || 44;
+  }
+  if (panelEl?.classList?.contains?.('fx-split')) {
+    const bar = panelEl.querySelector?.('#fx-pc-titlebar');
+    const main = panelEl.querySelector?.('.fx-header-main');
+    const barH = bar?.offsetHeight || bar?.getBoundingClientRect?.().height || 36;
+    const mainH = main?.offsetHeight || main?.getBoundingClientRect?.().height || 0;
+    return Math.round(barH + mainH);
+  }
+  return boxH || hdrEl?.offsetHeight || hdrEl?.getBoundingClientRect?.().height || 0;
+}
+
 /** 按需以 ResizeObserver（无 ResizeObserver 时单 rAF 降级）同步 .fx-header 高度至 --fx-hdr-h */
 export function syncPanelHeaderHeight() {
   const p$ = getJQ();
   const $panel = p$ ? p$('#fx-main-panel') : null;
-  const [panelEl, hdrEl] = [$panel?.[0], $panel?.find('.fx-header')[0]];
+  const [panelEl, hdrEl] = [$panel?.[0], $panel?.find?.('.fx-header')?.[0] || $panel?.[0]?.querySelector?.('.fx-header')];
   if (!hdrEl || !panelEl) return;
-  if (headerState.hdrEl === hdrEl && headerState.panelEl === panelEl && headerState.obs) return;
+  if (headerState.hdrEl === hdrEl && headerState.panelEl === panelEl && headerState.obs) {
+    if (isPanelMorphingEl(panelEl)) { headerState.pendingMorph = true; return; }
+    applyPanelHeaderHeightValue(panelEl, measurePanelHeaderHeight(panelEl, hdrEl));
+    return;
+  }
 
   cleanupHeaderHeightObserver();
   registerRuntimeResettable('terminal:header-height-observer', cleanupHeaderHeightObserver, { scope: 'teardown' });
@@ -112,11 +124,20 @@ export function syncPanelHeaderHeight() {
 
   if (typeof ResizeObs === 'function') {
     headerState.obs = new ResizeObs((entries) => {
+      if (isPanelMorphingEl(panelEl)) { headerState.pendingMorph = true; return; }
       const entry = entries?.[0];
       const boxH = entry?.borderBoxSize?.[0]?.blockSize ?? entry?.borderBoxSize?.blockSize ?? entry?.contentRect?.height;
-      applyPanelHeaderHeightValue(panelEl, boxH || hdrEl.offsetHeight || hdrEl.getBoundingClientRect().height);
+      applyPanelHeaderHeightValue(panelEl, measurePanelHeaderHeight(panelEl, hdrEl, boxH));
     });
+    headerState.morphHandler = () => {
+      if (!headerState.pendingMorph) return;
+      headerState.pendingMorph = false;
+      if (hdrEl.isConnected !== false && panelEl.isConnected !== false) applyPanelHeaderHeightValue(panelEl, measurePanelHeaderHeight(panelEl, hdrEl));
+    };
+    panelEl.addEventListener?.('fx:panel-morph-end', headerState.morphHandler);
     headerState.obs.observe(hdrEl);
+    if (isPanelMorphingEl(panelEl)) headerState.pendingMorph = true;
+    else applyPanelHeaderHeightValue(panelEl, measurePanelHeaderHeight(panelEl, hdrEl));
     return;
   }
   const raf = win?.requestAnimationFrame || globalThis.requestAnimationFrame;
@@ -125,7 +146,7 @@ export function syncPanelHeaderHeight() {
   const flush = () => {
     headerState.rafId = 0;
     headerState.cancelRaf = null;
-    if (hdrEl.isConnected && panelEl.isConnected) applyPanelHeaderHeightValue(panelEl, hdrEl.offsetHeight || hdrEl.getBoundingClientRect().height);
+    if (hdrEl.isConnected && panelEl.isConnected) applyPanelHeaderHeightValue(panelEl, measurePanelHeaderHeight(panelEl, hdrEl));
   };
   headerState.rafId = useRaf ? raf(flush) : setTimeout(flush, 16);
 }
@@ -175,52 +196,27 @@ export function createImmersiveScrollController({
  * 返回兼容函数（同时挂载 `.refresh` 与 `.destroy` 句柄），支持传入 `disposables` 自动卸载监听与观察器
  */
 export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel, disposables = null }) {
-  let boundEl = null;
-  let rafId = 0;
-  let cancelScheduledFrame = null;
-  let resizeObs = null;
-  let mutationObs = null;
-  let boundCleanups = [];
-  let activeDragCleanup = null;
-  let destroyed = false;
+  let boundEl = null, rafId = 0, cancelScheduledFrame = null, resizeObs = null, mutationObs = null;
+  let boundCleanups = [], activeDragCleanup = null, destroyed = false, pendingMorph = false;
 
   const getEls = () => {
     const p$ = getJQ();
-    if (!p$) return {};
-    return {
-      scrollEl: p$(scrollSel)[0] || null,
-      trackEl: p$(trackSel)[0] || null,
-      thumbEl: p$(thumbSel)[0] || null,
-    };
+    return p$ ? { scrollEl: p$(scrollSel)[0] || null, trackEl: p$(trackSel)[0] || null, thumbEl: p$(thumbSel)[0] || null } : {};
   };
 
   const cancelPendingRaf = () => {
     if (!rafId) return;
-    try {
-      (cancelScheduledFrame || globalThis.cancelAnimationFrame || clearTimeout)(rafId);
-    } catch { /* ignore */ }
-    rafId = 0;
-    cancelScheduledFrame = null;
+    try { (cancelScheduledFrame || globalThis.cancelAnimationFrame || clearTimeout)(rafId); } catch { /* ignore */ }
+    rafId = 0; cancelScheduledFrame = null;
   };
 
   const cleanupBinding = () => {
     cancelPendingRaf();
-    if (typeof activeDragCleanup === 'function') {
-      try { activeDragCleanup(); } catch { /* ignore */ }
-      activeDragCleanup = null;
-    }
-    if (resizeObs) {
-      try { resizeObs.disconnect(); } catch { /* ignore */ }
-      resizeObs = null;
-    }
-    if (mutationObs) {
-      try { mutationObs.disconnect(); } catch { /* ignore */ }
-      mutationObs = null;
-    }
-    while (boundCleanups.length > 0) {
-      const fn = boundCleanups.pop();
-      try { fn(); } catch { /* ignore */ }
-    }
+    pendingMorph = false;
+    if (typeof activeDragCleanup === 'function') { try { activeDragCleanup(); } catch { /* ignore */ } activeDragCleanup = null; }
+    if (resizeObs) { try { resizeObs.disconnect(); } catch { /* ignore */ } resizeObs = null; }
+    if (mutationObs) { try { mutationObs.disconnect(); } catch { /* ignore */ } mutationObs = null; }
+    while (boundCleanups.length > 0) { try { boundCleanups.pop()(); } catch { /* ignore */ } }
     boundEl = null;
   };
 
@@ -282,16 +278,32 @@ export function createOverlayScrollbarController({ scrollSel, trackSel, thumbSel
       scrollEl.removeEventListener('load', scheduleSync, true);
     });
 
+    const panelEl = scrollEl.closest?.('#fx-main-panel') || doc.getElementById?.('fx-main-panel') || null;
+    const onObserved = () => {
+      if (isPanelMorphingEl(panelEl)) { pendingMorph = true; return; }
+      scheduleSync();
+    };
+    if (panelEl) {
+      const onMorphEnd = () => {
+        if (!pendingMorph || destroyed) return;
+        pendingMorph = false;
+        cancelPendingRaf();
+        renderThumb();
+      };
+      panelEl.addEventListener?.('fx:panel-morph-end', onMorphEnd);
+      boundCleanups.push(() => panelEl.removeEventListener?.('fx:panel-morph-end', onMorphEnd));
+    }
+
     const ResizeObs = win.ResizeObserver || globalThis.ResizeObserver;
     if (ResizeObs) {
-      resizeObs = new ResizeObs(scheduleSync);
+      resizeObs = new ResizeObs(onObserved);
       resizeObs.observe(scrollEl);
       for (const child of scrollEl.children) resizeObs.observe(child);
     }
 
     const MutationObs = win.MutationObserver || globalThis.MutationObserver;
     if (MutationObs) {
-      mutationObs = new MutationObs(scheduleSync);
+      mutationObs = new MutationObs(onObserved);
       mutationObs.observe(scrollEl, { childList: true, subtree: true });
     }
 

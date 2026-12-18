@@ -1,6 +1,6 @@
 /**
  * @file transfer-engine.js
- * @description 飞讯私聊双向转账（玩家转出、正文/AI 转入待玩家自收、角色 AI 收款/自动退款）
+ * @description 飞讯私聊与群聊定向双向转账（玩家转出、正文/AI 转入待收、角色 AI 收款/自动退款）
  */
 
 import { withChatMutation } from './chat-mutation-guard.js';
@@ -11,6 +11,7 @@ import { uiHooks, uiState, withStoreLock } from './state.js';
 import {
   calcMsgCount,
   fxPurgePendingLogs,
+  getFeixunGroups,
   getFeixunLogs,
   getFxGlobalConfig,
   getUnreadCounts,
@@ -27,32 +28,50 @@ import {
 } from './economy-wallet.js';
 import { deletePhysicalFeixunMessages } from './physical-sync.js';
 import { dispatchFeixunSync } from './worldbook-sync.js';
-import { appendPaymentSystemNotice, applyAiTransferActions, getEmojiListText } from './transfer-helpers.js';
+import {
+  appendPaymentSystemNotice, applyAiTransferActions, dispatchGroupTransferReplyTasks, getEmojiListText,
+} from './transfer-helpers.js';
 
 export { appendPaymentSystemNotice, applyAiTransferActions };
 
 const settlingTransferKeys = new Set();
 
-export async function sendPlayerTransfer(charKey, amount, note = '') {
+export async function sendPlayerTransfer(chatKey, amount, note = '', options = {}) {
   const amt = Math.round(Number(amount) || 0);
-  if (!charKey || charKey.startsWith('group_') || amt <= 0) {
-    return { ok: false, reason: '转账参数无效' };
+  if (!chatKey || amt <= 0) return { ok: false, reason: '转账参数无效' };
+
+  const isGroup = String(chatKey).startsWith('group_');
+  const userName = getPlayerName();
+  let group = null;
+  let targetKey = chatKey;
+  if (isGroup) {
+    group = getFeixunGroups()?.[chatKey];
+    if (!group) return { ok: false, reason: '未找到该群聊' };
+    targetKey = String(options?.targetKey || '').trim();
+    const validMembers = (group.members || []).filter((m) => m && m !== userName && m !== '__USER__');
+    if (!targetKey || !validMembers.includes(targetKey)) {
+      return { ok: false, reason: '请选择群内收款成员' };
+    }
   }
-  const displayName = getDisplayName(charKey);
+  const targetName = getDisplayName(targetKey);
   const cleanNote = String(note || '').trim();
   const txId = `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
   const res = await applyWalletTransaction({
     delta: -amt,
-    summary: `转账给${displayName}${cleanNote ? `(${cleanNote})` : ''}`,
+    summary: isGroup
+      ? `群聊「${group.name}」转账给${targetName}${cleanNote ? `(${cleanNote})` : ''}`
+      : `转账给${targetName}${cleanNote ? `(${cleanNote})` : ''}`,
     category: 'transfer_out',
-    counterpart: displayName,
+    counterpart: targetName,
+    chatKey,
     refId: txId,
-    mvuLine: `[飞讯转账] 转给${displayName}${cleanNote ? `(${cleanNote})` : ''} | -${formatShellCredits(amt)}贝币 | 终端已扣款`,
+    mvuLine: isGroup
+      ? `[群聊转账] 在「${group.name}」转给${targetName}${cleanNote ? `(${cleanNote})` : ''} | -${formatShellCredits(amt)}贝币 | 终端已扣款`
+      : `[飞讯转账] 转给${targetName}${cleanNote ? `(${cleanNote})` : ''} | -${formatShellCredits(amt)}贝币 | 终端已扣款`,
   });
   if (!res.ok) return res;
 
-  const userName = getPlayerName();
   const gameTime = getCurrentGameTime();
   const dayMatch = String(gameTime || '').match(/(\d+月\d+日)/);
   const shortDay = dayMatch ? dayMatch[1] : '近期';
@@ -61,7 +80,7 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
   let syncedGiftKey = '';
   try {
     syncedGiftKey = await syncTransferGiftRecord({
-      roleKeys: [charKey, displayName],
+      roleKeys: [targetKey, targetName],
       op: 'add',
       giftKey,
       giftValue: giftVal,
@@ -74,10 +93,20 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
       gameTime,
       isUser: true,
       senderName: userName,
-      content: formatFeixunTransferTag({ amount: amt, note: cleanNote, status: 'pending' }),
+      content: formatFeixunTransferTag({
+        amount: amt,
+        note: cleanNote,
+        status: 'pending',
+        targetName: isGroup ? targetName : '',
+      }),
       type: 'transfer',
       transfer: {
         txId,
+        isGroup,
+        senderKey: '__USER__',
+        senderName: userName,
+        targetKey,
+        targetName,
         amount: amt,
         note: cleanNote,
         status: 'pending',
@@ -91,34 +120,41 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
 
     await withStoreLock(async () => {
       const allLogs = getFeixunLogs();
-      if (!Array.isArray(allLogs[charKey])) allLogs[charKey] = [];
-      entry.msgId = getNextMsgId(allLogs[charKey]);
-      allLogs[charKey].push(entry);
+      if (!Array.isArray(allLogs[chatKey])) allLogs[chatKey] = [];
+      entry.msgId = getNextMsgId(allLogs[chatKey]);
+      allLogs[chatKey].push(entry);
       await saveFeixunLogs(allLogs);
     });
-    const quietBatchIds = fxConsumeQuietPending(charKey).map((item) => item.globalMsgId);
-    uiHooks.renderChatMessages(charKey, true);
+    const quietBatchIds = fxConsumeQuietPending(chatKey).map((item) => item.globalMsgId);
+    const batchIds = [...quietBatchIds, entry.globalMsgId];
+    if (uiState.currentChatChar === chatKey) uiHooks.renderChatMessages(chatKey, true);
 
-    if (isCharUnavailableToday(charKey)) {
-      await emitLocalAutoReply(charKey);
+    if (!isGroup) {
+      if (isCharUnavailableToday(chatKey)) {
+        await emitLocalAutoReply(chatKey);
+        return { ok: true, balance: res.balance, txId };
+      }
+      const config = getFxGlobalConfig();
+      enqueueTask({
+        type: 'private',
+        charKey: chatKey,
+        payload: {
+          charKey: chatKey,
+          userName,
+          gameTime,
+          displayName: targetName,
+          charSignature: fxResolveSignature(chatKey) || '无',
+          msgCount: calcMsgCount(config, false),
+          emojiListText: getEmojiListText(),
+          batchIds,
+          paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}（订单 ${txId}，待处理）。`,
+        },
+      });
       return { ok: true, balance: res.balance, txId };
     }
 
-    const config = getFxGlobalConfig();
-    enqueueTask({
-      type: 'private',
-      charKey,
-      payload: {
-        charKey,
-        userName,
-        gameTime,
-        displayName,
-        charSignature: fxResolveSignature(charKey) || '无',
-        msgCount: calcMsgCount(config, false),
-        emojiListText: getEmojiListText(),
-        batchIds: [...quietBatchIds, entry.globalMsgId],
-        paymentHint: `${userName}刚才通过飞讯向你转账了 ${formatShellCredits(amt)} 贝币${cleanNote ? `（备注：${cleanNote}）` : ''}（订单 ${txId}，待处理）。`,
-      },
+    dispatchGroupTransferReplyTasks({
+      chatKey, group, userName, targetKey, targetName, amt, cleanNote, txId, gameTime, batchIds,
     });
     return { ok: true, balance: res.balance, txId };
   } catch (err) {
@@ -128,65 +164,98 @@ export async function sendPlayerTransfer(charKey, amount, note = '') {
       allowClamp: false,
       refIds: [txId],
       ledgerLines: res.mvuLine ? [res.mvuLine] : [],
-      giftRemovals: typeof syncedGiftKey === 'string' && syncedGiftKey ? [{ roleKeys: [charKey, displayName], giftKey: syncedGiftKey }] : [],
+      giftRemovals: typeof syncedGiftKey === 'string' && syncedGiftKey ? [{ roleKeys: [targetKey, targetName], giftKey: syncedGiftKey }] : [],
     }).catch(() => {});
     return { ok: false, reason: '转账写入失败，已自动退回贝币' };
   }
 }
 
-export async function createIncomingTransfer(charKey, amount, note = '', meta = {}) {
+export async function createIncomingTransfer(chatKey, amount, note = '', meta = {}) {
   const amt = Math.round(Number(amount) || 0);
-  if (!charKey || charKey.startsWith('group_') || amt <= 0) return null;
+  if (!chatKey || amt <= 0) return null;
+  const isGroup = String(chatKey).startsWith('group_');
+  const senderKey = isGroup ? String(meta.senderKey || '').trim() : chatKey;
+  if (isGroup && !senderKey) return null;
+
+  const userName = getPlayerName();
+  const rawTarget = isGroup ? String(meta.targetKey || '__USER__').trim() : '__USER__';
+  const targetIsUser = !rawTarget || rawTarget === '__USER__' || rawTarget === userName;
+  const targetKey = targetIsUser ? '__USER__' : rawTarget;
+  const senderName = getDisplayName(senderKey);
+  const targetName = targetIsUser ? userName : getDisplayName(targetKey);
   const txId = meta.txId || `tx_in_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const cleanNote = String(note || '').trim();
-  const displayName = getDisplayName(charKey);
   const gameTime = meta.gameTime || getCurrentGameTime();
   let created = null;
 
   await withStoreLock(async () => {
     const allLogs = getFeixunLogs();
-    if (!Array.isArray(allLogs[charKey])) allLogs[charKey] = [];
-    if (meta.mainlineHash && allLogs[charKey].some((m) => m?.mainlineHash === meta.mainlineHash)) return;
+    if (!Array.isArray(allLogs[chatKey])) allLogs[chatKey] = [];
+    if (meta.mainlineHash && allLogs[chatKey].some((m) => m?.mainlineHash === meta.mainlineHash)) return;
     const entry = {
-      msgId: getNextMsgId(allLogs[charKey]),
+      msgId: getNextMsgId(allLogs[chatKey]),
       globalMsgId: generateUUID(),
       timestamp: Date.now(),
       gameTime,
       isUser: false,
-      senderName: displayName,
-      content: formatFeixunTransferTag({ amount: amt, note: cleanNote, status: 'pending' }),
+      senderName: isGroup ? senderKey : senderName,
+      content: formatFeixunTransferTag({
+        amount: amt,
+        note: cleanNote,
+        status: 'pending',
+        targetName: isGroup ? targetName : '',
+      }),
       type: 'transfer',
-      transfer: { txId, amount: amt, note: cleanNote, status: 'pending', fromUser: false },
+      transfer: {
+        txId,
+        isGroup,
+        senderKey,
+        senderName,
+        targetKey,
+        targetName,
+        amount: amt,
+        note: cleanNote,
+        status: 'pending',
+        fromUser: false,
+      },
       isInjected: Boolean(meta.source === 'main'),
       injectedFloorId: meta.floorId ?? null,
       source: meta.source || 'feixun',
       sourceFloor: meta.floorId ?? null,
       mainlineHash: meta.mainlineHash || '',
     };
-    allLogs[charKey].push(entry);
+    allLogs[chatKey].push(entry);
     await saveFeixunLogs(allLogs);
     created = entry;
   });
 
   if (created) {
-    if (uiState.currentChatChar === charKey) {
-      uiHooks.renderChatMessages(charKey, true);
-    } else {
+    if (uiState.currentChatChar === chatKey) {
+      uiHooks.renderChatMessages(chatKey, true);
+    } else if (!isGroup || targetIsUser) {
       const unreads = getUnreadCounts();
-      unreads[charKey] = (unreads[charKey] || 0) + 1;
+      unreads[chatKey] = (unreads[chatKey] || 0) + 1;
       await saveUnreadCounts(unreads);
       uiHooks.buildContactList();
       uiHooks.updateFloatingBallBadge();
+      const groupName = isGroup ? (getFeixunGroups()?.[chatKey]?.name || '群聊') : '';
       uiHooks.showBallNotify?.({
         kind: 'message',
-        title: getDisplayName(charKey),
-        body: `向你转账 ${formatShellCredits(amt)} 贝币`,
+        title: isGroup ? groupName : senderName,
+        body: isGroup
+          ? `${senderName} 向你转账 ${formatShellCredits(amt)} 贝币`
+          : `向你转账 ${formatShellCredits(amt)} 贝币`,
         targetType: 'chat',
-        targetKey: charKey,
+        targetKey: chatKey,
       });
     }
   }
   return created;
+}
+
+export async function createIncomingGroupTransfer(groupId, senderKey, targetKey, amount, note = '', meta = {}) {
+  if (!groupId || !String(groupId).startsWith('group_') || !senderKey) return null;
+  return createIncomingTransfer(groupId, amount, note, { ...meta, senderKey, targetKey });
 }
 
 export async function settleIncomingTransfer(charKey, msgId, action = 'accept') {
@@ -205,24 +274,26 @@ async function settleIncomingTransferImpl(charKey, msgId, action = 'accept') {
     await withStoreLock(async () => {
       const logs = getFeixunLogs()?.[charKey] || [];
       const found = logs.find((m) => m && m.msgId === msgId && m.type === 'transfer' && m.transfer);
-      if (!found || found.transfer.fromUser || found.transfer.status !== 'pending') return;
+      const isTargetUser = !found?.transfer?.targetKey || found.transfer.targetKey === '__USER__';
+      if (!found || found.transfer.fromUser || !isTargetUser || found.transfer.status !== 'pending') return;
       targetTransfer = { ...found.transfer };
     });
     if (!targetTransfer) {
       return { ok: false, reason: '该转账已处理' };
     }
 
-    const displayName = getDisplayName(charKey);
+    const senderLabel = targetTransfer.senderName || getDisplayName(targetTransfer.senderKey || charKey);
     const nextStatus = action === 'refund' ? 'refunded' : 'accepted';
     let walletRes = null;
     if (nextStatus === 'accepted') {
       walletRes = await applyWalletTransaction({
         delta: targetTransfer.amount,
-        summary: `收取${displayName}的转账${targetTransfer.note ? `(${targetTransfer.note})` : ''}`,
+        summary: `${targetTransfer.isGroup ? '群聊' : ''}收取${senderLabel}的转账${targetTransfer.note ? `(${targetTransfer.note})` : ''}`,
         category: 'transfer_in',
-        counterpart: displayName,
+        counterpart: senderLabel,
+        chatKey: charKey,
         refId: targetTransfer.txId,
-        mvuLine: `[飞讯收款] 收取${displayName}转账 | +${formatShellCredits(targetTransfer.amount)}贝币 | 终端已入账`,
+        mvuLine: `[飞讯收款] 收取${senderLabel}转账 | +${formatShellCredits(targetTransfer.amount)}贝币 | 终端已入账`,
       });
       if (!walletRes?.ok) return walletRes || { ok: false, reason: '入账失败' };
     }
@@ -233,7 +304,8 @@ async function settleIncomingTransferImpl(charKey, msgId, action = 'accept') {
         const allLogs = getFeixunLogs();
         const arr = allLogs[charKey] || [];
         const item = arr.find((m) => m && m.msgId === msgId && m.transfer);
-        if (!item || item.transfer.fromUser || item.transfer.status !== 'pending') return;
+        const isTargetUser = !item?.transfer?.targetKey || item.transfer.targetKey === '__USER__';
+        if (!item || item.transfer.fromUser || !isTargetUser || item.transfer.status !== 'pending') return;
         item.transfer.status = nextStatus;
         item.transfer.settledAt = Date.now();
         if (walletRes?.mvuLine) {
@@ -244,12 +316,13 @@ async function settleIncomingTransferImpl(charKey, msgId, action = 'accept') {
           amount: item.transfer.amount,
           note: item.transfer.note,
           status: nextStatus,
+          targetName: item.transfer.isGroup ? (item.transfer.targetName || getPlayerName()) : '',
         });
         appendPaymentSystemNotice(
           arr,
           nextStatus === 'accepted'
-            ? `你已收取 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`
-            : `你已退还 ${displayName} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`,
+            ? `你已收取 ${senderLabel} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`
+            : `你已退还 ${senderLabel} 的转账（${formatShellCredits(item.transfer.amount)} 贝币）`,
           getCurrentGameTime()
         );
         await saveFeixunLogs(allLogs);
@@ -295,7 +368,8 @@ async function cancelOutgoingTransferImpl(charKey, msgId) {
     return { ok: false, reason: '该转账已处理' };
   }
   const tx = found.transfer;
-  const displayName = getDisplayName(charKey);
+  const giftTargetKey = tx.targetKey && tx.targetKey !== '__USER__' ? tx.targetKey : charKey;
+  const giftTargetName = tx.targetName || getDisplayName(giftTargetKey);
 
   try {
     await deletePhysicalFeixunMessages(charKey, [found]);
@@ -306,7 +380,7 @@ async function cancelOutgoingTransferImpl(charKey, msgId) {
     allowClamp: false,
     refIds: tx.txId ? [tx.txId] : [],
     ledgerLines: Array.isArray(tx.mvuLedgerLines) ? tx.mvuLedgerLines : [],
-    giftRemovals: tx.mvuGiftKey ? [{ roleKeys: [charKey, displayName], giftKey: tx.mvuGiftKey }] : [],
+    giftRemovals: tx.mvuGiftKey ? [{ roleKeys: [giftTargetKey, giftTargetName], giftKey: tx.mvuGiftKey }] : [],
   });
 
   try {

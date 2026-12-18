@@ -15,6 +15,7 @@ import { buildFeixunScanInject, fxThinkingMessages, getFeixunFrontPrompts } from
 
 import { requestAi, stripThinkTags } from './services/ai-client.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
+import { isBuiltinPresetEnabled } from './preset-dispatch.js';
 import { enqueueTask } from './task-queue.js';
 import { getMvuRoleEntry } from './mvu-role-resolver.js';
 
@@ -227,8 +228,12 @@ export async function processAvailabilityTask(task) {
   }
 
   const groupName = getFeixunGroups()?.[groupId]?.name || '群聊';
-  const proBatch = await loadProEntriesBatch(toCheck, { limit: 6, displayNameResolver: getDisplayName });
-  const proEntries = proBatch.contents.map((content) => ({ role: 'system', content }));
+  const proBatch = await loadProEntriesBatch(toCheck, {
+    limit: 6,
+    displayNameResolver: getDisplayName,
+    onlyDisabled: !isBuiltinPresetEnabled(),
+  });
+  const proEntries = proBatch.contents.map((content) => ({ role: 'system', content, _wuwaContext: true }));
   const memberNamesText = toCheck.map((k) => {
     const dn = getDisplayName(k);
     return dn && dn !== k ? `${k}（${dn}）` : k;
@@ -255,6 +260,7 @@ export async function processAvailabilityTask(task) {
       max_chat_history: 999,
       user_input: prompt,
       injects: buildFeixunScanInject(),
+      _wuwa_preset_meta: { taskKind: 'availability', staticBlocks: proBatch.contents.filter(Boolean) },
       ordered_prompts: [
         ...getFeixunFrontPrompts(), 'world_info_before', 'persona_description',
         'char_description', 'char_personality', 'scenario', 'world_info_after',

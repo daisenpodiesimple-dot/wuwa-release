@@ -15,6 +15,9 @@ import {
   buildFeixunUserIdentityBlock, getAntiMechPrompt,
 } from './ai-generate.js';
 import { requestAiJson } from './services/ai-client.js';
+import { loadProEntriesBatch } from './services/worldbook-ejs.js';
+import { getDisplayName } from './time-quote.js';
+import { isBuiltinPresetEnabled } from './preset-dispatch.js';
 import { registerTaskHandler, getTaskHandler, isTaskInFlight } from './services/task-runner.js';
 import { clampInt } from './services/text-id-kit.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
@@ -78,7 +81,20 @@ async function generateAndParseForum(plan, taskId, silent = false) {
 
   const kwCount = plan.mode === 'feed' ? 5 : 3;
   const sampledKeywords = sampleForumWorldKeywords(plan.targetForumIds, plan.ipFilter, kwCount);
-  const { forumLoreBlock, batchProBlock } = await loadForumLoreAndProContext(plan.targetForumIds, mergedChars);
+  const builtinOn = isBuiltinPresetEnabled();
+  const { forumLoreBlock, batchProBlock: helperProBlock } = await loadForumLoreAndProContext(
+    plan.targetForumIds,
+    builtinOn ? mergedChars : []
+  );
+  let batchProBlock = helperProBlock;
+  if (!builtinOn && mergedChars.length > 0) {
+    const proRes = await loadProEntriesBatch(mergedChars, {
+      limit: Math.max(6, mergedChars.length),
+      displayNameResolver: getDisplayName,
+      onlyDisabled: true,
+    }).catch(() => ({ text: '' }));
+    batchProBlock = proRes?.text || '';
+  }
 
   const userInput = buildForumUserInput(plan, userIdentity, mergedChars, sampledKeywords);
   const emojiBlock = buildForumGuguEmojiBlock();
@@ -106,14 +122,15 @@ async function generateAndParseForum(plan, taskId, silent = false) {
       user_input: userInput,
       max_chat_history: 12,
       injects: baseInjects,
+      _wuwa_preset_meta: { taskKind: 'forum', staticBlocks: [forumLoreBlock, batchProBlock].filter(Boolean) },
       ordered_prompts: [
         ...getFeixunFrontPrompts(),
         'world_info_before',
         'persona_description',
         'char_description',
         'world_info_after',
-        ...(forumLoreBlock ? [{ role: 'system', content: forumLoreBlock }] : []),
-        ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
+        ...(forumLoreBlock ? [{ role: 'system', content: forumLoreBlock, _wuwaContext: true }] : []),
+        ...(batchProBlock ? [{ role: 'system', content: batchProBlock, _wuwaContext: true }] : []),
         'chat_history',
         { role: 'user', content: FORUM_FORMAT_LOCK },
         { role: 'system', content: FORUM_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },

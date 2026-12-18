@@ -3,7 +3,7 @@
  * @description 飞讯后台生成任务队列调度器（通过 task-runner 注册表派发、插队、同频道遮罩合并与消费循环）
  */
 
-import { notify, generateUUID } from './host-env.js';
+import { getHostWin, notify, generateUUID } from './host-env.js';
 import { sharedQueue, uiState, uiHooks, syncSharedQueueLength } from './state.js';
 import { getFeixunLogs, getUnreadCounts, saveUnreadCounts, getFxGlobalConfig } from './storage-config.js';
 import { getDisplayName } from './time-quote.js';
@@ -35,6 +35,27 @@ export async function stopAllFeixunQueueTasks() {
   return stopAllQueueTasks({ onAfterSync: () => checkAndEnqueueSummaries() });
 }
 
+function hasActiveUserSendAnim(charKey) {
+  const g = sharedQueue.userSendAnimGuard;
+  if (!g || !charKey || g.charKey !== charKey) return false;
+  if (uiState.currentChatChar !== charKey) return false;
+  const hw = getHostWin();
+  if (typeof hw?.requestAnimationFrame !== 'function') return false;
+  return g.until > Date.now();
+}
+
+async function waitForUserSendAnim(charKey) {
+  if (!hasActiveUserSendAnim(charKey)) return;
+  const hw = getHostWin();
+  const raf = hw?.requestAnimationFrame;
+  if (typeof raf === 'function') {
+    await new Promise((r) => raf(() => raf(r)));
+  }
+  const g = sharedQueue.userSendAnimGuard;
+  const remain = g && g.charKey === charKey ? Math.min(260, g.until - Date.now()) : 0;
+  if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+}
+
 export async function enqueueTask(task) {
   if (!task || typeof task !== 'object') return null;
   ensureBuiltinTaskHandlers();
@@ -60,7 +81,7 @@ export async function enqueueTask(task) {
     sharedQueue.generationQueue.push(task);
   }
   syncSharedQueueLength();
-  uiHooks.updateGlobalBannerUI();
+  if (!hasActiveUserSendAnim(task.charKey)) uiHooks.updateGlobalBannerUI();
   startQueueProcessor();
   return task.taskId;
 }
@@ -158,6 +179,18 @@ export async function startQueueProcessor() {
 
         sharedQueue.activeTaskId = currentTask.taskId;
         const isChatTask = Boolean(getTaskHandler(currentTask.type)?.isChatTask);
+        if (isChatTask && hasActiveUserSendAnim(currentTask.charKey)) {
+          await waitForUserSendAnim(currentTask.charKey);
+          if (!ownsProcessor() || !sharedQueue.isQueueRunning || currentTask._cancelled) {
+            if (currentTask._cancelled) {
+              const idx = sharedQueue.generationQueue.indexOf(currentTask);
+              if (idx !== -1) sharedQueue.generationQueue.splice(idx, 1);
+              syncSharedQueueLength();
+              uiHooks.updateGlobalBannerUI();
+            }
+            continue;
+          }
+        }
         sharedQueue.currentTaskDesc = resolveTaskStatusText(currentTask);
         uiHooks.updateGlobalBannerUI();
         if (isChatTask) {

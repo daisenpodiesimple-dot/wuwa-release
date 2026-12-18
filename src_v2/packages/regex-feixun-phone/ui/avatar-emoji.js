@@ -145,7 +145,7 @@ export function renderMessageContent(rawContent) {
               `<path class="fxp-lm-road-main" d="M-6,96 C62,76 116,58 144,34 C166,15 204,10 266,2"/>` +
               `<path class="fxp-lm-road-accent" d="M126,-4 L138,114"/>` +
             `</svg>` +
-            `<svg class="fxp-loc-pin" viewBox="0 0 28 36" width="24" height="30"><path d="M14 1.5C7.1 1.5 1.5 7.05 1.5 13.9c0 9.05 11.2 19.65 11.68 20.1a1.2 1.2 0 0 0 1.64 0C15.3 33.55 26.5 22.95 26.5 13.9 26.5 7.05 20.9 1.5 14 1.5Z" fill="#07c160" stroke="#ffffff" stroke-width="1.8"/><circle cx="14" cy="13.5" r="4.8" fill="#ffffff"/></svg>` +
+            `<svg class="fxp-loc-pin" viewBox="0 0 28 36" width="24" height="30"><path d="M14 1.5C7.1 1.5 1.5 7.05 1.5 13.9c0 9.05 11.2 19.65 11.68 20.1a1.2 1.2 0 0 0 1.64 0C15.3 33.55 26.5 22.95 26.5 13.9 26.5 7.05 20.9 1.5 14 1.5Z" fill="#2f7de0" stroke="#ffffff" stroke-width="1.8"/><circle cx="14" cy="13.5" r="4.8" fill="#ffffff"/></svg>` +
           `</div>` +
         `</div>`,
       isEmojiOnly: false,
@@ -155,7 +155,15 @@ export function renderMessageContent(rawContent) {
   const tx = parseFeixunTransferTag(clean);
   if (tx) {
     const settled = tx.status === 'accepted' || tx.status === 'refunded';
-    const stText = tx.status === 'accepted' ? '已收款' : tx.status === 'refunded' ? '已退还' : tx.note || '请收款';
+    const hasTarget = Boolean(tx.targetName);
+    const stText = hasTarget
+      ? (tx.status === 'accepted'
+        ? `向 ${tx.targetName} 转账 · 已收款`
+        : tx.status === 'refunded'
+          ? `向 ${tx.targetName} 转账 · 已退还`
+          : (tx.note && tx.note !== '飞讯转账' ? `给 ${tx.targetName} · ${tx.note}` : `向 ${tx.targetName} 转账`))
+      : (tx.status === 'accepted' ? '已收款' : tx.status === 'refunded' ? '已退还' : tx.note || '请收款');
+    const footerText = hasTarget ? `飞讯转账 · 收款人：${tx.targetName}` : '飞讯转账';
     const bg = settled ? '#fce1c3' : '#fa9d3b';
     const txSvg =
       tx.status === 'accepted'
@@ -168,7 +176,7 @@ export function renderMessageContent(rawContent) {
             `<span style="flex-shrink:0;display:inline-flex;">${txSvg}</span>` +
             `<div style="min-width:0;flex:1;text-align:left;"><div style="font-weight:600;font-size:13.5px;line-height:1.3;display:flex;align-items:center;gap:4px;">${renderShellCreditMonoSvg(14)}<span>${escHtml(formatShellCredits(tx.amount))} 贝币</span></div><div style="font-size:11px;opacity:0.9;margin-top:2px;">${escHtml(stText)}</div></div>` +
           `</div>` +
-          `<div style="padding:4px 11px 5px;font-size:10.5px;background:#fff;color:#9ca3af;text-align:left;">飞讯转账</div>` +
+          `<div style="padding:4px 11px 5px;font-size:10.5px;background:#fff;color:#9ca3af;text-align:left;">${escHtml(footerText)}</div>` +
         `</div>`,
       isEmojiOnly: false,
       isMediaCard: true,
@@ -177,7 +185,11 @@ export function renderMessageContent(rawContent) {
   const rp = parseFeixunRedPacketTag(clean);
   if (rp) {
     const settled = rp.status === 'claimed' || rp.status === 'empty';
-    const stText = rp.status === 'empty' ? '已被领完' : rp.status === 'claimed' ? '已领取' : '点击领取';
+    const stText = rp.status === 'empty'
+      ? '已被领完'
+      : rp.status === 'claimed'
+        ? '已领取'
+        : (rp.scope === 'private' ? '待领取' : '点击领取');
     const bg = settled ? '#fce1c3' : '#fa9d3b';
     const rpSvg = '<svg width="30" height="34" viewBox="0 0 36 42" fill="none"><rect x="2" y="2" width="32" height="38" rx="4.5" fill="#E3503E"/><path d="M2 6.5C2 4.01 4.01 2 6.5 2H29.5C31.99 2 34 4.01 34 6.5V15.5C28.8 19.6 23.5 21.4 18 21.4C12.5 21.4 7.2 19.6 2 15.5V6.5Z" fill="#EC6350"/><circle cx="18" cy="21.4" r="5.6" fill="#FBE09F" stroke="#F4C268" stroke-width="1"/><path d="M18 18.2L20.6 21.4L18 24.6L15.4 21.4L18 18.2Z" fill="#D54635"/></svg>';
     return {

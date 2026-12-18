@@ -18,7 +18,13 @@ import { enqueueTask } from './task-queue.js';
 import { ensureMvuContactTrue } from './proactive-candidates.js';
 import { isCharUnavailableToday, markCharUnavailableToday, screenGroupAvailability } from './availability-store.js';
 import { applyAiTransferActions, createIncomingTransfer, createIncomingGroupRedPacket } from './payment-engine.js';
+import { createIncomingGroupTransfer } from './transfer-engine.js';
+import { createIncomingPrivateRedPacket } from './redpacket-engine.js';
+import { applyAiRedPacketOpenActions } from './redpacket-helpers.js';
 import { extractAiTransferTags, extractAiRedPacketTags } from './redpacket-claim-task.js';
+import { isPlayerIdentity } from './mainline-parser.js';
+import { readMvuSnapshot } from './services/mvu-bridge.js';
+import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 
 export const FX_MEDIA_RULE_TEXT =
   '- 【照片（低频可选）】：仅当语境自然需要展示眼前风景、食物、物件、自拍，或对方要求看照片时，可在 <sms></sms> 之外独立成行发送 1 张照片，格式为 <photo>12~40字具体画面描述</photo>（也可带地点：<photo place="拍摄地点">画面描述</photo>）。日常纯文字闲聊禁止为了用功能而硬塞照片，单轮最多发 1 张。\n' +
@@ -120,9 +126,19 @@ async function renderBeforeExtraItems(task, charKey, messagesToPop) {
   return sharedQueue.activeTaskId === task.taskId && !task._cancelled;
 }
 
+function resolveGroupTransferTarget(rawTo, groupMembers, currentSpeaker, userName) {
+  const token = String(rawTo || '').trim();
+  if (!token) return '';
+  if (isPlayerIdentity(token, readMvuSnapshot().statData, userName)) return '__USER__';
+  const matched = (groupMembers || []).find(
+    (m) => m && m !== currentSpeaker && m !== userName && (m === token || getDisplayName(m) === token)
+  );
+  return matched || '';
+}
+
 export async function processPrivateTask(task) {
   const { charKey, userName, gameTime, displayName, charSignature, msgCount, batchIds, paymentHint } = task.payload;
-  const paymentBlock = paymentHint ? `\n【转账动态】\n${paymentHint}\n` : '';
+  const paymentBlock = paymentHint ? `\n【转账与红包动态】\n${paymentHint}\n` : '';
   sharedQueue.currentTaskDesc = `${displayName} 正在输入...`;
   uiHooks.updateGlobalBannerUI();
   uiHooks.syncTypingBubbleUI(charKey, true);
@@ -165,6 +181,7 @@ ${buildMsgCountLimit(msgCount, 6)}
 7. 如果你当前状态无法回复消息（比如死亡、身处异世界或者单纯很忙），仅输出一条 <sms>[自动回复] {自动回复内容}</sms>：前文已有该角色的自动回复时必须原句照抄，没有才自己编写。
 8. 【引用回复（可选）】：仅当需要精准回应较早某条可见消息时，可在 <sms> 开头加 [引用:编号]（例如 <sms>[引用:No.005] 原来是这样</sms>），只能引用【近期通讯记录】中看得到的编号；普通顺承回复无需引用。
 9. 【主动转账（可选，极低频）】：仅当语境极自然地需要由${displayName}转钱给对方（如还钱、报销、垫付或约定打款）时，才可在正文末尾附加一行 <tx_send amount="整数金额" note="简短说明"/>，平常禁止滥发。
+10. 【私聊红包（可选，极低频）】：仅当节日祝福、表达惊喜/心意、发零花钱或逗趣互动时，可在正文末尾附加一行 <rp_send total="1~50000整数" note="祝福语"/>；对方在拆开前看不到金额，平常禁止滥发。若有【待拆私聊红包】，只能输出 <rp_open id="红包编号"/> 拆开或先放着不管，没有退还选项。
 
 【时间流逝】
 回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 [自动回复] 或 <fx_skip> 时省略。${relTailHint}
@@ -176,21 +193,28 @@ ${buildMsgCountLimit(msgCount, 6)}
     if (res.cancelled || sharedQueue.activeTaskId !== task.taskId) return;
 
     let aiResponse = await applyAiTransferActions(charKey, stripThinkTags(res.rawText));
+    const rpOpenRes = await applyAiRedPacketOpenActions(charKey, aiResponse);
+    const openedRedPackets = rpOpenRes.opened;
+    aiResponse = rpOpenRes.cleaned;
     const txParsed = extractAiTransferTags(aiResponse);
     const pendingTransfers = txParsed.items;
-    const relExtracted = extractAndStripRelTag(txParsed.cleaned);
+    const rpParsed = extractAiRedPacketTags(txParsed.cleaned, 1);
+    const pendingRedPackets = rpParsed.items;
+    const relExtracted = extractAndStripRelTag(rpParsed.cleaned);
     aiResponse = relExtracted.cleaned;
 
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);
     const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds, promptVisibleLogs);
-    const messagesToPop = pendingTransfers.length > 0 && !hasRemainingProse(aiResponse) ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
+    const actionOnly = (pendingTransfers.length > 0 || pendingRedPackets.length > 0 || openedRedPackets.length > 0) && !hasRemainingProse(aiResponse);
+    const messagesToPop = actionOnly ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
     const isAutoReply = messagesToPop.length === 1 && /^\s*\[自动回复\]/.test(String(messagesToPop[0]?.content || ''));
     const relResult = enableRel && !isAutoReply && relExtracted.rawDelta
       ? await applyFeixunRelationDelta(charKey, relExtracted.rawDelta, msgGameTime) : null;
 
     await appendAiChatEntries({ task, charKey, senderName: displayName, msgGameTime, items: messagesToPop, appliedRelDelta: relResult?.delta || null });
-    if (pendingTransfers.length > 0 && sharedQueue.activeTaskId === task.taskId && !task._cancelled && (await renderBeforeExtraItems(task, charKey, messagesToPop))) {
+    if ((pendingTransfers.length > 0 || pendingRedPackets.length > 0) && sharedQueue.activeTaskId === task.taskId && !task._cancelled && (await renderBeforeExtraItems(task, charKey, messagesToPop))) {
       for (const tx of pendingTransfers) await createIncomingTransfer(charKey, tx.amt, tx.note).catch(() => null);
+      for (const rpSpec of pendingRedPackets) await createIncomingPrivateRedPacket(charKey, { total: rpSpec.total, note: rpSpec.note }).catch(() => null);
     }
     if (relResult?.delta || (relResult?.cappedAxes || []).length > 0) uiHooks.updateChatRelBarUI(charKey, relResult.delta, false, relResult.cappedAxes);
     if (!isAutoReply) ensureMvuContactTrue(charKey).catch(() => {});
@@ -204,7 +228,7 @@ ${buildMsgCountLimit(msgCount, 6)}
 }
 
 export async function processGroupTask(task) {
-  const { charKey, currentSpeaker, gameTime, groupInfo, emojiListText, msgCount, hasSpoken, batchIds, directiveIntent } = task.payload;
+  const { charKey, currentSpeaker, gameTime, groupInfo, emojiListText, msgCount, hasSpoken, batchIds, directiveIntent, paymentHint } = task.payload;
   const displaySpeaker = getDisplayName(currentSpeaker);
   const displayMembers = (groupInfo.members || []).map((m) => getDisplayName(m)).join('、');
 
@@ -214,10 +238,11 @@ export async function processGroupTask(task) {
 
   const preLogs = getFeixunLogs()[charKey] || [];
   const promptVisibleLogs = resolveFeixunContextLogs(preLogs, batchIds);
-  const historyText = buildFeixunContext(charKey, preLogs, batchIds);
+  const historyText = buildFeixunContext(charKey, preLogs, batchIds, { speakerKey: currentSpeaker });
   const userName = getPlayerName();
   const identityText = buildFeixunUserIdentityBlock(userName);
   const directiveBlock = directiveIntent ? `\n【本次群聊发言事由】\n${directiveIntent}\n请围绕上述事由在群内自然发起或接续话题，如有需要可 @ 其他群成员或 @${userName}。\n` : '';
+  const paymentBlock = paymentHint ? `\n【群内转账动态】\n${paymentHint}\n` : '';
 
   const prompt = `
 现在请按照我的要求立刻开始你的工作 \n========================\n##################################################
@@ -232,7 +257,7 @@ ${getAntiMechPrompt()}
 
 【当前群聊上下文】
 ${historyText}
-${directiveBlock}
+${directiveBlock}${paymentBlock}
 【回复要求】
 ${buildMsgCountLine('【' + displaySpeaker + '】')}
 2. 一条消息只放在一对 <sms></sms> 里。
@@ -246,7 +271,8 @@ ${FX_MEDIA_RULE_TEXT}
 ${buildMsgCountLimit(msgCount, 8)}
 9. 【状态判定】：如果你当前状态无法回复（比如死亡、身处异世界，或者单纯很忙），只输出 <fx_skip></fx_skip>，不输出任何 <sms> 或其它内容。
 10. 【引用回复（可选）】：群聊多线讨论或回溯较早消息时，可在 <sms> 开头加 [引用:编号]（例如 <sms>[引用:No.008] @秧秧 同意你的看法</sms>），引用他人消息时请顺带 @ 该消息的发送人；只能引用【当前群聊上下文】中看得到的编号，普通顺承回复无需引用。
-11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="总贝币整数" count="份数(不超过本群总人数)" note="祝福语"/>，平常禁止每轮乱发。若上下文中最近有群红包，请结合领取金额、手气以及是否有群友因无法使用飞讯而留出未领空额自然互动。
+11. 【群聊拼手气红包（可选，极低频）】：仅当群里气氛正好适合发红包庆祝、道歉或发福利时，才可在正文末尾附加一行 <rp_send total="1~50000整数" count="份数(不超过本群总人数)" note="祝福语"/>，平常禁止每轮乱发。若上下文中最近有群红包，请结合领取金额、手气以及是否有群友因无法使用飞讯而留出未领空额自然互动。
+12. 【群内定向转账（可选，极低频）】：仅当语境极自然地需要向群内某一位具体成员转钱时，可在正文末尾附加一行 <tx_send to="收款人名字" amount="整数金额" note="简短说明"/>，平常禁止滥发。仅当【待你处理的群内转账】中列出转给你的订单时，才可用 <tx_act id="订单号" action="accept"/> 收下或 action="refund" 退还。
 
 【时间流逝】
 回复完毕后，请在末尾输出 <elapsed>N</elapsed>（N 为 1~3 的整数，代表流逝分钟数，例如 <elapsed>2</elapsed>，不必自己算日期时间）；发 <fx_skip> 时省略。
@@ -257,11 +283,8 @@ ${buildMsgCountLimit(msgCount, 8)}
     const res = await runChatAiRequest({ prompt, taskId: task.taskId, charKey: currentSpeaker, cotMode: 'skip', emojiBlockText: fxBuildEmojiPromptBlock(charKey, groupInfo?.members), enableRel: false });
     if (res.cancelled || sharedQueue.activeTaskId !== task.taskId) return;
 
-    const rpParsed = extractAiRedPacketTags(stripThinkTags(res.rawText), (groupInfo?.members || []).length);
-    const pendingRedPackets = rpParsed.items;
-    const aiResponse = rpParsed.cleaned;
-
-    if (/<fx_skip/i.test(aiResponse) || /fx_skip>/i.test(aiResponse)) {
+    const rawCleaned = stripThinkTags(res.rawText);
+    if (/<fx_skip/i.test(rawCleaned) || /fx_skip>/i.test(rawCleaned)) {
       task._producedCount = 0;
       markCharUnavailableToday(currentSpeaker, { reason: '群聊无法回复', source: 'group_skip' }).catch(() => {});
       if (typeof task.onCheckpointSettled === 'function' && task.directive?.checkpointId) await task.onCheckpointSettled(task.directive.checkpointId, 'skipped');
@@ -269,14 +292,35 @@ ${buildMsgCountLimit(msgCount, 8)}
       return;
     }
 
+    let aiResponse = await applyAiTransferActions(charKey, rawCleaned, { actorKey: currentSpeaker });
+    const txParsed = extractAiTransferTags(aiResponse);
+    const pendingTransfers = txParsed.items;
+    const rpParsed = extractAiRedPacketTags(txParsed.cleaned, (groupInfo?.members || []).length);
+    const pendingRedPackets = rpParsed.items;
+    aiResponse = rpParsed.cleaned;
+
     const msgGameTime = await fxResolveAiExtractedTime(aiResponse, charKey);
     const aiVisibleLogs = resolveVisibleLogs(charKey, batchIds, promptVisibleLogs);
-    const messagesToPop = pendingRedPackets.length > 0 && !hasRemainingProse(aiResponse) ? [] : parseAiSmsItems(aiResponse, aiVisibleLogs);
+    const messagesToPop = (pendingRedPackets.length > 0 || pendingTransfers.length > 0) && !hasRemainingProse(aiResponse)
+      ? []
+      : parseAiSmsItems(aiResponse, aiVisibleLogs);
 
     await appendAiChatEntries({ task, charKey, senderName: currentSpeaker, msgGameTime, items: messagesToPop });
 
     let sentRpCount = 0;
-    if (pendingRedPackets.length > 0 && sharedQueue.activeTaskId === task.taskId && !task._cancelled && (await renderBeforeExtraItems(task, charKey, messagesToPop))) {
+    const transferWakeHints = new Map();
+    if ((pendingTransfers.length > 0 || pendingRedPackets.length > 0) && sharedQueue.activeTaskId === task.taskId && !task._cancelled && (await renderBeforeExtraItems(task, charKey, messagesToPop))) {
+      for (const tx of pendingTransfers) {
+        const targetKey = resolveGroupTransferTarget(tx.to, groupInfo?.members, currentSpeaker, userName);
+        if (!targetKey) continue;
+        const createdTx = await createIncomingGroupTransfer(charKey, currentSpeaker, targetKey, tx.amt, tx.note).catch(() => null);
+        if (createdTx && targetKey !== '__USER__') {
+          transferWakeHints.set(
+            targetKey,
+            `${displaySpeaker}刚才在群里定向向你转账了 ${formatShellCredits(tx.amt)} 贝币${tx.note ? `（备注：${tx.note}）` : ''}（订单 ${createdTx.transfer.txId}，待处理）。`
+          );
+        }
+      }
       for (const rpSpec of pendingRedPackets) {
         if (await createIncomingGroupRedPacket(charKey, currentSpeaker, { ...rpSpec, mode: 'lucky', sourceTaskId: task.taskId }).catch(() => null)) sentRpCount++;
       }
@@ -288,13 +332,21 @@ ${buildMsgCountLimit(msgCount, 8)}
         const qSender = item?.replyTo?.senderName;
         if (qSender && qSender !== currentSpeaker && groupInfo.members.includes(qSender) && !aiMentions.includes(qSender)) aiMentions.push(qSender);
       });
+      for (const tKey of transferWakeHints.keys()) {
+        if (!aiMentions.includes(tKey)) aiMentions.push(tKey);
+      }
       const config = getFxGlobalConfig();
       aiMentions.forEach((m) => {
         if (!hasSpoken.includes(m) && !isCharUnavailableToday(m)) {
           hasSpoken.push(m);
+          const txHint = transferWakeHints.get(m);
           enqueueTask({
             type: 'group', charKey,
-            payload: { charKey, currentSpeaker: m, gameTime: getCurrentGameTime(), groupInfo, emojiListText, msgCount: calcMsgCount(config, true), hasSpoken },
+            payload: {
+              charKey, currentSpeaker: m, gameTime: getCurrentGameTime(), groupInfo, emojiListText,
+              msgCount: calcMsgCount(config, true), hasSpoken,
+              ...(txHint ? { paymentHint: txHint } : {}),
+            },
           });
         }
       });

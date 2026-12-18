@@ -12,6 +12,7 @@ import * as defaultLyricsApi from '../core/radio-lyrics.js';
 import { createRadioAudioEngine } from '../core/radio-audio-engine.js';
 import * as defaultUtilsApi from '../core/radio-utils.js';
 import { navigateTo, goBack as routerGoBack, getCurrentRoute, getRouteDef } from './shell/shell-router.js';
+import { syncPcUnifiedRightActions } from './shell/pc-shell-wiring.js';
 import { createRadioIslandUI, createRadioUiKit } from './radio-island-ui.js';
 import { bindHorizontalDragScroll } from './radio-gestures.js';
 import { createNowPlayingMorph } from './radio-now-playing-morph.js';
@@ -20,7 +21,7 @@ import { createRadioLibraryUI } from './radio-library-ui.js';
 import { createRadioNowPlayingUI } from './radio-now-playing-ui.js';
 import {
   applyTrackAccent, buildRadioStateSnapshot, detectRadioPanelVisible, resetRadioViewInline, applyRadioOpenMotion,
-  getRadioHeaderActions, syncRadioShellHeader, startRadioCloseExitAnimation,
+  getRadioHeaderActions, resolveRadioShowBack, syncRadioShellHeader, startRadioCloseExitAnimation,
   bindRadioAudioEvents, bindRadioKeyboardShortcuts, subscribeRadioRuntimeStores,
 } from './radio-controller-helpers.js';
 
@@ -76,14 +77,18 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
 
   function syncHeader(animateTitle = false) {
     if (!appOpen || uiState.activeOverlayView) return;
-    const isSearchActive = libraryUI?.getActiveTab?.() === 'search' && !libraryUI?.isDetailOpen?.();
+    const inDetail = Boolean(libraryUI?.isDetailOpen?.());
+    const isSearchActive = libraryUI?.getActiveTab?.() === 'search' && !inDetail;
     syncRadioShellHeader({
       title: currentHeaderTitle,
       animateTitle,
       isSearchActive,
+      showBack: resolveRadioShowBack(hostPanelEl, inDetail),
       onSearch: openSearchFromHeader,
       onSettings: () => hostBridge.onOpenSettings?.(),
     });
+    if (!inDetail && hostPanelEl?.classList?.contains?.('fx-pc-classic')) hostPanelEl.classList.remove('fx-has-deep-stack');
+    syncPcUnifiedRightActions(hostPanelEl);
   }
 
   function setPanelVisible(visible) {
@@ -115,7 +120,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
 
     if (!pendingRouterOpen && hostPanelEl && getRouteDef('radio:main') && getCurrentRoute()?.routeId !== 'radio:main') {
       pendingRouterOpen = parsed;
-      navigateTo('radio:main', { source: parsed.source || 'discover' });
+      navigateTo('radio:main', { source: parsed.source || 'discover', ...(parsed.root ? { root: true } : {}) });
       return;
     }
     const o = pendingRouterOpen
@@ -133,11 +138,13 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
       const cat = catalogApi.getCatalogState();
       if (cat.tracks.length) audio.setQueue(cat.albums[0]?.tracks?.length ? cat.albums[0].tracks : cat.tracks, 0, false);
     }
-    setTheme(hostBridge.getTheme?.() || hostPanelEl?.getAttribute('data-theme') || theme);
+    const nextTheme = hostBridge.getTheme?.() || hostPanelEl?.getAttribute('data-theme') || theme;
+    if (nextTheme !== theme) setTheme(nextTheme);
+    else if (viewEl) viewEl.setAttribute('data-theme', theme);
     islandUI?.setAppOpen(true);
 
     applyRadioOpenMotion({
-      viewEl, appEl, source, openNP: Boolean(o.openNP), isBackFromOverlay, isNpOpen: Boolean(nowPlayingUI?.isOpen()),
+      viewEl, appEl, hostPanelEl, source, openNP: Boolean(o.openNP), isBackFromOverlay, isNpOpen: Boolean(nowPlayingUI?.isOpen()), skipOpenMotion: Boolean(o.skipOpenMotion),
       scheduleClear: (cls) => { launchTimer = setTimeout(() => { launchTimer = null; appEl?.classList.remove(cls); }, 340); },
     });
 
@@ -148,7 +155,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
       viewEl?.classList.remove('fx-radio-np-open');
     }
 
-    if (!o.fromRouter) syncHeader(false);
+    if (!o.fromRouter || (o.skipOpenMotion && libraryUI?.isDetailOpen?.())) syncHeader(false);
     emitState();
   }
 
@@ -367,6 +374,7 @@ export function createRadioApp({ rootEl, islandRootEl, hostBridge = {}, core = {
 
   return {
     init, destroy, open, close, handleBack, setTheme, setPanelVisible, getHeaderMeta, getState, playTrackById,
+    isDetailOpen: () => Boolean(libraryUI?.isDetailOpen?.()),
     togglePlay: () => audio.togglePlay(), nextTrack: () => audio.next(), prevTrack: () => audio.prev(),
     setVolume, getAudioEngine: () => audio,
     pulseAutoBgmFeedback: () => { if (!appOpen) islandUI?.pulseAutoBgmFeedback?.(); },

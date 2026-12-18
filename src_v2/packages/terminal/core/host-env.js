@@ -9,6 +9,11 @@ export function getHostWin() {
   return getHostWindow();
 }
 
+export const PHONE_VIEWPORT = '(max-width: 640px), (max-width: 960px) and (orientation: landscape) and (pointer: coarse)';
+export function isPhoneViewport() {
+  return Boolean(getHostWin()?.matchMedia?.(PHONE_VIEWPORT)?.matches);
+}
+
 export function getHostDoc() {
   const hw = getHostWin();
   return hw.document || (typeof document !== 'undefined' ? document : null);
@@ -62,9 +67,15 @@ export function getIndexedDB() {
 
 let lastNotifyMsg = '';
 let lastNotifyTime = 0;
+let notifyHandler = null;
+
+/** 注册面板内轻提示呈现器（返回 true 表示已接管展示；传入 null 卸载） */
+export function registerNotifyHandler(handler) {
+  notifyHandler = typeof handler === 'function' ? handler : null;
+}
 
 /**
- * 统一防抖通知（1 秒内相同文案去重，标题统一为「终端」）
+ * 统一防抖通知（1 秒内相同文案去重，面板可见时优先走内置轻提示胶囊，收起时回退酒馆 toastr）
  * @param {'info' | 'success' | 'warning' | 'error'} type
  * @param {string} msg
  * @param {any} [opts]
@@ -75,6 +86,14 @@ export function notify(type, msg, opts, titleOverride = '终端') {
   if (msg === lastNotifyMsg && now - lastNotifyTime < 1000) return;
   lastNotifyMsg = msg;
   lastNotifyTime = now;
+
+  if (notifyHandler) {
+    try {
+      if (notifyHandler(type, msg, opts, titleOverride) === true) return;
+    } catch {
+      // fallback to host toastr
+    }
+  }
 
   try {
     const t =
@@ -106,14 +125,17 @@ export function getPlayerName() {
 }
 
 export function getNextMsgId(logsArray) {
-  if (!logsArray || logsArray.length === 0) return 'No.001';
-  const lastMsg = logsArray[logsArray.length - 1];
-  const match = String(lastMsg?.msgId || '').match(/No\.(\d+)/);
-  if (match && match[1]) {
-    const nextNum = parseInt(match[1], 10) + 1;
-    return `No.${String(nextNum).padStart(3, '0')}`;
+  if (!Array.isArray(logsArray) || logsArray.length === 0) return 'No.001';
+  let maxNo = 0;
+  for (let i = 0; i < logsArray.length; i++) {
+    const match = String(logsArray[i]?.msgId || '').match(/No\.(\d+)/);
+    if (match && match[1]) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNo) maxNo = n;
+    }
   }
-  return `No.${String(logsArray.length + 1).padStart(3, '0')}`;
+  const nextNum = maxNo > 0 ? maxNo + 1 : logsArray.length + 1;
+  return `No.${String(nextNum).padStart(3, '0')}`;
 }
 
 /**

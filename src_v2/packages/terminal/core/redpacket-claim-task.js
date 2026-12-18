@@ -3,6 +3,7 @@
  * @description 群聊红包主队列领取任务调度（可唤醒等待、统一停止/清理、AI 支付标签提取）
  */
 
+import { MAX_REDPACKET_AMOUNT } from '../../../shared/contracts/economy-constants.js';
 import { sharedQueue, uiHooks, uiState } from './state.js';
 import { getFeixunGroups, getFeixunLogs } from './storage-config.js';
 import { enqueueTask } from './task-queue.js';
@@ -112,8 +113,9 @@ export function extractAiTransferTags(aiResponse) {
     const attrs = m[1] || '';
     const aM = attrs.match(/amount\s*=\s*["']?(\d+)["']?/i);
     const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
+    const toM = attrs.match(/(?:to|target|recipient)\s*=\s*["']([^"']+)["']/i);
     const amt = aM ? parseInt(aM[1], 10) : 0;
-    if (amt > 0) items.push({ amt, note: nM ? nM[1] : '' });
+    if (amt > 0) items.push({ amt, note: nM ? nM[1] : '', to: toM ? toM[1].trim() : '' });
   }
   return { items, cleaned: aiResponse.replace(txSendRe, '').trim() };
 }
@@ -128,8 +130,11 @@ export function extractAiRedPacketTags(aiResponse, maxMemberCount) {
     const tM = attrs.match(/total\s*=\s*["']?(\d+)["']?/i);
     const cM = attrs.match(/count\s*=\s*["']?(\d+)["']?/i);
     const nM = attrs.match(/note\s*=\s*["']([^"']*)["']/i);
-    const tot = tM ? parseInt(tM[1], 10) : 0;
-    const cnt = Math.min(maxRpCnt, Math.max(1, cM ? parseInt(cM[1], 10) : Math.min(3, maxRpCnt)));
+    const rawTot = tM ? parseInt(tM[1], 10) : 0;
+    const tot = Math.min(MAX_REDPACKET_AMOUNT, rawTot);
+    const cnt = tot > 0
+      ? Math.min(tot, maxRpCnt, Math.max(1, cM ? parseInt(cM[1], 10) : Math.min(3, maxRpCnt)))
+      : 1;
     if (tot > 0) items.push({ total: tot, count: cnt, note: nM ? nM[1] : '' });
   }
   return { items, cleaned: aiResponse.replace(rpSendRe, '').trim() };

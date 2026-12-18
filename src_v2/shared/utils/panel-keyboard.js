@@ -7,7 +7,8 @@ export function canHandlePanelKeyboard(panel) {
   if (!doc || panel.isConnected === false) return false;
   if (doc.querySelector?.('dialog[open]')) return false;
   const style = (el) => doc.defaultView?.getComputedStyle?.(el) || el.style || {};
-  const visible = (el) => !el.hidden && style(el).display !== 'none' && style(el).visibility !== 'hidden'
+  const visible = (el) => !el.hidden && !el.classList?.contains?.('fx-suspended')
+    && style(el).display !== 'none' && style(el).visibility !== 'hidden'
     && (!el.getClientRects || el.getClientRects().length > 0);
   if (!visible(panel)) return false;
   const panels = [...doc.querySelectorAll('#fx-main-panel, #wb-switcher-panel, #cg-viewer')].filter(visible);

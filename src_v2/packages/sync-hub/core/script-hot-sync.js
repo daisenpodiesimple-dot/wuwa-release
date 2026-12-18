@@ -4,7 +4,7 @@
  */
 
 import { ALLOWED_GLOBAL_KEYS } from '../../../shared/contracts/registry.js';
-import { MANIFEST_TIMEOUT_MS, SCRIPTS_MANIFEST_URL, SYNC_BUTTON_NAME } from '../data/constants.js';
+import { MANIFEST_TIMEOUT_MS, SCRIPTS_MANIFEST_URL } from '../data/constants.js';
 import { fetchJsonWithTimeout, resolveRemoteUrl } from './codec-verify.js';
 import { getCurrentCharIdentity, getHostWin, isSameCharIdentity } from './host-env.js';
 import { readCharScriptTrees, updateCharScriptTrees } from './tavern-api.js';
@@ -12,18 +12,6 @@ import { readCharScriptTrees, updateCharScriptTrees } from './tavern-api.js';
 const SELF_SCRIPT_KEY = 'sync_hub';
 const SHARED_FETCH_WINDOW_MS = 5000;
 const MVU_SCRIPT_ID = 'a4d3b11c-7661-4ee7-9d3b-f6de1d354148';
-
-const TARGET_SINGLE_BUTTONS = [
-  { id: 'c1ec74d0-112e-474a-8281-617626c42255', name: '剧情逻辑', buttonName: '🎬 剧情控制台' },
-  { id: 'ab693df4-b93a-403f-94aa-0b50720eeb24', name: '世界书控制', buttonName: '📚 世界书控制' },
-  { id: '7c91e4a0-5d82-4b16-9e30-2a4f8b1c6d09', name: '云端同步', buttonName: SYNC_BUTTON_NAME },
-];
-
-function isSingleButtonDirty(node, expectedBtnName) {
-  const btns = node?.button?.buttons;
-  if (!Array.isArray(btns) || btns.length !== 1) return true;
-  return btns[0].name !== expectedBtnName || btns[0].visible !== true;
-}
 
 function isMvuButtonDirty(node) {
   const btns = node?.button?.buttons;
@@ -51,11 +39,6 @@ export async function cleanupLegacyScriptButtons() {
         if (node.type !== 'script') continue;
         if ((node.id === MVU_SCRIPT_ID || node.name === 'MVU') && isMvuButtonDirty(node)) {
           hasDirty = true;
-        }
-        for (const spec of TARGET_SINGLE_BUTTONS) {
-          if ((node.id === spec.id || node.name === spec.name) && isSingleButtonDirty(node, spec.buttonName)) {
-            hasDirty = true;
-          }
         }
       }
     };
@@ -85,17 +68,6 @@ export async function cleanupLegacyScriptButtons() {
         };
       }
 
-      for (const spec of TARGET_SINGLE_BUTTONS) {
-        if (node.id === spec.id || node.name === spec.name) {
-          return {
-            ...node,
-            button: {
-              enabled: true,
-              buttons: [{ name: spec.buttonName, visible: true }],
-            },
-          };
-        }
-      }
       return node;
     };
 

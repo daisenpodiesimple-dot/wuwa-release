@@ -23,7 +23,11 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
   const retry = retryEl || {}, clear = clearEl || {};
   if (!panel) { loader.dispose(); return { reset() {} }; }
   let active = true, revision = 0, controller = null;
-  const setFont = (family) => panel.style.setProperty('--fx-ui-font', family ? `"${family}", ${SYSTEM_FONT_STACK}` : SYSTEM_FONT_STACK);
+  const fontHosts = () => [panel, panel.parentElement, doc.querySelector?.('#fx-floating-ball'), doc.querySelector?.('#cg-viewer')];
+  const setFont = (family) => {
+    const value = family ? `"${family}", ${SYSTEM_FONT_STACK}` : SYSTEM_FONT_STACK;
+    for (const host of fontHosts()) host?.style?.setProperty?.('--fx-ui-font', value);
+  };
   const saved = read();
   select.value = TERMINAL_FONTS.some((f) => f.id === saved) ? saved : 'system';
   setFont('');
@@ -82,7 +86,7 @@ export function bindFontSettings(disposables, { doc = getHostDoc(), loader = cre
   });
   disposables.add(() => {
     active = false; revision++; controller?.abort();
-    panel.style.removeProperty('--fx-ui-font');
+    for (const host of fontHosts()) host?.style?.removeProperty?.('--fx-ui-font');
     loader.dispose();
   });
   void apply({ persist: false });

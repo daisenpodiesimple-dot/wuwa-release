@@ -60,6 +60,7 @@ export function positionAnchoredEmojiPanel(triggerEl, cachedMetrics = null) {
     const bRect = triggerEl.getBoundingClientRect();
     if (bRect.width === 0 && bRect.height === 0) return false;
     left = Math.max(pad, Math.min(hRect.width - pw - pad, bRect.left + bRect.width / 2 - hRect.left - pw / 2));
+    if (triggerEl.id === 'fx-emoji-toggle' && hostEl.classList.contains('fx-split')) left = bRect.left - hRect.left;
     const above = bRect.top - hRect.top - pad;
     const below = hRect.bottom - bRect.bottom - pad;
     isBelow = above < ph + gap && below > above;
@@ -126,11 +127,14 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, di
   let stopped = false;
   let metricsDirty = true;
   let cachedMetrics = null;
+  let pendingMorphSync = false;
+  const isHostMorphing = () => Boolean(hostEl.classList?.contains?.('fx-panel-morphing') || hostEl.dataset?.fxMorphing === '1');
 
   const syncNow = () => {
     syncRafId = 0;
     cancelSyncRaf = null;
     if (stopped || !$ep.is(':visible')) return;
+    if (isHostMorphing()) { pendingMorphSync = true; metricsDirty = true; return; }
     if (triggerEl && !triggerEl.isConnected) {
       if (typeof onAnchorLost === 'function') onAnchorLost();
       return;
@@ -161,6 +165,15 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, di
   };
 
   const onViewportChange = () => scheduleSync(true);
+  const onResizeObserved = () => {
+    if (isHostMorphing()) { pendingMorphSync = true; metricsDirty = true; return; }
+    scheduleSync(true);
+  };
+  const onMorphEnd = () => {
+    if (!pendingMorphSync || stopped) return;
+    pendingMorphSync = false;
+    scheduleSync(true);
+  };
   const onAnyScroll = (ev) => {
     const tgt = ev?.target;
     if (tgt && epEl.contains(tgt)) return;
@@ -177,11 +190,12 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, di
   hw.addEventListener('resize', onViewportChange, passiveOpts);
   doc.addEventListener('scroll', onAnyScroll, scrollOpts);
   doc.addEventListener('focusout', onViewportChange, true);
+  hostEl.addEventListener?.('fx:panel-morph-end', onMorphEnd);
 
   let ro = null;
   const ResizeObs = hw.ResizeObserver || globalThis.ResizeObserver;
   if (typeof ResizeObs === 'function') {
-    ro = new ResizeObs(onViewportChange);
+    ro = new ResizeObs(onResizeObserved);
     ro.observe(hostEl);
     const triggerNode = asElement(triggerEl);
     if (triggerNode) ro.observe(triggerNode);
@@ -189,6 +203,7 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, di
 
   activeAnchorCleanup = () => {
     stopped = true;
+    pendingMorphSync = false;
     if (vv) {
       vv.removeEventListener('resize', onViewportChange, passiveOpts);
       vv.removeEventListener('scroll', onViewportChange, passiveOpts);
@@ -196,6 +211,7 @@ export function startEmojiAnchorTracker(triggerEl, onAnchorLostOrOpts = null, di
     hw.removeEventListener('resize', onViewportChange, passiveOpts);
     doc.removeEventListener('scroll', onAnyScroll, scrollOpts);
     doc.removeEventListener('focusout', onViewportChange, true);
+    hostEl.removeEventListener?.('fx:panel-morph-end', onMorphEnd);
     if (ro) {
       ro.disconnect();
       ro = null;

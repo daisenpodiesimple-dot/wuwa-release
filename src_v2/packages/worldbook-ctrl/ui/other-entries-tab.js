@@ -1,13 +1,29 @@
 /**
  * @file other-entries-tab.js
- * @description 📖「条目」标签页顶栏与分类折叠双列树批量渲染
+ * @description 「其他」标签页顶栏与分类折叠双列树批量渲染
  */
 
 import { escHtml } from '../../../shared/utils/dom.js';
-import { SWITCHER_CONFIG, OTHER_ENTRIES_CONFIG } from '../data/config.js';
+import { OTHER_ENTRIES_CONFIG } from '../data/config.js';
 import { getJQ, getContextSafe } from '../core/host-env.js';
 import { OTHER_ENTRIES_STATE } from '../core/state.js';
 import { isOtherEntryTriggered, loadOtherEntriesData } from '../core/other-classifier.js';
+import {
+  ICON_CHEVRON_DOWN,
+  ICON_LAMP_BLUE_SM,
+  ICON_LAMP_GREEN_SM,
+  ICON_LAMP_OFF_SM,
+  ICON_REFRESH,
+} from './icons.js';
+
+export function getOtherEntryLampSvg(entry) {
+  if (!entry || !entry.enabled) return ICON_LAMP_OFF_SM;
+  const isBlue =
+    entry.strategyType === 'constant' ||
+    entry.strategy?.type === 'constant' ||
+    entry.constant === true;
+  return isBlue ? ICON_LAMP_BLUE_SM : ICON_LAMP_GREEN_SM;
+}
 
 function renderOtherItemHtml(item) {
   const e = item.entry;
@@ -18,8 +34,8 @@ function renderOtherItemHtml(item) {
 
   return (
     `<div class='${cls}' data-action='other-item-toggle' data-uid='${e.uid}' data-book='${escHtml(e.bookName)}' data-name='${escHtml(searchName)}' title='${escHtml(e.name || '')}'>` +
-      `<span class='wb-other-item-lbl'>${trig ? '⚡ ' : ''}${escHtml(item.cleanName)}</span>` +
-      `<span class='wb-other-dot'></span>` +
+      `<span class='wb-other-item-lbl'>${escHtml(item.cleanName)}</span>` +
+      `<span class='wb-other-lamp'>${getOtherEntryLampSvg(e)}</span>` +
     `</div>`
   );
 }
@@ -29,28 +45,27 @@ export function renderOtherEntriesList() {
   if (!$) return;
   const st = OTHER_ENTRIES_STATE;
   const data = st.classified;
-  const C = SWITCHER_CONFIG.colors;
 
   const hasTriggered = st.triggeredUids.size > 0;
   const inOnlyMode = hasTriggered && st.showOnlyTriggered;
   const showToken = inOnlyMode && st.triggeredTokenCount !== null;
   const detectLabel = st.isDetecting
-    ? '⏳ 检测中...'
+    ? '检测中...'
     : inOnlyMode
-      ? '❌ 取消检测'
-      : '🧪 检测触发';
+      ? '取消筛选'
+      : '检测触发';
 
   if ($('#wb-other-search').length === 0) {
     const topbar =
       `<div class='wb-other-topbar'>` +
         `<div class='wb-other-swrap'>` +
-          `<input type='text' id='wb-other-search' placeholder='🔍 搜索...' value='${escHtml(st._searchKw || '')}'>` +
-          `<span id='wb-other-search-clear' data-action='other-search-clear' style='display:${st._searchKw ? 'block' : 'none'};'>✕</span>` +
+          `<input type='text' id='wb-other-search' placeholder='搜索条目...' value='${escHtml(st._searchKw || '')}'>` +
+          `<span id='wb-other-search-clear' data-action='other-search-clear' style='display:${st._searchKw ? 'inline-flex' : 'none'};'>✕</span>` +
         `</div>` +
-        `<button id='wb-other-detect' class='wb-other-tbtn' data-action='other-detect' style='background:${inOnlyMode ? C.summaryOn : '#4a5568'};font-weight:bold;' ${st.isDetecting ? 'disabled' : ''}>${detectLabel}</button>` +
-        `<button id='wb-other-reload' class='wb-other-tbtn' data-action='other-reload' title='重新读取世界书'>🔄</button>` +
-        `<button id='wb-other-allon' class='wb-other-tbtn' data-action='other-allon' title='开启当前检测到但被关闭的条目' style='background:#2f8f5b;'>✅ 全开</button>` +
-        `<span id='wb-other-token-badge' style='display:${showToken ? 'inline' : 'none'};'>${showToken ? `⚡ ${st.triggeredTokenCount}` : ''}</span>` +
+        `<button type='button' id='wb-other-detect' class='wb-other-tbtn${inOnlyMode ? ' is-active' : ''}' data-action='other-detect' ${st.isDetecting ? 'disabled' : ''}>${detectLabel}</button>` +
+        `<button type='button' id='wb-other-reload' class='wb-other-tbtn' data-action='other-reload' title='重新读取世界书' aria-label='刷新'>${ICON_REFRESH}</button>` +
+        `<button type='button' id='wb-other-allon' class='wb-other-tbtn is-green' data-action='other-allon' title='开启当前未启用的条目'>全开</button>` +
+        `<span id='wb-other-token-badge' style='display:${showToken ? 'inline' : 'none'};'>${showToken ? `${st.triggeredTokenCount} tok` : ''}</span>` +
       `</div>`;
     $('#wb-global-btns').show().html(topbar);
   } else {
@@ -58,9 +73,9 @@ export function renderOtherEntriesList() {
     $('#wb-other-detect')
       .prop('disabled', st.isDetecting)
       .text(detectLabel)
-      .css('background', inOnlyMode ? C.summaryOn : '#4a5568');
+      .toggleClass('is-active', inOnlyMode);
     $('#wb-other-token-badge')
-      .text(showToken ? `⚡ ${st.triggeredTokenCount}` : '')
+      .text(showToken ? `${st.triggeredTokenCount} tok` : '')
       .css('display', showToken ? 'inline' : 'none');
   }
 
@@ -117,23 +132,26 @@ export function renderOtherEntriesList() {
       const items = l2map[l2].filter(vis);
       if (items.length === 0) continue;
       const bookAttr = escHtml(items[0].entry.bookName);
+      const l2Label = stripLeadingEmojiLabel(l2);
       innerParts.push(
         `<div class='wb-other-l2'>` +
-          `<div class='wb-other-l2-head' data-action='other-l2-toggle' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>` +
-            `<span>${escHtml(l2)} <span style='opacity:0.6;font-size:10px;'>(${items.length})</span></span>` +
-            `<button class='wb-other-l2-allon' data-action='other-l2-allon' data-l1='${escHtml(l1)}' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>全开</button>` +
-            `<button class='wb-other-l2-alloff' data-action='other-l2-alloff' data-l1='${escHtml(l1)}' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>全关</button>` +
-            `<span style='opacity:0.8;margin-left:4px;'>▾</span>` +
+          `<div class='wb-other-l2-head' data-action='other-l2-toggle' aria-expanded='false' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>` +
+            `<span>${escHtml(l2Label)} <span class='wb-other-l2-cnt'>(${items.length})</span></span>` +
+            `<button type='button' class='wb-other-l2-allon' data-action='other-l2-allon' data-l1='${escHtml(l1)}' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>全开</button>` +
+            `<button type='button' class='wb-other-l2-alloff' data-action='other-l2-alloff' data-l1='${escHtml(l1)}' data-l2='${escHtml(l2)}' data-book='${bookAttr}'>全关</button>` +
+            `<span class='wb-other-l2-caret'>${ICON_CHEVRON_DOWN}</span>` +
           `</div>` +
           `<div class='wb-other-l2-body'>${items.map((it) => renderOtherItemHtml(it)).join('')}</div>` +
         `</div>`
       );
     }
 
+    const l1Label = stripLeadingEmojiLabel(l1);
     parts.push(
       `<div class='wb-other-l1'>` +
-        `<div class='wb-other-l1-head' data-action='other-l1-toggle'>` +
-          `<span>${escHtml(l1)}</span><span style='font-size:11px;opacity:0.9;'>${visInL1.length} 项 ▾</span>` +
+        `<div class='wb-other-l1-head' data-action='other-l1-toggle' aria-expanded='false'>` +
+          `<span>${escHtml(l1Label)}</span>` +
+          `<span class='wb-other-l1-meta'><span>${visInL1.length} 项</span>${ICON_CHEVRON_DOWN}</span>` +
         `</div>` +
         `<div class='wb-other-l1-body'>${innerParts.join('')}</div>` +
       `</div>`
@@ -163,7 +181,7 @@ export async function renderOtherEntriesView(forceReload = false) {
     return;
   }
 
-  $('#wb-switcher-list').html(`<div class='wb-msg-muted'>📖 正在读取世界书...</div>`);
+  $('#wb-switcher-list').html(`<div class='wb-msg-muted'>正在读取世界书...</div>`);
   try {
     const res = await loadOtherEntriesData();
     if (!res.ok) {

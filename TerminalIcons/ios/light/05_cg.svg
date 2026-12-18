@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="CG图鉴">
+  <defs>
+    <clipPath id="v2g-cg-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <linearGradient id="v2g-cg-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-cg-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#94A3B8" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#64748B" stop-opacity="0.24"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-cg-p1" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF9E18" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#FF6500" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p2" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD91A" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#F7B200" stop-opacity="0.84"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p3" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9CE224" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#58C414" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p4" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#28DC96" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#0AB06D" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p5" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#28BAFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#0086EC" stop-opacity="0.84"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p6" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A480FA" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#7650E6" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p7" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF66B3" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#E62C88" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2g-cg-p8" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6262" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#EE2C3E" stop-opacity="0.82"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-cg-petal-edge" x1="64" y1="18" x2="64" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+    </linearGradient>
+
+    <filter id="v2g-cg-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#64748B" flood-opacity="0.11"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-cg-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-cg-bg)"/>
+
+    <g filter="url(#v2g-cg-shadow)">
+      <g style="isolation:isolate">
+        <rect x="52" y="18" width="24" height="39.5" rx="12" fill="url(#v2g-cg-p1)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(45 64 64)" fill="url(#v2g-cg-p2)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(90 64 64)" fill="url(#v2g-cg-p3)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(135 64 64)" fill="url(#v2g-cg-p4)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(180 64 64)" fill="url(#v2g-cg-p5)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(225 64 64)" fill="url(#v2g-cg-p6)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(270 64 64)" fill="url(#v2g-cg-p7)" style="mix-blend-mode:multiply"/>
+        <rect x="52" y="18" width="24" height="39.5" rx="12" transform="rotate(315 64 64)" fill="url(#v2g-cg-p8)" style="mix-blend-mode:multiply"/>
+      </g>
+
+      <g stroke="url(#v2g-cg-petal-edge)" stroke-width="0.85">
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(45 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(90 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(135 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(180 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(225 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(270 64 64)"/>
+        <rect x="52.5" y="18.5" width="23" height="38.5" rx="11.5" transform="rotate(315 64 64)"/>
+      </g>
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-cg-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

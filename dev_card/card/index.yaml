@@ -10180,7 +10180,7 @@
     - 正则名称: "[美化]变量更新中"
       id: 82c40b56-6b20-46f9-8c52-df92c767ff4d
       启用: true
-      查找表达式: /(?<!\x60)<(update(?:variable)?)\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*)((?:(?!(?<!\x60)<\/update(?:variable)?\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*)).)*?)(?=<StatusPlaceHolderImpl\s*\/>\s*$|$)/gsi
+      查找表达式: /<(update(?:variable)?)>(?!.*<\/\1>)\s*((?:(?!<\1>).)*)\s*$/gsi
       文件: 正则/[美化]变量更新中
       来源:
         用户输入: true
@@ -10193,7 +10193,7 @@
     - 正则名称: "[不发送]去除变量更新"
       id: 93ee0f3d-b7e5-4548-8bd7-65f767f14e7e
       启用: true
-      查找表达式: /(?<!\x60)<(update(?:variable)?)\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*).*?(?:(?<!\x60)<\/\1\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*)|(?=<StatusPlaceHolderImpl\s*\/>\s*$|$))/gsi
+      查找表达式: /<(update(?:variable)?)>(?:(?!.*<\/\1>)(?:(?!<\1>).)*$|(?:(?!<\1>).)*<\/\1?>)/gsi
       内容: ""
       来源:
         用户输入: true
@@ -10206,7 +10206,7 @@
     - 正则名称: "[美化]完整变量更新"
       id: 4c763fd1-c239-4a2d-858e-1bb9d941d38b
       启用: true
-      查找表达式: /(?<!\x60)<(update(?:variable)?)\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*)(.*?)(?<!\x60)<\/\1\s*>(?<!<(?:analysis|jsonpatch)\s*>(?:(?!<\/(?:analysis|jsonpatch)\s*>).)*)/gsi
+      查找表达式: /<(update(?:variable)?)>\s*((?:(?!<\1>).)*)\s*<\/\1>/gsi
       文件: 正则/[美化]完整变量更新
       来源:
         用户输入: true
@@ -10535,9 +10535,7 @@
         文件: 脚本/剧情逻辑
         按钮:
           启用: true
-          按钮列表:
-            - 名称: 🎬 剧情控制台
-              可见: true
+          按钮列表: []
 
       - 名称: 世界书控制
         id: ab693df4-b93a-403f-94aa-0b50720eeb24
@@ -10549,9 +10547,7 @@
         文件: 脚本/世界书控制
         按钮:
           启用: true
-          按钮列表:
-            - 名称: 📚 世界书控制
-              可见: true
+          按钮列表: []
 
       - 名称: 终端
         id: 3520987b-4dbd-4905-9afa-7df20c2fe26a
@@ -10573,7 +10569,9 @@
         按钮:
           启用: true
           按钮列表:
-            - 名称: 🔄 检查云端更新
+            - 名称: 🎬 剧情控制台
+              可见: true
+            - 名称: 📚 世界书控制
               可见: true
 
       - 名称: 浪潮状态栏

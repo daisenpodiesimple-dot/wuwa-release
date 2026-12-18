@@ -1,0 +1,27 @@
+<div class="fx-set-row" id="fx-ball-switch">
+  <div class="lbl"><b>显示悬浮球</b><small id="fx-ball-entry-note">关闭后可从快速回复栏打开终端</small></div>
+  <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-show-ball" aria-label="显示悬浮球" checked><span class="fx-slider"></span></label></div>
+</div>
+<details class="fx-set-sec" id="fx-quick-settings">
+  <summary>快速回复栏<span id="fx-quick-count"></span></summary>
+  <div class="fx-set-card">
+    <div id="fx-quick-items"></div>
+    <div id="fx-quick-picker" hidden>
+      <div id="fx-quick-presets"></div>
+      <div class="fx-quick-custom">
+        <input type="text" class="fx-set-input" aria-label="自定义表情" placeholder="输入或粘贴一个表情" autocomplete="off">
+        <button type="button" class="fx-set-btn" data-action="quick-apply">应用</button>
+      </div>
+      <div class="fx-quick-custom">
+        <button type="button" class="fx-set-btn" data-action="quick-clear">无图标</button>
+        <button type="button" class="fx-set-btn" data-action="quick-original">恢复原图标</button>
+      </div>
+    </div>
+    <div class="fx-quick-caption">点击图标可更换表情</div>
+    <div id="fx-quick-preview" aria-label="快速回复栏预览" aria-live="polite"></div>
+    <div class="fx-quick-footer">
+      <span role="status"></span>
+      <button type="button" class="fx-set-btn" data-action="quick-reset">恢复默认</button>
+    </div>
+  </div>
+</details>

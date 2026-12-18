@@ -6,13 +6,14 @@
 import { getHostDoc } from '../core/host-env.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
 import { DisposableStore } from '../../../shared/utils/dom.js';
-import { bindScrollLoadMore } from './kit/list-widgets.js';
+import { bindScrollLoadMore, EMPTY_CREST_SVG } from './kit/list-widgets.js';
 import {
   RADIO_TRACK_BATCH_SIZE, buildDetailViewHtml, renderAlbumCard, renderTrackRows,
   resolvePlaylistsByCategory, resolvePlaylistItem, resolvePlaylistTrackList, syncTrackRowsPlayingState,
 } from './radio-track-renderer.js';
 import { createRadioHomeUI } from './radio-home-ui.js';
 import { createRadioSearchUI } from './radio-search-ui.js';
+import { bindMorphGuard } from './shell/pc-window-morph.js';
 
 export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, catalogApi = defaultCatalogApi, utils, uiKit, callbacks = {} }) {
   const doc = getHostDoc() || appEl?.ownerDocument;
@@ -23,7 +24,10 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
   const tabViews = { home: g('tabHome'), library: g('tabLibrary'), favorites: g('tabFavorites'), search: g('tabSearch') };
   const viewsWrapEl = appEl?.querySelector('.am-views') || null;
   const tabBtns = Array.from(appEl?.querySelectorAll('.am-tab-btn[data-tab]') || []);
+  const pcNavLinks = Array.from(appEl?.querySelectorAll('.am-pc-nav-link[data-pc-radio-cat]') || []);
   const bottomNavEl = g('amBottomNav');
+  const miniPrevBtn = g('miniPrevBtn');
+  const CAT_TITLES = { playlists: '默认歌单', albums: '原声专辑', 'all-songs': '全部歌曲', recent: '最近播放' };
   const [libPlaylistCountEl, libAlbumCountEl, libSongCountEl, libRecentCountEl, libSourceStatusEl, libAlbumGridEl] =
     ['libPlaylistCount', 'libAlbumCount', 'libSongCount', 'libRecentCount', 'libSourceStatus', 'libraryAlbumGrid'].map(g);
   const [favCountSubEl, favPlayAllBtn, favShuffleBtn, favListEl] = ['favoritesCountSub', 'favPlayAllBtn', 'favShuffleBtn', 'favoritesList'].map(g);
@@ -43,6 +47,10 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
   const trackVocalType = (tr) => String(tr?.vocalType || (tr?.hasLyrics ? '人声' : '纯音乐'));
   const clearDetailAnimTimer = () => { if (detailAnimTimer) { clearTimeout(detailAnimTimer); detailAnimTimer = null; } };
   const resetViewsScroll = () => { if (viewsWrapEl) viewsWrapEl.scrollLeft = 0; };
+  const syncPcNavActive = (cat = '') => {
+    pcNavLinks.forEach((btn) => btn.classList.toggle('is-active', Boolean(cat) && btn.getAttribute('data-pc-radio-cat') === cat));
+  };
+  const openCategoryDetail = (cat) => { if (cat && CAT_TITLES[cat]) openDetail({ type: 'collection', kind: cat, title: CAT_TITLES[cat] }); };
   const getRowBaseOpts = () => ({ favorites, currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying, coverUrl, getStarSvg: uiKit.getStarSvg, catalogApi: api });
   store.add(clearDetailAnimTimer);
 
@@ -110,7 +118,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     favPager = { tracks: favTracks, rendered: firstSlice.length };
     favListEl.innerHTML = favTracks.length
       ? renderTrackRows(firstSlice, { ...getRowBaseOpts(), showAlbum: true, numbered: true })
-      : '<div class="empty-state"><div class="empty-state-title">暂无收藏歌曲</div><div class="empty-state-desc">播放时点击星标，即可将喜欢的曲目加入这里。</div></div>';
+      : `<div class="empty-state"><div class="fx-empty-mark-wrap" aria-hidden="true">${EMPTY_CREST_SVG}</div><div class="empty-state-title">暂无收藏歌曲</div><div class="empty-state-desc">播放时点击星标，即可将喜欢的曲目加入这里。</div></div>`;
   }
 
   function setDetailAmbient(id, coverPath) {
@@ -187,6 +195,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     else if (!push) detailStack = [];
     detailVocalFilter = '';
     detailContext = ctx;
+    syncPcNavActive(ctx?.type === 'collection' ? ctx.kind : '');
     renderDetailContent();
     const scrollBox = detailViewEl.querySelector('.detail-scroll');
     if (scrollBox) scrollBox.scrollTop = 0;
@@ -209,6 +218,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       const prev = detailStack.pop();
       detailContext = prev.ctx;
       detailVocalFilter = prev.vocalFilter || '';
+      syncPcNavActive(detailContext?.type === 'collection' ? detailContext.kind : '');
       renderDetailContent();
       const scrollBox = detailViewEl?.querySelector('.detail-scroll');
       if (scrollBox) scrollBox.scrollTop = 0;
@@ -222,6 +232,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     detailStack = [];
     detailContext = null;
     detailVocalFilter = '';
+    syncPcNavActive('');
     setDetailAmbient('', '');
     if (fromSwipe && detailViewEl && !forceRoot) {
       detailViewEl.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0s linear 0.24s';
@@ -244,6 +255,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     if (!tabViews[nextTab]) return;
     activeTab = nextTab;
     closeDetail(true);
+    ensureTabRendered(nextTab);
     if (nextTab === 'favorites' && favoritesDirty) renderFavorites();
     Object.keys(tabViews).forEach((k) => tabViews[k]?.classList.toggle('active', k === nextTab));
     tabBtns.forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-tab') === nextTab));
@@ -270,7 +282,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       btn.classList.toggle('active', added);
       btn.innerHTML = uiKit.getStarSvg(added);
     });
-    if (activeTab === 'favorites' && !isDetailOpen()) renderFavorites();
+    if (activeTab === 'favorites' && !isDetailOpen()) { dirtyTabs.favorites = false; renderFavorites(); }
     else favoritesDirty = true;
     callbacks.onFavoritesChange?.(trackId, added);
     return added;
@@ -283,7 +295,21 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
   }
 
   function bindEvents() {
-    store.listen(bottomNavEl, 'click', (e) => { const tab = e.target?.closest?.('[data-tab]')?.getAttribute('data-tab'); if (tab) switchTab(tab); });
+    store.listen(bottomNavEl, 'click', (e) => {
+      const tab = e.target?.closest?.('[data-tab]')?.getAttribute('data-tab');
+      if (tab) { switchTab(tab); return; }
+      if (e.target?.closest?.('[data-open-radio-settings]')) { callbacks.onOpenSettings?.(); return; }
+      const pcCat = e.target?.closest?.('[data-pc-radio-cat]')?.getAttribute('data-pc-radio-cat');
+      if (!pcCat) return;
+      switchTab('library');
+      if (pcCat === 'albums') {
+        syncPcNavActive('albums');
+        if (tabViews.library) tabViews.library.scrollTop = 0;
+      } else {
+        openCategoryDetail(pcCat);
+      }
+    });
+    store.listen(miniPrevBtn, 'click', (e) => { e.stopPropagation(); uiKit.triggerBloom?.(miniPrevBtn); audio.prev?.(); });
     store.listen(favPlayAllBtn, 'click', () => playTracks(getFavoriteTracks(), false));
     store.listen(favShuffleBtn, 'click', () => playTracks(getFavoriteTracks(), true));
     store.listen(searchInputEl, 'input', () => searchUI.scheduleRender());
@@ -305,8 +331,7 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
       if (act && searchUI.handleAction(act, actionEl)) return;
 
       const cat = target?.closest?.('[data-cat]')?.getAttribute('data-cat');
-      const catTitles = { playlists: '默认歌单', albums: '原声专辑', 'all-songs': '全部歌曲', recent: '最近播放' };
-      if (cat && catTitles[cat]) { openDetail({ type: 'collection', kind: cat, title: catTitles[cat] }); return; }
+      if (cat && CAT_TITLES[cat]) { openCategoryDetail(cat); return; }
 
       const trackEl = target?.closest?.('[data-track-id]');
       if (trackEl) {
@@ -329,18 +354,24 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     });
   }
 
-  function refreshAll() {
+  const dirtyTabs = { home: true, library: true, favorites: true, search: true };
+  const tabRenderers = { home: () => homeUI.render(recents), library: renderLibrary, favorites: renderFavorites, search: () => searchUI.render() };
+  const ensureTabRendered = (tab) => { if (!dirtyTabs[tab]) return; dirtyTabs[tab] = false; tabRenderers[tab]?.(); };
+  let pendingRefresh = false;
+  const runRefresh = () => {
     lastPlayingTrackId = audio.getCurrentTrack()?.id || '';
-    homeUI.render(recents);
-    renderLibrary();
-    renderFavorites();
-    searchUI.render();
+    for (const k of Object.keys(dirtyTabs)) dirtyTabs[k] = true;
+    ensureTabRendered(activeTab);
     if (isDetailOpen()) renderDetailContent();
+  };
+  const morphGuard = bindMorphGuard(store, () => viewEl?.closest?.('#fx-main-panel') || null, () => { if (pendingRefresh) { pendingRefresh = false; runRefresh(); } });
+  function refreshAll() {
+    if (!dirtyTabs[activeTab] && morphGuard.isMorphing()) { pendingRefresh = true; morphGuard.defer(); return; }
+    pendingRefresh = false; runRefresh();
   }
 
   bindEvents();
   refreshAll();
-
   return {
     switchTab, getActiveTab: () => activeTab, openTagSearch,
     focusSearchInput: () => { try { searchInputEl?.focus?.(); } catch { /* ignore */ } },
@@ -351,16 +382,11 @@ export function createRadioLibraryUI({ viewEl, appEl, audio, getCatalogState, ca
     recordRecent: (trackId) => {
       if (!trackId) return;
       recents = utils.pushRecent(trackId);
-      if (libRecentCountEl) libRecentCountEl.textContent = `${recents.length} 首`;
-      homeUI.renderRecents(recents);
+      if (!dirtyTabs.library && libRecentCountEl) libRecentCountEl.textContent = `${recents.length} 首`;
+      if (!dirtyTabs.home) homeUI.renderRecents(recents);
       if (detailContext?.kind === 'recent') renderDetailContent();
     },
     refreshFavorites: renderFavorites, refreshPlayingState, refreshAll, updateCatalog: refreshAll,
-    destroy: () => {
-      clearDetailAnimTimer();
-      searchUI.destroy?.();
-      if (doc && searchInputEl === doc.activeElement) searchInputEl.blur?.();
-      store.dispose();
-    },
+    destroy: () => { clearDetailAnimTimer(); searchUI.destroy?.(); if (doc && searchInputEl === doc.activeElement) searchInputEl.blur?.(); store.dispose(); },
   };
 }

@@ -5,12 +5,13 @@
 
 import { escHtml, DisposableStore, asElement } from '../../../../shared/utils/dom.js';
 import { getHostDoc } from '../../core/host-env.js';
-import { getDefaultOverlayStack } from './overlay-stack.js';
+import { getDefaultOverlayStack, ownsTerminalKey } from './overlay-stack.js';
 
 export const CLOSE_X_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
 let dialogUid = 0;
+const VALID_DLG_SIZES = new Set(['sm', 'md', 'lg']);
 
 const resolveDoc = (d) => d || getHostDoc() || (typeof document !== 'undefined' ? document : null);
 const resolveContainer = (c, doc) => asElement(c) || doc?.getElementById?.('fx-main-panel') || doc?.body || doc?.documentElement || null;
@@ -19,7 +20,73 @@ const linkStore = (parent, child) => { if (parent?.add) parent.add(() => child.d
 const isTargetArg = (arg) => typeof arg === 'string' || Boolean(asElement(arg) || asElement(arg?.[0]));
 const resolveTargetEl = (t, doc) => (typeof t === 'string' ? doc?.querySelector?.(t) || null : asElement(t) || asElement(t?.[0]));
 
+function applyDialogMeta(el, opts = {}) {
+  if (!el) return;
+  if (opts.size && VALID_DLG_SIZES.has(opts.size)) el.setAttribute?.('data-dlg-size', opts.size);
+  else if ('size' in opts) el.removeAttribute?.('data-dlg-size');
+  if (opts.extraClass && el.classList) {
+    for (const cls of String(opts.extraClass).split(/\s+/).filter(Boolean)) el.classList.add(cls);
+  }
+}
+
+const DRAG_CLICK_SLOP = 8;
+
+function hasWindowSelection(el) {
+  try {
+    const doc = el?.ownerDocument || getHostDoc();
+    const sel = doc?.defaultView?.getSelection?.() || doc?.getSelection?.();
+    return Boolean(sel && String(sel.toString?.() || '').trim());
+  } catch { return false; }
+}
+
+/** 遮罩点击同源守卫：拦截从内容区拖选文字松手到遮罩上触发的误关闭/误返回，同时兼容无 pointerdown 的直接 click */
+export function attachBackdropClickGuard(maskEl, { store = null, listenTarget = null } = {}) {
+  let downInside = false;
+  let downPos = null;
+  const pressTarget = listenTarget || maskEl;
+  const onPressDown = (ev) => {
+    downInside = ev.target !== maskEl;
+    downPos = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) ? { x: ev.clientX, y: ev.clientY } : null;
+  };
+  const onCaptureClick = (ev) => { if (ev.target !== maskEl) { downInside = false; downPos = null; } };
+  if (pressTarget) {
+    if (store?.listen) {
+      store.listen(pressTarget, 'pointerdown', onPressDown, true);
+      store.listen(pressTarget, 'mousedown', onPressDown, true);
+      store.listen(pressTarget, 'click', onCaptureClick, true);
+    } else if (typeof pressTarget.addEventListener === 'function') {
+      pressTarget.addEventListener('pointerdown', onPressDown, true);
+      pressTarget.addEventListener('mousedown', onPressDown, true);
+      pressTarget.addEventListener('click', onCaptureClick, true);
+    }
+  }
+  return {
+    consume(ev) {
+      const wasInside = downInside;
+      const startPos = downPos;
+      downInside = false;
+      downPos = null;
+      if (wasInside) return false;
+      if (startPos) {
+        if (Number.isFinite(ev?.clientX) && Number.isFinite(ev?.clientY) && Math.hypot(ev.clientX - startPos.x, ev.clientY - startPos.y) > DRAG_CLICK_SLOP) return false;
+        return true;
+      }
+      return !hasWindowSelection(maskEl);
+    },
+    dispose() {
+      downInside = false;
+      downPos = null;
+      if (!store && pressTarget?.removeEventListener) {
+        pressTarget.removeEventListener('pointerdown', onPressDown, true);
+        pressTarget.removeEventListener('mousedown', onPressDown, true);
+        pressTarget.removeEventListener('click', onCaptureClick, true);
+      }
+    },
+  };
+}
+
 function bindMaskClose(store, maskEl, stack, id, closeOnBackdrop, closeSel) {
+  const guard = attachBackdropClickGuard(maskEl, { store });
   store.listen(maskEl, 'click', (e) => {
     const t = asElement(e.target);
     if (closeSel && t?.closest?.(closeSel)) {
@@ -27,18 +94,19 @@ function bindMaskClose(store, maskEl, stack, id, closeOnBackdrop, closeSel) {
       stack.close(id, { reason: 'close-btn' });
     } else if (e.target === maskEl) {
       e.stopPropagation();
-      if (closeOnBackdrop !== false) stack.close(id, { reason: 'backdrop' });
+      if (closeOnBackdrop !== false && guard.consume(e)) stack.close(id, { reason: 'backdrop' });
     }
   });
 }
 
-function mountDynamicNode(doc, container, { id, theme, className = 'fx-modal', role = 'dialog', flexModal = true, html }) {
+function mountDynamicNode(doc, container, { id, theme, className = 'fx-modal', role = 'dialog', flexModal = true, size, html }) {
   doc.getElementById?.(id)?.remove?.();
   const el = doc.createElement('div');
   el.id = id; el.className = className;
   el.setAttribute('data-fx-dynamic', '1');
   el.setAttribute('data-theme', theme || container.getAttribute?.('data-theme') || 'light');
   el.setAttribute('role', role); el.setAttribute('aria-modal', 'true');
+  if (size && VALID_DLG_SIZES.has(size)) el.setAttribute('data-dlg-size', size);
   el.innerHTML = html;
   container.appendChild(el);
   if (flexModal && el.style) el.style.display = 'flex';
@@ -48,6 +116,7 @@ function mountDynamicNode(doc, container, { id, theme, className = 'fx-modal', r
 function pushExistingTarget(target, opts, defaultKind) {
   const el = resolveTargetEl(target, resolveDoc(opts.doc));
   if (!el) return null;
+  applyDialogMeta(el, opts);
   const store = new DisposableStore();
   linkStore(opts.disposables, store);
   if (defaultKind === 'modal' && el.classList?.contains('fx-modal') && el.style) el.style.display = 'flex';
@@ -108,7 +177,7 @@ export function openModal(targetOrOpts, extraOpts = {}) {
   const headHtml = opts.title ? `<div class="fx-set-head"><span class="rule"></span><div class="ttl"><h3>${escHtml(opts.title)}</h3></div><span class="rule"></span></div>` : '';
   const footHtml = opts.footerHtml ? `<div class="fx-modal-footer fx-set-foot" style="justify-content:flex-end;">${opts.footerHtml}</div>` : '';
   const modalEl = mountDynamicNode(doc, container, {
-    id, theme: opts.theme, role: opts.role || 'dialog',
+    id, theme: opts.theme, role: opts.role || 'dialog', size: opts.size,
     className: `fx-modal fx-set-scope${opts.extraClass ? ` ${opts.extraClass}` : ''}`,
     html: `<div class="fx-modal-content fx-set-shell"${maxWStyle}>${closeBtn}${headHtml}<div class="fx-modal-body fx-set-body">${opts.bodyHtml || ''}</div>${footHtml}</div>`,
   });
@@ -151,7 +220,7 @@ export function openSheet(targetOrOpts, extraOpts = {}) {
       (opts.showCancel === false ? '' : '<div class="fx-sheet-gap"></div><button type="button" class="fx-sheet-btn is-cancel" data-dialog-close="1">取消</button>')
     : '';
   const maskEl = mountDynamicNode(doc, container, {
-    id, theme: opts.theme, flexModal: false,
+    id, theme: opts.theme, flexModal: false, size: opts.size,
     className: `fx-sheet-mask${opts.nested ? ' is-nested' : ''}${opts.extraClass ? ` ${opts.extraClass}` : ''}`,
     html: `<div class="fx-sheet-card">${hdrHtml}${bodyHtml}${actHtml}</div>`,
   });
@@ -201,7 +270,8 @@ export function confirmDialog(optsOrMsg, maybeOpts = {}) {
   if (!doc || !container) return Promise.resolve(false);
   const [stack, id, title, danger] = [resolveStack(opts.stack), String(opts.id || `fx-confirm-${++dialogUid}`), opts.title !== undefined ? opts.title : '确认', Boolean(opts.danger)];
   const modalEl = mountDynamicNode(doc, container, {
-    id, theme: opts.theme, role: 'alertdialog',
+    id, theme: opts.theme, role: 'alertdialog', size: opts.size,
+    className: `fx-modal${opts.extraClass ? ` ${opts.extraClass}` : ''}`,
     html: `<div class="fx-modal-content fx-dialog-confirm">${title ? `<div class="fx-dialog-head">${escHtml(title)}</div>` : ''}${opts.message ? `<div class="fx-dialog-msg">${escHtml(opts.message)}</div>` : ''}<div class="fx-dialog-actions"><button type="button" class="fx-dialog-btn" data-action="cancel">${escHtml(opts.cancelText || '取消')}</button><button type="button" class="fx-dialog-btn ${danger ? 'is-danger' : 'is-primary'}" data-action="confirm">${escHtml(opts.confirmText || '确定')}</button></div></div>`,
   });
   const promise = runPromiseDialog(stack, id, modalEl, opts, false, ({ store, finish }) => {
@@ -224,7 +294,8 @@ export function promptDialog(optsOrMsg, maybeOpts = {}) {
     ? `<textarea class="fx-dialog-input" rows="${Number(opts.rows) || 3}" placeholder="${escHtml(opts.placeholder || '')}"${maxAttr}>${escHtml(opts.defaultValue || '')}</textarea>`
     : `<input type="text" class="fx-dialog-input" value="${escHtml(opts.defaultValue || '')}" placeholder="${escHtml(opts.placeholder || '')}"${maxAttr}>`;
   const modalEl = mountDynamicNode(doc, container, {
-    id, theme: opts.theme,
+    id, theme: opts.theme, size: opts.size,
+    className: `fx-modal${opts.extraClass ? ` ${opts.extraClass}` : ''}`,
     html: `<div class="fx-modal-content fx-dialog-prompt">${title ? `<div class="fx-dialog-head">${escHtml(title)}</div>` : ''}${opts.message ? `<div class="fx-dialog-msg">${escHtml(opts.message)}</div>` : ''}${inputHtml}<div class="fx-danger-note" data-role="error" style="display:none;font-size:12px;"></div><div class="fx-dialog-actions"><button type="button" class="fx-dialog-btn" data-action="cancel">${escHtml(opts.cancelText || '取消')}</button><button type="button" class="fx-dialog-btn is-primary" data-action="confirm">${escHtml(opts.confirmText || '确定')}</button></div></div>`,
   });
   const [inputEl, errEl] = [modalEl.querySelector('.fx-dialog-input'), modalEl.querySelector('[data-role="error"]')];
@@ -288,6 +359,7 @@ export function openLightbox(opts = {}) {
   bindMaskClose(store, maskEl, stack, id, opts.closeOnBackdrop, '');
   if (items.length > 1) {
     store.listen(doc, 'keydown', (e) => {
+      if (!ownsTerminalKey(e)) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); setIndex(index - 1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); setIndex(index + 1); }
     });

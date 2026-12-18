@@ -4,7 +4,7 @@
  */
 
 import { asElement } from '../../../shared/utils/dom.js';
-import { getHostDoc, getHostWin, getJQ } from '../core/host-env.js';
+import { getHostDoc, getHostWin, getJQ, isPhoneViewport } from '../core/host-env.js';
 import { uiState } from '../core/state.js';
 import { hasAnyOpenOverlay } from './kit/overlay.js';
 import { getDefaultOverlayStack } from './kit/overlay-stack.js';
@@ -12,20 +12,36 @@ import { bindSwipeGesture } from './kit/gestures.js';
 import { getNavStack, getRouteDef } from './shell/shell-router.js';
 import { switchRootTab, handleHeaderBack } from './shell-layout.js';
 
-const ROOT_TABS = ['feixun', 'cg', 'discover', 'me'];
-const ROOT_VIEW_IDS = ['fx-view-list', 'fx-view-cg', 'fx-view-discover', 'fx-view-me'];
+const ROOT_TABS = ['feixun', 'cg', 'discover', 'settings'];
+const ROOT_VIEW_IDS = ['fx-view-list', 'fx-view-cg', 'fx-view-discover', 'fx-view-settings'];
 const ROOT_BLOCKED_SEL =
   '.fx-ci-more-btn, .cg-char-tabs, .cg-form-tabs, .fx-emoji-tabs, #fx-emoji-panel, #fx-mention-panel';
 const TRANSIENT_VIEW_ANIMS = [
-  'fx-anim-tab-in',
-  'fx-anim-tab-next',
-  'fx-anim-tab-prev',
-  'fx-anim-fade-up',
-  'fx-anim-slide-in',
-  'fx-anim-slide-back',
+  'fx-anim-tab-in', 'fx-anim-tab-next', 'fx-anim-tab-prev',
+  'fx-anim-fade-up', 'fx-anim-slide-in', 'fx-anim-slide-back',
+  'fx-nav-push', 'fx-nav-pop', 'fx-nav-home-return', 'fx-anim-set-switch',
 ];
 
-function isAtRootTabView(p$) {
+function isPhoneSwipeAllowed(panel) {
+  if (!panel || !isPhoneViewport()) return false;
+  if (panel.classList.contains('fx-desktop') || panel.classList.contains('fx-pc-wide')) return false;
+  return true;
+}
+
+function hasActiveTextSelection(hw, doc) {
+  try {
+    const sel = hw?.getSelection?.() || doc?.getSelection?.();
+    return Boolean(sel && String(sel.toString?.() || '').trim());
+  } catch {
+    return false;
+  }
+}
+
+function isAtRootTabView(p$, hw, doc) {
+  const panel = p$('#fx-main-panel')[0];
+  if (!isPhoneSwipeAllowed(panel) || !panel.classList.contains('fx-classic')) return false;
+  if (hasActiveTextSelection(hw, doc)) return false;
+  if (getNavStack().length > 1) return false;
   if (uiState.activeOverlayView) return false;
   if (uiState.activeRootTab === 'feixun' && (uiState.activeSubView || 'list') !== 'list') return false;
   if (uiState.activeRootTab === 'discover' && uiState.activeDiscoverSubView) return false;
@@ -150,7 +166,7 @@ export function bindRootTabSwipe(disposables) {
       noSwipeSelector: ROOT_BLOCKED_SEL,
       disposables,
       canStart: () => {
-        if (!el.classList.contains('active') || !isAtRootTabView(p$)) return false;
+        if (!el.classList.contains('active') || !isAtRootTabView(p$, hw, doc)) return false;
         fromIdx = ROOT_TABS.indexOf(uiState.activeRootTab);
         return fromIdx >= 0;
       },
@@ -171,6 +187,12 @@ export function bindRootTabSwipe(disposables) {
         el.style.opacity = alpha.toFixed(3);
       },
       onCommit: (dir) => {
+        const panel = p$('#fx-main-panel')[0];
+        if (!isPhoneSwipeAllowed(panel) || hasActiveTextSelection(hw, doc)) {
+          snapBack(el);
+          fromIdx = -1;
+          return;
+        }
         const targetIdx = dir === 'next' ? fromIdx + 1 : fromIdx - 1;
         if (targetIdx >= 0 && targetIdx < ROOT_TABS.length) {
           clearInlineDragStyle(el);
@@ -230,7 +252,6 @@ export function bindSwipeBackViews(disposables) {
     const underDef = underFrame ? getRouteDef(underFrame.routeId) : null;
     if (underDef?.domId) {
       doc.getElementById(underDef.domId)?.classList.add('is-swipe-underlay');
-      if (underDef.showTabs) doc.getElementById('fx-bottom-tabs')?.classList.add('is-swipe-underlay');
     }
     hostEl.classList.add('is-swiping-back');
   };
@@ -245,16 +266,24 @@ export function bindSwipeBackViews(disposables) {
     velocityThreshold: 0.35,
     axisLockDistance: 12,
     axisRatio: 1.35,
+    noSwipeSelector: ROOT_BLOCKED_SEL,
     disposables,
     getScale: () => (panel.offsetWidth ? panel.getBoundingClientRect().width / panel.offsetWidth : 1) || 1,
     canStart: (ev) => {
+      if (!isPhoneSwipeAllowed(panel)) return false;
+      if (hasActiveTextSelection(hw, doc)) return false;
       if (hasAnyOpenOverlay() || getDefaultOverlayStack().size() > 0) return false;
       const targetEl = asElement(ev.target);
       const viewHost = targetEl?.closest?.('[data-swipe-back="1"].active');
-      if (!viewHost || viewHost.classList.contains('is-exiting')) {
+      if (!viewHost || viewHost.id === 'fx-view-home' || viewHost.classList.contains('is-exiting')) {
         return false;
       }
       const openLayers = Array.from(viewHost.querySelectorAll('[data-swipe-layer="1"].open'));
+      const isClassic = panel.classList.contains('fx-classic');
+      const hasStackBack = getNavStack().length > 1;
+      const hasForumInner = viewHost.id === 'fx-view-forum' &&
+        (panel.classList.contains('fx-forum-in-detail') || (viewHost.getAttribute('data-forum') || 'all') !== 'all');
+      if (!openLayers.length && !hasStackBack && !hasForumInner && isClassic) return false;
       activeHost = viewHost;
       feedbackEl = openLayers.length ? openLayers[openLayers.length - 1] : viewHost;
       return true;
@@ -289,6 +318,12 @@ export function bindSwipeBackViews(disposables) {
       const el = feedbackEl;
       feedbackEl = null;
       activeHost = null;
+      if (!isPhoneSwipeAllowed(panel) || hasActiveTextSelection(hw, doc)) {
+        resetSnapFeedback(el, true);
+        panel.querySelectorAll('.is-swipe-underlay').forEach((n) => n.classList.remove('is-swipe-underlay'));
+        if (el && el.id === 'fx-view-radio') el.classList.remove('is-swiping-back');
+        return;
+      }
       const keepManagedExit = Boolean(el && el.dataset?.swipeExitKeep === '1');
       if (keepManagedExit) el.dataset.swipeExit = '1';
       const isGenericViewExit = Boolean(el && !keepManagedExit && el.classList?.contains('fx-view'));

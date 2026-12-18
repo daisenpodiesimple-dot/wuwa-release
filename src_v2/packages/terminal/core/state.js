@@ -87,7 +87,7 @@ export const uiState = {
   forumStatusText: '',
   /** 地区委托状态提示文案 */
   bountyStatusText: '',
-  /** 覆盖式设置子页：null | 'set-general' | 'set-features' | 'set-feixun' | 'set-moments' | 'set-forum' | 'set-bounty' | 'set-oracle' | 'set-radio' | 'api' | 'about' */
+  /** 覆盖式设置子页：null | 'set-general' | 'set-features' | 'set-feixun' | 'set-moments' | 'set-forum' | 'set-bounty' | 'set-oracle' | 'set-radio' | 'api' | 'about' | 'credits' */
   activeOverlayView: null,
   currentChatChar: null,
   composerCharKey: null,
@@ -159,6 +159,7 @@ export const uiHooks = {
   openMomentsSubView: () => {},
   openForumSubView: () => {},
   openBountySubView: () => {},
+  openWalletView: () => {},
   openRadioSubView: () => {},
   openCGGallery: () => {},
   showCgViewer: () => {},

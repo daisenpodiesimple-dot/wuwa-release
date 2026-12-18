@@ -12,9 +12,18 @@ import chatAppearanceCss from './styles/chat-appearance.css';
 import contactListCss from './styles/contact-list.css';
 import contactProfileCss from './styles/contact-profile.css';
 import wechatNavCss from './styles/wechat-nav.css';
+import mobileHomeCss from './styles/mobile-home.css';
+import quickButtonsCss from './styles/quick-buttons.css';
+import appHomeCss from './styles/app-home.css';
+import iosHomeCss from './styles/ios-home.css';
+import iosControlCenterCss from './styles/ios-control-center.css';
+import desktopChatCss from './styles/desktop-chat.css';
+import pcChatInspectorCss from './styles/pc-chat-inspector.css';
+import pcModalsDialogsCss from './styles/pc-modals-dialogs.css';
 import meTabCss from './styles/me-tab.css';
 import modalsSettingsCss from './styles/modals-settings.css';
 import settingsTabsExtraCss from './styles/settings-tabs-extra.css';
+import settingsGeneralCss from './styles/settings-general.css';
 import cgGalleryCss from './styles/cg-gallery.css';
 import mainlineSmsCss from './styles/mainline-sms.css';
 import momentsCss from './styles/moments.css';
@@ -33,6 +42,7 @@ import radioLibraryCss from './styles/radio-library.css';
 import radioDiscoveryCss from './styles/radio-discovery.css';
 import radioNowPlayingCss from './styles/radio-now-playing.css';
 import radioIslandCss from './styles/radio-island.css';
+import translucentGlassCss from './styles/translucent-glass.css';
 
 const CORE_CSS_CHUNKS = [
   tokensCss,
@@ -42,15 +52,25 @@ const CORE_CSS_CHUNKS = [
   contactListCss,
   contactProfileCss,
   wechatNavCss,
+  mobileHomeCss,
+  appHomeCss,
+  iosHomeCss,
+  iosControlCenterCss,
   meTabCss,
   modalsSettingsCss,
+  quickButtonsCss,
   settingsTabsExtraCss,
+  settingsGeneralCss,
   mainlineSmsCss,
   chatComposerCss,
+  desktopChatCss,
+  pcChatInspectorCss,
   chatMediaCardsCss,
   paymentCss,
   paymentDetailCss,
+  pcModalsDialogsCss,
   motionCss,
+  translucentGlassCss,
 ];
 
 const CORE_INCLUDED_SUB_APPS = new Set(['modals', 'settings']);
@@ -67,7 +87,7 @@ const SUB_APP_CSS_MAP = {
 const SUB_STYLE_ID_PREFIX = 'fx-style-sub-';
 
 const TERMINATE_DOM_SELECTOR =
-  '#fx-main-panel, #fx-backdrop, #fx-panel-reset-pill, .fx-modal, #fx-style, #fx-floating-ball, ' +
+  '#fx-main-panel, #fx-backdrop, .fx-modal, #fx-style, #fx-floating-ball, ' +
   '#cg-phone, .cg-shell, #cg-fx-style, .cg-fx-entry, #fx-view-radio, #dynamicIsland, #islandBackdrop';
 
 /**

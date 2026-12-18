@@ -1,132 +1,42 @@
-<div class="fx-view fx-set-scope fx-set-view" id="fx-view-set-general" data-theme="light" data-swipe-back="1">
-  <div class="fx-set-sub-scroll fx-set-body">
-    <div class="fx-set-sec">
-      <div class="fx-set-group-hdr"><span>界面与显示</span></div>
-      <div class="fx-set-card">
-        <div class="fx-set-row">
-          <div class="lbl"><b>悬浮窗模式</b><small>隐藏终端外侧暗色背景遮罩，开启后右上角常驻关闭按钮</small></div>
-          <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-hidebackdrop"><span class="fx-slider"></span></label></div>
-        </div>
-        <div class="fx-set-srow">
-          <div class="s-head">
-            <span class="s-lbl">纵向高度占比</span>
-            <span class="fx-num-wrap"><input type="number" id="val-heightvh" class="fx-num-edit" min="55" max="100" step="1" value="90"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-heightvh">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-heightvh">▼</button></span></span>
-          </div>
-          <input type="range" class="fx-set-slider" id="fx-cfg-heightvh" min="55" max="100" value="90">
-        </div>
-        <div class="fx-set-srow">
-          <div class="s-head">
-            <span class="s-lbl">界面透明度</span>
-            <span class="fx-num-wrap"><input type="number" id="val-opacity" class="fx-num-edit" min="50" max="100" step="1" value="100"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-opacity">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-opacity">▼</button></span></span>
-          </div>
-          <input type="range" class="fx-set-slider" id="fx-cfg-opacity" min="50" max="100" value="100">
-        </div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>界面字体</b></div>
-          <div class="ctl"><select id="fx-cfg-font" class="fx-set-input" aria-label="界面字体"><option value="system">系统默认</option><option value="fangxinshu">鸣潮原生</option><option value="ios">IOS原生</option><option value="source-han-sans">思源黑体</option><option value="source-han-serif">思源宋体</option></select></div>
-        </div>
-        <div class="fx-font-download" id="fx-font-download" hidden>
-          <progress id="fx-font-progress" max="1" value="0" aria-label="字体下载进度" hidden></progress>
-          <span id="fx-font-status" role="status" aria-live="polite"></span>
-          <div class="fx-font-actions"><button type="button" class="fx-set-btn" id="fx-font-retry" hidden>重新加载</button></div>
-        </div>
-        <div class="fx-set-srow">
-          <div class="s-head">
-            <span class="s-lbl">界面字体大小</span>
-            <span class="fx-num-wrap"><input type="number" id="val-fontsize" class="fx-num-edit" min="11" max="20" step="1" value="13"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-fontsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-fontsize">▼</button></span></span>
-          </div>
-          <input type="range" class="fx-set-slider" id="fx-cfg-fontsize" min="11" max="20" value="13">
-        </div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>窗口位置</b><small>将拖拽过的终端面板恢复至屏幕正中</small></div>
-          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-reset-panel-pos">重置位置</button></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="fx-set-sec">
-      <div class="fx-set-group-hdr"><span>终端图标</span></div>
-      <div class="fx-set-card">
-        <div class="fx-icon-preview-row">
-          <div class="fx-icon-preview-stage">
-            <div class="fx-ball-inner fx-icon-preview-ball"><img id="fx-icon-preview-img" class="fx-ball-icon-img" src="" loading="lazy" decoding="async" alt=""></div>
-          </div>
-          <div class="fx-icon-preview-meta"><b id="fx-icon-preview-name">漂泊者</b><span id="fx-icon-preview-angle">当前角度：0°</span></div>
-        </div>
-        <div class="fx-icon-grid-row"><div class="fx-icon-grid" id="fx-icon-grid"></div></div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>隐藏背景圆盘</b><small>隐藏悬浮球圆形背景，仅显示终端图标</small></div>
-          <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-ballnobg"><span class="fx-slider"></span></label></div>
-        </div>
-        <div class="fx-set-srow">
-          <div class="s-head">
-            <span class="s-lbl">悬浮球大小</span>
-            <div class="fx-ctl-inline">
-              <button type="button" class="fx-set-btn fx-btn-compact" id="fx-reset-ball-size">默认</button>
-              <span class="fx-num-wrap"><input type="number" id="val-ballsize" class="fx-num-edit fx-num-edit-sm" min="30" max="100" step="1" value="52"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-ballsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-ballsize">▼</button></span></span>
-            </div>
-          </div>
-          <input type="range" class="fx-set-slider" id="fx-cfg-ballsize" min="30" max="100" step="1" value="52">
-        </div>
-        <div class="fx-set-srow">
-          <div class="s-head">
-            <span class="s-lbl">旋转角度</span>
-            <div class="fx-ctl-inline">
-              <button type="button" class="fx-set-btn fx-btn-compact" id="fx-reset-icon-angle">归零</button>
-              <span class="fx-num-wrap"><input type="number" id="val-iconangle" class="fx-num-edit fx-num-edit-sm" min="-180" max="180" step="1" value="0"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-iconangle">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-iconangle">▼</button></span></span>
-            </div>
-          </div>
-          <input type="range" class="fx-set-slider" id="fx-cfg-iconangle" min="-180" max="180" step="1" value="0">
-        </div>
-      </div>
-    </div>
-
-    <div class="fx-set-sec">
-      <div class="fx-set-group-hdr"><span>存储空间</span></div>
-      <div class="fx-set-card">
-        <div class="fx-set-row">
-          <div class="lbl"><b>飞讯图片缓存</b><small>清理本地缓存的角色头像、表情包与终端图标，并重新拉取</small></div>
-          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-me-clear-fx-cache">清除缓存</button></div>
-        </div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>图鉴图片缓存</b><small>清理本地缓存的 CG 图鉴图片，下次浏览时重新加载最新图源</small></div>
-          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-set-clear-cg-cache">清除缓存</button></div>
-        </div>
-        <div class="fx-set-row">
-          <div class="lbl"><b>字体缓存</b><small id="fx-font-cache-status" role="status" aria-live="polite">清理本机保存的字体文件</small></div>
-          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-font-clear">清除缓存</button></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="fx-set-card fx-set-reset-card">
-      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-general-defaults"><span class="fx-me-label">恢复默认设置</span></button>
-    </div>
-  </div>
-</div>
-
 <div class="fx-view fx-set-scope fx-set-view" id="fx-view-set-feixun" data-theme="light" data-swipe-back="1">
   <div class="fx-set-sub-scroll fx-set-body">
     <div class="fx-set-sec">
       <div class="fx-set-group-hdr"><span>会话外观</span></div>
       <div class="fx-set-card">
         <div id="fx-skin-preview" aria-label="会话外观预览">
-          <div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span>守岸人</span></div><span class="fx-msg-bubble">你到了吗？</span></div>
-          <div class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span><div class="fx-msg-quote">守岸人: 你到了吗？</div></div>
+          <div class="fx-msg-wrapper other"><div class="fx-msg-sender"><span data-preview-name>守岸人</span></div><span class="fx-msg-bubble">你到了吗？</span></div>
+          <div class="fx-msg-wrapper mine"><span class="fx-msg-bubble">我在信标旁边。</span><div class="fx-msg-quote"><span data-preview-name>守岸人</span>：你到了吗？</div></div>
         </div>
         <div class="fx-set-row">
-          <div class="lbl"><b>聊天背景</b></div>
+          <label class="lbl" for="fx-wallpaper-scope"><b>背景范围</b><small id="fx-wallpaper-hint">单独设置的对话不受影响</small></label>
           <div class="ctl">
-            <select id="fx-wallpaper" class="fx-skin-select">
-              <option value="default">默认背景</option><option value="80820002">甜咖时光</option>
-              <option value="80820004">I miss you all the time</option><option value="80820005">华灯初上</option><option value="upload">我的图片</option>
+            <select id="fx-wallpaper-scope" class="fx-skin-select">
+              <option value="all">统一背景</option><option value="chat" disabled>仅当前对话</option>
             </select>
           </div>
         </div>
         <div class="fx-set-row">
-          <div class="lbl"><b>自选背景图</b><small>压缩后仅存本机浏览器</small></div>
+          <label class="lbl" for="fx-wallpaper"><b>聊天背景</b></label>
+          <div class="ctl">
+            <select id="fx-wallpaper" class="fx-skin-select">
+              <option value="inherit" hidden disabled>跟随统一背景</option>
+              <option value="default">默认背景</option><option value="80820002">甜咖时光</option>
+              <option value="80820004">I miss you all the time</option><option value="80820005">华灯初上</option>
+              <option value="image" hidden disabled>上传的图片</option><option value="link" hidden disabled>图片链接</option>
+              <option value="upload" hidden disabled>原本机图片</option>
+            </select>
+          </div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>自选背景图</b><small>支持本地图片或图片直链，保存在当前酒馆</small></div>
           <div class="ctl"><button type="button" class="fx-set-btn" id="fx-wallpaper-upload-btn">选择图片</button><input type="file" id="fx-wallpaper-file" accept="image/png,image/jpeg,image/webp,image/avif" hidden></div>
         </div>
+        <div class="fx-set-row">
+          <input type="url" id="fx-wallpaper-link" class="fx-set-input" aria-label="背景图片链接" placeholder="粘贴图片直链 https://…" autocomplete="off" spellcheck="false">
+          <button type="button" id="fx-wallpaper-apply" class="fx-set-btn">应用链接</button>
+        </div>
+        <output id="fx-appearance-note" role="status"></output>
+        <button type="button" class="fx-set-btn" id="fx-appearance-retry" hidden>重新加载</button>
         <div class="fx-set-row">
           <div class="lbl"><b>对话框气泡</b></div>
           <div class="ctl">
@@ -140,8 +50,6 @@
           <div class="lbl"><b>消息文字加粗</b><small>提升花纹气泡与背景图上的阅读清晰度</small></div>
           <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-appearance-bold"><span class="fx-slider"></span></label></div>
         </div>
-        <output id="fx-appearance-note" role="status"></output>
-        <button type="button" class="fx-set-btn" id="fx-appearance-retry" hidden>重新加载</button>
       </div>
     </div>
 
@@ -297,47 +205,73 @@
 
 <div class="fx-view fx-set-scope fx-set-view" id="fx-view-api" data-theme="light" data-swipe-back="1">
   <div class="fx-set-sub-scroll fx-set-body">
-    <div class="fx-set-card">
-      <div class="fx-set-srow">
-        <div class="s-head"><span class="s-lbl">预设方案</span><span class="ctl"><button type="button" class="fx-set-btn" id="fx-api-preset-saveas">另存为</button><button type="button" class="fx-set-btn danger fx-btn-ml" id="fx-api-preset-del">删除</button></span></div>
-        <select id="fx-api-preset" class="fx-set-input fx-mt-8"><option value="">— 未选预设 —</option></select>
-      </div>
-      <div class="fx-set-row"><div class="lbl"><b>启用自定义 API</b><small>关闭则使用酒馆正文生成 API；开启后飞讯所有生成走此 API</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-enable"><span class="fx-slider"></span></label></div></div>
-      <div class="fx-fold-shell" id="fx-api-fields">
-        <div class="fx-fold-inner">
-          <div class="fx-fold-content">
-            <div class="fx-set-field"><span class="f-lbl">API 地址</span><input type="text" id="fx-api-url" class="fx-set-input" placeholder="https://api.openai.com/v1"></div>
-            <div class="fx-set-field"><span class="f-lbl">API 密钥</span><input type="password" id="fx-api-key" class="fx-set-input" placeholder="sk-..."></div>
-            <div class="fx-set-field"><span class="f-lbl">模型名称</span><input type="text" id="fx-api-model" class="fx-set-input" placeholder="gpt-4o"></div>
-            <div class="fx-set-field"><span class="f-lbl">模型列表</span><div class="f-inline"><select id="fx-api-modelselect" class="fx-set-input"><option value="">点击右侧获取</option></select><button type="button" class="fx-set-btn" id="fx-api-fetchmodels">获取</button></div></div>
-            <div class="fx-set-srow">
-              <div class="s-head"><span class="s-lbl">温度</span><span class="fx-num-wrap"><input type="number" id="fx-api-temp-val" class="fx-num-edit" min="0" max="2" step="0.1" value="1"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-api-temp-val">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-api-temp-val">▼</button></span></span></div>
-              <input type="range" class="fx-set-slider" id="fx-api-temp" min="0" max="2" step="0.1" value="1">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>接口连接</span></div>
+      <div class="fx-set-card">
+        <div class="fx-set-srow">
+          <div class="s-head"><span class="s-lbl">预设方案</span><span class="ctl"><button type="button" class="fx-set-btn" id="fx-api-preset-saveas">另存为</button><button type="button" class="fx-set-btn danger fx-btn-ml" id="fx-api-preset-del">删除</button></span></div>
+          <select id="fx-api-preset" class="fx-set-input fx-mt-8"><option value="">— 未选预设 —</option></select>
+        </div>
+        <div class="fx-set-row"><div class="lbl"><b>启用自定义 API</b><small>关闭则使用酒馆正文生成 API；开启后飞讯所有生成走此 API</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-enable"><span class="fx-slider"></span></label></div></div>
+        <div class="fx-fold-shell" id="fx-api-fields">
+          <div class="fx-fold-inner">
+            <div class="fx-fold-content">
+              <div class="fx-set-field"><span class="f-lbl">API 地址</span><input type="text" id="fx-api-url" class="fx-set-input" placeholder="https://api.openai.com/v1"></div>
+              <div class="fx-set-field"><span class="f-lbl">API 密钥</span><input type="password" id="fx-api-key" class="fx-set-input" placeholder="sk-..."></div>
+              <div class="fx-set-field"><span class="f-lbl">模型名称</span><input type="text" id="fx-api-model" class="fx-set-input" placeholder="gpt-4o"></div>
+              <div class="fx-set-field"><span class="f-lbl">模型列表</span><div class="f-inline"><select id="fx-api-modelselect" class="fx-set-input"><option value="">点击右侧获取</option></select><button type="button" class="fx-set-btn" id="fx-api-fetchmodels">获取</button></div></div>
+              <div class="fx-set-srow">
+                <div class="s-head"><span class="s-lbl">温度</span><span class="fx-num-wrap"><input type="number" id="fx-api-temp-val" class="fx-num-edit" min="0" max="2" step="0.1" value="1"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="fx-api-temp-val">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="fx-api-temp-val">▼</button></span></span></div>
+                <input type="range" class="fx-set-slider" id="fx-api-temp" min="0" max="2" step="0.1" value="1">
+              </div>
+              <div class="fx-set-row"><div class="lbl"><b>流式生成</b><small>仅改变后台生成方式，如频繁空回可尝试修改此设置</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-stream"><span class="fx-slider"></span></label></div></div>
             </div>
-            <div class="fx-set-row"><div class="lbl"><b>流式生成</b><small>仅改变后台生成方式，如频繁空回可尝试修改此设置</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-stream"><span class="fx-slider"></span></label></div></div>
           </div>
         </div>
       </div>
-      <div class="fx-set-row fx-set-row-top-line"><div class="lbl"><b>加强破限</b><small>降低严格审查渠道下的空回与拦截概率，直连无审查渠道可按需关闭</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jbenhance" checked><span class="fx-slider"></span></label></div></div>
-      <div class="fx-fold-shell" id="fx-jb-options">
-        <div class="fx-fold-inner">
-          <div class="fx-fold-content fx-jb-subpanel">
-            <div class="fx-set-row"><div class="lbl"><b>工具调用</b><small>使用工具调用分离思考与正文，仅对终端生效（需接口支持）</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-tool-call"><span class="fx-slider"></span></label></div></div>
-            <div class="fx-set-row"><div class="lbl"><b>随机扰动</b><small>在提示词中插入随机注释并微调空白排版</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-random-perturb" checked><span class="fx-slider"></span></label></div></div>
-            <div class="fx-set-row"><div class="lbl"><b>关键词替换</b><small>发送前拆分并转换以下词条，收到回复后自动还原</small><details class="fx-jb-wordlist" id="fx-jb-wordlist"></details></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-keyword-replace" checked><span class="fx-slider"></span></label></div></div>
+    </div>
+
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>生成预设</span></div>
+      <div class="fx-set-card">
+        <div class="fx-set-row"><div class="lbl"><b>使用内置预设</b><small>默认使用内置 Izumi 预设生成终端内容；关闭后改用当前酒馆主预设</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-use-builtin-preset" checked><span class="fx-slider"></span></label></div></div>
+        <div class="fx-set-cap" id="fx-builtin-preset-off-hint" hidden>当前已改用酒馆主预设，内置适配与破限设置暂不生效</div>
+        <div class="fx-set-sub-group" id="fx-builtin-preset-options" data-sub-label="内置预设选项">
+          <div class="fx-set-sub-branch">
+            <div class="fx-set-row"><div class="lbl"><b>自动适配当前模型</b><small>按当前模型自动选择工具调用与思维链策略</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-think-auto" checked><span class="fx-slider"></span></label></div></div>
+            <div id="fx-api-think-auto-info" class="fx-set-cap">当前模型：未设置 → 浪潮 · Gemini 3.x/4.x 非预填充</div>
+            <div class="fx-fold-shell" id="fx-api-think-manual">
+              <div class="fx-fold-inner">
+                <div class="fx-fold-content is-compact">
+                  <div class="fx-set-srow fx-jb-tool-mode-row" id="fx-jb-tool-output-wrap">
+                    <div class="s-head"><span class="s-lbl" id="fx-jb-tool-mode-lbl">工具调用</span></div>
+                    <div class="fx-seg fx-jb-tool-mode-seg" id="fx-jb-tool-mode-seg" role="radiogroup" aria-labelledby="fx-jb-tool-mode-lbl">
+                      <input type="hidden" id="fx-jb-tool-mode" value="langchao">
+                      <button type="button" data-val="off" aria-pressed="false">关闭</button>
+                      <button type="button" class="on" data-val="langchao" aria-pressed="true">浪潮</button>
+                      <button type="button" data-val="meowssiah" aria-pressed="false" hidden>小猫之神</button>
+                      <button type="button" data-val="turing" aria-pressed="false">图灵</button>
+                    </div>
+                    <small class="fx-jb-tool-mode-hint" id="fx-jb-tool-mode-hint">常规文字输出，兼容大多数渠道</small>
+                  </div>
+                  <div class="fx-think-select-wrap" id="fx-api-think-select-wrap">
+                    <span class="f-lbl">思维链模式</span>
+                    <select id="fx-api-think-select" class="fx-set-input">
+                      <option value="gemini">Gemini 2.5/3.0/3.1 预填充</option><option value="gflash">Gemini 3.x/4.x 非预填充</option>
+                      <option value="glm">GLM</option><option value="deepseek">DeepSeek</option>
+                    </select>
+                  </div>
+                  <small class="fx-jb-tool-mode-hint" id="fx-api-think-override-hint" hidden>图灵模式内置规划格式，无需单独选择思维链</small>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      <div class="fx-set-row"><div class="lbl"><b>自动识别思维链模式</b></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-api-think-auto" checked><span class="fx-slider"></span></label></div></div>
-      <div id="fx-api-think-auto-info" class="fx-set-cap">当前自动模式为：Gemini 2.5/3.0/3.1 Pro 预填充</div>
-      <div class="fx-fold-shell" id="fx-api-think-manual">
-        <div class="fx-fold-inner">
-          <div class="fx-fold-content is-compact">
-            <span class="f-lbl">思维链模式</span>
-            <select id="fx-api-think-select" class="fx-set-input">
-              <option value="gemini">Gemini 2.5/3.0/3.1 Pro 预填充</option><option value="gflash">Gemini 3.x/4.x 非预填充</option>
-              <option value="glm">GLM</option><option value="deepseek">DeepSeek</option>
-            </select>
+          <div class="fx-set-sub-branch">
+            <div class="fx-set-row"><div class="lbl"><b>加强破限</b><small>防路由并降低严格审查渠道下的空回与拦截概率，直连无审查渠道可按需关闭</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jbenhance" checked><span class="fx-slider"></span></label></div></div>
+            <div class="fx-set-sub-group" id="fx-jb-options" data-sub-label="加强破限选项">
+              <div class="fx-set-row"><div class="lbl"><b>随机扰动</b><small>在提示词中插入随机注释并微调空白排版</small></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-random-perturb" checked><span class="fx-slider"></span></label></div></div>
+              <div class="fx-set-row"><div class="lbl"><b>关键词替换</b><small>发送前拆分并转换以下词条，收到回复后自动还原</small><details class="fx-jb-wordlist" id="fx-jb-wordlist"></details></div><div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-jb-keyword-replace" checked><span class="fx-slider"></span></label></div></div>
+            </div>
           </div>
         </div>
       </div>
@@ -351,10 +285,13 @@
       <div class="fx-about-logo"><img id="fx-about-logo-img" src="" loading="lazy" decoding="async" alt=""></div>
       <div class="fx-about-name">鸣潮 Solaris-3</div>
       <div class="fx-about-ver" id="fx-about-version"></div>
+      <div class="fx-about-author">制作 @夜の東側</div>
     </div>
     <div class="fx-me-group">
       <button type="button" class="fx-me-cell" id="fx-about-check-update"><span class="fx-me-label">检查更新</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <button type="button" class="fx-me-cell" id="fx-about-changelog"><span class="fx-me-label">更新日志</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <a class="fx-me-cell fx-about-ext-cell" id="fx-about-discord" href="https://discord.com/channels/1380075940285124724/1580948210233376880" target="_blank" rel="noopener noreferrer"><span class="fx-me-label">作品发布页</span><span class="fx-about-ext-tag">类脑 Discord ↗</span></a>
+      <button type="button" class="fx-me-cell" id="fx-about-credits"><span class="fx-me-label">致谢与参考</span><svg class="fx-me-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
     <div class="fx-me-group">
       <div class="fx-me-cell fx-me-cell-static" id="fx-about-auto-update-row">
@@ -364,6 +301,38 @@
       <div class="fx-me-cell fx-me-cell-static" id="fx-about-auto-row">
         <div class="fx-about-toggle-meta"><div class="fx-me-label">自动更新时弹出更新日志</div><div class="fx-about-toggle-desc">开启后，进卡自动热更新时会弹出更新日志</div></div>
         <label class="fx-toggle"><input type="checkbox" id="fx-about-auto-changelog" checked><span class="fx-slider"></span></label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="fx-view fx-set-scope fx-set-view" id="fx-view-credits" data-theme="light" data-swipe-back="1">
+  <div class="fx-set-sub-scroll fx-credits-scroll">
+    <div class="fx-set-sec">
+      <div class="fx-set-card fx-credits-card">
+        <div class="fx-credit-row">
+          <div class="fx-credit-meta"><b class="fx-credit-title">约会大作战角色卡</b><small class="fx-credit-author">感谢 @Pigeon(家妻顾清寒) 授权</small></div>
+          <div class="fx-credit-links"><a class="fx-credit-link" href="https://discord.com/channels/1380075940285124724/1573737525082722406" target="_blank" rel="noopener noreferrer">原帖 ↗</a></div>
+        </div>
+        <div class="fx-credit-row">
+          <div class="fx-credit-meta"><b class="fx-credit-title">Izumi 预设</b><small class="fx-credit-author">感谢 @泉此方 授权</small></div>
+          <div class="fx-credit-links"><a class="fx-credit-link" href="https://discord.com/channels/1134557553011998840/1481100119632777237" target="_blank" rel="noopener noreferrer">原帖 ↗</a></div>
+        </div>
+        <div class="fx-credit-row">
+          <div class="fx-credit-meta"><b class="fx-credit-title">浪潮预设</b><small class="fx-credit-author">感谢 @⁺✞ʚ界徐盛重度依赖ɞ✟₊ 授权</small></div>
+          <div class="fx-credit-links"><a class="fx-credit-link" href="https://discord.com/channels/1134557553011998840/1566739117713268746" target="_blank" rel="noopener noreferrer">原帖 ↗</a></div>
+        </div>
+        <div class="fx-credit-row">
+          <div class="fx-credit-meta"><b class="fx-credit-title">图灵预设</b><small class="fx-credit-author">感谢 @学徒黛岚 授权</small></div>
+          <div class="fx-credit-links"><a class="fx-credit-link" href="https://discord.com/channels/1134557553011998840/1548651518754820216" target="_blank" rel="noopener noreferrer">原帖 ↗</a></div>
+        </div>
+        <div class="fx-credit-row">
+          <div class="fx-credit-meta"><b class="fx-credit-title">故事神谕</b><small class="fx-credit-author">感谢 @Prince 授权</small></div>
+          <div class="fx-credit-links">
+            <a class="fx-credit-link" href="https://github.com/namelessone88/story-oracle" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a class="fx-credit-link" href="https://discord.com/channels/1134557553011998840/1512227308612620389" target="_blank" rel="noopener noreferrer">原帖 ↗</a>
+          </div>
+        </div>
       </div>
     </div>
   </div>

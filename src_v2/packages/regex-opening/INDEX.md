@@ -70,5 +70,6 @@
 - `src_v2/tests/asset-opening-phone-proxy.test.mjs` (77L)
 - `src_v2/tests/dev-local-mode.test.mjs` (305L)
 - `src_v2/tests/opening-companion-init.test.mjs` (184L)
+- `src_v2/tests/terminal-preset-settings-ui.test.mjs` (441L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

@@ -86,18 +86,35 @@ async function requestConfirm(opts) {
   return typeof uiHooks.confirmDialog === 'function' ? Boolean(await uiHooks.confirmDialog(opts)) : false;
 }
 
+export function getMsgBatchKey(msg) {
+  if (!msg) return '';
+  return String(msg.globalMsgId || msg.msgId || '');
+}
+
+export function isMsgBatchSelected(msg, selectedSet) {
+  if (!msg || !selectedSet || selectedSet.size === 0) return false;
+  if (msg.globalMsgId && selectedSet.has(String(msg.globalMsgId))) return true;
+  return Boolean(msg.msgId && selectedSet.has(String(msg.msgId)));
+}
+
 export function updateBatchBarUI() {
   const n = uiState.batchSelected ? uiState.batchSelected.size : 0;
   uiHooks.updateBatchBarUI?.(n);
   uiHooks.updateGlobalBannerUI();
 }
 
-export function fxEnterBatchMode(charKey, msgId) {
+export function fxEnterBatchMode(charKey, keyOrMsgId) {
   if (!checkChatMutationAllowed(charKey)) return;
   uiState.batchMode = true;
   uiState.batchCharKey = charKey;
   uiState.batchSelected.clear();
-  if (msgId) uiState.batchSelected.add(msgId);
+  if (keyOrMsgId) {
+    const target = String(keyOrMsgId);
+    const logs = getFeixunLogs()[charKey] || [];
+    const matched = logs.find((m) => m && String(m.globalMsgId || '') === target)
+      || logs.find((m) => m && String(m.msgId || '') === target);
+    uiState.batchSelected.add(matched ? getMsgBatchKey(matched) : target);
+  }
   uiHooks.setBatchBarVisible?.(true);
   uiHooks.renderChatMessages(charKey, false);
   updateBatchBarUI();
@@ -132,7 +149,6 @@ function summarizeMessagesEconomy(messages, charKey) {
   const eraseRefIds = [];
   const eraseLedgerLines = [];
   const giftRemovals = [];
-  const roleKeys = [charKey, getDisplayName(charKey)];
 
   for (const m of messages || []) {
     if (!m) continue;
@@ -155,9 +171,12 @@ function summarizeMessagesEconomy(messages, charKey) {
       const amt = Math.max(0, Number(tx.amount) || 0);
       if (tx.txId) eraseRefIds.push(tx.txId);
       if (Array.isArray(tx.mvuLedgerLines)) eraseLedgerLines.push(...tx.mvuLedgerLines);
-      if (tx.mvuGiftKey) giftRemovals.push({ roleKeys, giftKey: tx.mvuGiftKey });
+      if (tx.mvuGiftKey) {
+        const giftTargetKey = tx.targetKey && tx.targetKey !== '__USER__' ? tx.targetKey : charKey;
+        giftRemovals.push({ roleKeys: [giftTargetKey, tx.targetName || getDisplayName(giftTargetKey)], giftKey: tx.mvuGiftKey });
+      }
       if (tx.fromUser && tx.status !== 'refunded') netRefund += amt;
-      else if (!tx.fromUser && tx.status === 'accepted') netRefund -= amt;
+      else if (!tx.fromUser && (!tx.targetKey || tx.targetKey === '__USER__') && tx.status === 'accepted') netRefund -= amt;
     }
   }
   return { netRefund, rpIds, eraseRefIds, eraseLedgerLines, giftRemovals };
@@ -203,8 +222,9 @@ export async function fxBatchDelete() {
   try {
     const ids = Array.from(sel);
     const idSet = new Set(ids);
-    const previewMsgs = (getFeixunLogs()[charKey] || []).filter((m) => idSet.has(m.msgId));
-    const affectedSums = findAffectedSummaries(charKey, ids);
+    const previewMsgs = (getFeixunLogs()[charKey] || []).filter((m) => isMsgBatchSelected(m, idSet));
+    const previewCount = previewMsgs.length || sel.size;
+    const affectedSums = findAffectedSummaries(charKey, previewMsgs.map((m) => m.msgId).filter(Boolean));
     const relSummary = summarizeMessagesRelDeltas(previewMsgs);
     const econSummary = summarizeMessagesEconomy(previewMsgs, charKey);
     const relHint = relSummary.hasChange
@@ -214,13 +234,13 @@ export async function fxBatchDelete() {
     if (affectedSums.length > 0) {
       const okDel = await requestConfirm({
         title: '删除消息',
-        message: `选中的 ${sel.size} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`,
+        message: `选中的 ${previewCount} 条消息关联了 ${affectedSums.length} 条总结归档（含受影响的后继归档）。${relHint}${econHint}\n点击「确定」将同时删除这些消息与总结归档，删除后需要你手动重新总结；点击「取消」则不进行任何删除。`,
         danger: true,
       });
       if (!okDel) return;
     } else if (!(await requestConfirm({
       title: '删除消息',
-      message: `确定删除选中的 ${sel.size} 条消息吗？此操作不可恢复。${relHint}${econHint}`,
+      message: `确定删除选中的 ${previewCount} 条消息吗？此操作不可恢复。${relHint}${econHint}`,
       danger: true,
     }))) {
       return;
@@ -234,17 +254,19 @@ export async function fxBatchDelete() {
     let actualRemoved = [];
     let actualAffectedSums = [];
     let actualIdSet = new Set();
+    let actualBatchKeySet = new Set();
     await withStoreLock(async () => {
       const freshLogs = getFeixunLogs();
       const curArr = Array.isArray(freshLogs[charKey]) ? freshLogs[charKey] : [];
-      actualRemoved = curArr.filter((m) => m && idSet.has(m.msgId));
+      actualRemoved = curArr.filter((m) => m && isMsgBatchSelected(m, idSet));
       actualIdSet = new Set(actualRemoved.map((m) => m.msgId).filter(Boolean));
       const actualGlobalIdSet = new Set(actualRemoved.map((m) => m.globalMsgId).filter(Boolean));
-      fxPurgePendingLogs(charKey, actualIdSet.size > 0 ? actualIdSet : idSet);
+      actualBatchKeySet = new Set(actualRemoved.map((m) => getMsgBatchKey(m)).filter(Boolean));
+      fxPurgePendingLogs(charKey, actualGlobalIdSet.size > 0 ? actualGlobalIdSet : actualIdSet);
       fxPurgeQuietPending(charKey, actualGlobalIdSet);
       if (actualRemoved.length === 0) return;
 
-      freshLogs[charKey] = curArr.filter((m) => m && !idSet.has(m.msgId));
+      freshLogs[charKey] = curArr.filter((m) => m && !isMsgBatchSelected(m, idSet));
       actualAffectedSums = findAffectedSummaries(
         charKey,
         actualRemoved.map((m) => m.msgId)
@@ -267,7 +289,7 @@ export async function fxBatchDelete() {
       clearRedPacketTimersForGroup(charKey, actualEconSummary.rpIds);
     }
 
-    uiHooks.removeChatRowsFromDom?.(actualIdSet.size > 0 ? actualIdSet : idSet, { exitBatchMode: true });
+    uiHooks.removeChatRowsFromDom?.(actualBatchKeySet.size > 0 ? actualBatchKeySet : idSet, { exitBatchMode: true });
     uiHooks.setChatScrollTop?.(prevScroll);
     uiHooks.updateSendButtonIcon();
 

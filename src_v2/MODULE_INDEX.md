@@ -16,7 +16,7 @@
 | `regex-opening` | regex | `[开场白]鸣潮开场.txt` | Swipe 1 开局大厅、16 预设与 AI 生成 |
 | `regex-feixun-phone` | regex | `[美化]飞讯记录小手机.txt` | `<feixun_log>` 解析与折叠小手机 |
 
-## 2. `src_v2/shared/` 公共底座（24 文件）
+## 2. `src_v2/shared/` 公共底座（25 文件）
 
 | 文件 | 核心导出 |
 |---|---|
@@ -29,9 +29,11 @@
 | `shared/utils/github-asset-routing.js` | `createGithubAssetRouter`（后台测速、短期共享缓存与失败反馈） |
 | `shared/utils/image-validation.js` | `validateImageSource, validateImageBlob`（原生解码与取消清理） |
 | `shared/utils/common.js` | `cloneJsonSafe, getByPath, setByPath, unsetByPath, debounce, toSmartBool, normalizeVersion` (+1) |
+| `shared/utils/panel-keyboard.js` | `canHandlePanelKeyboard`（非模态面板键盘归属与挂起态判定） |
 | `shared/contracts/registry.js` `🔒` | `ALLOWED_GLOBAL_KEYS, ALLOWED_GLOBAL_KEY_SET, RESERVED_RUNTIME_BUCKETS` |
 | `shared/contracts/actor-identity.js` | `ROVER_KEY_MALE, ROVER_KEY_FEMALE, ROVER_ROLE_TOKENS, YANGYANG_XUANLING_WEIGHT, normalizeActorBaseName, isRoverRoleToken, isRoverActorAlias, getRoverTokenGender, resolveRoverAvatarVariant, isYangyangXuanling` (+3) |
 | `shared/contracts/events.js` | `WUWA_EVENTS, dispatchHostEvent, listenHostEvent` |
+| `shared/contracts/quick-buttons.js` | `QUICK_ITEMS, quickPrefs, readQuickPrefs, quickNames, isQuickEmoji, removeLegacyQuickButton` |
 | `shared/contracts/mvu-keys.js` `🔒` | `STATUS_BAR_GLOBAL_SETTINGS_KEY, CHAT_PROTAGONIST_PROFILE_KEY, markUserNpcRoverEdit, markUserIdentityEdit, markUserBondEdit, beginOracleMvuPatch, applyHostStoryLogic, writeMvuData` (+7) |
 | `shared/contracts/companion.js` `🔒` | `BUILTIN_COMPANIONS, isCompanionCompleted, computeAutoCompletedCompanions` (+10) |
 | `shared/contracts/economy-constants.js` `🔒` | `DEFAULT_SHELL_CREDITS, clampShellCredits, resolvePlayerShellCredits, formatShellCredits` (+2) |
@@ -69,7 +71,7 @@
 |---|---|---|
 | `wuwa:mvu-updated` `🔒`, `wuwa:terminal` `🔒` | `terminal` ↔ `status-bar` | `{ stat_data, source }`；`cancelable` `{ tab }` |
 | `wuwa:worldbook-synced`, `wuwa:worldbook-sync-status`, `wuwa:sync-prefs-changed` `🔒` | `sync-hub` → 多包 | 重扫；同步状态；偏好变更 |
-| `wuwa:plot-open`, `wuwa:v1-migrated`, `wuwa:wb-temp-summaries-changed` | `status-bar`/`worldbook-ctrl` ↔ `plot-logic` | `{ view }`；`{ stat_data }`；蓝灯变更 |
+| `wuwa:plot-open`, `wuwa:worldbook-open`, `wuwa:terminal-return`, `wuwa:v1-migrated`, `wuwa:wb-temp-summaries-changed` | `terminal`/`status-bar`/`worldbook-ctrl` ↔ `plot-logic` | `{ view, theme, returnToTerminal }`；`{ tab, theme, action, returnToTerminal }`；`{ from, returnTab }`；`{ stat_data }`；蓝灯变更 |
 | `fx-assets-ready`, `fx-phone-prefs-changed`, `fx-phone-appearance-request`, `fx-phone-appearance-changed` `🔒` | `terminal` ↔ `regex-feixun-phone` | 就绪；`{ theme, defaultCollapsed }`；外观请求/变更 |
 
 ## 5. 共享持久化键与 MVU `stat_data` 域
@@ -78,9 +80,10 @@
 |---|---|---|
 | LS 图片选路 | `wuwa.asset.routes.v1`, `wuwa.asset.routes.probing.v1` | `shared/utils/github-asset-routing.js`；6 小时结果与 60 秒测速租约 |
 | LS 共享 `🔒` | `wuwa_v2_auto_update_disabled`, `wuwa_v2_silent_auto_changelog`, `wuwa_v2_cached_*`, `fx_phone_card_prefs`, `ww_agreement_accepted_v1` | 热更偏好与日志；小手机；封面+开场 |
-| LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa_radio_*`） |
+| LS 私有 | `wuwa_v2_sync_*`, `wuwa_v2_declined_wb_build`; `wuwa_wb_v4_0_settings`; `wuwa.sb.float.*`; `~ww_theme*`, `~ww_music`, `ww_auto_unlock_companion_v1` | 同步/世界书/状态栏/开场（`terminal` 独占 `wuwa.feixun.appearance.v1`, `wuwa.feixun.desktop-position.v1`, `wuwa_radio_*`） |
 | IDB `🔒` | `wuwaHotUpdateV2BetaDB`, `wuwaOpeningHallV2DB`, `portraitCacheDB`; `terminal` 独占：`feixunImgCacheDB`, `wuwa_cg_cache`, `feixunMomentsMediaDB`, `wuwa_radio_catalog_db` | 禁占 `terminal` 独占 4 库 |
 | 变量 & MVU `🔒` | `global.statusBarSettings`, `global.wuwa_*`, `chat.主角档案`（`terminal` 独占 `fx_*`, `feixun_logs`, `cg_cheat_unlock`, `wuwa_radio_*`）；`stat_data`: `玩家.*`, `世界.*`, `所在地点`, `_storyState.*`, `剧情.*`, `指令.*`, `角色` | 多包共用路径，禁擅改结构 |
+| 飞讯会话背景 | `terminal` 独占 `global.fx_chat_wallpapers`（`all` 为统一背景，`chat:<角色或群聊键>` 为单独设置） | 只存选择、图片直链和酒馆内图片路径，旧本机图片不自动上传 |
 
 ## 6. `src_v2/tests/` 单测路由（26 文件）
 

@@ -14,31 +14,30 @@ import {
 } from '../core/cg-store.js';
 import { openTerminalPanel } from './shell-layout.js';
 import { setHeaderState } from './shell/shell-header.js';
+import { resolveNavTopology, resolveViewShowBack } from './shell/nav-topology.js';
 import { bindHorizontalDragScroll } from './kit/gestures.js';
-import { bindToggleSearchBar } from './kit/overlay.js';
+import { bindToggleSearchBar, closeAllHdrPopovers } from './kit/overlay.js';
 import { renderEmptyState } from './kit/list-widgets.js';
 import { showToast } from './kit/toast.js';
-
+import { armAnimClassCleanup } from './kit/anim-cleanup.js';
 const CG_TAB_BLOB_CACHE_LIMIT = 40;
 const memBlobCache = new Map();
-let [gridHydrateGen, chipScrollRafId] = [0, 0];
+let [gridHydrateGen, chipScrollRafId, pendingMorphTabs, morphEndCleanup] = [0, 0, null, null];
 
+const isPanelMorphing = (panel) => Boolean(panel?.classList?.contains?.('fx-panel-morphing') || panel?.dataset?.fxMorphing === '1');
 const getRafHost = () => { const hw = getHostWin(); return typeof hw?.requestAnimationFrame === 'function' ? hw : globalThis; };
+const clearMorphEndHook = () => { morphEndCleanup?.(); morphEndCleanup = null; pendingMorphTabs = null; };
 const cancelChipScrollRaf = () => {
+  clearMorphEndHook();
   if (!chipScrollRafId) return;
   try { getRafHost().cancelAnimationFrame?.(chipScrollRafId); } catch { /* ignore */ }
   chipScrollRafId = 0;
 };
-
 function memBlobCacheGet(url, epoch = cacheEpoch()) {
-  const key = `${epoch}:${url}`;
-  const val = memBlobCache.get(key);
+  const key = `${epoch}:${url}`, val = memBlobCache.get(key);
   if (!val) return '';
-  memBlobCache.delete(key);
-  memBlobCache.set(key, val);
-  return val;
+  memBlobCache.delete(key); memBlobCache.set(key, val); return val;
 }
-
 function memBlobCacheSet(url, val, epoch = cacheEpoch()) {
   if (!url || typeof val !== 'string' || !val.startsWith('blob:')) return;
   const key = `${epoch}:${url}`;
@@ -47,8 +46,22 @@ function memBlobCacheSet(url, val, epoch = cacheEpoch()) {
   while (memBlobCache.size > CG_TAB_BLOB_CACHE_LIMIT) memBlobCache.delete(memBlobCache.keys().next().value);
 }
 
+function isVerticalCharTabs(tabsEl) {
+  if (!tabsEl) return false;
+  try { if ((getHostWin()?.getComputedStyle || globalThis.getComputedStyle)?.(tabsEl)?.flexDirection === 'column') return true; } catch { /* ignore */ }
+  return (tabsEl.scrollHeight || 0) > (tabsEl.clientHeight || 0) + 1 && (tabsEl.scrollWidth || 0) <= (tabsEl.clientWidth || 0) + 1;
+}
+
 function scheduleActiveChipScroll(tabsEl) {
   cancelChipScrollRaf();
+  const panelEl = tabsEl?.closest?.('#fx-main-panel') || getHostDoc()?.getElementById?.('fx-main-panel');
+  if (isPanelMorphing(panelEl)) {
+    pendingMorphTabs = tabsEl;
+    const onEnd = () => { const t = pendingMorphTabs; clearMorphEndHook(); if (t?.isConnected !== false) scheduleActiveChipScroll(t); };
+    panelEl?.addEventListener?.('fx:panel-morph-end', onEnd);
+    morphEndCleanup = () => panelEl?.removeEventListener?.('fx:panel-morph-end', onEnd);
+    return;
+  }
   const host = getRafHost();
   if (typeof host.requestAnimationFrame !== 'function') return;
   chipScrollRafId = host.requestAnimationFrame(() => {
@@ -57,6 +70,12 @@ function scheduleActiveChipScroll(tabsEl) {
     const activeChip = Array.from(tabsEl.querySelectorAll('.cg-chip')).find((el) => /** @type {HTMLElement} */ (el).dataset.char === cgState.curChar);
     if (!activeChip) return;
     const [tr, vr] = [activeChip.getBoundingClientRect(), tabsEl.getBoundingClientRect()];
+    if (isVerticalCharTabs(tabsEl)) {
+      if (vr.height > 0 && (tr.top < vr.top || tr.bottom > vr.bottom)) {
+        try { activeChip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { activeChip.scrollIntoView(false); }
+      }
+      return;
+    }
     if (vr.width > 0 && (tr.left < vr.left || tr.right > vr.right)) {
       try { activeChip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch { activeChip.scrollIntoView(true); }
     }
@@ -68,11 +87,7 @@ function readCgTabSnapshot() {
     const v = apiGetVariables({ type: 'chat' });
     if (v && typeof v === 'object') {
       cgState.cheatUnlock = Boolean(v.cg_cheat_unlock);
-      return {
-        real: v[LS_UNLOCK] && typeof v[LS_UNLOCK] === 'object' ? v[LS_UNLOCK] : {},
-        virt: v[LS_VIRTUAL] && typeof v[LS_VIRTUAL] === 'object' ? v[LS_VIRTUAL] : {},
-        cheat: cgState.cheatUnlock,
-      };
+      return { real: v[LS_UNLOCK] && typeof v[LS_UNLOCK] === 'object' ? v[LS_UNLOCK] : {}, virt: v[LS_VIRTUAL] && typeof v[LS_VIRTUAL] === 'object' ? v[LS_VIRTUAL] : {}, cheat: cgState.cheatUnlock };
     }
   } catch { /* ignore */ }
   return { real: {}, virt: {}, cheat: Boolean(cgState.cheatUnlock) };
@@ -87,27 +102,30 @@ function getFilteredSortedChars(allChars) {
 function applyOptimisticVirtSnapshot(snapshot, charName, wantOpen) {
   const info = cgState.cgMap.角色?.[charName];
   if (!info) return;
-  const virt = { ...(snapshot.virt || {}) };
-  const limit = cgState.cgMap.编号上限 || 2;
-  for (const form of info.形态 || []) {
-    for (const cat of ['SFW', 'NSFW']) {
-      const k = uKey(charName, form, cat);
-      if (!wantOpen) { delete virt[k]; continue; }
-      const row = { ...(virt[k] || {}) };
-      for (const s of cgState.cgMap.场景?.[cat] || []) if (!row[s]) row[s] = limit;
-      virt[k] = row;
-    }
+  const virt = { ...(snapshot.virt || {}) }, limit = cgState.cgMap.编号上限 || 2;
+  for (const form of info.形态 || []) for (const cat of ['SFW', 'NSFW']) {
+    const k = uKey(charName, form, cat);
+    if (!wantOpen) { delete virt[k]; continue; }
+    const row = { ...(virt[k] || {}) };
+    for (const s of cgState.cgMap.场景?.[cat] || []) if (!row[s]) row[s] = limit;
+    virt[k] = row;
   }
   snapshot.virt = virt;
+}
+
+function syncCgSearchClear(doc = getHostDoc()) {
+  const clr = doc?.getElementById('cg-search-clear');
+  if (!clr) return;
+  const hasText = Boolean(/** @type {HTMLInputElement | null} */ (doc?.getElementById('cg-search-input'))?.value);
+  clr.classList.toggle('has-text', hasText); clr.hidden = !hasText; clr.style.display = hasText ? '' : 'none';
 }
 
 function syncCgHeader() {
   if (uiState.activeRootTab !== 'cg' || uiState.activeOverlayView || !uiHooks.isPanelVisible?.()) return;
   setHeaderState({
-    title: 'CG图鉴',
+    title: 'CG图鉴', showBack: resolveViewShowBack('cg:main'),
     visibleSelectors: ['#cg-header-search-btn', '#cg-header-plus-btn'],
-    searchPair: ['#cg-header-search-btn', '#cg-search-bar'],
-    suppressTransition: true,
+    searchPair: ['#cg-header-search-btn', '#cg-search-bar'], suppressTransition: true,
   });
 }
 
@@ -118,16 +136,13 @@ async function resolveAndApplyImgSrc(img, url, epoch = cacheEpoch(), fallbackToU
   const nextSrc = cached || (fallbackToUrl ? url : '');
   if (nextSrc && img.src !== nextSrc) img.src = nextSrc;
 }
-
 async function hydrateGridThumbnails(epoch = cacheEpoch()) {
   const doc = getHostDoc();
   if (!doc) return;
   const gen = ++gridHydrateGen;
   await Promise.all(Array.from(doc.querySelectorAll('#cg-grid img[data-cg-src]')).map((node) => {
-    const img = /** @type {HTMLImageElement} */ (node);
-    const url = img.dataset.cgSrc;
-    if (!url || url.startsWith('data:') || (img.src.startsWith('blob:') && memBlobCacheGet(url, epoch) === img.src)) return null;
-    return resolveAndApplyImgSrc(img, url, epoch, false, gen);
+    const img = /** @type {HTMLImageElement} */ (node), url = img.dataset.cgSrc;
+    return (!url || url.startsWith('data:') || (img.src.startsWith('blob:') && memBlobCacheGet(url, epoch) === img.src)) ? null : resolveAndApplyImgSrc(img, url, epoch, false, gen);
   }));
 }
 
@@ -191,7 +206,8 @@ function renderCgGridSection(doc, snapshot) {
   grid.dataset.cgRenderKey = gridKey;
   const hasScenes = ((cgState.cgMap.场景?.SFW?.length || 0) + (cgState.cgMap.场景?.NSFW?.length || 0)) > 0;
   grid.innerHTML = hasScenes ? (sepHtml('SFW') + sectionHtml('SFW') + sepHtml('NSFW') + sectionHtml('NSFW')) : renderEmptyState({ desc: '暂无场景', className: 'cg-empty', compact: true });
-  grid.classList.toggle('cg-grid-anim', gridChanged);
+  const playAnim = gridChanged && !isPanelMorphing(doc.getElementById('fx-main-panel'));
+  grid.classList.toggle('cg-grid-anim', playAnim); if (playAnim) armAnimClassCleanup(grid, 'cg-grid-anim', 340);
   hydrateGridThumbnails(epoch);
 }
 
@@ -208,6 +224,7 @@ function refreshModePanelScoped(doc, { charName = '', wantOpen = false } = {}) {
 export function renderCgTab() {
   const doc = getHostDoc();
   if (!doc || !doc.getElementById('fx-view-cg')) return;
+  syncCgSearchClear(doc);
   const snapshot = readCgTabSnapshot();
   const cheatSwitch = /** @type {HTMLInputElement | null} */ (doc.getElementById('cg-cheat-switch'));
   if (cheatSwitch) cheatSwitch.checked = cgState.cheatUnlock;
@@ -222,19 +239,19 @@ export function renderCgTab() {
 
   if (!cgState.curChar) {
     syncModeSegButtons(doc);
-    const emptyHtml = renderEmptyState({ desc: '没有匹配的角色', className: 'cg-empty', compact: true });
     tabsEl.innerHTML = ''; ft.innerHTML = ''; ft.style.display = 'none';
     if (expandBtn) expandBtn.style.display = 'none';
     tabsShell?.classList.remove('is-expanded');
     if (contribEl) { contribEl.style.display = 'none'; contribEl.innerHTML = ''; }
-    panel.innerHTML = emptyHtml; grid.innerHTML = emptyHtml;
+    panel.innerHTML = ''; panel.style.display = 'none';
+    grid.innerHTML = renderEmptyState({ desc: '没有匹配的角色', className: 'cg-empty', compact: true });
     syncCgHeader();
     return;
   }
 
   const info = cgState.cgMap.角色[cgState.curChar];
   if (!cgState.curForm || !(info.形态 || []).includes(cgState.curForm)) cgState.curForm = (info.形态 || ['默认'])[0];
-  renderModePanelSection(doc, allChars, chars, snapshot);
+  panel.style.display = ''; renderModePanelSection(doc, allChars, chars, snapshot);
   tabsEl.innerHTML = chars.map((c) => `<button type="button" class="cg-chip${c === cgState.curChar ? ' active' : ''}" data-char="${escHtml(c)}" draggable="false">${escHtml(c)}</button>`).join('');
   if (expandBtn) {
     expandBtn.style.display = chars.length > 3 ? 'inline-flex' : 'none';
@@ -256,7 +273,8 @@ export function renderCgTab() {
 
 export function openCGGallery(charName) {
   const matched = charName ? (cgState.cgMap.角色[charName] ? charName : matchCGCharacter(charName)) : null;
-  openTerminalPanel({ tab: 'cg', cgCharacter: matched || null, skipUnauth: true });
+  uiState.preserveHomeRoot = resolveNavTopology() === 'ios';
+  try { openTerminalPanel({ tab: 'cg', cgCharacter: matched || null, skipUnauth: true }); } finally { uiState.preserveHomeRoot = false; }
 }
 
 export function bindCgTabEvents(disposables) {
@@ -267,15 +285,15 @@ export function bindCgTabEvents(disposables) {
   cgState.cheatUnlock = readCheatUnlock();
   if (cgState.cheatUnlock) { p$('#cg-cheat-row').css('display', 'flex'); p$('#cg-cheat-switch').prop('checked', true); }
 
-  store.listen(doc.getElementById('cg-check-update'), 'click', (e) => { e.stopPropagation(); checkCgUpdates(); });
-  store.listen(doc.getElementById('cg-clear-cache'), 'click', (e) => { e.stopPropagation(); memBlobCache.clear(); clearCgImgCache(); });
+  store.listen(doc.getElementById('cg-check-update'), 'click', (e) => { e.stopPropagation(); closeAllHdrPopovers(false); checkCgUpdates(); });
+  store.listen(doc.getElementById('cg-clear-cache'), 'click', (e) => { e.stopPropagation(); closeAllHdrPopovers(false); memBlobCache.clear(); clearCgImgCache(); });
   bindToggleSearchBar({
     btnSel: '#cg-header-search-btn', barSel: '#cg-search-bar', inputSel: '#cg-search-input', clearSel: '#cg-search-clear',
-    focusDelay: 40, disposables: store, onToggle: () => syncCgHeader(),
+    focusDelay: 40, disposables: store, onToggle: () => { syncCgSearchClear(doc); syncCgHeader(); },
     onSearch: (raw) => {
       const v = String(raw || '').replace(/\s+/g, '').toLowerCase();
       if (v === '上上下下左右左右ba' || v === '↑↑↓↓←→←→ba' || v === 'ssxxzyzyba' || v === 'uuddlrlrba') {
-        p$('#cg-search-input').val(''); p$('#cg-search-clear').hide(); cgState.searchQuery = ''; renderCgTab();
+        p$('#cg-search-input').val(''); syncCgSearchClear(doc); cgState.searchQuery = ''; renderCgTab();
         p$('#cg-cheat-row').css('display', 'flex'); p$('#cg-cheat-switch').prop('checked', cgState.cheatUnlock);
         showToast('作弊码已生效', { type: 'success' });
         return;
@@ -284,6 +302,8 @@ export function bindCgTabEvents(disposables) {
       renderCgTab();
     },
   });
+  store.listen(doc.getElementById('cg-search-input'), 'input', () => syncCgSearchClear(doc));
+  syncCgSearchClear(doc);
 
   store.listen(doc.getElementById('cg-cheat-switch'), 'change', async function () {
     cgState.cheatUnlock = Boolean(this.checked);
@@ -334,6 +354,8 @@ export function bindCgTabEvents(disposables) {
     renderCgTab();
   });
   store.listen(formTabsEl, 'click', (e) => { const f = asElement(e.target)?.closest?.('.cg-chip')?.getAttribute('data-form'); if (f) { cgState.curForm = f; renderCgTab(); } });
+  store.listen(charTabsEl, 'wheel', (e) => { if (isVerticalCharTabs(charTabsEl)) e.stopImmediatePropagation?.(); }, { passive: true });
+  store.listen(charTabsEl, 'pointerdown', (e) => { if (isVerticalCharTabs(charTabsEl)) e.stopImmediatePropagation?.(); });
   bindHorizontalDragScroll(charTabsEl, store); bindHorizontalDragScroll(formTabsEl, store);
 
   const gridEl = doc.getElementById('cg-grid');

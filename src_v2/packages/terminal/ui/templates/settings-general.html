@@ -1,0 +1,150 @@
+<div class="fx-view fx-set-scope fx-set-view" id="fx-view-set-general" data-theme="light" data-swipe-back="1">
+  <div class="fx-set-sub-scroll fx-set-body">
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>窗口</span></div>
+      <div class="fx-set-card">
+        <div class="fx-set-row fx-desktop-only fx-pc-companion-setting">
+          <div class="lbl"><b id="fx-pc-companion-label">桌面窗口模式</b><small>切换大窗、自由悬浮窗或侧边伴随停靠</small></div>
+          <div class="fx-seg fx-pc-companion-seg" id="fx-pc-companion-seg" role="group" aria-labelledby="fx-pc-companion-label">
+            <button type="button" class="on" data-action="pc-companion-mode" data-val="off" aria-pressed="true">居中大窗</button>
+            <button type="button" data-action="pc-companion-mode" data-val="float" aria-pressed="false">自由悬浮</button>
+            <button type="button" data-action="pc-companion-mode" data-val="left" aria-pressed="false">左侧伴随</button>
+            <button type="button" data-action="pc-companion-mode" data-val="right" aria-pressed="false">右侧伴随</button>
+          </div>
+        </div>
+        <div class="fx-set-row fx-mobile-only fx-mobile-mode-setting"><div class="lbl"><b id="fx-mobile-mode-label">手机窗口模式</b><small>切换铺满屏幕、遮罩悬浮或无遮罩悬浮</small></div><div class="fx-seg fx-pc-companion-seg" id="fx-mobile-mode-seg" role="group" aria-labelledby="fx-mobile-mode-label"><button type="button" class="on" data-action="mobile-window-mode" data-val="screen" aria-pressed="true">铺满屏幕</button><button type="button" data-action="mobile-window-mode" data-val="float-mask" aria-pressed="false">遮罩悬浮</button><button type="button" data-action="mobile-window-mode" data-val="float-free" aria-pressed="false">无遮罩悬浮</button></div></div>
+        <div class="fx-set-sub-group fx-win-sub-group" data-sub-label="当前窗口选项">
+          <div class="fx-set-srow fx-heightvh-row">
+            <div class="s-head">
+              <span class="s-lbl">纵向高度占比</span>
+              <span class="fx-num-wrap"><input type="number" id="val-heightvh" class="fx-num-edit" min="55" max="100" step="1" value="90"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-heightvh">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-heightvh">▼</button></span></span>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-cfg-heightvh" min="55" max="100" value="90">
+          </div>
+          <div class="fx-set-row fx-reset-pos-row">
+            <div class="lbl"><b>窗口位置</b><small>将窗口移回默认位置</small></div>
+            <div class="ctl"><button type="button" class="fx-set-btn" id="fx-reset-panel-pos">重置位置</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>桌面</span></div>
+      <div class="fx-set-card">
+        <!--HOME_SETTINGS-->
+        <div class="fx-set-sub-group fx-home-sub-group" data-sub-label="手机桌面选项">
+          <!--HOME_RESET-->
+          <!--APP_WALLPAPER-->
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>外观与字体</span></div>
+      <div class="fx-set-card">
+        <div class="fx-set-row" id="fx-theme-mode-row">
+          <div class="lbl"><b id="fx-theme-mode-lbl">外观模式</b><small>切换终端与图鉴的浅色或深色界面</small></div>
+          <div class="ctl"><div class="fx-seg" id="fx-theme-seg" role="radiogroup" aria-labelledby="fx-theme-mode-lbl">
+            <button type="button" class="on" data-action="fx-theme-mode" data-val="light" aria-pressed="true">浅色</button>
+            <button type="button" data-action="fx-theme-mode" data-val="dark" aria-pressed="false">深色</button>
+          </div></div>
+        </div>
+        <div class="fx-set-srow">
+          <div class="s-head">
+            <span class="s-lbl">界面不透明度</span>
+            <span class="fx-num-wrap"><input type="number" id="val-opacity" class="fx-num-edit" min="50" max="100" step="1" value="100"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-opacity">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-opacity">▼</button></span></span>
+          </div>
+          <input type="range" class="fx-set-slider" id="fx-cfg-opacity" min="50" max="100" value="100">
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>界面字体</b></div>
+          <div class="ctl"><select id="fx-cfg-font" class="fx-set-input" aria-label="界面字体"><option value="system">系统默认</option><option value="fangxinshu">鸣潮原生</option><option value="ios">IOS原生</option><option value="source-han-sans">思源黑体</option><option value="source-han-serif">思源宋体</option></select></div>
+        </div>
+        <div class="fx-font-download" id="fx-font-download" hidden>
+          <progress id="fx-font-progress" max="1" value="0" aria-label="字体下载进度" hidden></progress>
+          <span id="fx-font-status" role="status" aria-live="polite"></span>
+          <div class="fx-font-actions"><button type="button" class="fx-set-btn" id="fx-font-retry" hidden>重新加载</button></div>
+        </div>
+        <div class="fx-set-srow">
+          <div class="s-head">
+            <span class="s-lbl">界面字体大小</span>
+            <span class="fx-num-wrap"><input type="number" id="val-fontsize" class="fx-num-edit" min="11" max="20" step="1" value="13"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-fontsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-fontsize">▼</button></span></span>
+          </div>
+          <input type="range" class="fx-set-slider" id="fx-cfg-fontsize" min="11" max="20" value="13">
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>悬浮球</span></div>
+      <div class="fx-set-card">
+        <!--BALL_SWITCH-->
+        <div id="fx-ball-options" class="fx-set-sub-group fx-ball-sub-group" data-sub-label="悬浮球外观">
+          <div class="fx-ball-icon-item">
+            <div class="fx-icon-preview-row">
+              <div class="fx-icon-preview-stage">
+                <div class="fx-ball-inner fx-icon-preview-ball"><img id="fx-icon-preview-img" class="fx-ball-icon-img" src="" loading="lazy" decoding="async" alt=""></div>
+              </div>
+              <div class="fx-icon-preview-meta"><b id="fx-icon-preview-name">漂泊者</b><span id="fx-icon-preview-angle">当前角度：0°</span></div>
+            </div>
+            <div class="fx-icon-grid-row"><div class="fx-icon-grid" id="fx-icon-grid"></div></div>
+          </div>
+          <div class="fx-set-row">
+            <div class="lbl"><b>隐藏背景圆盘</b><small>隐藏悬浮球圆形背景，仅显示终端图标</small></div>
+            <div class="ctl"><label class="fx-toggle"><input type="checkbox" id="fx-cfg-ballnobg"><span class="fx-slider"></span></label></div>
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">悬浮球大小</span>
+              <div class="fx-ctl-inline">
+                <button type="button" class="fx-set-btn fx-btn-compact" id="fx-reset-ball-size">默认</button>
+                <span class="fx-num-wrap"><input type="number" id="val-ballsize" class="fx-num-edit fx-num-edit-sm" min="30" max="100" step="1" value="52"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-ballsize">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-ballsize">▼</button></span></span>
+              </div>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-cfg-ballsize" min="30" max="100" step="1" value="52">
+          </div>
+          <div class="fx-set-srow">
+            <div class="s-head">
+              <span class="s-lbl">旋转角度</span>
+              <div class="fx-ctl-inline">
+                <button type="button" class="fx-set-btn fx-btn-compact" id="fx-reset-icon-angle">归零</button>
+                <span class="fx-num-wrap"><input type="number" id="val-iconangle" class="fx-num-edit fx-num-edit-sm" min="-180" max="180" step="1" value="0"><span class="fx-num-btns"><button type="button" class="fx-num-btn fx-num-up" data-for="val-iconangle">▲</button><button type="button" class="fx-num-btn fx-num-dn" data-for="val-iconangle">▼</button></span></span>
+              </div>
+            </div>
+            <input type="range" class="fx-set-slider" id="fx-cfg-iconangle" min="-180" max="180" step="1" value="0">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-set-sec fx-quick-sec">
+      <div class="fx-set-group-hdr"><span>快捷入口</span></div>
+      <div class="fx-set-card fx-quick-card-wrap">
+        <!--QUICK_SETTINGS-->
+      </div>
+    </div>
+
+    <div class="fx-set-sec">
+      <div class="fx-set-group-hdr"><span>存储空间</span></div>
+      <div class="fx-set-card">
+        <div class="fx-set-row">
+          <div class="lbl"><b>飞讯图片缓存</b><small>清理本地缓存的角色头像、表情包与终端图标，并重新拉取</small></div>
+          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-me-clear-fx-cache">清除缓存</button></div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>图鉴图片缓存</b><small>清理本地缓存的 CG 图鉴图片，下次浏览时重新加载最新图源</small></div>
+          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-set-clear-cg-cache">清除缓存</button></div>
+        </div>
+        <div class="fx-set-row">
+          <div class="lbl"><b>字体缓存</b><small id="fx-font-cache-status" role="status" aria-live="polite">清理本机保存的字体文件</small></div>
+          <div class="ctl"><button type="button" class="fx-set-btn" id="fx-font-clear">清除缓存</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-set-card fx-set-reset-card">
+      <button type="button" class="fx-me-cell fx-wx-danger-cell" id="fx-reset-general-defaults"><span class="fx-me-label">恢复默认设置</span></button>
+    </div>
+  </div>
+</div>

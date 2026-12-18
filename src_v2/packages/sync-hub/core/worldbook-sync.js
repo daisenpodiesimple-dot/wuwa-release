@@ -96,7 +96,7 @@ async function downloadAndApplyWorldbook({ wbMeta, targetBook, cloudBuild, cloud
     dispatchWorldbookStatusEvent({ state: 'error', bookName: targetBook, message: err?.message || String(err) });
     if (isAutoInstall) {
       console.warn('[WuWa SyncHub] 世界书自动导入失败:', err);
-      toast('error', '世界书自动导入失败，请点击底部「🔄 检查云端更新」重试');
+      toast('error', '世界书自动导入失败，请在「关于角色卡」中检查更新');
       return { status: 'auto-install-failed', popupShown: false, localBuild: 0, cloudBuild };
     }
     throw err;
@@ -244,7 +244,7 @@ export async function checkAndSyncWorldbook(wbMeta, options = {}) {
   if (!confirmed) {
     if (!manual && declinedStorageKey) {
       writeSyncStorage(declinedStorageKey, String(cloudBuild));
-      toast('info', `已暂缓 ${cloudVerLabel} 世界书更新，需要时可点击「🔄 检查云端更新」手动更新`);
+      toast('info', `已暂缓 ${cloudVerLabel} 世界书更新，可在「关于角色卡」中检查更新`);
     }
     return { status: 'cancelled', popupShown: true, localBuild, cloudBuild };
   }

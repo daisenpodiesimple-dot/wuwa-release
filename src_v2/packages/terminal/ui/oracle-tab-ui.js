@@ -62,8 +62,13 @@ function isInOracleMainView() {
 }
 
 export function refreshOracleDiscoverDot() {
-  const dotEl = getHostDoc()?.getElementById('fx-discover-oracle-dot');
-  if (dotEl) dotEl.style.display = getOracleChatMeta()?.hasUnread ? '' : 'none';
+  const doc = getHostDoc();
+  const dotEl = doc?.getElementById('fx-discover-oracle-dot');
+  const appDot = doc?.getElementById('fx-app-oracle-dot');
+  if (!dotEl && !appDot) return;
+  const unread = getOracleChatMeta()?.hasUnread;
+  if (dotEl) dotEl.style.display = unread ? '' : 'none';
+  if (appDot) appDot.hidden = !unread;
 }
 
 function renderTopBar() {

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="我·通用中性">
+  <defs>
+    <clipPath id="v2g-men-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <clipPath id="v2g-men-circle">
+      <circle cx="64" cy="64" r="39.5"/>
+    </clipPath>
+
+    <linearGradient id="v2g-men-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5C7CE6"/>
+      <stop offset="52%" stop-color="#4B66CF"/>
+      <stop offset="100%" stop-color="#3A52B8"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-men-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-men-disc" x1="64" y1="22" x2="64" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#DCE7FF" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-men-disc-edge" x1="64" y1="22" x2="64" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-men-avatar" x1="64" y1="35" x2="64" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#ECF2FF"/>
+    </linearGradient>
+
+    <filter id="v2g-men-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2.0" flood-color="#19286E" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-men-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-men-bg)"/>
+
+    <circle cx="64" cy="64" r="41" fill="url(#v2g-men-disc)" stroke="url(#v2g-men-disc-edge)" stroke-width="0.95"/>
+
+    <g filter="url(#v2g-men-shadow)">
+      <g clip-path="url(#v2g-men-circle)">
+        <circle cx="64" cy="50" r="14.2" fill="url(#v2g-men-avatar)"/>
+        <path
+          d="M 35,103.5
+             C 35.8,84.5 47.2,72.5 64,72.5
+             C 80.8,72.5 92.2,84.5 93,103.5
+             Z"
+          fill="url(#v2g-men-avatar)"
+        />
+      </g>
+      <circle cx="64" cy="50" r="13.8" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="0.8"/>
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-men-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

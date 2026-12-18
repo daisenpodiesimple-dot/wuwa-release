@@ -86,6 +86,28 @@ function createOracleBinder(store = null, doc = getHostDoc()) {
   });
 }
 
+export function getOracleAutoCheck() {
+  return Boolean(getOracleConfig().autoCheckEnabled);
+}
+
+/** 控制中心和神鱼设置页共用此入口，切换时保留其余配置。 */
+export async function toggleOracleAutoCheck(btn = null, doc = getHostDoc()) {
+  if (btn?.disabled) return;
+  if (btn) btn.disabled = true;
+  let next;
+  try {
+    next = await saveOracleConfig({ autoCheckEnabled: !getOracleAutoCheck() });
+  } catch {
+    showToast('剧情检查设置保存失败', { type: 'error' });
+    return;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+  if (doc?.querySelector?.('#fx-ora-cfg-auto')) fillOracleSettingsUI();
+  uiHooks.renderOracleView?.();
+  return Boolean(next?.autoCheckEnabled);
+}
+
 export function syncOracleAutoCheckTip() {
   const doc = getHostDoc();
   const tipEl = doc?.getElementById('fx-ora-autocheck-tip');

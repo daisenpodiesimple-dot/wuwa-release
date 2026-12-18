@@ -1,0 +1,338 @@
+/* ===== 通用设置专属层级体系（论坛同款 1.5px 圆角树形连线、内嵌工作台、卡片化快捷入口与大字防错乱） ===== */
+
+.fx-set-scope {
+  --s-sub-rail: #d3dbe6;
+  --s-sub-rail-active: #9fb4d1;
+  --s-tree-pulse: rgba(47, 125, 224, 0.56);
+  --s-sub-bg: transparent;
+  --s-inset-bg: rgba(15, 23, 42, 0.032);
+}
+
+.fx-set-scope[data-theme="dark"],
+#fx-main-panel[data-theme="dark"] .fx-set-scope {
+  --s-sub-rail: #3c4454;
+  --s-sub-rail-active: #56637a;
+  --s-tree-pulse: rgba(110, 174, 255, 0.62);
+  --s-sub-bg: transparent;
+  --s-inset-bg: rgba(0, 0, 0, 0.20);
+}
+
+/* 通用设置页多级从属容器：1:1 复刻索拉论坛 1.5px 圆角 L 弯钩 + 同光栅化器 border-left 主干续接（纯类名显隐，支持 .fx-set-sub-branch 嵌套子树） */
+.fx-set-scope .fx-set-sub-group {
+  position: relative;
+  margin: 2px 0 8px 8px;
+  padding: 0 0 2px 20px;
+  border-left: none;
+  background: var(--s-sub-bg);
+  --fx-rail-indent: 20px;
+  --fx-rail-w: 12px;
+}
+
+.fx-set-scope .fx-set-sub-group .fx-set-sub-group {
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.fx-set-scope .fx-set-sub-group > .fx-set-sub-branch {
+  display: flow-root;
+}
+
+.fx-set-scope .fx-set-sub-group[hidden],
+.fx-set-scope .fx-set-sub-group.is-cond-hidden,
+.fx-set-scope .fx-set-sub-group:not(:has(> :not([hidden]):not(.is-cond-hidden))) {
+  display: none !important;
+}
+
+.fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item) {
+  position: relative;
+  --fx-hook-h: calc(10px + 9px * var(--fx-font-scale, 1));
+}
+
+.fx-set-scope .fx-set-sub-group > .fx-set-srow {
+  --fx-hook-h: calc(19px + 4px * var(--fx-font-scale, 1));
+}
+
+.fx-set-scope .fx-set-sub-group > #fx-app-paper {
+  --fx-hook-h: max(23px, calc(10px + 9px * var(--fx-font-scale, 1)));
+}
+
+.fx-set-scope .fx-set-sub-group > .fx-ball-icon-item {
+  --fx-hook-h: max(36px, calc(13px + 16px * var(--fx-font-scale, 1)));
+}
+
+.fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--fx-rail-indent) * -1);
+  top: 0;
+  width: var(--fx-rail-w);
+  height: var(--fx-hook-h);
+  box-sizing: border-box;
+  border-left: 1.5px solid var(--s-sub-rail);
+  border-bottom: 1.5px solid var(--s-sub-rail);
+  border-bottom-left-radius: 7px;
+  pointer-events: none;
+  transition: border-color 180ms ease;
+}
+
+.fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item):not([hidden]):not(.is-cond-hidden) ~ :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::before {
+  top: -1px;
+  height: calc(var(--fx-hook-h) + 1px);
+}
+
+.fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item):has(~ :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item):not([hidden]):not(.is-cond-hidden))::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--fx-rail-indent) * -1);
+  top: calc(var(--fx-hook-h) - 8px);
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px solid var(--s-sub-rail);
+  background: transparent;
+  pointer-events: none;
+  transition: border-color 180ms ease;
+}
+
+.fx-set-scope .fx-set-sub-group:is(:hover, :focus-within) > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::before,
+.fx-set-scope .fx-set-row:is(:hover, :focus-within) + .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::before,
+#fx-view-set-general .fx-pc-companion-setting:is(:hover, :focus-within) ~ .fx-win-sub-group > :where(.fx-set-row, .fx-set-srow)::before,
+#fx-view-set-general .fx-home-setting:is(:hover, :focus-within) + .fx-home-sub-group > :where(.fx-set-row, #fx-app-paper)::before,
+#fx-view-set-general #fx-ball-switch:is(:hover, :focus-within) + #fx-ball-options > :where(.fx-set-row, .fx-set-srow, .fx-ball-icon-item)::before {
+  border-color: var(--s-sub-rail-active);
+}
+
+.fx-set-scope .fx-set-sub-group:is(:hover, :focus-within) > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item):not([hidden]):not(.is-cond-hidden)::after,
+.fx-set-scope .fx-set-row:is(:hover, :focus-within) + .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item):not([hidden]):not(.is-cond-hidden)::after,
+#fx-view-set-general .fx-pc-companion-setting:is(:hover, :focus-within) ~ .fx-win-sub-group > :where(.fx-set-row, .fx-set-srow):not([hidden]):not(.is-cond-hidden)::after,
+#fx-view-set-general .fx-home-setting:is(:hover, :focus-within) + .fx-home-sub-group > :where(.fx-set-row, #fx-app-paper):not([hidden]):not(.is-cond-hidden)::after,
+#fx-view-set-general #fx-ball-switch:is(:hover, :focus-within) + #fx-ball-options > :where(.fx-set-row, .fx-set-srow, .fx-ball-icon-item):not([hidden]):not(.is-cond-hidden)::after {
+  border-left-color: var(--s-sub-rail-active);
+}
+
+@keyframes fxSubRailPulse {
+  0% { border-color: var(--s-sub-rail); }
+  35% { border-color: var(--s-tree-pulse); }
+  100% { border-color: var(--s-sub-rail); }
+}
+
+@keyframes fxSubRailTickPulse {
+  0% { border-left-color: var(--s-sub-rail); }
+  35% { border-left-color: var(--s-tree-pulse); }
+  100% { border-left-color: var(--s-sub-rail); }
+}
+
+#fx-view-set-general .fx-win-sub-group.is-rail-pulse > :is(.fx-set-row, .fx-set-srow)::before { animation: fxSubRailPulse 600ms ease-out; }
+#fx-view-set-general .fx-win-sub-group.is-rail-pulse > :is(.fx-set-row, .fx-set-srow)::after { animation: fxSubRailTickPulse 600ms ease-out; }
+
+/* 二级从属项微降半档字重/字号，去首可见项多余顶边框并统一悬浮球图标分组 */
+.fx-set-scope .fx-set-sub-group .fx-set-row,
+.fx-set-scope .fx-set-sub-group .fx-set-srow { padding: 9px 0; }
+.fx-set-scope .fx-set-sub-group .fx-set-srow { padding-bottom: 6px; }
+.fx-set-scope .fx-set-sub-group .fx-set-row .lbl b,
+.fx-set-scope .fx-set-sub-group .fx-set-srow .s-lbl {
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+  font-weight: 550;
+}
+
+.fx-set-scope .fx-set-sub-group > :first-child,
+.fx-set-scope .fx-set-sub-group > .fx-set-sub-branch:first-child > .fx-set-row:first-child,
+.fx-set-scope .fx-set-sub-group > .fx-heightvh-row:is([hidden], .is-cond-hidden) + .fx-reset-pos-row { border-top: none; }
+.fx-set-scope .fx-set-sub-group > .fx-set-sub-branch + :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch) { border-top: 1px solid var(--s-line-soft); }
+#fx-view-set-general .fx-ball-sub-group > .fx-ball-icon-item + .fx-set-row { border-top: 1px solid var(--s-line-soft); }
+#fx-view-set-general .fx-ball-sub-group { padding-bottom: 12px; }
+#fx-view-set-general .fx-ball-sub-group .fx-ball-icon-item { padding: 6px 0 12px; }
+#fx-view-set-general .fx-ball-sub-group .fx-icon-preview-row { padding: 0 0 10px; }
+#fx-view-set-general .fx-ball-sub-group .fx-icon-grid-row { padding: 0; border-top: none; }
+.fx-set-scope .fx-set-sub-group .fx-set-srow:last-child { padding-bottom: 8px; }
+
+/* PC 端双分段器（桌面窗口模式 / 桌面样式）统一紧凑规格，手机端保留触控热区 */
+#fx-main-panel.fx-desktop #fx-view-set-general .fx-home-options {
+  border: 1px solid var(--s-line);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+  box-sizing: border-box;
+}
+
+#fx-main-panel.fx-desktop #fx-view-set-general .fx-home-options span {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: calc(12px * var(--fx-font-scale-tight, 1));
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+}
+
+#fx-main-panel.fx-desktop #fx-view-set-general .fx-home-options input:checked + span {
+  font-weight: 600;
+}
+
+#fx-main-panel.fx-desktop #fx-view-set-general #fx-pc-companion-seg button {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+#fx-main-panel.fx-desktop #fx-view-set-general #fx-pc-companion-seg button.on {
+  font-weight: 600;
+}
+
+#fx-main-panel:not(.fx-desktop) #fx-view-set-general .fx-home-options span {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 6px 10px;
+}
+
+/* 手机桌面二级从属容器显隐联动（保持子项在容器收起动画期间完整渲染） */
+#fx-main-panel .fx-home-sub-group {
+  display: none;
+}
+
+#fx-main-panel:not(.fx-classic)[data-home-mode="ios"] .fx-home-sub-group {
+  display: block;
+}
+
+#fx-main-panel .fx-home-sub-group .fx-home-reset-row {
+  display: flex;
+}
+
+#fx-main-panel .fx-home-sub-group #fx-app-paper {
+  display: block;
+  border-top: 1px solid var(--s-line-soft);
+  color: var(--s-text);
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+}
+
+/* 三级内嵌工作台（桌面壁纸）与四级条件缩进（遮罩不透明度） */
+#fx-view-set-general #fx-app-paper summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 0;
+  flex-wrap: wrap;
+  font-size: calc(12.5px * var(--fx-font-scale, 1));
+  font-weight: 550;
+}
+
+#fx-view-set-general #fx-app-paper fieldset {
+  background: var(--s-inset-bg);
+  border: 1px solid var(--s-line-soft);
+  border-radius: 9px;
+  padding: 12px;
+  margin: 2px 0 8px;
+  box-sizing: border-box;
+}
+
+#fx-view-set-general #fx-app-paper :is(#fx-paper-upload, #fx-paper-apply, #fx-paper-reset) {
+  border-radius: 8px;
+}
+
+#fx-view-set-general #fx-app-paper .fx-paper-mask {
+  position: relative;
+  margin: 6px 0 0 8px;
+  padding: 6px 0 2px 20px;
+  border-left: none;
+  --fx-rail-w: 12px;
+  --fx-hook-h: calc(5.5px + 9px * var(--fx-font-scale, 1));
+}
+
+#fx-view-set-general #fx-app-paper .fx-paper-mask::before,
+#fx-view-set-general #fx-quick-settings #fx-quick-picker::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--fx-rail-w, 12px);
+  height: var(--fx-hook-h);
+  box-sizing: border-box;
+  border-left: 1.5px solid var(--s-sub-rail);
+  border-bottom: 1.5px solid var(--s-sub-rail);
+  border-bottom-left-radius: 7px;
+  pointer-events: none;
+  transition: border-color 180ms ease;
+}
+
+#fx-view-set-general #fx-app-paper .fx-paper-mask:is(:hover, :focus-within)::before,
+#fx-view-set-general #fx-quick-settings #fx-quick-picker:is(:hover, :focus-within)::before {
+  border-color: var(--s-sub-rail-active);
+}
+
+/* 卡片化「快捷入口 / 快速回复栏」与三级行内表情选择器 */
+#fx-view-set-general .fx-quick-card-wrap #fx-quick-settings { gap: 0; }
+
+#fx-view-set-general .fx-quick-card-wrap #fx-quick-settings > .fx-set-card {
+  margin: 2px 0 11px;
+  padding: 2px 12px;
+  background: var(--s-inset-bg);
+  border: 1px solid var(--s-line-soft);
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+
+#fx-view-set-general #fx-quick-settings #fx-quick-picker {
+  position: relative;
+  margin: 4px 0 8px 8px;
+  padding: 8px 4px 8px 20px;
+  border-left: none;
+  border-bottom: none;
+  background: var(--s-sub-bg);
+  --fx-rail-w: 12px;
+  --fx-hook-h: 27px;
+}
+
+/* 11px–22px 大字体与窄屏防错乱 */
+#fx-view-set-general .fx-set-srow .s-head { flex-wrap: wrap; row-gap: 6px; }
+#fx-view-set-general .fx-set-srow .s-lbl { flex: 1 1 120px; }
+#fx-view-set-general .fx-set-srow .fx-ctl-inline,
+#fx-view-set-general .fx-set-srow .fx-num-wrap { margin-left: auto; }
+.fx-set-scope .fx-set-sub-group .fx-set-row .lbl { min-width: min(120px, 100%); }
+.fx-set-scope .fx-set-sub-group .fx-set-row .ctl,
+#fx-view-set-general .fx-home-reset-row > .fx-set-btn { margin-left: auto; }
+#fx-view-set-general #fx-cfg-font { width: auto; min-width: min(132px, 100%); max-width: 100%; }
+#fx-view-set-general .fx-font-download { padding: 0 0 10px; }
+#fx-view-set-general .fx-paper-row { flex-wrap: wrap; }
+#fx-view-set-general .fx-paper-row #fx-paper-reset { margin-left: auto; }
+#fx-view-set-general .fx-paper-row input[type="url"] { flex: 1 1 140px; }
+
+@container settings-view (max-width: 400px) {
+  .fx-set-scope .fx-set-sub-group {
+    margin-left: 4px;
+    padding-left: 17px;
+    --fx-rail-indent: 17px;
+    --fx-rail-w: 10px;
+  }
+  #fx-view-set-general #fx-app-paper .fx-paper-mask,
+  #fx-view-set-general #fx-quick-settings #fx-quick-picker {
+    margin-left: 4px;
+    padding-left: 17px;
+    --fx-rail-w: 10px;
+  }
+}
+
+@container settings-view (max-width: 320px) {
+  #fx-view-set-general .fx-paper-tools { grid-template-columns: 68px 1fr; gap: 12px; }
+  #fx-view-set-general .fx-paper-preview { width: 68px; height: 142px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::before,
+  .fx-set-scope .fx-set-sub-group > :where(.fx-set-row, .fx-set-srow, .fx-set-sub-branch, #fx-app-paper, .fx-ball-icon-item)::after,
+  #fx-view-set-general #fx-app-paper .fx-paper-mask::before,
+  #fx-view-set-general #fx-quick-settings #fx-quick-picker::before,
+  #fx-app-paper summary::after,
+  #fx-app-paper summary span,
+  #fx-quick-settings summary::after,
+  #fx-quick-count {
+    transition: none !important;
+  }
+
+  #fx-view-set-general .fx-win-sub-group.is-rail-pulse > :is(.fx-set-row, .fx-set-srow)::before,
+  #fx-view-set-general .fx-win-sub-group.is-rail-pulse > :is(.fx-set-row, .fx-set-srow)::after {
+    animation: none !important;
+  }
+}

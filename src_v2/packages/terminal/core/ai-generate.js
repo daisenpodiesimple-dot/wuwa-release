@@ -8,13 +8,10 @@ import {
   FEIXUN_COT_TAIL_SKIP, FEIXUN_COT_TAIL_AUTO, FEIXUN_THINK_ENHANCE_PROMPT,
   FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, FEIXUN_OUTPUT_DEEPSEEK_REASONING, FEIXUN_RULE_PROMPT,
 } from '../data/ai-prompts-data.js';
-import {
-  KONATA_IDENTITY_PROMPT, KONATA_ACCEPT_PROMPT, KONATA_B1_USER_PROMPT, KONATA_B1_ASSISTANT_PROMPT,
-  KONATA_T5_PROMPT, KONATA_GFLASH_T5_PROMPT, KONATA_NATIVE_T5_PROMPT, KONATA_PLANNING_FORMAT, KONATA_PLANNING_PREFILL,
-  KONATA_GLM_FORMAT, KONATA_TOOL_CALL_FORMAT, KONATA_TOOL_CALL_T5_PROMPT,
-} from '../data/konata-prompts-data.js';
-
-import { buildShieldCommentBlock, isJbSubFeatureEnabled } from './prompt-shield.js';
+import * as KP from '../data/konata-prompts-data.js';
+import { buildShieldCommentBlock, getEffectiveJbShieldFlags, isJbSubFeatureEnabled } from './prompt-shield.js';
+import { detectModelAdaptProfile, resolveAutoAdaptModel } from './prompt-shield-config.js';
+import { getTuringPromptText, isBuiltinPresetEnabled, isTuringToolMode, resolveMainConnectionStream } from './preset-dispatch.js';
 import { getHostWin, notify, apiGetChatMessages, apiGetLastMessageId } from './host-env.js';
 import { fxDecodeKey, getFxGlobalConfig, getFxSummaries } from './storage-config.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
@@ -63,22 +60,14 @@ export function fxAutoDetectModelSource() {
 }
 
 export function fxDetectThinkingMode(modelName) {
-  const m = String(modelName || '').toLowerCase();
-  if (m.includes('gemini')) {
-    if (/(?:2\.5|3\.0|3\.1)(?!\d)/.test(m)) return 'gemini';
-    if (/(?:^|[^0-9.])3(?:[^0-9.]|$)/.test(m)) return 'gemini';
-    return 'gflash';
-  }
-  if (m.includes('glm')) return 'glm';
-  if (m.includes('deepseek')) return 'deepseek';
-  return 'gemini';
+  return detectModelAdaptProfile(modelName).thinkingMode;
 }
 
 export function fxThinkingMode() {
   try {
-    const c = getFxGlobalConfig().fx_custom_api;
-    if (c && c.thinking_mode_auto) return fxDetectThinkingMode(fxAutoDetectModelSource().model);
-    const m = (c && c.thinking_mode) || 'gemini';
+    const cfg = getFxGlobalConfig();
+    if (resolveAutoAdaptModel(cfg)) return fxDetectThinkingMode(fxAutoDetectModelSource().model);
+    const m = (cfg?.fx_custom_api && cfg.fx_custom_api.thinking_mode) || 'gemini';
     return m === 'glm' || m === 'deepseek' || m === 'gflash' ? m : 'gemini';
   } catch {
     return 'gemini';
@@ -93,37 +82,47 @@ export function buildFeixunCotPrompt(mode, enableRel = false) {
 }
 
 export function fxTailNoise() {
-  return isJbSubFeatureEnabled('random_perturb') ? buildShieldCommentBlock(3, 6, false) : '';
+  return isBuiltinPresetEnabled() && isJbSubFeatureEnabled('random_perturb') ? buildShieldCommentBlock(3, 6, false) : '';
 }
 
 export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_TEMPLATE, enhanceThinking = false } = {}) {
   const mode = fxThinkingMode();
   const b1 = buildKonataB1Messages();
-  const toolCallOn = isJbSubFeatureEnabled('tool_call');
+  const flags = getEffectiveJbShieldFlags();
+  const toolCallOutputOn = Boolean(flags.tool_call_output);
+  const turingModeOn = !toolCallOutputOn && isTuringToolMode(flags);
   let enhanced = enhanceThinking;
   try { enhanced = enhanced && getFxGlobalConfig().think_enhance !== false; } catch { /* use default */ }
   const withLength = (text) => {
     if (!enhanced) return text;
-    if (toolCallOn) {
+    if (toolCallOutputOn) {
       return `${text}\n${FEIXUN_THINK_ENHANCE_PROMPT.replace('in <think> and </think>', 'in the `thinking` tool parameter')}`;
     }
-    const [open, close] = mode === 'glm' ? ['<think>', '</think>']
-      : mode === 'deepseek' ? ['<｜begin▁of▁thinking｜>', '<｜end▁of▁thinking｜>']
-        : ['<konatan_planning~>', '</konatan_planning~>'];
+    const [open, close] = turingModeOn ? ['<konatan_planning~>', '</konatan_planning~>']
+      : mode === 'glm' ? ['<think>', '</think>']
+        : mode === 'deepseek' ? ['<｜begin▁of▁thinking｜>', '<｜end▁of▁thinking｜>']
+          : ['<konatan_planning~>', '</konatan_planning~>'];
     return `${text}\n${FEIXUN_THINK_ENHANCE_PROMPT.replace('<think>', open).replace('</think>', close)}`;
   };
-  if (toolCallOn) {
+  if (toolCallOutputOn) {
     return [
       ...b1,
-      { role: 'system', content: withLength(KONATA_TOOL_CALL_FORMAT) },
-      { role: 'user', content: KONATA_TOOL_CALL_T5_PROMPT },
+      { role: 'system', content: withLength(KP.KONATA_TOOL_CALL_FORMAT) },
+      { role: 'user', content: KP.KONATA_TOOL_CALL_T5_PROMPT },
+    ];
+  }
+  if (turingModeOn) {
+    return [
+      ...b1,
+      { role: 'system', content: withLength(getTuringPromptText('chat')) },
+      { role: 'user', content: getTuringPromptText('t5') },
     ];
   }
   if (mode === 'glm') {
     return [
       ...b1,
-      { role: 'system', content: withLength(KONATA_GLM_FORMAT) },
-      { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
+      { role: 'system', content: withLength(KP.KONATA_GLM_FORMAT) },
+      { role: 'user', content: KP.KONATA_NATIVE_T5_PROMPT },
     ];
   }
   if (mode === 'deepseek') {
@@ -131,31 +130,31 @@ export function fxThinkingMessages({ deepseekTemplate = FEIXUN_OUTPUT_DEEPSEEK_T
       ...b1,
       { role: 'user', content: withLength(deepseekTemplate) },
       { role: 'user', content: FEIXUN_OUTPUT_DEEPSEEK_REASONING },
-      { role: 'user', content: KONATA_NATIVE_T5_PROMPT },
+      { role: 'user', content: KP.KONATA_NATIVE_T5_PROMPT },
     ];
   }
   const messages = [
     ...b1,
-    { role: 'system', content: withLength(KONATA_PLANNING_FORMAT) },
-    { role: 'user', content: mode === 'gflash' ? KONATA_GFLASH_T5_PROMPT : KONATA_T5_PROMPT },
+    { role: 'system', content: withLength(KP.KONATA_PLANNING_FORMAT) },
+    { role: 'user', content: mode === 'gflash' ? KP.KONATA_GFLASH_T5_PROMPT : KP.KONATA_T5_PROMPT },
   ];
   if (mode === 'gemini') {
-    messages.push({ role: 'assistant', content: KONATA_PLANNING_PREFILL });
+    messages.push({ role: 'assistant', content: KP.KONATA_PLANNING_PREFILL });
   }
   return messages;
 }
 
 export function getFeixunFrontPrompts() {
   return [
-    { role: 'system', content: KONATA_IDENTITY_PROMPT },
-    { role: 'assistant', content: KONATA_ACCEPT_PROMPT },
+    { role: 'system', content: KP.KONATA_IDENTITY_PROMPT },
+    { role: 'assistant', content: KP.KONATA_ACCEPT_PROMPT },
   ];
 }
 
 export function buildKonataB1Messages() {
   return [
-    { role: 'user', content: KONATA_B1_USER_PROMPT },
-    { role: 'assistant', content: KONATA_B1_ASSISTANT_PROMPT },
+    { role: 'user', content: KP.KONATA_B1_USER_PROMPT },
+    { role: 'assistant', content: KP.KONATA_B1_ASSISTANT_PROMPT },
   ];
 }
 
@@ -190,6 +189,7 @@ export async function getFeixunProEntry(charKey) {
     const batch = await loadProEntriesBatch([charKey], {
       limit: 1,
       displayNameResolver: getDisplayName,
+      onlyDisabled: !isBuiltinPresetEnabled(),
     });
     return batch.contents?.[0] || '';
   } catch (e) {
@@ -217,8 +217,11 @@ export function buildCustomApiOption() {
 }
 
 export function shouldStreamCustomApi() {
-  const c = getFxGlobalConfig().fx_custom_api;
-  return Boolean(c && c.enabled && c.apiurl && c.should_stream === true);
+  const cfg = getFxGlobalConfig();
+  const c = cfg?.fx_custom_api;
+  if (c && c.enabled && c.apiurl) return c.should_stream === true;
+  const ms = resolveMainConnectionStream(cfg, getEffectiveJbShieldFlags());
+  return ms.follow ? ms.shouldStream : false;
 }
 
 export async function buildFeixunChatConfig({
@@ -239,6 +242,7 @@ export async function buildFeixunChatConfig({
     user_input: prompt,
     max_chat_history: maxChatHistory,
     injects: buildFeixunScanInject(),
+    _wuwa_preset_meta: { taskKind: 'feixun_chat', staticBlocks: proEntryText ? [proEntryText] : [] },
     ordered_prompts: [
       ...getFeixunFrontPrompts(),
       'world_info_before',
@@ -248,7 +252,7 @@ export async function buildFeixunChatConfig({
       'scenario',
       'world_info_after',
       'dialogue_examples',
-      ...(proEntryText ? [{ role: 'system', content: proEntryText }] : []),
+      ...(proEntryText ? [{ role: 'system', content: proEntryText, _wuwaContext: true }] : []),
       'chat_history',
       { role: 'user', content: buildFeixunFormatLock(enableRel) },
       { role: 'system', content: FEIXUN_RULE_PROMPT },
@@ -297,7 +301,7 @@ export function resolveFeixunContextLogs(logs, batchIds) {
     : visibleLogs.slice(-retainCount);
 }
 
-export function buildFeixunContext(charKey, logs, batchIds) {
+export function buildFeixunContext(charKey, logs, batchIds, { speakerKey = '' } = {}) {
   const summaries = getFxSummaries()[charKey] || [];
   let contextStr = '';
 
@@ -331,7 +335,8 @@ export function buildFeixunContext(charKey, logs, batchIds) {
     contextStr += '【近期通讯记录】\n无\n';
   }
 
-  if (!String(charKey || '').startsWith('group_')) {
+  const isGroup = String(charKey || '').startsWith('group_');
+  if (!isGroup) {
     const pendingTx = (logs || []).filter(
       (m) => m?.type === 'transfer' && m.transfer?.fromUser && m.transfer.status === 'pending'
     );
@@ -341,6 +346,30 @@ export function buildFeixunContext(charKey, logs, batchIds) {
         const t = m.transfer;
         const amtStr = Number(t.amount || 0).toLocaleString('en-US');
         contextStr += `- 订单 ${t.txId}：对方转给你 ${amtStr} 贝币${t.note ? `（备注：${t.note}）` : ''}，尚未收款或退还。\n`;
+      });
+    }
+    const pendingPrivateRp = (logs || []).filter(
+      (m) => m?.type === 'redpacket' && m.redpacket?.scope === 'private' && m.redpacket.fromUser && m.redpacket.status === 'open'
+    );
+    if (pendingPrivateRp.length > 0) {
+      contextStr += '\n【待拆私聊红包】\n';
+      pendingPrivateRp.forEach((m) => {
+        const rp = m.redpacket;
+        const note = String(rp.note || '恭喜发财，大吉大利').trim();
+        contextStr += `- 红包 ${rp.rpId}：对方发来一个私聊红包（祝福语：「${note}」），当前未拆开、金额未知。仅可输出 <rp_open id="${rp.rpId}"/> 拆开，或暂不输出标签先放着（无退还选项）。\n`;
+      });
+    }
+  } else if (speakerKey) {
+    const pendingGroupTx = (logs || []).filter(
+      (m) => m?.type === 'transfer' && m.transfer?.status === 'pending' && m.transfer.targetKey === speakerKey
+    );
+    if (pendingGroupTx.length > 0) {
+      contextStr += '\n【待你处理的群内转账】\n';
+      pendingGroupTx.forEach((m) => {
+        const t = m.transfer;
+        const amtStr = Number(t.amount || 0).toLocaleString('en-US');
+        const fromLabel = t.senderName || getDisplayName(t.senderKey || m.senderName);
+        contextStr += `- 订单 ${t.txId}：${fromLabel} 在群内定向转给你 ${amtStr} 贝币${t.note ? `（备注：${t.note}）` : ''}，尚未收款或退还（可用 <tx_act id="${t.txId}" action="accept"/> 收下或 action="refund" 退还）。\n`;
       });
     }
   }

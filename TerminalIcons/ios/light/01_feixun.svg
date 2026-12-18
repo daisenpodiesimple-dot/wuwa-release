@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="飞讯">
+  <defs>
+    <clipPath id="v2g-fx-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <linearGradient id="v2g-fx-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#54EE72"/>
+      <stop offset="52%" stop-color="#31DD5A"/>
+      <stop offset="100%" stop-color="#18C946"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fx-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fx-bubble" x1="64" y1="28" x2="64" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F6FFF9"/>
+      <stop offset="100%" stop-color="#EAFFEF"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fx-edge" x1="64" y1="26" x2="64" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.40"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fx-frame" x1="64" y1="22" x2="64" y2="105" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.54"/>
+      <stop offset="60%" stop-color="#F0FFF5" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#DDFCE7" stop-opacity="0.46"/>
+    </linearGradient>
+
+    <filter id="v2g-fx-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2.0" flood-color="#066624" flood-opacity="0.15"/>
+    </filter>
+
+    <mask id="v2g-fx-mask">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <g stroke="#000000" stroke-width="3.5" stroke-linecap="round" fill="none">
+        <path d="M 24 72 A 16 16 0 0 1 40 88"/>
+        <path d="M 24 63 A 25 25 0 0 1 49 88"/>
+        <path d="M 24 54 A 34 34 0 0 1 58 88"/>
+      </g>
+      <circle cx="46.5" cy="62.5" r="4.8" fill="#000000"/>
+      <path d="M 46.5 46.5 L 62.5 64.5 L 82.5 48" stroke="#000000" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="43.5" cy="43.5" r="7.0" fill="#000000"/>
+      <circle cx="43.5" cy="43.5" r="3.2" fill="#ffffff"/>
+      <circle cx="62.5" cy="65" r="10.4" fill="#000000"/>
+      <circle cx="62.5" cy="65" r="6.4" fill="#ffffff"/>
+      <circle cx="62.5" cy="65" r="3.3" fill="#000000"/>
+      <circle cx="84" cy="47" r="14.0" fill="#000000"/>
+      <circle cx="84" cy="47" r="9.6" fill="#ffffff"/>
+      <circle cx="84" cy="47" r="5.6" fill="#000000"/>
+      <circle cx="94" cy="77.5" r="3.5" fill="#000000"/>
+    </mask>
+  </defs>
+
+  <g clip-path="url(#v2g-fx-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-fx-bg)"/>
+
+    <path
+      d="M 29.5 103.5 V 91.5
+         A 12.5 12.5 0 0 1 20 79.5
+         V 37.5
+         A 15.5 15.5 0 0 1 35.5 22
+         H 92
+         A 16 16 0 0 1 108 38
+         V 79.5
+         A 12.5 12.5 0 0 1 95.5 92
+         H 90.5 V 104.5
+         L 72 92
+         H 53.5"
+      stroke="url(#v2g-fx-frame)"
+      stroke-width="3.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <g filter="url(#v2g-fx-shadow)">
+      <path
+        d="M 35 28
+           H 92
+           A 12 12 0 0 1 104 40
+           V 78
+           A 9 9 0 0 1 95 87
+           H 51
+           L 34.5 99.5
+           V 87
+           H 33
+           A 9 9 0 0 1 24 78
+           V 39
+           A 11 11 0 0 1 35 28 Z"
+        fill="url(#v2g-fx-bubble)"
+        mask="url(#v2g-fx-mask)"
+      />
+      <path
+        d="M 35 28.4
+           H 92
+           A 11.6 11.6 0 0 1 103.6 40
+           V 78
+           A 8.6 8.6 0 0 1 95 86.6
+           H 50.8
+           L 34.9 98.7
+           V 86.6
+           H 33
+           A 8.6 8.6 0 0 1 24.4 78
+           V 39
+           A 10.6 10.6 0 0 1 35 28.4 Z"
+        stroke="url(#v2g-fx-edge)"
+        stroke-width="0.8"
+      />
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-fx-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

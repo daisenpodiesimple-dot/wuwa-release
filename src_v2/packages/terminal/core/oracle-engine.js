@@ -83,6 +83,7 @@ function buildRecentOracleHistory(maxCount = 8, skipLatestUser = false) {
     .map((item) => ({
       role: item.role === 'user' ? 'user' : 'assistant',
       content: String(item.role === 'user' ? item.text || '' : item.reply || '').slice(0, 1200),
+      _wuwaContext: true,
     }))
     .filter((m) => m.content.trim());
 }
@@ -137,17 +138,23 @@ async function buildOracleRequestSpec(task, { mode, userText, cfg, statData, int
     const plotTask = '【本次任务】请对照上方大纲、内部状态与变量，回答系统提示中的 3 个问题；需要切章或改变量时附 <UpdateVariable>，需要纠偏或转场话术时附 <OracleSuggestions>。';
     return {
       fedSummary: outline.fedSummary,
+      presetMeta: {
+        taskKind: 'oracle_plot',
+        staticBlocks: [],
+        preserveUpdateVariable: true,
+        historyPrompts: historyMsgs.map(({ role, content }) => ({ role, content })),
+      },
       orderedPrompts: [
         ...getFeixunFrontPrompts(),
         ...historyMsgs,
-        { role: 'user', content: plotUserMsg },
+        { role: 'user', content: plotUserMsg, _wuwaContext: true },
         ...rulesMsgs,
         stateMsg,
         { role: 'user', content: ORACLE_PLOT_FORMAT_LOCK },
         { role: 'system', content: ORACLE_PLOT_SYSTEM_PROMPT },
         ...personaMsgs,
         { role: 'system', content: ORACLE_PLOT_COT },
-        { role: 'user', content: plotTask },
+        { role: 'user', content: plotTask, _wuwaContext: true },
         ...fxThinkingMessages(),
       ],
     };
@@ -180,14 +187,19 @@ async function buildOracleRequestSpec(task, { mode, userText, cfg, statData, int
     fedSummary,
     maxChatHistory: cfg.recentFloors,
     userInput,
+    presetMeta: {
+      taskKind: isDiagnose ? 'oracle_diagnose' : 'oracle_chat',
+      staticBlocks: personaProText ? [personaProText] : [],
+      preserveUpdateVariable: true,
+    },
     injects: refPrefix ? [{ role: 'system', content: refPrefix, position: 'none', depth: 0, should_scan: true }] : [],
     orderedPrompts: [
       ...getFeixunFrontPrompts(),
       ...WORLD_PROMPT_SLOTS,
-      ...(personaProText ? [{ role: 'system', content: personaProText }] : []),
+      ...(personaProText ? [{ role: 'system', content: personaProText, _wuwaContext: true }] : []),
       'chat_history',
       ...historyMsgs,
-      ...(refPrefix ? [{ role: 'user', content: refPrefix }] : []),
+      ...(refPrefix ? [{ role: 'user', content: refPrefix, _wuwaContext: true }] : []),
       ...rulesMsgs,
       stateMsg,
       ...updateMsgs,
@@ -236,6 +248,7 @@ export async function processOracleTask(task) {
       ...(reqSpec.userInput !== undefined ? { userInput: reqSpec.userInput } : {}),
       ...(reqSpec.maxChatHistory !== undefined ? { maxChatHistory: reqSpec.maxChatHistory } : {}),
       ...(reqSpec.injects ? { injects: reqSpec.injects } : {}),
+      ...(reqSpec.presetMeta ? { _wuwa_preset_meta: reqSpec.presetMeta } : {}),
       onRetry: ({ attempt, maxRetries }) => {
         sharedQueue.currentTaskDesc = `故事神鱼生成异常，重试 (${attempt}/${maxRetries})...`;
         uiHooks.updateGlobalBannerUI?.();

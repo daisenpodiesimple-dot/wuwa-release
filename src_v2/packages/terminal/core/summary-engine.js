@@ -4,8 +4,9 @@
  */
 
 import { FEIXUN_SUMMARY_THINK_RULES } from '../data/ai-prompts-data.js';
-import { KONATA_SUMMARY_GFLASH_TAIL, KONATA_SUMMARY_PREFILL, KONATA_SUMMARY_TOOL_CALL_TAIL } from '../data/konata-prompts-data.js';
-import { isJbSubFeatureEnabled } from './prompt-shield.js';
+import * as KP from '../data/konata-prompts-data.js';
+import { getEffectiveJbShieldFlags } from './prompt-shield.js';
+import { getTuringPromptText, isTuringToolMode } from './preset-dispatch.js';
 import { notify, generateUUID, getPlayerName } from './host-env.js';
 import { sharedQueue, withStoreLock, uiHooks } from './state.js';
 import {
@@ -106,19 +107,24 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
   });
 
   const userName = getPlayerName();
+  const shieldFlags = getEffectiveJbShieldFlags();
+  const summaryTail = shieldFlags.tool_call_output
+    ? { role: 'user', content: KP.KONATA_SUMMARY_TOOL_CALL_TAIL }
+    : isTuringToolMode(shieldFlags)
+      ? { role: 'user', content: getTuringPromptText('summary') }
+      : fxThinkingMode() === 'gflash'
+        ? { role: 'user', content: KP.KONATA_SUMMARY_GFLASH_TAIL }
+        : { role: 'assistant', content: KP.KONATA_SUMMARY_PREFILL };
   const messages = [
     ...getFeixunFrontPrompts(),
-    ...buildKonataB1Messages(),
     {
       role: 'user',
       content: `现在请按照我的要求立刻开始你的工作 \n========================\n[系统任务：总结聊天记录，不要角色扮演]\n\n以下是群聊/私聊的新增聊天内容：\n${chunkText}\n\n请用1~2句简短的话（总共不超过50字）概括这段聊天的主要事件与内容，概括时尽可能引用原文的表达与词汇，不要过于笼统。在摘要中用“${userName}”指代用户。只输出一个 <content>摘要正文</content>，摘要正文为纯文本，不含角色扮演、对话或其他XML标签。`,
+      _wuwaContext: true,
     },
     { role: 'system', content: FEIXUN_SUMMARY_THINK_RULES },
-    isJbSubFeatureEnabled('tool_call')
-      ? { role: 'user', content: KONATA_SUMMARY_TOOL_CALL_TAIL }
-      : fxThinkingMode() === 'gflash'
-        ? { role: 'user', content: KONATA_SUMMARY_GFLASH_TAIL }
-        : { role: 'assistant', content: KONATA_SUMMARY_PREFILL },
+    ...buildKonataB1Messages(),
+    summaryTail,
   ];
 
   const cancelledFn = typeof isCancelled === 'function' ? isCancelled : () => false;
@@ -127,19 +133,20 @@ export async function fxExecuteSummaryChunk(charKey, chunk, isCancelled) {
     res = await requestAi({
       generationId: `fx_sum_${generateUUID()}`,
       orderedPrompts: messages,
+      _wuwa_preset_meta: { taskKind: 'summary', staticBlocks: [], preserveUpdateVariable: false, preferContentTag: true },
       maxRetries: 3,
       retryDelayMs: 4000,
       checkTaskActive: false,
       shouldAbort: cancelledFn,
-      isFatalError: (err) => String(err?.message || '').includes('not available'),
+      isFatalError: (err) => Boolean(err?.fatal) || String(err?.message || '').includes('not available'),
       validate: (_visibleText, rawText) => cleanAndValidateSummaryText(rawText),
       onRetry: ({ attempt, maxRetries, error }) => {
         console.error(`[终端] 归档任务异常 (重试 ${attempt}/${maxRetries}):`, error);
       },
     });
   } catch (err) {
-    if (String(err?.message || '').includes('not available')) {
-      notify('error', '未检测到 generateRaw API，记忆归档失败，已中止。');
+    if (err?.fatal || String(err?.message || '').includes('not available')) {
+      notify('error', err?.fatal && err?.message ? err.message : '未检测到 generateRaw API，记忆归档失败，已中止。');
       return { ok: false, fatal: true };
     }
     if (!cancelledFn()) {

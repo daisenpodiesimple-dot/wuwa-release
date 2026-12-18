@@ -44,7 +44,6 @@
   --fx-z-unauth: 180;
 
   /* 8. 宿主文档级悬浮层级 (9998-10200) */
-  --fx-z-host-backdrop: 9998;
   --fx-z-host-ball: 9999;
   --fx-z-host-panel: 10000;
   --fx-z-host-ball-elevated: 10020;
@@ -53,8 +52,7 @@
 
 :root,
 #fx-main-panel,
-#cg-viewer,
-#fx-panel-reset-pill {
+#cg-viewer {
   /* 动效曲线与时长令牌（含向后兼容别名） */
   --fx-ease-std: cubic-bezier(0.22, 1, 0.36, 1);
   --fx-ease-spring: cubic-bezier(0.22, 1.12, 0.32, 1);
@@ -72,6 +70,14 @@
   --fx-radius-pill: 999px;
 }
 
+:where(#fx-backdrop, #fx-main-panel, #cg-viewer, #fx-floating-ball) {
+  --fx-font-size: 13px;
+  --fx-font-scale: 1;
+  --fx-font-scale-tight: clamp(0.86, calc(1 + (var(--fx-font-scale, 1) - 1) * 0.65), 1.35);
+  --fx-font-scale-display: clamp(0.90, calc(1 + (var(--fx-font-scale, 1) - 1) * 0.35), 1.18);
+  --fx-icon-scale: clamp(0.88, calc(1 + (var(--fx-font-scale, 1) - 1) * 0.55), 1.32);
+}
+
 #fx-main-panel {
   /* 浅色语义表面、文本、边框与功能色板 */
   --fx-bg: #f5f6fa;
@@ -86,10 +92,13 @@
   --fx-border: rgba(200, 200, 200, 0.55);
   --fx-hairline: rgba(0, 0, 0, 0.06);
   --fx-header-bg: #ffffff;
+  --fx-rail-bg: #ededed;
+  --fx-popover-bg: #ffffff;
   --fx-input-bg: #ffffff;
   --fx-input-field: #f7f8fb;
   --fx-list-item-bg: #ffffff;
   --fx-list-item-hover: #f0f4ff;
+  --fx-list-item-active: #d9d9d9;
   --fx-bubble-mine: #e6f2ff;
   --fx-bubble-mine-border: #bae3ff;
   --fx-bubble-mine-text: #2b6cb0;
@@ -127,10 +136,13 @@
   --fx-border: rgba(255, 255, 255, 0.1);
   --fx-hairline: rgba(255, 255, 255, 0.07);
   --fx-header-bg: #16181d;
+  --fx-rail-bg: #1e2025;
+  --fx-popover-bg: #1e222b;
   --fx-input-bg: #1a202c;
   --fx-input-field: #2d3748;
   --fx-list-item-bg: #262c36;
   --fx-list-item-hover: #323a48;
+  --fx-list-item-active: rgba(255, 255, 255, 0.08);
   --fx-bubble-mine: #2c5282;
   --fx-bubble-mine-border: #2a4365;
   --fx-bubble-mine-text: #ebf8ff;
@@ -158,12 +170,11 @@
 #fx-main-panel,
 .fx-modal,
 #dynamicIsland,
-#fx-floating-ball,
-#fx-panel-reset-pill {
+#fx-floating-ball {
   text-autospace: normal;
 }
 
-:is(#fx-main-panel, .fx-modal, #dynamicIsland, #fx-floating-ball, #fx-panel-reset-pill)
+:is(#fx-main-panel, .fx-modal, #dynamicIsland, #fx-floating-ball)
 :is(button, input, textarea, select) {
   text-autospace: inherit;
 }

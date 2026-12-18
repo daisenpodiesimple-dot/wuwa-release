@@ -1,0 +1,80 @@
+/* 手机和电脑独立记住桌面选择。 */
+#fx-main-panel.fx-desktop .fx-mobile-options,
+#fx-main-panel:not(.fx-desktop) .fx-desktop-options { display: none; }
+#fx-main-panel .fx-home-setting { flex-wrap: wrap; gap: 8px; }
+#fx-main-panel .fx-home-setting .lbl { min-width: 9em; }
+.fx-home-options {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 0 100%; min-width: 0; background: var(--s-seg-bg); padding: 3px;
+  border-radius: 13px; gap: 3px; font-size: calc(12px * var(--fx-font-scale, 1));
+}
+.fx-home-options label { position: relative; flex: 1; margin: 0; cursor: pointer; }
+#fx-main-panel .fx-home-options input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.fx-home-options span {
+  display: grid; place-items: center; color: var(--s-sub); min-height: 44px;
+  padding-inline: .65em; border-radius: 10px; white-space: nowrap;
+}
+.fx-desktop .fx-home-options { border-radius: 9px; padding: 3px; }
+.fx-desktop .fx-home-options span { box-sizing: border-box; min-height: 34px; border-radius: 6px; font-weight: 500; }
+.fx-home-options input:checked + span { color: white; font-weight: 650; background: #2768be; box-shadow: 0 2px 6px #0d346429; }
+.fx-home-options input:focus-visible + span { outline: 2px solid var(--s-text); outline-offset: 2px; }
+
+/* 桌面壁纸层（由 iOS 桌面主屏与壁纸预览共用） */
+.fx-app-wall {
+  position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: linear-gradient(#101e39, #264875 44%, #997b97 67%, #0e1d35 87%);
+}
+.fx-app-wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #101e39; }
+.fx-app-wall img[hidden] { display: none; }
+
+/* 桌面图标排列与壁纸仅在手机桌面模式下显示，预览中的图标不受亮度和模糊影响。 */
+#fx-main-panel .fx-home-reset-row,
+#fx-app-paper { display: none; }
+#fx-main-panel:not(.fx-classic)[data-home-mode="ios"] .fx-home-reset-row { display: flex; }
+#fx-main-panel:not(.fx-classic)[data-home-mode="ios"] #fx-app-paper {
+  display: block; border-top: 1px solid var(--s-line-soft); color: var(--s-text); font-size: calc(13px * var(--fx-font-scale, 1));
+}
+#fx-app-paper + .fx-set-srow,
+#fx-app-paper + .fx-set-row { border-top: 1px solid var(--s-line-soft); }
+#fx-app-paper summary {
+  display: flex; gap: 8px; align-items: center; min-height: 48px; font-weight: 600; cursor: pointer; list-style: none;
+}
+#fx-app-paper summary::-webkit-details-marker { display: none; }
+#fx-app-paper summary span { margin-left: auto; color: var(--s-sub); font-size: .9em; font-weight: 400; transition: color 180ms ease; }
+#fx-app-paper summary::after {
+  content: ""; width: 7px; height: 7px; margin-right: 4px; flex: none;
+  border: solid var(--s-sub); border-width: 0 1.5px 1.5px 0;
+  transform: translateY(0) rotate(-45deg);
+  transition: transform 220ms var(--fx-ease-std, cubic-bezier(0.22, 1, 0.36, 1)), border-color 180ms ease;
+}
+#fx-app-paper:is(.is-expanded, [open]:not(.is-collapsing)) summary::after {
+  transform: translateY(-2px) rotate(45deg);
+  border-color: var(--s-acc-text);
+}
+#fx-app-paper:is(.is-expanded, [open]:not(.is-collapsing)) #fx-paper-state {
+  color: var(--s-acc-text);
+}
+#fx-app-paper fieldset { padding: 0 0 10px; border: 0; margin: 0; min-width: 0; }
+.fx-paper-tools { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 16px; }
+.fx-paper-preview {
+  width: 82px; height: 171px; position: relative; isolation: isolate; overflow: hidden; border-radius: 13px; background: #101e39;
+  box-shadow: inset 0 0 0 1px var(--s-line-soft);
+}
+.fx-paper-preview::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--s-line-soft); pointer-events: none; z-index: 3;
+}
+.fx-paper-icons { --icon: 13px; position: absolute; inset: 16px 4px 10px; display: flex; flex-direction: column; justify-content: space-between; }
+.fx-paper-icons > div { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 13px; row-gap: 14px; justify-items: center; }
+.fx-paper-icons > div:last-child { grid-template-columns: repeat(4, 1fr); }
+#fx-app-paper label, .fx-paper-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+#fx-app-paper label { font-size: calc(13px * var(--fx-font-scale, 1)); font-weight: 600; color: var(--s-text); }
+#fx-app-paper output { color: var(--s-acc-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+#fx-app-paper input[type="range"].fx-set-slider { margin: 10px 0 16px; pointer-events: auto; touch-action: pan-y; }
+#fx-app-paper button, #fx-app-paper input[type=url] { min-height: 44px; min-width: 0; }
+#fx-paper-upload { width: 100%; }
+#fx-paper-upload, #fx-paper-apply, #fx-paper-reset { border-radius: 8px; }
+.fx-paper-row { margin-top: 10px; }
+.fx-paper-row button { flex: none; }
+.fx-paper-row small { font-size: .88em; color: var(--s-sub); overflow-wrap: anywhere; }
+#fx-app-paper :focus-visible { outline: 2px solid var(--s-acc); outline-offset: 2px; }

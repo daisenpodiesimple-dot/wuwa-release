@@ -36,34 +36,41 @@
 <!-- AUTO-GEN:START -->
 ## 源码符号与行号速查（自动生成，勿手改）
 
-### JS 模块 (23)
+### JS 模块 (27)
 | 文件(行) | 职责摘要 | 导出/顶层符号(:行号) | 依赖与契约 |
 |---|---|---|---|
-| `core/blue-strategy-sync.js` (216L) | 剧情/梗概词条自动蓝灯 (autoBlue) 与手动常驻蓝灯 (man… | `cleanupResidualAutoBlue:24, syncAutoBlueStrategies:58, toggleStrategy:152` | — |
-| `core/entry-meta.js` (182L) | 世界书标题括号标记（`[支线]` / `[伴星]` / `(P1-P4… | `COMPANION_TITLE_RE:11, EXCLUDED_MAINLINE_VERSIONS:17, SIDE_TITLE_TAG_RE:13, SIMP_TAG_RE:15, SUMMARY_PART_RANGE_RE:14, TRAD_TAG_RE:16, extractEntryVersion:53, getSimpTradType:46` (+2) | shared:contracts/companion |
-| `core/entry-scanner.js` (294L) | 世界书词条解析、Pro/Lite 配对、简繁/MVU 标签识别、剧情四… | `checkAutoBlueActivation:132, checkStoryActivation:121, extractSummaryVersion:40, getCoreName:17, getEntryType:24, getFullContextVar:80, getMvuModeType:30, getSimpTradType:15` (+11) | shared:utils/common |
-| `core/host-env.js` (90L) | 世界书控制宿主环境薄桥接（复用 shared/bridge 与 sha… | `alertDialog:32, assignGlobalVars:37, clearChatVar:17, confirmDialog:26, dispatchHostEvent:23, getByPath:17, getChatMessagesSafe:42, getChatVars:17` (+20) | shared:bridge/host,bridge/tavern-api,utils/common,contracts/events |
-| `core/jump-selector.js` (285L) | 跨版本/分幕跳转的载荷规范化与临时蓝灯条目匹配算法 | `getNormalizedStoryMeta:108, getNormalizedSummaryMeta:95, isSegmentCovered:121, normalizeJumpPayload:14, selectTempJumpEntries:152` | shared:utils/common |
-| `core/jump-summary-bridge.js` (308L) | 跨版本剧情跳转与世界书梗概 (🎬️) 临时蓝灯联动桥接器及 WUWA… | `TEMP_SUMMARIES_CHANGED_EVENT:33, activateTempJumpSummaries:219, checkTempJumpBlueExpiry:275, clearTempJumpSummaries:271, getTempJumpSummaryState:59, normalizeVersionList:44, publishWuwaWbCtrl:289, unpublishWuwaWbCtrl:300` | shared:contracts/registry,bridge/host,contracts/events · ev:WB_TEMP_SUMMARIES_CHANGED · gk:WUWA_WB_CTRL |
-| `core/master-loop.js` (284L) | 事件+低频兜底主调度器（防重入互斥锁、页面可见性守卫、单轮共享 rou… | `floatScanAndRefresh:51, masterLoop:229, turnOffAutoModeCleanup:253` | — |
-| `core/other-classifier.js` (274L) | 📖「条目」标签页静态分类器：首码点 Emoji 识别、VS16 彩色… | `buildClassifiedOtherEntries:147, classifyNonCharEntry:105, cleanOtherEntryName:92, cpLookup:33, emojiDisplay:24, firstCodePoint:20, isOtherEntryTriggered:225, loadOtherEntriesData:237` (+1) | — |
-| `core/other-dryrun-queue.js` (323L) | 📖「条目」标签页防抖合并写队列、世界书干跑触发检测 (getWorl… | `flushOtherEntryWrites:57, queueOtherEntryWrite:45, runOtherEntriesDetection:231` | shared:utils/common,utils/dom,bridge/lifecycle |
-| `core/pro-queue-engine.js` (368L) | 优先级 3：常规环境在场状态扫描与七类队列式惰性淘汰引擎 (logic… | `logicScanContext:27` | shared:utils/common |
-| `core/pro-scan-overrides.js` (246L) | 角色在场匹配辅助函数、优先级 1（开场指令接管）与优先级 2（楼层 0… | `logicScanFloorZero:181, logicScanInput:96, matchFemalePresence:56, parsePresentFlag:27` | shared:utils/common |
-| `core/state.js` (340L) | 世界书控制运行态单例、设置持久化（localStorage + Tav… | `OTHER_ENTRIES_STATE:96, SWITCHER_STATE:54, TEMP_JUMP_BLUE_VAR_KEY:19, clearChatTransientCaches:192, clearOtherEntriesData:134, createEmptyTempJumpBlue:21, currentData:64, isProtectedBlueUid:308` (+18) | shared:bridge/host,utils/common,utils/dom |
-| `core/worldbook-ops.js` (398L) | 世界书条目开关/策略写入、轮末合并提交、简繁切换、MVU 简约同步、处… | `applyChanges:43, applyStrategyChanges:69, applyVirginUpdate:330, cleanupMvuModeEntries:279, cleanupSimpTradEntries:204, executeMvuModeSwitch:238, executeSimpTradSwitch:139, flushRoundWorldbookPatch:97` (+1) | shared:utils/common |
-| `core/wuwa-meta.js` (8L) | 世界书标题解析与跨版本跳转选择器的统一导出入口（兼容外部单测导入路径） | — | — |
-| `data/config.js` (200L) | 世界书控制静态配置、配色表、分类映射与文案常量 | `DETAIL_TEXT:135, OTHER_ENTRIES_CONFIG:46, SWITCHER_CONFIG:12, TUTORIAL_KEY:115, TUTORIAL_TEXT:117, buildSimpTradConfirmText:149, getFloatColors:163, publishSwitcherConfig:35` (+1) | shared:contracts/registry,bridge/host · gk:SWITCHER_CONFIG |
-| `data/styles.js` (122L) | 世界书控制共享样式表注入与清理（替代高频重复内联 style 字符串） | `ensureWbStyles:102, removeWbStyles:114` | shared:bridge/tavern-api |
-| `index.js` (203L) | WuWa 世界书控制 V2 主装配入口（事件驱动 + 低频兜底 + 完… | `bootWorldbookCtrl:184` | shared:bridge/host,bridge/lifecycle,contracts/events,utils/common(+1) · ev:WORLDBOOK_SYNCED |
-| `ui/float-monitor.js` (346L) | 实时监控悬浮窗 (#wb-float-monitor)：深浅色、1x/… | `createFloatingWindow:227, destroyFloatingWindow:335, refreshFloatingWindowContent:76, wbClampFloat:46, wbFloatViewport:30` | shared:utils/dom · act:float-expand:133,float-dark:266,float-size:267(+1) |
-| `ui/other-entries-events.js` (351L) | 📖「条目」标签页委托交互：防抖搜索、两级折叠、分组全开/全关、乐观单… | `bindOtherSearchListener:142, getOtherTabActions:153, rollbackVisualByUid:28, updateRowVisual:16` | shared:utils/common,utils/dom |
-| `ui/other-entries-tab.js` (179L) | 📖「条目」标签页顶栏与分类折叠双列树批量渲染 | `renderOtherEntriesList:27, renderOtherEntriesView:150` | shared:utils/dom · act:other-item-toggle:20,other-search-clear:48,other-detect:50(+6) |
-| `ui/panel-tab-chars.js` (254L) | 主控制面板「👥 角色」标签页批量渲染与委托交互：全员 Pro/Lit… | `getCharsTabActions:189, renderGlobalButtonsChars:125, renderListChars:140` | shared:utils/common,utils/dom · act:chars-all-pro:130,chars-all-lite:131,chars-all-virgin:135(+5) |
-| `ui/panel-tab-stories.js` (164L) | 主控制面板「✍️ 剧情」与「🎬 梗概」标签页批量渲染与委托策略/开关… | `getStoriesTabActions:118, renderGlobalButtonsStories:149, renderGlobalButtonsSummaries:153, renderListStories:157, renderListSummaries:161` | shared:utils/common,utils/dom · act:stories-all-on:40,stories-all-off:41,story-strategy:90(+1) |
-| `ui/switcher-panel.js` (323L) | 世界书控制主面板 (#wb-switcher-panel)：标签页路由… | `createSwitcherPanel:224, destroySwitcherPanel:312, loadDataAndRender:99, refreshUIIfOpen:117, switchTab:57` | shared:utils/panel-keyboard,bridge/host,utils/dom · act:panel-simp-trad:241,panel-close:242,tab-chars:246(+9) |
+| `core/blue-strategy-sync.js` (216L) | 剧情/梗概词条自动蓝灯 (auto… | `cleanupResidualAutoBlue:24, syncAutoBlueStrategies:58, toggleStrategy:152` | — |
+| `core/entry-meta.js` (182L) | 世界书标题括号标记（`[支线]` … | `COMPANION_TITLE_RE:11, EXCLUDED_MAINLINE_VERSIONS:17, SIDE_TITLE_TAG_RE:13` (+7) | sh:companion |
+| `core/entry-scanner.js` (294L) | 世界书词条解析、Pro/Lite … | `checkAutoBlueActivation:132, checkStoryActivation:121, extractSummaryVersion:40` (+16) | sh:common |
+| `core/host-env.js` (95L) | 世界书控制宿主环境薄桥接（复用 s… | `alertDialog:37, assignGlobalVars:42, clearChatVar:17` (+26) | sh:host(+3)·ev:WORLDBOOK_STATE |
+| `core/jump-selector.js` (285L) | 跨版本/分幕跳转的载荷规范化与临时… | `getNormalizedStoryMeta:108, getNormalizedSummaryMeta:95, isSegmentCovered:121` (+2) | sh:common |
+| `core/jump-summary-bridge.js` (309L) | 跨版本剧情跳转与世界书梗概 (🎬… | `TEMP_SUMMARIES_CHANGED_EVENT:33, activateTempJumpSummaries:219, checkTempJumpBlueExpiry:275` (+5) | sh:registry(+2)·ev:WB_TEMP_SUMMARIES_CHANGED·gk:WUWA_WB_CTRL |
+| `core/master-loop.js` (284L) | 事件+低频兜底主调度器（防重入互斥… | `floatScanAndRefresh:51, masterLoop:229, turnOffAutoModeCleanup:253` | — |
+| `core/other-classifier.js` (276L) | 📖「条目」标签页静态分类器：首码… | `buildClassifiedOtherEntries:147, classifyNonCharEntry:105, cleanOtherEntryName:92` (+6) | — |
+| `core/other-dryrun-queue.js` (323L) | 📖「条目」标签页防抖合并写队列、… | `flushOtherEntryWrites:57, queueOtherEntryWrite:45, runOtherEntriesDetection:231` | sh:common(+2) |
+| `core/pro-queue-engine.js` (368L) | 优先级 3：常规环境在场状态扫描与… | `logicScanContext:27` | sh:common |
+| `core/pro-scan-overrides.js` (246L) | 角色在场匹配辅助函数、优先级 1（… | `logicScanFloorZero:181, logicScanInput:96, matchFemalePresence:56` (+1) | sh:common |
+| `core/state.js` (341L) | 世界书控制运行态单例、设置持久化（… | `OTHER_ENTRIES_STATE:97, SWITCHER_STATE:54, TEMP_JUMP_BLUE_VAR_KEY:19` (+23) | sh:host(+2) |
+| `core/worldbook-ops.js` (398L) | 世界书条目开关/策略写入、轮末合并… | `applyChanges:43, applyStrategyChanges:69, applyVirginUpdate:330` (+6) | sh:common |
+| `core/wuwa-meta.js` (8L) | 世界书标题解析与跨版本跳转选择器的… | — | — |
+| `data/config.js` (197L) | 世界书控制静态配置、配色表、分类映… | `DETAIL_TEXT:135, OTHER_ENTRIES_CONFIG:50, SWITCHER_CONFIG:12` (+7) | sh:registry(+1)·gk:SWITCHER_CONFIG |
+| `data/styles-components.js` (203L) | 世界书控制面板内部组件样式（角色卡… | `WB_COMPONENTS_CSS:6` | — |
+| `data/styles.js` (351L) | 世界书控制 iOS 18 Liqu… | `ensureWbStyles:329, removeWbStyles:343` | sh:tavern-api |
+| `index.js` (212L) | WuWa 世界书控制 V2 主装配… | `bootWorldbookCtrl:193` | sh:host(+5)·ev:WORLDBOOK_OPEN(+1) |
+| `ui/float-monitor.js` (385L) | 实时监控悬浮窗 (#wb-floa… | `createFloatingWindow:244, destroyFloatingWindow:374, refreshFloatingWindowContent:93` (+3) | sh:dom·act:float-expand:150(+4) |
+| `ui/icons.js` (102L) | 世界书控制轻量矢量 SVG 图标集… | `ICON_BACK_CHEVRON:11, ICON_CHEVRON_DOWN:49, ICON_CLOSE:12` (+20) | — |
+| `ui/other-entries-events.js` (364L) | 📖「条目」标签页委托交互：防抖搜… | `bindOtherSearchListener:143, getOtherTabActions:154, rollbackVisualByUid:25` (+1) | sh:common(+1) |
+| `ui/other-entries-tab.js` (197L) | 「其他」标签页顶栏与分类折叠双列树… | `getOtherEntryLampSvg:19, renderOtherEntriesList:43, renderOtherEntriesView:168` | sh:dom·act:other-item-toggle:36(+8) |
+| `ui/panel-markup.js` (114L) | 世界书控制主面板 HTML 骨架与… | `buildSwitcherPanelHtml:59, detectDocumentThemeHint:25, isReducedMotion:17` (+1) | act:panel-close:70(+13) |
+| `ui/panel-position.js` (145L) | 世界书主面板视口居中、窄屏水平锁定… | `bindSwitcherPanelDrag:54, clampSwitcherPanel:31, computeSwitcherPanelBounds:16` (+1) | sh:dom |
+| `ui/panel-tab-chars.js` (343L) | 主控制面板「角色」标签页批量渲染与… | `applySwitcherSearchFilter:88, computeWbFooterSummary:60, getCharsTabActions:278` (+6) | sh:common(+1)·act:chars-all-pro:215(+7) |
+| `ui/panel-tab-stories.js` (191L) | 主控制面板「剧情」与「梗概」标签页… | `getStoriesTabActions:133, renderGlobalButtonsStories:176, renderGlobalButtonsSummaries:180` (+2) | sh:common(+1)·act:stories-all-on:50(+3) |
+| `ui/switcher-panel.js` (390L) | 世界书控制主面板 (#wb-swi… | `closeSwitcherPanel:356, createSwitcherPanel:261, destroySwitcherPanel:371` (+6) | sh:panel-keyboard(+3)·ev:TERMINAL_RETURN |
 
 ### 关联单测
 - `src_v2/tests/jump-handoff-wb.test.mjs` (542L)
 - `src_v2/tests/side-gating-force-advance.test.mjs` (194L)
+- `src_v2/tests/terminal-pc-wallet-payment.test.mjs` (119L)
+- `src_v2/tests/terminal-ux-backdrop-delights.test.mjs` (779L)
+- `src_v2/tests/worldbook-ios-ui.test.mjs` (1550L)（聚合测试段：`R10: 世界书面板窄屏免疫 html 0px…:1532`）
 <!-- AUTO-GEN:END -->

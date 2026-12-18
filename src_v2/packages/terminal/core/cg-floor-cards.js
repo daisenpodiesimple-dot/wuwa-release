@@ -167,6 +167,11 @@ export async function cgImgOnLoad(img) {
   try { await hydrateCgCardImg(img, { awaitUnlock: true, preferCacheFirst: false }); } catch { /* ignore */ }
 }
 
+// 让首页重选当前正文最后一张普通插图，避免旧楼层切图或其他分类抢占封面。
+function refreshHomeCover() {
+  if (uiHooks.isPanelVisible()) uiHooks.updateHomeArt?.();
+}
+
 export async function cgSwitchImg(btn) {
   const img = /** @type {HTMLImageElement | null} */ (btn?.closest?.('.cg-card')?.querySelector('img[data-cg-src]'));
   const info = img ? parseSrc(img.dataset.cgSrc) : null;
@@ -177,7 +182,9 @@ export async function cgSwitchImg(btn) {
   const url = imgUrl(info.角色, info.形态, info.分类, info.场景, n);
   img.dataset.cgSrc = url;
   clearImgHydrateState(img);
+  refreshHomeCover();
   const cached = await getCgCached(url);
+  if (img.dataset.cgSrc !== url) return;
   img.src = cached || url;
   void hydrateCgCardImg(img);
 }
@@ -322,11 +329,12 @@ export function initCgHostObservers(disposables) {
       const floors = Array.from(dirtyMesSet).filter((el) => el.isConnected !== false);
       dirtyMesSet.clear();
       floors.forEach(processScope);
+      if (floors.length) refreshHomeCover();
     }, delayMs);
   };
   const scanChatRoot = () => {
     const chatEl = doc.getElementById('chat');
-    if (chatEl) { dirtyMesSet.clear(); processScope(chatEl); }
+    if (chatEl) { dirtyMesSet.clear(); processScope(chatEl); refreshHomeCover(); }
   };
 
   const MO = hw?.MutationObserver || globalThis.MutationObserver;

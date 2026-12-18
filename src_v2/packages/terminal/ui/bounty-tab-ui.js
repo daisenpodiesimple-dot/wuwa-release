@@ -55,31 +55,34 @@ const syncBountyScrollHeader = createImmersiveScrollController({
     !uiState.activeOverlayView,
 });
 
-export function openBountySubView() {
+export function openBountySubView(opts = {}) {
   uiState.activeOverlayView = null;
   uiState.activeRootTab = 'discover';
   uiState.activeDiscoverSubView = 'bounty';
-  syncHeaderAndViews();
+  syncHeaderAndViews({ ...(opts?.push ? { push: true } : {}), ...(opts?.root ? { root: true } : {}) });
+}
+
+const BOUNTY_GIFT_SVG = '<svg class="fx-bty-bonus-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>';
+const BOUNTY_ASSET_SVG = '<svg class="fx-bty-bonus-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10"/></svg>';
+
+function renderBonusChipHtml(it, withTitle = false) {
+  const raw = formatBonusItemLabel(it);
+  if (!raw) return '';
+  const ico = it?.target === 'asset' || raw.startsWith('🏠') ? BOUNTY_ASSET_SVG : BOUNTY_GIFT_SVG;
+  const text = raw.replace(/^(?:🎁|🏠)\s*/, '');
+  const titleAttr = withTitle ? ` title="${escHtml(it.desc || '')}"` : '';
+  return `<span class="fx-bty-bonus-chip"${titleAttr}>${ico}<span>${escHtml(text)}</span></span>`;
 }
 
 function buildBountyCardHtml(b) {
   const av = b.issuerCharKey ? fxResolveAvatar(b.issuerCharKey) : '';
   const avHtml = renderAvatarHtml({
-    src: av,
-    name: b.issuerName || '委',
-    fallbackChar: '委',
-    size: 26,
-    shape: 'rounded',
-    imgClass: 'fx-bty-av',
-    fallbackClass: 'fx-bty-av-fallback',
-    lazy: true,
+    src: av, name: b.issuerName || '委', fallbackChar: '委', size: 26, shape: 'circle',
+    imgClass: 'fx-bty-av', fallbackClass: 'fx-bty-av-fallback', lazy: true,
   });
   const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
   const bonusTags = Array.isArray(b.bonusItems) && b.bonusItems.length
-    ? `<div class="fx-bty-bonus-tags">${b.bonusItems
-        .map((it) => `<span class="fx-bty-bonus-chip">${escHtml(formatBonusItemLabel(it))}</span>`)
-        .filter(Boolean)
-        .join('')}</div>`
+    ? `<div class="fx-bty-bonus-tags">${b.bonusItems.map((it) => renderBonusChipHtml(it)).filter(Boolean).join('')}</div>`
     : '';
   return (
     `<div class="fx-bty-card" data-bounty-open="${escHtml(b.id)}">` +
@@ -126,11 +129,11 @@ function openBountyDetailModal(bountyId) {
   const creditSrc = fxResolveEmojiRenderSrc(SHELL_CREDIT_ICON_URL);
   const { footerHtml, truthBlockHtml } = buildDetailFooterAndTruth(b);
   const avHtml = renderAvatarHtml({
-    src: av, name: b.issuerName || '委', fallbackChar: '委', size: 42, shape: 'rounded',
+    src: av, name: b.issuerName || '委', fallbackChar: '委', size: 42, shape: 'circle',
     imgClass: 'fx-bty-detail-av', fallbackClass: 'fx-bty-av-fallback',
   });
   const bonusRowHtml = Array.isArray(b.bonusItems) && b.bonusItems.length
-    ? `<div class="fx-bty-detail-meta-row fx-bty-row-top"><span class="fx-bty-detail-meta-lbl">附赠酬谢</span><div class="fx-bty-bonus-tags fx-bty-bonus-right">${b.bonusItems.map((it) => `<span class="fx-bty-bonus-chip" title="${escHtml(it.desc || '')}">${escHtml(formatBonusItemLabel(it))}</span>`).join('')}</div></div>`
+    ? `<div class="fx-bty-detail-meta-row fx-bty-row-top"><span class="fx-bty-detail-meta-lbl">附赠酬谢</span><div class="fx-bty-bonus-tags fx-bty-bonus-right">${b.bonusItems.map((it) => renderBonusChipHtml(it, true)).filter(Boolean).join('')}</div></div>`
     : '';
   const bodyHtml =
     `<div class="fx-bty-detail-body">` +
@@ -154,7 +157,7 @@ function openBountyDetailModal(bountyId) {
     fill: () => { fillBountyActionToChatInput(b.id); closeModal('fx-bounty-detail-modal'); },
     chat: () => {
       closeModal('fx-bounty-detail-modal');
-      if (b.issuerCharKey) { uiState.chatReturnTarget = { type: 'bounty' }; uiHooks.openChat?.(b.issuerCharKey); }
+      if (b.issuerCharKey) { uiState.chatReturnTarget = { type: 'bounty' }; uiHooks.openChat?.(b.issuerCharKey, { push: true }); }
     },
     claim: async () => { if (await claimBountyReward(b.id, { manual: false })) closeModal('fx-bounty-detail-modal'); },
     'claim-manual': async () => {
@@ -266,7 +269,7 @@ export function renderBountyView() {
     ((selectedRegionOpt !== 'current' && store.lastOptionId && store.lastOptionId !== selectedRegionOpt) ||
       (selectedRegionOpt === 'current' && store.lastOptionId && store.lastOptionId !== ctx.optionId));
   if (mismatch) {
-    p$('#fx-bty-switch-hint').text(`当前列表为「${store.lastLocation}」委托，点击右下角刷新按钮可获取「${selectedLabel}」委托`).show();
+    p$('#fx-bty-switch-hint').text(`当前列表为「${store.lastLocation}」委托，点击刷新按钮可获取「${selectedLabel}」委托`).show();
   } else {
     p$('#fx-bty-switch-hint').hide().empty();
   }
@@ -290,11 +293,7 @@ export function renderBountyView() {
     : '';
   p$('#fx-bty-notices').html(noticesHtml);
 
-  const emptyDesc = activeBountyTab === 'available'
-    ? '当前暂无委托，点击右下角刷新按钮获取当地委托'
-    : activeBountyTab === 'active'
-      ? '暂无进行中的委托'
-      : '暂无已完成委托';
+  const emptyDesc = activeBountyTab === 'available' ? '当前暂无委托，点击刷新按钮获取当地委托' : activeBountyTab === 'active' ? '暂无进行中的委托' : '暂无已完成委托';
   p$('#fx-bty-list').html(curList.length ? curList.map(buildBountyCardHtml).join('') : renderEmptyState({ desc: emptyDesc }));
   lastBountySig = bountySig;
   syncBountyScrollHeader(true);

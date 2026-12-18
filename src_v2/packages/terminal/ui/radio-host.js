@@ -5,7 +5,7 @@
 
 import { getHostDoc, getHostWin } from '../core/host-env.js';
 import { uiState, registerTerminalUiHooks } from '../core/state.js';
-import { navigateTo, getCurrentRoute, getRouteDef } from './shell/shell-router.js';
+import { navigateTo, getCurrentRoute, getNavStack, getRouteDef } from './shell/shell-router.js';
 import radioViewHtml from './templates/radio-view.html';
 import radioIslandHtml from './templates/radio-island.html';
 
@@ -56,6 +56,7 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
   function isPanelHidden() {
     if (!panelEl) return true;
     if (panelEl.style?.display === 'none' || panelEl.classList?.contains('fx-anim-down')) return true;
+    if (panelEl.style?.display) return false;
     try {
       const cs = getWin().getComputedStyle?.(panelEl);
       if (cs && cs.display === 'none') return true;
@@ -205,11 +206,11 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
     const parsed = typeof optsOrSource === 'object' && optsOrSource !== null ? optsOrSource : { source: optsOrSource };
     const source = parsed.source || 'discover';
     if (viewEl.classList.contains('is-exiting')) {
-      pendingOpen = { source };
+      pendingOpen = { ...parsed, source };
       return true;
     }
-    if (getRouteDef('radio:main') && getCurrentRoute()?.routeId !== 'radio:main') {
-      navigateTo('radio:main', { source });
+    if (getRouteDef('radio:main') && (getCurrentRoute()?.routeId !== 'radio:main' || (parsed.root && getNavStack().length > 1))) {
+      navigateTo('radio:main', { source, ...(parsed.root ? { root: true } : {}) });
       return true;
     }
     panelEl.dataset.radioOpen = '1';
@@ -245,8 +246,8 @@ export function createRadioHost({ disposables, callbacks = {} } = {}) {
       const next = pendingOpen;
       pendingOpen = null;
       const win = getWin();
-      if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(() => open(next.source));
-      else setTimeout(() => open(next.source), 16);
+      if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(() => open(next));
+      else setTimeout(() => open(next), 16);
     }
   }
 

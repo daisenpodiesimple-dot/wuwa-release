@@ -29,6 +29,7 @@ import { fxBuildEmojiPromptBlock } from './emoji-system.js';
 import { syncMomentsToWorldbookIfNeeded } from './worldbook-sync.js';
 import { enqueueTask } from './task-queue.js';
 import { loadProEntriesBatch } from './services/worldbook-ejs.js';
+import { isBuiltinPresetEnabled } from './preset-dispatch.js';
 import { MOMENTS_DEEPSEEK_TEMPLATE } from './moments-helpers.js';
 import {
   getMomentsConfig,
@@ -57,6 +58,7 @@ export async function loadBatchProEntries(participants) {
     const { text } = await loadProEntriesBatch(participants, {
       limit: Math.max(1, participants.length),
       displayNameResolver: getDisplayName,
+      onlyDisabled: !isBuiltinPresetEnabled(),
     });
     return text || '';
   } catch (e) {
@@ -107,13 +109,14 @@ async function generateAndParseMoments(plan, participants, allowedPostAuthors, t
       user_input: userInput,
       max_chat_history: 14,
       injects: buildFeixunScanInject(),
+      _wuwa_preset_meta: { taskKind: 'moments', staticBlocks: batchProBlock ? [batchProBlock] : [] },
       ordered_prompts: [
         ...getFeixunFrontPrompts(),
         'world_info_before',
         'persona_description',
         'char_description',
         'world_info_after',
-        ...(batchProBlock ? [{ role: 'system', content: batchProBlock }] : []),
+        ...(batchProBlock ? [{ role: 'system', content: batchProBlock, _wuwaContext: true }] : []),
         'chat_history',
         { role: 'user', content: MOMENTS_FORMAT_LOCK },
         { role: 'system', content: MOMENTS_RULE_PROMPT + (antiMech ? `\n${antiMech}` : '') },

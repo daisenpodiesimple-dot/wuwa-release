@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { DisposableStore } from '../shared/utils/dom.js';
 import { ALLOWED_GLOBAL_KEYS } from '../shared/contracts/registry.js';
@@ -14,7 +17,7 @@ import { renderEmptyState, renderChipBar, renderPager, renderCharPicker, filterC
 import * as overlayFacade from '../packages/terminal/ui/kit/overlay.js';
 import * as dragTabsHelper from '../packages/terminal/ui/drag-tabs-helper.js';
 import { uiState } from '../packages/terminal/core/state.js';
-import { syncHeaderMarquee } from '../packages/terminal/ui/shell/shell-header.js';
+import { syncHeaderMarquee, setHeaderState } from '../packages/terminal/ui/shell/shell-header.js';
 import { resolveTargetViewConfig } from '../packages/terminal/ui/kit/view-routes.js';
 
 const RT_KEY = ALLOWED_GLOBAL_KEYS.WUWA_V2_RUNTIME;
@@ -423,4 +426,55 @@ test('shell-header & view-routes: 跑马灯初读回写与论坛/委托聊天返
       Object.assign(uiState, { activeRootTab: saved.root, activeSubView: saved.sub, activeOverlayView: saved.ov, overlayReturnView: saved.ovRet, chatReturnTarget: saved.ret, currentChatChar: saved.ch });
     }
   });
+});
+
+test('R22-A: 手机桌面进入论坛/委托/全路由禁顶栏边框闪线（核心 fx-no-hdr-trans + 透明 border-bottom-color + 双 rAF 回收）', async () => {
+  await withDomEnv(({ doc, win, panel }) => {
+    const rafQueue = [];
+    let rafId = 1;
+    win.requestAnimationFrame = (fn) => { const id = rafId++; rafQueue.push({ id, fn }); return id; };
+    win.cancelAnimationFrame = (id) => { const i = rafQueue.findIndex((x) => x.id === id); if (i >= 0) rafQueue.splice(i, 1); };
+    const flushRaf = () => { const items = rafQueue.splice(0, rafQueue.length); items.forEach((x) => x.fn()); };
+
+    const hdr = doc.createElement('div'); hdr.className = 'fx-header';
+    const title = doc.createElement('span'); title.id = 'fx-header-title';
+    hdr.appendChild(title); panel.appendChild(hdr);
+
+    // 1) 从桌面/普通页进入论坛或委托（fx-forum-immersive）：必须立即挂 fx-no-hdr-trans，2 帧后回收
+    setHeaderState({ title: '索拉论坛', immersiveCls: 'fx-forum-immersive' });
+    assert.equal(panel.classList.contains('fx-forum-immersive'), true);
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), true);
+    flushRaf();
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), true);
+    flushRaf();
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), false);
+
+    // 2) 跨不同沉浸态切换（fx-forum-immersive -> fx-moments-immersive）同样挂 fx-no-hdr-trans
+    setHeaderState({ title: '好友动态', immersiveCls: 'fx-moments-immersive' });
+    assert.equal(panel.classList.contains('fx-moments-immersive'), true);
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), true);
+    flushRaf(); flushRaf();
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), false);
+
+    // 3) 显式 suppressTransition（桌面进入/退出普通页面如飞讯/图鉴/神鱼/钱包/设置）同样禁顶栏过渡
+    setHeaderState({ title: '飞讯', immersiveCls: '', suppressTransition: true });
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), true);
+    flushRaf(); flushRaf();
+    assert.equal(panel.classList.contains('fx-no-hdr-trans'), false);
+  });
+
+  const termUi = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../packages/terminal/ui');
+  const readUi = (rel) => fs.readFileSync(path.join(termUi, rel), 'utf8');
+  const wechatCss = readUi('styles/wechat-nav.css');
+  const momentsCss = readUi('styles/moments.css');
+  const iosHomeCss = readUi('styles/ios-home.css');
+  const desktopCss = readUi('styles/desktop-chat.css');
+  const layoutJs = readUi('shell-layout.js');
+
+  assert.match(wechatCss, /#fx-main-panel\.fx-no-hdr-trans\s+:is\([^)]*\.fx-header[^)]*\)\s*\{\s*transition:\s*none\s*!important;\s*\}/);
+  assert.doesNotMatch(momentsCss, /#fx-main-panel\.fx-no-hdr-trans\s+\.fx-header/);
+  assert.match(iosHomeCss, /#fx-main-panel\.fx-phone-home:not\(\.fx-classic\)\[data-home-mode="ios"\]\s+\.fx-header\s*\{[^}]*border:\s*0;\s*border-bottom-color:\s*transparent;/);
+  assert.match(desktopCss, /#fx-main-panel\.fx-pc-unified-bar\s+\.fx-header\s*\{[^}]*border:\s*0;\s*border-bottom-color:\s*transparent;/);
+  assert.match(layoutJs, /prevHome !== home \? \{ suppressTransition: true \} : \{\}/);
+  assert.ok(layoutJs.indexOf('setHeaderState({') < layoutJs.indexOf('void $v[0]?.offsetWidth;'), 'setHeaderState 必须在 animCls 强制回流前执行');
 });

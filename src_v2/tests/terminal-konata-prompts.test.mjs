@@ -19,7 +19,7 @@ const { fxExecuteSummaryChunk } = await import('../packages/terminal/core/summar
 
 beforeEach(() => {
   env.chat = { feixun_logs: {}, fx_summaries: {} };
-  env.global = { fx_global_config: { jb_enhance: false, think_enhance: true,
+  env.global = { fx_global_config: { auto_adapt_model: false, jb_enhance: false, think_enhance: true,
     fx_custom_api: { enabled: false, thinking_mode: 'gemini', thinking_mode_auto: false } } };
   env.calls = [];
 });
@@ -140,7 +140,7 @@ test('总结四模式正确使用独立尾部并存储纯摘要，预填充续�
     assert.equal(b1Count(ms), 1);
     assert.equal(ms.at(-1).role, mode === 'gflash' ? 'user' : 'assistant');
     assert.equal(ms.at(-1).content, mode === 'gflash' ? prompts.KONATA_SUMMARY_GFLASH_TAIL : prompts.KONATA_SUMMARY_PREFILL);
-    assert.ok(ms.findIndex((m) => m?.content === prompts.KONATA_B1_USER_PROMPT) < ms.findIndex((m) => m?.content?.includes('[系统任务：总结聊天记录')));
+    assert.ok(ms.findIndex((m) => m?.content?.includes('[系统任务：总结聊天记录')) < ms.findIndex((m) => m?.content === prompts.KONATA_B1_USER_PROMPT));
     assert.equal(ms.some((m) => m?.content === prompts.KONATA_T5_PROMPT), false);
     assert.equal(env.chat.fx_summaries[mode][0].content, '漂泊者约定明天出发。');
     assert.equal(chunk[0].isSummarized, true);
@@ -156,4 +156,15 @@ test('非预填充模式的块外启动句会重试，不删除消息内合法�
   assert.equal(calls, 2);
   assert.equal(res.visibleText, '<sms>收到</sms>');
   assert.equal(client.stripThinkTags('<sms>小此的创作思考开始啦！</sms>'), '<sms>小此的创作思考开始啦！</sms>');
+});
+
+test('图灵模式专用提示词明确禁止原生思考并强制引流进 response_body 的规划块，且全部纳入样板清单', () => {
+  assert.match(prompts.KONATA_TURING_TOOL_CALL_FORMAT, /严禁进行原生思考/);
+  assert.match(prompts.KONATA_TURING_TOOL_CALL_FORMAT, /<konatan_planning~>/);
+  assert.match(prompts.KONATA_TURING_T5_PROMPT, /不要进行原生思考/);
+  assert.match(prompts.KONATA_TURING_T5_PROMPT, /response_body/);
+  assert.match(prompts.KONATA_TURING_SUMMARY_TOOL_CALL_TAIL, /不要进行原生思考/);
+  for (const s of [prompts.KONATA_TURING_TOOL_CALL_FORMAT, prompts.KONATA_TURING_T5_PROMPT, prompts.KONATA_TURING_SUMMARY_TOOL_CALL_TAIL]) {
+    assert.ok(prompts.KONATA_BOILERPLATE_STRINGS.includes(s));
+  }
 });

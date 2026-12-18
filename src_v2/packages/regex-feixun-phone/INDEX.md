@@ -24,7 +24,7 @@
 | `core/prefs-store.js` (69L) | 飞讯小手机主题（深/浅色）与默认折叠状态的读取与保存 优先读写飞讯主脚… | `normalizePhonePrefs:19, readPhonePrefs:30, savePhonePrefs:48` | shared:bridge/host,contracts/feixun-assets |
 | `core/time-parser.js` (107L) | 索拉里斯游戏内时间解析、相对简短时间格式化与居中时间分隔条判定 （10… | `formatShortGameTime:54, getNowGameParsed:95, parseGameTime:16, shouldShowTimeDivider:74` | shared:contracts/feixun-assets |
 | `index.js` (237L) | [美化]飞讯记录小手机 正则包唯一装配入口 | `scheduleFrame:26, mountFeixunPhoneCard:34` | shared:bridge/host,contracts/feixun-assets,utils/dom |
-| `ui/avatar-emoji.js` (258L) | 角色/群聊头像渲染、消息内表情包渲染，以及基于捕获阶段事件委托的图片加… | `bindImageFallbackGuard:244, hashColor:38, renderAvatarHtml:55, renderMessageContent:111, renderUserAvatarHtml:93` | shared:contracts/feixun-assets,contracts/feixun-log-format,contracts/economy-constants,contracts/economy-icons(+2) |
+| `ui/avatar-emoji.js` (270L) | 角色/群聊头像渲染、消息内表情包渲染，以及基于捕获阶段事件委托的图片加… | `bindImageFallbackGuard:256, hashColor:38, renderAvatarHtml:55, renderMessageContent:111, renderUserAvatarHtml:93` | shared:contracts/feixun-assets,contracts/feixun-log-format,contracts/economy-constants,contracts/economy-icons(+2) |
 | `ui/channel-tabs.js` (211L) | 会话顶栏控制器（单会话简洁顶条 / 多会话胶囊切换栏 + 滚轮横向滚动… | `createChannelTabsController:18` | shared:utils/dom |
 | `ui/message-list.js` (129L) | 当前激活频道的消息列表渲染与居中时间胶囊点击切换交互 | `bindMessageListInteractions:117, renderChannelMessages:20` | shared:utils/dom |
 
@@ -39,6 +39,7 @@
 - **`ui/styles/main.css` (5L, 0.1 KB)**
 
 ### 关联单测
-- `src_v2/tests/index-gen.test.mjs` (248L)
+- `src_v2/tests/index-gen.test.mjs` (251L)
+- `src_v2/tests/terminal-pc-wallet-payment.test.mjs` (119L)
 - `src_v2/tests/ui-p1-fixes.test.mjs` (3191L)（聚合测试段：`终端 chat-appearance.css …:152`, `楼层小手机 03-chat-appearanc…:225`, `chat-appearance.js 保留写入…:239`, `settings-modals-ui.js 清…:313`, `header-dock.js 地域风物识别与去…:1342`, `所有已修改文件满足 <=500 行、零内联事件…:1702` (+5)）
 <!-- AUTO-GEN:END -->

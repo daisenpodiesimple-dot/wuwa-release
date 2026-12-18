@@ -337,12 +337,17 @@ export function createLyricsManager(opts = {}) {
     }
 
     let gapStart = 0;
+    let minCountdown = 5.0;
     if (prevVocalIdx >= 0) {
-      if (lines[nextIdx].time - lines[prevVocalIdx].time < 8.0) return null;
-      gapStart = lines[prevVocalIdx].time + 3.5;
+      const gap = lines[nextIdx].time - lines[prevVocalIdx].time;
+      if (gap < 13.0) return null;
+      const prevLen = String(lines[prevVocalIdx].text || '').trim().length;
+      const estSingDur = Math.max(4.8, Math.min(7.5, 3.2 + prevLen * 0.09));
+      gapStart = lines[prevVocalIdx].time + estSingDur;
+      minCountdown = 5.5;
     }
     const countdownLen = lines[nextIdx].time - gapStart;
-    if (countdownLen < 4.5 || currentTime < gapStart || currentTime >= lines[nextIdx].time) {
+    if (countdownLen < minCountdown || currentTime < gapStart || currentTime >= lines[nextIdx].time) {
       return null;
     }
     const progress = Math.max(0, Math.min(1, (currentTime - gapStart) / countdownLen));

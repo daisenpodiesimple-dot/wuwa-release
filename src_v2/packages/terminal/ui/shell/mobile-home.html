@@ -1,0 +1,77 @@
+<div class="fx-view" id="fx-view-home">
+  <section class="fx-ios" aria-label="手机桌面">
+    <div class="fx-ios-wall" aria-hidden="true"><div class="fx-app-wall"></div></div>
+    <div class="fx-ios-pager">
+      <div class="fx-ios-track">
+        <div class="fx-ios-page fx-ios-main" data-page="0">
+          <div class="fx-ios-page-inner">
+            <div class="fx-ios-widgets">
+              <div class="ios-widget" data-widget="world">
+                <button type="button" class="ios-glass ios-clock" data-ios="world">
+                  <span class="ios-location">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8q0 5 8 13 8-8 8-13a8 8 0 0 0-8-8m0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6" fill-rule="evenodd"/></svg>
+                    <b data-field="place"></b>
+                    <svg class="ios-edit-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 15 12-12q1-1 3 1t1 3L8 19l-5 1zM12 20h9"/></svg>
+                  </span>
+                  <strong data-field="time"></strong>
+                  <span class="ios-date" data-field="date"></span>
+                  <span class="ios-weather-pill">
+                    <span class="ios-weather-dot" aria-hidden="true"></span>
+                    <span data-field="weather"></span>
+                  </span>
+                </button>
+              </div>
+              <div class="ios-widget" data-widget="player">
+                <div class="ios-glass ios-player">
+                  <span class="ios-player-aura" aria-hidden="true"></span>
+                  <button type="button" class="ios-song" data-home-app="radio" aria-label="打开先约电台">
+                    <span class="ios-song-head">
+                      <span class="ios-album"><img alt="" hidden referrerpolicy="no-referrer"></span>
+                      <span class="ios-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+                    </span>
+                    <b data-field="track"></b>
+                    <span data-field="artist"></span>
+                    <span class="ios-progress"><i></i></span>
+                  </button>
+                  <div class="ios-transport">
+                    <button type="button" data-ios="prev" data-action="radio-prev" aria-label="上一首"><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zm12 0L7 10l9 6z"/></svg></button>
+                    <button type="button" data-ios="toggle" data-action="radio-toggle" aria-label="播放"><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7z"/></svg></button>
+                    <button type="button" data-ios="next" data-action="radio-next" aria-label="下一首"><svg viewBox="0 0 20 20"><path d="M14 4h2v12h-2zM4 4l9 6-9 6z"/></svg></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="ios-grid" data-zone="grid"></div>
+          </div>
+        </div>
+        <section class="fx-ios-page ios-library" data-page="1" aria-label="应用库" aria-hidden="true">
+          <div class="fx-ios-page-inner">
+            <div class="ios-lib-title" role="heading" aria-level="2">应用库</div>
+            <div class="ios-glass ios-lib-card">
+              <div class="ios-lib-hd" role="heading" aria-level="3"><span>未在主屏显示</span><span class="ios-lib-count" data-lib-count="more"></span></div>
+              <div class="ios-grid" data-zone="more"></div>
+            </div>
+            <div class="ios-glass ios-lib-card">
+              <div class="ios-lib-hd" role="heading" aria-level="3"><span>已在主屏</span><span class="ios-lib-count" data-lib-count="shown"></span></div>
+              <div class="ios-grid" data-zone="shown"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="ios-pages" role="group" aria-label="页面切换">
+      <button type="button" class="ios-page-dot" data-ios="main" aria-label="主屏" aria-pressed="true"></button>
+      <button type="button" class="ios-page-dot" data-ios="library" aria-label="应用库" aria-pressed="false"></button>
+      <button type="button" class="ios-done-pill" data-ios="done" hidden>完成</button>
+    </div>
+    <div class="ios-dock ios-glass" data-zone="dock"></div>
+  </section>
+  <!-- 未读角标隐藏桥接节点：供飞讯/动态/论坛/委托/神鱼模块写入角标并由手机桌面实时同步 -->
+  <div class="fx-app-home fx-ios-badge-bridge" hidden aria-hidden="true">
+    <span data-app-tab="feixun"><span class="fx-app-badge" hidden></span></span>
+    <span class="fx-app-badge" id="fx-app-moments-badge"></span>
+    <span class="fx-app-badge" id="fx-app-forum-badge"></span>
+    <span class="fx-app-badge" id="fx-app-bounty-badge"></span>
+    <span id="fx-app-oracle-dot" hidden></span>
+  </div>
+</div>

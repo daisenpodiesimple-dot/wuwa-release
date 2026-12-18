@@ -1,0 +1,35 @@
+<details id="fx-app-paper">
+  <summary>桌面壁纸<span id="fx-paper-state">默认壁纸</span></summary>
+  <fieldset>
+    <div class="fx-paper-tools">
+      <div class="fx-paper-preview" aria-hidden="true">
+        <div class="fx-app-wall"></div>
+        <div class="fx-paper-icons"></div>
+      </div>
+      <div>
+        <label for="fx-paper-light">亮度<output></output></label>
+        <input class="fx-set-slider" type="range" id="fx-paper-light" min="20" max="150" value="100">
+        <label for="fx-paper-blur">模糊<output></output></label>
+        <input class="fx-set-slider" type="range" id="fx-paper-blur" min="0" max="20" value="0">
+        <button type="button" class="fx-set-btn acc" id="fx-paper-upload">上传图片</button>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/avif" hidden>
+      </div>
+    </div>
+    <div class="fx-paper-row">
+      <input class="fx-set-input" type="url" aria-label="桌面壁纸图片链接" placeholder="粘贴图片直链" autocomplete="off" spellcheck="false">
+      <button type="button" class="fx-set-btn fx-btn-primary" id="fx-paper-apply">应用链接</button>
+    </div>
+    <div class="fx-paper-dim-row">
+      <div class="lbl"><b>深色壁纸压暗</b><small>仅在深色模式下降低壁纸亮度</small></div>
+      <label class="fx-toggle"><input type="checkbox" id="fx-paper-dark-dim" checked aria-label="深色壁纸压暗"><span class="fx-slider"></span></label>
+    </div>
+    <div class="fx-paper-mask">
+      <label for="fx-paper-mask-opacity">遮罩不透明度<output for="fx-paper-mask-opacity">65%</output></label>
+      <input class="fx-set-slider" type="range" id="fx-paper-mask-opacity" min="0" max="100" value="65">
+    </div>
+    <div class="fx-paper-row">
+      <small role="status">支持本地图片或图片直链，保存在当前酒馆</small>
+      <button type="button" class="fx-set-btn" id="fx-paper-reset">恢复默认</button>
+    </div>
+  </fieldset>
+</details>

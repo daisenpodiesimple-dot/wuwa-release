@@ -3,6 +3,7 @@
  * @description 「漂泊行迹」全屏 Shadow DOM 主控制器（双缓冲背景、指令舱、聚光灯引导、心跳防重置与幂等销毁）
  */
 
+import { WUWA_EVENTS, dispatchHostEvent } from '../../../shared/contracts/events.js';
 import { DisposableStore } from '../../../shared/utils/dom.js';
 import { GLOBAL_DARK_MODE_KEY, getCurrentDepth, getHostWin, loadGlobalSetting, readMvuMessage } from '../core/host-env.js';
 import { getSkippedSummariesState } from '../core/jump-handoff.js';
@@ -38,6 +39,7 @@ const uiState = {
   tourAdvanceTimer: null, tourLayoutTimer: null, tourWatchers: null, tempWbState: null, lastJumpHandoff: null,
   brokenImageCount: 0, brokenBgPaths: new Set(), lastRenderedFingerprint: '', currentNoticeSig: '', dismissedNoticeSig: '',
   statData: null, rows: [], companionList: [], activeInfo: null, prevFocus: null, toastTimer: null, locatePulseTimer: null,
+  handoffReturn: null,
 };
 
 function isReducedMotion() {
@@ -206,12 +208,19 @@ export async function openPlotTrail(options = {}) {
 
   const darkVal = await loadGlobalSetting(GLOBAL_DARK_MODE_KEY);
   if (darkVal !== undefined) uiState.darkMode = darkVal === true;
+  if (options?.theme === 'dark' || options?.theme === 'light') {
+    uiState.darkMode = options.theme === 'dark';
+  }
   try { const mvu = await readMvuMessage(-1); if (mvu?.stat_data) uiState.statData = mvu.stat_data; } catch { /* ignore */ }
 
+  const nextHandoff = options?.returnToTerminal
+    ? { returnTab: typeof options.returnTab === 'string' && options.returnTab ? options.returnTab : 'home' }
+    : null;
   const requestedView = typeof options?.view === 'string' ? options.view.trim() : '';
   const targetView = requestedView || 'atlas';
   const navOps = { isReducedMotion, renderActiveStageAndPage, announce };
   if (uiState.shell?.isConnected) {
+    if (nextHandoff) uiState.handoffReturn = nextHandoff;
     if (requestedView === 'current') locateCurrentFocus(uiState, true, navOps);
     else if (['atlas', 'region', 'companions'].includes(requestedView)) { uiState.page = 'map'; uiState.view = requestedView; renderActiveStageAndPage({ animateStage: true }); }
     uiState.shell.focus?.();
@@ -220,6 +229,7 @@ export async function openPlotTrail(options = {}) {
 
   uiState.prevFocus = doc.activeElement;
   resetSessionTransientState();
+  uiState.handoffReturn = nextHandoff;
   uiState.displayMode = loadDisplayMode();
   uiState.tempWbState = getSkippedSummariesState();
   if (!uiState.tempWbState?.active) uiState.lastJumpHandoff = null;
@@ -228,6 +238,12 @@ export async function openPlotTrail(options = {}) {
   dialog.className = 'wuwa-plot-trail-dialog';
   dialog.setAttribute('aria-label', '漂泊行迹');
   dialog.style.cssText = 'padding:0;border:0;background:transparent;max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;overflow:hidden;box-sizing:border-box;';
+  const animateEnter = !isReducedMotion() && typeof hostWin?.requestAnimationFrame === 'function';
+  if (animateEnter) {
+    dialog.style.opacity = '0';
+    dialog.style.transform = 'scale(0.96) translateY(8px)';
+    dialog.style.transition = 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+  }
   const store = new DisposableStore();
   applyDialogSwipeShield(dialog, store);
 
@@ -241,6 +257,21 @@ export async function openPlotTrail(options = {}) {
   Object.assign(uiState, { shell: dialog, shadowRoot: root, rootDisposables: store });
   doc.body.append(dialog);
   dialog.showModal();
+  if (animateEnter) {
+    let raf2 = null;
+    const raf1 = hostWin.requestAnimationFrame(() => {
+      if (!dialog.isConnected) return;
+      raf2 = hostWin.requestAnimationFrame(() => {
+        if (!dialog.isConnected) return;
+        dialog.style.opacity = '1';
+        dialog.style.transform = 'none';
+      });
+    });
+    store.add(() => {
+      try { hostWin.cancelAnimationFrame?.(raf1); } catch { /* ignore */ }
+      try { if (raf2 !== null) hostWin.cancelAnimationFrame?.(raf2); } catch { /* ignore */ }
+    });
+  }
 
   const actionCtx = makeActionCtx();
   bindShellDelegates(root, store, uiState, {
@@ -282,6 +313,8 @@ export async function openPlotTrail(options = {}) {
 }
 
 export function closePlotTrail(opts = {}) {
+  const pendingHandoff = uiState.handoffReturn;
+  uiState.handoffReturn = null;
   if (uiState.toastTimer) clearTimeout(uiState.toastTimer);
   if (uiState.locatePulseTimer) clearTimeout(uiState.locatePulseTimer);
   uiState.toastTimer = null; uiState.locatePulseTimer = null;
@@ -298,6 +331,15 @@ export function closePlotTrail(opts = {}) {
   resetSessionTransientState();
   if (opts?.restoreFocus !== false && uiState.prevFocus?.isConnected) uiState.prevFocus.focus?.({ preventScroll: true });
   uiState.prevFocus = null;
+  if (pendingHandoff && opts?.suppressReturn !== true) {
+    const payload = { from: 'plot', returnTab: pendingHandoff.returnTab };
+    if (opts?.reason) payload.reason = opts.reason;
+    dispatchHostEvent(
+      WUWA_EVENTS.TERMINAL_RETURN,
+      payload,
+      { allTargets: true }
+    );
+  }
 }
 
 export async function togglePlotTrail() {
@@ -316,4 +358,10 @@ export function refreshPlotTrailUI(statData) {
 }
 
 export function isPlotTrailVisible() { return Boolean(uiState.shell?.isConnected); }
-export function destroyPlotTrail() { closePlotTrail(); }
+export function destroyPlotTrail(opts = {}) {
+  closePlotTrail({
+    suppressReturn: opts?.suppressReturn === true,
+    reason: opts?.reason || 'teardown',
+    restoreFocus: false,
+  });
+}

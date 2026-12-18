@@ -34,7 +34,7 @@ export function buildLyricsListMarkup(lines, emptyTitle = '纯音乐 · 请静�
   if (!Array.isArray(lines) || !lines.length) {
     return {
       isEmpty: true,
-      html: `<div class="lyrics-empty"><div style="font-size:15px;font-weight:600;color:#fff;">${escHtml(emptyTitle)}</div></div>`,
+      html: `<div class="lyrics-empty"><div style="font-size:calc(15px * var(--fx-font-scale, 1));font-weight:600;color:#fff;">${escHtml(emptyTitle)}</div></div>`,
     };
   }
   const cdHtml = '<div class="lyric-countdown" aria-hidden="true"><span class="pulse"></span><span></span><span></span></div>';
@@ -47,24 +47,26 @@ export function buildLyricsListMarkup(lines, emptyTitle = '纯音乐 · 请静�
 }
 
 /** O(1) 增量更新激活行及上下 3 行邻域 data-dist 属性 */
-export function applyActiveLineDistances(lineEls, prevIdx, nextIdx, markedDistIndices) {
+export function applyActiveLineDistances(lineEls, prevIdx, nextIdx, markedDistIndices, focusIdx = -1) {
   if (prevIdx >= 0 && lineEls[prevIdx]) lineEls[prevIdx].classList.remove('active');
   if (nextIdx >= 0 && lineEls[nextIdx]) lineEls[nextIdx].classList.add('active');
 
   const desired = new Map();
   if (nextIdx < 0) {
-    for (let i = 0; i <= 2 && i < lineEls.length; i++) desired.set(i, String(i + 1));
+    const base = focusIdx >= 0 && focusIdx < lineEls.length ? focusIdx : 0;
+    for (let i = base; i <= base + 2 && i < lineEls.length; i++) desired.set(i, String(i - base + 1));
   } else {
     if (nextIdx - 1 >= 0) desired.set(nextIdx - 1, '-1');
     desired.set(nextIdx, '0');
     for (let k = 1; k <= 3 && nextIdx + k < lineEls.length; k++) desired.set(nextIdx + k, String(k));
   }
 
+  const pastAnchor = nextIdx >= 0 ? nextIdx : (focusIdx >= 0 ? focusIdx : -1);
   for (const idx of markedDistIndices) {
     if (desired.has(idx)) continue;
     const node = lineEls[idx];
     if (node) {
-      const rest = nextIdx >= 0 && idx < nextIdx ? 'past' : 'far';
+      const rest = pastAnchor >= 0 && idx < pastAnchor ? 'past' : 'far';
       if (node.dataset.dist !== rest) node.dataset.dist = rest;
     }
     markedDistIndices.delete(idx);
@@ -89,12 +91,18 @@ export function computeCountdownMask(progress, dotCount) {
   return mask;
 }
 
-/** 更新间奏倒计时 DOM 位置、激活状态与三点呼吸亮起掩码 */
+/** 更新间奏倒计时 DOM 流式占位（插入目标句前并触发空间展开过渡）与三点呼吸亮起掩码 */
 export function applyCountdownDom(countdownEl, countdownDots, scrollEl, targetLineEl, cd, state) {
-  if (cd.targetIdx !== state.lastCdTarget && scrollEl && countdownEl.nextElementSibling !== targetLineEl) {
+  const moved = cd.targetIdx !== state.lastCdTarget && scrollEl && countdownEl.nextElementSibling !== targetLineEl;
+  if (moved) {
+    if (state.lastCdActive) { countdownEl.classList.remove('active'); state.lastCdActive = false; }
     scrollEl.insertBefore(countdownEl, targetLineEl);
   }
-  if (!state.lastCdActive) { state.lastCdActive = true; countdownEl.classList.add('active'); }
+  if (!state.lastCdActive) {
+    void countdownEl.offsetHeight;
+    state.lastCdActive = true;
+    countdownEl.classList.add('active');
+  }
   state.lastCdTarget = cd.targetIdx;
 
   const mask = computeCountdownMask(cd.progress, countdownDots.length);
@@ -106,11 +114,33 @@ export function applyCountdownDom(countdownEl, countdownDots, scrollEl, targetLi
   }
 }
 
-/** 绑定歌词舞台尺寸变化监听器并注册清理函数 */
+/** 绑定歌词舞台尺寸变化监听器并注册清理函数（面板 morph 期间暂缓，结束时补同步一次） */
 export function bindLyricsResizeObserver(hw, stageEl, store, onResize) {
   const ResizeObs = hw?.ResizeObserver || globalThis.ResizeObserver;
   if (!ResizeObs || !stageEl || !store) return;
-  const ro = new ResizeObs(onResize);
+  let [pendingMorph, morphPanel] = [false, null];
+  const onMorphEnd = () => {
+    if (!pendingMorph) return;
+    pendingMorph = false;
+    onResize();
+  };
+  const resolvePanel = () => {
+    if (!morphPanel) {
+      morphPanel = stageEl.closest?.('#fx-main-panel') || null;
+      if (morphPanel) store.listen(morphPanel, 'fx:panel-morph-end', onMorphEnd);
+    }
+    return morphPanel;
+  };
+  resolvePanel();
+  const ro = new ResizeObs((...args) => {
+    const panel = resolvePanel();
+    if (panel?.classList?.contains?.('fx-panel-morphing') || panel?.dataset?.fxMorphing === '1') {
+      pendingMorph = true;
+      return;
+    }
+    pendingMorph = false;
+    onResize(...args);
+  });
   ro.observe(stageEl);
   store.add(() => ro.disconnect());
 }

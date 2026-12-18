@@ -20,6 +20,11 @@ let activeButtonMode = false;
 let activeCandidates = [];
 let activeFocusIdx = 0;
 let mentionOverlayStore = null;
+let momMentionCloseTimer = null;
+
+function clearMomMentionCloseTimer() {
+  if (momMentionCloseTimer) { clearTimeout(momMentionCloseTimer); momMentionCloseTimer = null; }
+}
 
 function emitInputEvent(el) {
   if (typeof el?.dispatchEvent === 'function') {
@@ -69,17 +74,28 @@ export function isMomentsMentionPopupOpen() {
   return Boolean(activeInputEl && activeCandidates.length > 0 && (activeTriggerStart >= 0 || activeButtonMode));
 }
 
-export function closeMomentsMentionPopup() {
+export function closeMomentsMentionPopup(immediate = false) {
   activeInputEl = null;
   activeTriggerStart = -1;
   activeButtonMode = false;
   activeCandidates = [];
   activeFocusIdx = 0;
   const p$ = getJQ();
-  if (p$) {
-    p$('#fx-mom-mention-panel').removeClass('is-open is-below').hide();
-    p$('#fx-mom-stream .fx-mom-reply-at-btn.is-active').removeClass('is-active');
+  if (!p$) { clearMomMentionCloseTimer(); return; }
+  p$('#fx-mom-stream .fx-mom-reply-at-btn.is-active').removeClass('is-active');
+  const $mp = p$('#fx-mom-mention-panel');
+  if (!$mp.length) { clearMomMentionCloseTimer(); return; }
+  if (!immediate && $mp.hasClass('is-closing')) return;
+  clearMomMentionCloseTimer();
+  if (immediate || !$mp.hasClass('is-open')) {
+    $mp.removeClass('is-open is-closing is-below').hide();
+    return;
   }
+  $mp.removeClass('is-open').addClass('is-closing');
+  momMentionCloseTimer = setTimeout(() => {
+    momMentionCloseTimer = null;
+    $mp.removeClass('is-closing is-below').hide();
+  }, 195);
 }
 
 function positionMomentsMentionPopup() {
@@ -129,8 +145,9 @@ function renderMomentsMentionPopup() {
   }).join('');
 
   fxCloseEmojiPanel(false);
-  $mp.html(listHtml).css({ display: 'flex', visibility: 'hidden' });
-  if (!positionMomentsMentionPopup()) { closeMomentsMentionPopup(); return; }
+  clearMomMentionCloseTimer();
+  $mp.removeClass('is-closing').html(listHtml).css({ display: 'flex', visibility: 'hidden' });
+  if (!positionMomentsMentionPopup()) { closeMomentsMentionPopup(true); return; }
   $mp.css('visibility', '').addClass('is-open');
   const activeEl = $mp.find('.fx-mention-item.is-active')[0];
   if (activeEl) { try { activeEl.scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ } }
@@ -246,7 +263,7 @@ export function bindMomentsReplyInput(inputEl, disposables = null) {
 }
 
 function disposeMomentsMentionRuntime() {
-  closeMomentsMentionPopup();
+  closeMomentsMentionPopup(true);
   mentionOverlayStore?.dispose();
   mentionOverlayStore = null;
 }
@@ -257,7 +274,8 @@ export function bindMomentsMentionOverlay(disposables = null) {
   mentionOverlayStore?.dispose();
   const store = new DisposableStore();
   mentionOverlayStore = store;
-  registerRuntimeResettable('terminal:moments-mention:session', closeMomentsMentionPopup, { scope: 'chat_changed' });
+  store.add(clearMomMentionCloseTimer);
+  registerRuntimeResettable('terminal:moments-mention:session', () => closeMomentsMentionPopup(true), { scope: 'chat_changed' });
   registerRuntimeResettable('terminal:moments-mention', disposeMomentsMentionRuntime, { scope: 'teardown' });
   if (disposables?.add) disposables.add(() => store.dispose());
 

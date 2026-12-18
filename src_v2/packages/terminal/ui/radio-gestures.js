@@ -241,7 +241,7 @@ export function bindRadioSheetGestures(ctx) {
   }
 
   if (sheetEl) {
-    const noSwipeSel = 'button, .np-progress-track, .np-volume-track, .np-volume-block, .np-more-popover';
+    const noSwipeSel = 'button:not(.np-grabber-zone), .np-progress-track, .np-volume-track, .np-volume-block, .np-more-popover';
     let [dismissFromLyricsStage, dismissWasHidden] = [false, false];
 
     bindVerticalDrag({ ...dragEnv, el: sheetEl }, {
@@ -286,14 +286,18 @@ export function bindHorizontalDragScroll({ rootEl, store, hw, getScale }) {
   const syncChipBar = () => {
     chipStop?.();
     chipStop = null;
-    const chipEl = filterPanel?.querySelector?.('.search-chip-scroll');
+    const chipEl = filterPanel?.querySelector?.('.search-mood-row:not(.is-open) .search-chip-scroll');
     if (chipEl) chipStop = kitBindHorizontalDragScroll(chipEl, { win: hw });
   };
   syncChipBar();
   const MO = hw?.MutationObserver || globalThis.MutationObserver;
   if (filterPanel && MO) {
-    const obs = new MO(syncChipBar);
-    obs.observe(filterPanel, { childList: true });
+    const obs = new MO((records) => {
+      if (!records || records.some((r) => r.type === 'childList' || r.target?.classList?.contains?.('search-mood-row'))) {
+        syncChipBar();
+      }
+    });
+    obs.observe(filterPanel, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     store.add(() => { obs.disconnect(); chipStop?.(); chipStop = null; });
   } else {
     store.add(() => { chipStop?.(); chipStop = null; });

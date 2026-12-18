@@ -501,7 +501,11 @@ test('openChat 自动滚至最新消息：气泡行禁用 content-visibility，�
 test('飞讯分页防连环加载与被隐藏消息小眼睛独立悬浮可见性回归', async () => {
   const shellCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/shell-chat.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s*\{[^}]*overflow-anchor:\s*none;/, '#fx-chat-area 必须禁用原生 scroll anchoring 避免与分页回正冲突');
-  assert.match(shellCss, /#fx-chat-area\.fx-batch-mode\s*\+\s*#fx-scroll-bottom-btn\s*\{[^}]*bottom:\s*124px;/, '批量删除模式下回到底部按钮应上移避让底部操作栏');
+  const panelHtml = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/templates/panel.html'), 'utf8');
+  assert.match(panelHtml, /<div id="fx-chat-area"><\/div>\s*<div class="fx-scroll-bottom-anchor"><div id="fx-scroll-bottom-btn">/, '回到底部按钮应通过零高度锚点紧贴消息区底边，自动避让多选栏/引用栏/附件栏与可调输入区');
+  assert.match(shellCss, /\.fx-scroll-bottom-anchor\s*\{[^}]*position:\s*relative;[^}]*height:\s*0;/, '零高度定位锚点不得占用布局空间');
+  assert.match(shellCss, /#fx-scroll-bottom-btn\s*\{[^}]*bottom:\s*16px;/, '回到底部按钮应始终悬浮在消息区底边上方 16px');
+  assert.doesNotMatch(shellCss, /#fx-chat-area\.fx-batch-mode\s*\+\s*#fx-scroll-bottom-btn/, '不得再硬编码多选栏回到底部偏移');
   const appearCss = fs.readFileSync(path.join(TERMINAL_DIR, 'ui/styles/chat-appearance.css'), 'utf8');
   assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-sender\s*>\s*\.fx-msg-hidden-tag,\s*[\r\n]+\s*#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/, '飞讯普通消息与系统消息小眼睛默认必须隐藏，仅悬浮时显示');
   assert.match(shellCss, /#fx-chat-area\s+\.fx-msg-poke-wrapper\s*>\s*\.fx-msg-hidden-tag\s*\{[^}]*position:\s*absolute;[^}]*right:\s*4px;/, '系统消息小眼睛应绝对定位悬浮在最右侧，不得把居中系统消息挤偏');

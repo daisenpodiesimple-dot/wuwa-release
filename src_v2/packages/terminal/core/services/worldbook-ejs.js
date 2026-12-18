@@ -3,7 +3,7 @@
  * @description 终端统一世界书读取、短时 TTL 缓存、EJS 渲染与单次扫描批量 [Pro] 词条检索服务
  */
 
-import { getHostWin, resolveApiFn } from '../host-env.js';
+import { apiGetVariables, getHostWin, resolveApiFn } from '../host-env.js';
 import { readMvuSnapshot } from './mvu-bridge.js';
 import { registerRuntimeResettable } from './store-kit.js';
 
@@ -259,6 +259,12 @@ export async function renderWorldbookEntry(entry, opts = {}) {
   return await renderEjsText(entry.content, opts);
 }
 
+function isWorldbookEntryEnabled(entry) {
+  if (typeof entry?.enabled === 'boolean') return entry.enabled;
+  if (typeof entry?.disable === 'boolean') return !entry.disable;
+  return false;
+}
+
 function matchProEntryForChar(proEntries, matchNames) {
   let hit = proEntries.find((e) => {
     const label = String(e.comment || e.name || '');
@@ -282,6 +288,7 @@ function matchProEntryForChar(proEntries, matchNames) {
  *   force?: boolean,
  *   renderEjs?: boolean,
  *   joiner?: string,
+ *   onlyDisabled?: boolean,
  * }} [opts]
  * @returns {Promise<{ items: Array<{ charKey: string, entry: any, content: string }>, contents: string[], text: string }>}
  */
@@ -290,6 +297,16 @@ export async function loadProEntriesBatch(charKeys, opts = {}) {
   const resolveName = typeof opts.displayNameResolver === 'function' ? opts.displayNameResolver : (k) => k;
   const shouldRender = opts.renderEjs !== false;
   const joiner = typeof opts.joiner === 'string' ? opts.joiner : '\n\n';
+  let onlyDisabled = false;
+  if (typeof opts.onlyDisabled === 'boolean') {
+    onlyDisabled = opts.onlyDisabled;
+  } else {
+    try {
+      onlyDisabled = apiGetVariables({ type: 'global' })?.fx_global_config?.use_builtin_preset === false;
+    } catch {
+      onlyDisabled = false;
+    }
+  }
 
   const targets = Array.from(
     new Set((Array.isArray(charKeys) ? charKeys : []).filter((k) => k && !String(k).startsWith('group_')))
@@ -318,6 +335,7 @@ export async function loadProEntriesBatch(charKeys, opts = {}) {
     const matchNames = displayName && displayName !== rawKey ? [displayName, rawKey] : [rawKey];
     const entry = matchProEntryForChar(proEntries, matchNames);
     if (!entry || usedEntries.has(entry)) continue;
+    if (onlyDisabled && isWorldbookEntryEnabled(entry)) continue;
     usedEntries.add(entry);
 
     let text = String(entry.content || '');

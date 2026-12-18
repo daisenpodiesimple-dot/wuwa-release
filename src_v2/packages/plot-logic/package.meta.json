@@ -12,7 +12,5 @@
     "data/catalog.js",
     "data/journey-assets.js"
   ],
-  "tavernButtons": [
-    { "name": "🎬 剧情控制台", "visible": true }
-  ]
+  "tavernButtons": []
 }

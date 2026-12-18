@@ -87,6 +87,7 @@ export const runtimeState = {
   lastModeSyncAt: 0,
   lastActiveStoryIds: '',
   floatProExpanded: false,
+  floatCollapsed: false,
   currentView: 'chars',
   customRoverModeCache: { block: false, at: 0 },
   masterLoopTimer: null,

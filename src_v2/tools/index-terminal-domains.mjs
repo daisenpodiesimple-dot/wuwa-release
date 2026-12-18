@@ -79,15 +79,20 @@ const FEIXUN_CHAT_PREFIXES = [
 
 const ME_SETTINGS_FILES = new Set([
   'ui/me-tab-ui.js',
+  'ui/me-profile-dossier.js',
   'ui/settings-modals-ui.js',
+  'ui/templates/settings-general.html',
   'ui/templates/settings-views.html',
+  'ui/templates/quick-settings.html',
   'core/storage-config.js',
   'core/font-loader.js',
   'core/font-web-loader.js',
   'data/terminal-fonts.js',
   'ui/font-settings-ui.js',
+  'ui/quick-settings.js',
   'ui/terminal-icon-settings-ui.js',
   'data/terminal-icons.js',
+  'ui/api-preset-settings-ui.js',
   'ui/api-summary-modals-ui.js',
   'ui/summary-modal-ui.js',
   'core/summary-engine.js',
@@ -98,10 +103,13 @@ const INFRA_EXACT_FILES = new Set([
   'core/state.js',
   'core/host-env.js',
   'core/image-cache.js',
+  'core/image-cache-helpers.js',
   'core/prompt-shield.js',
   'core/worldbook-sync.js',
   'core/feed-time-pager.js',
   'core/ai-generate.js',
+  'core/preset-dispatch.js',
+  'core/tool-call-turing-codec.js',
   'data/ai-prompts-data.js',
   'data/konata-prompts-data.js',
   'ui/styles-bundle.js',
@@ -128,12 +136,12 @@ export function classifyTerminalFile(relPath) {
   if (rel.startsWith('ui/styles/') && rel.endsWith('.css')) return 'styles-map';
   if (/^(?:core|data|ui)\/radio-/.test(rel) || rel.startsWith('ui/templates/radio-')) return 'radio';
   if (/^(?:core|data|ui)\/forum-/.test(rel) || rel === 'ui/templates/forum-view.html') return 'forum';
-  if (/^(?:core|data|ui)\/moments-/.test(rel) || rel === 'ui/templates/moments-view.html') return 'moments';
+  if (/^(?:core|data|ui)\/moments-/.test(rel) || rel === 'ui/templates/moments-view.html' || rel === 'ui/pc-moments-desktop.js') return 'moments';
   if (/^(?:core|data|ui)\/(?:bounty|oracle)-/.test(rel) || rel === 'ui/templates/bounty-view.html' || rel === 'ui/templates/oracle.html') {
     return 'bounty-oracle';
   }
   if (/^(?:core|data|ui)\/cg-/.test(rel)) return 'cg-gallery';
-  if (/^(?:core|ui)\/(?:economy-wallet|payment-|transfer-|redpacket-|mainline-)/.test(rel) || rel === 'core/time-quote.js') {
+  if (/^(?:core|ui)\/(?:economy-wallet|wallet-|payment-|transfer-|redpacket-|mainline-)/.test(rel) || rel === 'core/time-quote.js') {
     return 'wallet-mainline';
   }
   if (ME_SETTINGS_FILES.has(rel)) return 'me-settings';

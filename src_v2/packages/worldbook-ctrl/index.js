@@ -8,10 +8,12 @@ import { bindRuntimeUnload, listenTavernEvent } from '../../shared/bridge/lifecy
 import { WUWA_EVENTS, listenHostEvent } from '../../shared/contracts/events.js';
 import { debounce } from '../../shared/utils/common.js';
 import { asElement } from '../../shared/utils/dom.js';
+import { removeLegacyQuickButton } from '../../shared/contracts/quick-buttons.js';
 import { SWITCHER_CONFIG, publishSwitcherConfig, unpublishSwitcherConfig } from './data/config.js';
 import { ensureWbStyles, removeWbStyles } from './data/styles.js';
-import { getHostDoc, getJQ, dispatchHostEvent } from './core/host-env.js';
+import { getHostDoc, getJQ, dispatchHostEvent, dispatchWorldbookState } from './core/host-env.js';
 import {
+  SWITCHER_STATE,
   runtimeState,
   registerUiHooks,
   resetRuntimeTransientState,
@@ -35,9 +37,12 @@ import {
 } from './ui/float-monitor.js';
 import {
   createSwitcherPanel,
+  closeSwitcherPanel,
   loadDataAndRender,
   refreshUIIfOpen,
   destroySwitcherPanel,
+  toggleAutoModeHeadless,
+  toggleFloatMonitorHeadless,
 } from './ui/switcher-panel.js';
 
 publishSwitcherConfig();
@@ -69,7 +74,7 @@ async function bootWorldbookCtrl() {
     }
     resetRuntimeTransientState();
     destroyFloatingWindow();
-    destroySwitcherPanel();
+    destroySwitcherPanel({ suppressReturn: false, reason: 'teardown' });
     removeWbStyles();
     console.log('[WuWa v4.0.3-v2] 脚本已关闭，监控面板已同步销毁！');
   }
@@ -92,39 +97,43 @@ async function bootWorldbookCtrl() {
   if (disposed || runtimeState.disposed) return;
 
   createFloatingWindow();
+  dispatchWorldbookState(SWITCHER_STATE);
 
-  const replaceBtnsFn =
-    typeof replaceScriptButtons === 'function'
-      ? replaceScriptButtons
-      : globalThis.replaceScriptButtons;
-  const appendBtnsFn =
-    typeof appendInexistentScriptButtons === 'function'
-      ? appendInexistentScriptButtons
-      : globalThis.appendInexistentScriptButtons;
-  const getBtnEvtFn =
-    typeof getButtonEvent === 'function' ? getButtonEvent : globalThis.getButtonEvent;
+  void removeLegacyQuickButton(store, SWITCHER_CONFIG.buttonName);
 
-  if (
-    (typeof replaceBtnsFn === 'function' || typeof appendBtnsFn === 'function') &&
-    typeof getBtnEvtFn === 'function'
-  ) {
-    if (typeof replaceBtnsFn === 'function') {
-      replaceBtnsFn([{ name: SWITCHER_CONFIG.buttonName, visible: true }]);
-    } else {
-      appendBtnsFn([{ name: SWITCHER_CONFIG.buttonName, visible: true }]);
-    }
-    const btnEventName = getBtnEvtFn(SWITCHER_CONFIG.buttonName);
-    listenTavernEvent(store, btnEventName, () => {
-      if (disposed) return;
-      const jq = getJQ();
-      if (!jq) return;
-      if (jq('#wb-switcher-panel').length > 0) {
-        destroySwitcherPanel();
-      } else {
-        createSwitcherPanel();
+  listenHostEvent(
+    store,
+    WUWA_EVENTS.WORLDBOOK_OPEN,
+    (ev) => {
+      try {
+        ev?.preventDefault?.();
+      } catch {
+        // ignore
       }
-    });
-  }
+      if (disposed || runtimeState.disposed) return;
+      const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      if (detail.action === 'toggle' && getJQ()?.('#wb-switcher-panel')?.length) {
+        closeSwitcherPanel();
+        return;
+      }
+      if (detail.action === 'toggle-auto') {
+        void toggleAutoModeHeadless();
+        return;
+      }
+      if (detail.action === 'toggle-float') {
+        toggleFloatMonitorHeadless();
+        return;
+      }
+      createSwitcherPanel({
+        tab: detail.tab,
+        theme: detail.theme,
+        returnToTerminal: Boolean(detail.returnToTerminal),
+        returnTab: detail.returnTab || 'home',
+        anchorRect: detail.anchorRect || null,
+      });
+    },
+    { allTargets: true }
+  );
 
   const debouncedMasterLoop = debounce(() => {
     if (!disposed) masterLoop();

@@ -7,6 +7,8 @@ import { escHtml } from '../../../../shared/utils/dom.js';
 import { getHostWin, getJQ } from '../../core/host-env.js';
 import { registerRuntimeResettable } from '../../core/services/store-kit.js';
 import { syncPanelHeaderHeight } from '../kit/media.js';
+import { armAnimClassCleanup } from '../kit/anim-cleanup.js';
+import { isPanelShown } from './pc-window-morph.js';
 
 const DEFAULT_CTX_HDR_BTNS_SEL =
   '#fx-header-sign, #fx-back-btn, #fx-header-search-btn, #fx-header-plus-btn, ' +
@@ -97,7 +99,8 @@ export function setHeaderTitle(title, { hideTitle = false, animate = false } = {
       hdr.titleRaf = 0;
       if (!$t[0]?.isConnected) return;
       $t.addClass('fx-title-swap');
-      if ($sign.is(':visible')) $sign.addClass('fx-title-swap');
+      armAnimClassCleanup($t[0], 'fx-title-swap', 320);
+      if (isPanelShown($sign)) { $sign.addClass('fx-title-swap'); armAnimClassCleanup($sign[0], 'fx-title-swap', 320); }
     });
   }
 }
@@ -123,7 +126,7 @@ export function setHeaderSubtitle(subtitle, { show = true, animate = false, imme
     if (hdr.subtitleRaf) { try { caf(hdr.subtitleRaf); } catch { /* ignore */ } hdr.subtitleRaf = 0; }
     hdr.subtitleRaf = raf(() => {
       hdr.subtitleRaf = 0;
-      if (el.isConnected && el.dataset?.fxSignRaw) $sign.addClass('fx-title-swap');
+      if (el.isConnected && el.dataset?.fxSignRaw) { $sign.addClass('fx-title-swap'); armAnimClassCleanup(el, 'fx-title-swap', 320); }
     });
   }
 }
@@ -158,9 +161,9 @@ export function setHeaderState(state = {}) {
   if (!$panel?.length) return;
 
   if (state.theme === 'dark' || state.theme === 'light') $panel.attr('data-theme', state.theme);
-  const wasImmersive = $panel.hasClass('fx-moments-immersive') || $panel.hasClass('fx-forum-immersive');
+  const wasImmersiveCls = $panel.hasClass('fx-moments-immersive') ? 'fx-moments-immersive' : $panel.hasClass('fx-forum-immersive') ? 'fx-forum-immersive' : '';
   const nextImmersive = state.immersiveCls || (state.transparent ? 'fx-forum-immersive' : '');
-  const suppressTrans = state.suppressTransition !== undefined ? Boolean(state.suppressTransition) : wasImmersive !== Boolean(nextImmersive);
+  const suppressTrans = state.suppressTransition !== undefined ? Boolean(state.suppressTransition) : wasImmersiveCls !== nextImmersive;
 
   if (suppressTrans) { clearTransRafs(); $panel.addClass('fx-no-hdr-trans'); }
   $panel.removeClass(`${IMMERSIVE_CLASSES} fx-me-seamless fx-rp-detail-hdr`);
@@ -178,7 +181,6 @@ export function setHeaderState(state = {}) {
   }
   if (typeof state.showBack === 'boolean') p$('#fx-back-btn').css('display', state.showBack ? 'inline-flex' : 'none');
   renderDynamicActions(p$, state.actions);
-  if (typeof state.floatCloseVisible === 'boolean') p$('#fx-float-close-btn').css('display', state.floatCloseVisible ? 'inline-flex' : 'none');
   if (Array.isArray(state.searchPair) && state.searchPair.length >= 2) {
     p$(state.searchPair[0]).toggleClass('is-active', p$(state.searchPair[1]).hasClass('is-open'));
   }
@@ -188,7 +190,9 @@ export function setHeaderState(state = {}) {
   if (state.subtitle !== undefined) {
     setHeaderSubtitle(state.subtitle, { animate: Boolean(state.animateTitle) && !suppressTrans, immediate: Boolean(state.immediateMarquee) });
   } else if (visibleBtns.includes('#fx-header-sign') && state.animateTitle && !suppressTrans) {
-    p$('#fx-header-sign').addClass('fx-title-swap');
+    const $sign = p$('#fx-header-sign');
+    $sign.addClass('fx-title-swap');
+    armAnimClassCleanup($sign[0], 'fx-title-swap', 320);
   }
 
   syncPanelHeaderHeight();

@@ -215,13 +215,14 @@ export function openCharTagsModal(charKey, opts = {}) {
   const modal = openModal({
     id: modalId,
     title: '',
-    extraClass: 'fx-prof-modal',
+    extraClass: isCustom ? 'fx-prof-modal is-custom-char' : 'fx-prof-modal',
     bodyHtml,
     footerHtml,
     disposables: store,
     onClose: () => {
       if (activeModalStore === store) activeModalStore = null;
       store.dispose();
+      try { opts?.onClose?.(); } catch { /* ignore */ }
     },
   });
   if (!modal?.el) return;

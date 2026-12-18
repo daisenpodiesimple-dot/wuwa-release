@@ -13,7 +13,6 @@ export const SCRIPTS_MANIFEST_URL = `${R2_PUBLIC_ORIGIN}/${R2_CHANNEL_PREFIX}/sc
 export const DEFAULT_WORLDBOOK_NAME = 'WuWa World Info MVU';
 export const WORLDBOOK_META_ENTRY_NAME = '🔧[系统]世界书版本印章';
 
-export const SYNC_BUTTON_NAME = '🔄 检查云端更新';
 
 export const CODEC_SCHEME_V1 = 'wuwa-b64-xor-v1';
 export const CODEC_SCHEME_V2 = 'wuwa-gzip-xor-v2';

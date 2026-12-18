@@ -13,19 +13,23 @@ export const SWITCHER_CONFIG = {
   buttonName: '📚 世界书控制',
   storageKey: 'wuwa_wb_v4_0_settings',
   colors: {
-    pro: '#48bb78',
-    lite: '#4299e1',
-    storyOn: '#ed8936',
-    storyActive: '#ecc94b',
-    summaryOn: '#9f7aea',
-    summaryActive: '#d6bcfa',
-    inactive: '#4a5568',
-    bg: '#1a202c',
-    border: '#2d3748',
-    tabActive: '#2b6cb0',
+    pro: '#30d158',
+    lite: '#0a84ff',
+    manualBlue: '#0a84ff',
+    autoBlue: '#3b82f6',
+    tempBlue: '#6366f1',
+    green: '#30d158',
+    storyOn: '#ff9f0a',
+    storyActive: '#ffd60a',
+    summaryOn: '#bf5af2',
+    summaryActive: '#da8fff',
+    inactive: '#636366',
+    bg: '#16181e',
+    border: 'rgba(255,255,255,0.16)',
+    tabActive: '#0a84ff',
     tabInactive: 'transparent',
-    virgin: '#f687b3',
-    nonVirgin: '#9f7aea',
+    virgin: '#ff6482',
+    nonVirgin: '#bf5af2',
   },
 };
 
@@ -113,87 +117,80 @@ export const OTHER_ENTRIES_CONFIG = {
 };
 
 export const TUTORIAL_KEY = 'wuwa_wb_v4_0_tutorial_seen';
+export const TUTORIAL_KEY_ALIASES = [TUTORIAL_KEY, 'wuwa_wb_v4_tutorial_seen'];
 
 export const TUTORIAL_TEXT =
-  '🌊 欢迎使用 WuWa 世界书控制！\n\n' +
-  '📖 Pro 是什么？\n' +
-  '→ 细节更多的世界书词条，角色描写更丰富，但占用 Token 更多。\n' +
-  '→ 适合常驻在剧情中的主要角色。\n\n' +
-  '📄 Lite 是什么？\n' +
-  '→ 细节更少的精简词条，只保留基本人设，占用 Token 较少。\n' +
-  '→ 适合短暂登场、只被提及的次要角色。\n\n' +
-  '🤖 自动模式做什么？\n' +
-  '→ 自动把「在场的角色」「开场互动角色」开启 Pro。\n' +
-  '→ 同时只能有 3 个 Pro（默认），超出名额的角色会自动切回 Lite。\n' +
-  '→ 点击 ⚙️ 设置图标可以修改上限。\n\n' +
-  '⭐ 永久 Pro（五角星按钮）\n' +
-  '→ 点击 ⭐ 后该角色永远保持 Pro，不占用名额，永远不会被自动关闭。\n\n' +
-  '🔧 手动操作\n' +
-  '→ 点击 Pro / Lite 按钮可以手动切换角色状态。\n' +
-  '→ 已达上限时无法手动开 Pro，需要先把别的角色切回 Lite。';
+  '世界书控制使用说明\n\n' +
+  'Pro 词条：\n' +
+  '细节更丰富，角色描写更完整，占用 Token 较多，适合当前剧情中的主要角色。\n\n' +
+  'Lite 词条：\n' +
+  '保留基础人设，占用 Token 较少，适合短暂登场或仅被提及的次要角色。\n\n' +
+  '自动模式：\n' +
+  '自动为在场角色与开场互动角色开启 Pro，默认上限 3 个，超出名额会自动切回 Lite；可在“上限”按钮中调整。\n\n' +
+  '永久 Pro（星标按钮）：\n' +
+  '点击星标后该角色始终保持 Pro，不占名额，也不会被自动关闭。\n\n' +
+  '手动切换：\n' +
+  '点击 Pro / Lite 可手动切换状态；已达上限时需先释放名额或调高上限。';
 
 export const DETAIL_TEXT =
-  '\n\n━━━━ 📡 详细优先级说明 ━━━━\n\n' +
-  '🥇 开场指令扫描（最高优先）\n' +
-  '检测输入框含 [系统指令：生成开场剧情] 时，读取"互动角色"强制开启 Pro。\n' +
-  '触发开场指令时会清空手动Pro队列。\n\n' +
-  '🥈 环境在场扫描（普通优先）\n' +
-  '读取变量中的"是否在场"状态，采用惰性淘汰队列：\n' +
-  '• 角色离场时保持 Pro 不关（粘性保留）\n' +
-  '• 在场人数超过上限时，优先淘汰不在场的角色\n' +
-  '• 仍不够时按好感度从低到高淘汰在场的自动 Pro 角色\n\n' +
-  '🔒 手动 Pro：点击 Pro 按钮强制开启，优先于自动分配，占用名额\n' +
-  '⭐ 永久 Pro：点击 ⭐ 按钮强制永久开启，不占名额，永不关闭\n' +
-  '⚠️ 已达上限时禁止手动切换 Pro，请先释放名额或修改上限';
+  '\n\n—— 优先级说明 ——\n\n' +
+  '1. 开场指令扫描（最高优先）\n' +
+  '检测到输入框包含开场生成指令时，读取互动角色强制开启 Pro，并清空手动 Pro 队列。\n\n' +
+  '2. 环境在场扫描（常规优先）\n' +
+  '读取变量中的在场状态，采用惰性淘汰队列：\n' +
+  '• 角色离场时粘性保留 Pro\n' +
+  '• 超出上限时优先淘汰不在场角色\n' +
+  '• 仍超出时按好感度从低到高淘汰在场自动 Pro 角色\n\n' +
+  '手动 Pro：优先于自动分配，占用名额。\n' +
+  '永久 Pro：不占名额，永不自动关闭。';
 
 export function buildSimpTradConfirmText(newMode) {
   return (
-    '⚠️ Cyberpunk 2077 官方简中/繁中翻译差异较大\n\n' +
-    '简体模式：使用赛博朋克官方简体中文译名\n\n' +
-    '繁体模式：使用電馭叛客官方繁體中文譯名\n\n' +
-    '繁体模式下会同时启用游戏术语纠正提示词。\n\n' +
-    `确定要切换至 ${newMode === 'simp' ? '简体模式' : '繁体模式'} 吗？`
+    '赛博朋克官方简中与繁中译名差异较大。\n\n' +
+    '简体模式：使用官方简体中文译名\n' +
+    '繁体模式：使用官方繁體中文譯名，并启用术语纠正提示词\n\n' +
+    `确定要切换至${newMode === 'simp' ? '简体模式' : '繁体模式'}吗？`
   );
 }
 
 /**
- * 悬浮窗深浅色主题色板
+ * 悬浮窗深浅色 Liquid Glass 主题色板
  * @param {boolean} uiDarkMode
  */
 export function getFloatColors(uiDarkMode) {
   return uiDarkMode
     ? {
-        bg: 'rgba(15,20,30,0.92)',
-        border: 'rgba(56,189,248,0.35)',
-        text: '#e2e8f0',
-        headBg: 'rgba(15,20,30,0.96)',
-        headText: '#e2e8f0',
-        headBorder: 'rgba(255,255,255,0.08)',
-        secTitle: '#94a3b8',
-        secBorder: 'rgba(56,189,248,0.3)',
-        itemProBg: 'rgba(255,255,255,0.08)',
-        itemProText: '#e2e8f0',
-        itemBg: 'rgba(255,255,255,0.06)',
-        itemText: '#cbd5e1',
-        more: '#94a3b8',
-        toggle: '#38bdf8',
-        empty: '#64748b',
+        bg: 'rgba(20,24,34,0.78)',
+        border: 'rgba(255,255,255,0.18)',
+        text: '#f8fafc',
+        headBg: 'rgba(255,255,255,0.04)',
+        headText: '#f8fafc',
+        headBorder: 'rgba(255,255,255,0.10)',
+        secTitle: 'rgba(235,235,245,0.58)',
+        secBorder: 'rgba(255,255,255,0.10)',
+        itemProBg: 'rgba(48,209,88,0.15)',
+        itemProText: '#f8fafc',
+        itemBg: 'rgba(255,255,255,0.07)',
+        itemText: '#e2e8f0',
+        more: 'rgba(235,235,245,0.52)',
+        toggle: '#0a84ff',
+        empty: 'rgba(235,235,245,0.44)',
       }
     : {
-        bg: 'rgba(245,247,250,0.94)',
-        border: 'rgba(56,189,248,0.5)',
-        text: '#1e293b',
-        headBg: 'rgba(245,247,250,0.97)',
-        headText: '#1e293b',
-        headBorder: 'rgba(15,23,42,0.12)',
-        secTitle: '#475569',
-        secBorder: 'rgba(2,132,199,0.5)',
-        itemProBg: 'rgba(15,23,42,0.08)',
-        itemProText: '#1e293b',
-        itemBg: 'rgba(15,23,42,0.06)',
-        itemText: '#334155',
-        more: '#64748b',
-        toggle: '#0284c7',
-        empty: '#94a3b8',
+        bg: 'rgba(248,250,252,0.84)',
+        border: 'rgba(15,23,42,0.12)',
+        text: '#0f172a',
+        headBg: 'rgba(15,23,42,0.03)',
+        headText: '#0f172a',
+        headBorder: 'rgba(15,23,42,0.08)',
+        secTitle: 'rgba(15,23,42,0.52)',
+        secBorder: 'rgba(15,23,42,0.09)',
+        itemProBg: 'rgba(52,199,89,0.14)',
+        itemProText: '#0f172a',
+        itemBg: 'rgba(15,23,42,0.05)',
+        itemText: '#1e293b',
+        more: 'rgba(15,23,42,0.48)',
+        toggle: '#007aff',
+        empty: 'rgba(15,23,42,0.42)',
       };
 }

@@ -23,6 +23,7 @@ import { resolveTerminalIconItem } from '../data/terminal-icons.js';
 import { fxResolveEmojiRenderSrc } from '../core/emoji-loader.js';
 import { registerRuntimeResettable } from '../core/services/store-kit.js';
 import { openOverlayView } from './shell-layout.js';
+import { navigateTo } from './shell/shell-router.js';
 import {
   openGeneralSettingsView,
   openFeixunSettingsView,
@@ -37,7 +38,9 @@ import { cropSquareImageDataUrl } from './kit/media.js';
 import { showToast } from './kit/toast.js';
 import { formatShellCredits } from '../../../shared/contracts/economy-constants.js';
 import { getPlayerBalance } from '../core/economy-wallet.js';
+import { refreshAffections } from '../core/cg-store.js';
 import { openWalletView } from './payment-ui.js';
+import { bindMeProfileDossier, renderMeProfileDossier } from './me-profile-dossier.js';
 
 const AUTO_UPDATE_DISABLED_KEY = 'wuwa_v2_auto_update_disabled';
 const SILENT_AUTO_CHANGELOG_KEY = 'wuwa_v2_silent_auto_changelog';
@@ -124,21 +127,24 @@ function resolvePlayerRoverPresetAvatar() {
   }
 }
 
-/** 渲染「我」页签资料卡片与余额/版本摘要 */
+/** 渲染「我」与「设置」双视图资料卡片与余额/版本摘要 */
 export function renderMeTab() {
   const p$ = getJQ();
-  if (!p$ || !p$('#fx-view-me').length) return;
+  if (!p$ || (!p$('#fx-view-me').length && !p$('#fx-view-settings').length)) return;
 
-  p$('#fx-me-name').text(getPlayerName() || '漂泊者');
+  const playerName = getPlayerName() || '漂泊者';
   const profile = getFxUserProfile();
   const hasAvatar = Boolean(profile.avatar);
+  const isRemote = hasAvatar && /^https?:\/\//i.test(profile.avatar);
+  const renderSrc = hasAvatar ? (isRemote ? fxResolveEmojiRenderSrc(profile.avatar) : profile.avatar) : '';
   const preset = resolvePlayerRoverPresetAvatar();
   const isUsingPreset = Boolean(preset && profile.avatar === preset.url);
+  const sig = profile.signature;
+
+  p$('#fx-me-name').text(playerName);
   const $img = p$('#fx-me-avatar-img');
   p$('#fx-me-avatar-trigger').toggleClass('has-avatar', hasAvatar);
   if (hasAvatar) {
-    const isRemote = /^https?:\/\//i.test(profile.avatar);
-    const renderSrc = isRemote ? fxResolveEmojiRenderSrc(profile.avatar) : profile.avatar;
     if (isRemote) $img.attr('data-orig-src', profile.avatar);
     else $img.removeAttr('data-orig-src');
     $img.removeClass('fx-emoji-broken').attr('src', renderSrc).show();
@@ -154,11 +160,26 @@ export function renderMeTab() {
   if (preset && !isUsingPreset) $presetBtn.attr('title', `使用${preset.key}预设头像`).show();
   else $presetBtn.hide();
 
-  const sig = profile.signature;
   p$('#fx-me-sig-text').text(sig ? `个性签名：${sig}` : '添加个性签名');
+
+  p$('#fx-set-name').text(playerName);
+  p$('#fx-set-sig').text(sig || '添加个性签名');
+  const $setImg = p$('#fx-set-av-img');
+  const $setFb = p$('#fx-set-av-fb');
+  if (hasAvatar) {
+    if (isRemote) $setImg.attr('data-orig-src', profile.avatar);
+    else $setImg.removeAttr('data-orig-src');
+    $setImg.removeClass('fx-emoji-broken').attr('src', renderSrc).prop('hidden', false).show();
+    $setFb.prop('hidden', true).hide();
+  } else {
+    $setImg.removeAttr('data-orig-src').removeClass('fx-emoji-broken').attr('src', '').prop('hidden', true).hide();
+    $setFb.text(Array.from(playerName)[0] || '漂').prop('hidden', false).show();
+  }
+
   p$('#fx-theme-switch').prop('checked', p$('#fx-main-panel').attr('data-theme') === 'dark');
-  p$('#fx-me-wallet-bal').text(`${formatShellCredits(getPlayerBalance())} 贝币`);
+  p$('#fx-settings-wallet-bal').text(`${formatShellCredits(getPlayerBalance())} 贝币`);
   p$('#fx-me-about-ver').text(readCardVersionLabel());
+  renderMeProfileDossier(p$('#fx-view-me')[0]);
 }
 
 /** 绑定「我」页签、「功能设置」与「关于角色卡」全部交互（DisposableStore 托管） */
@@ -220,6 +241,7 @@ export function bindMeTabEvents(disposables) {
         if (!hub || typeof hub.openChangelogViewer !== 'function') { showToast('云端同步模块尚未就绪，请稍后再试', { type: 'warning' }); return; }
         await hub.openChangelogViewer();
       },
+      'fx-about-credits': () => { openOverlayView('credits'); },
     })) {
       const autoUpEl = doc.getElementById('fx-about-auto-update');
       if (autoUpEl) {
@@ -254,7 +276,7 @@ export function bindMeTabEvents(disposables) {
     });
   };
 
-  bindByIdMap(doc.getElementById('fx-view-me'), '#fx-me-avatar-preset, #fx-me-avatar-del, #fx-me-avatar-trigger, #fx-me-sig-btn, #fx-me-theme-row, .fx-me-cell', {
+  bindByIdMap(doc.getElementById('fx-view-me'), '#fx-me-open-wallet, #fx-me-avatar-preset, #fx-me-avatar-del, #fx-me-avatar-trigger, #fx-me-sig-btn', {
     'fx-me-open-wallet': () => openWalletView(),
     'fx-me-avatar-preset': async (e) => {
       e.stopPropagation();
@@ -265,6 +287,11 @@ export function bindMeTabEvents(disposables) {
     'fx-me-avatar-del': async (e) => { e.stopPropagation(); await applyUserAvatar('', '已移除头像'); },
     'fx-me-avatar-trigger': (e) => { if (!p$(e.target).is('#fx-me-avatar-input')) p$('#fx-me-avatar-input')[0]?.click(); },
     'fx-me-sig-btn': () => { bindLazyContainers(); openSigModal(); },
+  });
+
+  bindByIdMap(doc.getElementById('fx-view-settings'), '#fx-settings-profile-card, #fx-settings-open-wallet, #fx-me-theme-row, .fx-me-cell', {
+    'fx-settings-profile-card': () => { uiState.meStandalone = false; navigateTo('me:main', { push: true, standalone: false }); },
+    'fx-settings-open-wallet': () => openWalletView(),
     'fx-me-theme-row': (e) => { if (!asElement(e.target)?.closest?.('.fx-toggle')) p$('#fx-theme-switch').trigger('click'); },
     'fx-me-open-general': () => { openGeneralSettingsView(); bindLazyContainers(); },
     'fx-me-open-features': () => openOverlayView('set-features'),
@@ -276,7 +303,7 @@ export function bindMeTabEvents(disposables) {
     'fx-me-open-moments': () => uiHooks.openMomentsSettingsView(),
     'fx-me-open-forum': () => uiHooks.openForumSettingsView(),
     'fx-me-open-bounty': () => uiHooks.openBountySettingsView(),
-    'fx-me-open-radio': () => { uiHooks.closeRadioIfOpen?.('back'); uiHooks.openRadioSettingsView?.({ from: 'settings' }); },
+    'fx-me-open-radio': () => { uiHooks.closeRadioIfOpen?.('immediate'); uiHooks.openRadioSettingsView?.({ from: 'settings' }); },
   });
 
   const handleSettingsTrigger = (hit) => {
@@ -291,7 +318,7 @@ export function bindMeTabEvents(disposables) {
     if (hit.hasAttribute('data-open-bounty-settings')) { uiHooks.openBountySettingsView(); return true; }
     if (hit.hasAttribute('data-open-radio-settings')) {
       const fromRadio = Boolean(hit.closest('#fx-view-radio'));
-      if (!fromRadio) uiHooks.closeRadioIfOpen?.('back');
+      if (!fromRadio) uiHooks.closeRadioIfOpen?.('immediate');
       uiHooks.openRadioSettingsView?.({ from: fromRadio ? 'radio' : 'settings' });
       return true;
     }
@@ -311,6 +338,15 @@ export function bindMeTabEvents(disposables) {
   });
 
   bindLazyContainers();
+  bindMeProfileDossier(store, doc.getElementById('fx-view-me'), {
+    onMutated: () => renderMeTab(),
+    onOpenMoments: () => (uiHooks.openMomentsSubView ? uiHooks.openMomentsSubView({ push: true }) : navigateTo('discover:moments', { push: true })),
+    onOpenCg: () => {
+      uiHooks.ensureRouteMounted?.('cg:main');
+      navigateTo('cg:main', { push: true });
+      refreshAffections().then(() => uiHooks.renderCgTab?.()).catch(() => {});
+    },
+  });
   const avInput = doc.getElementById('fx-me-avatar-input');
   if (avInput) {
     store.listen(avInput, 'change', async (e) => {
@@ -325,6 +361,12 @@ export function bindMeTabEvents(disposables) {
   const hostWin = getHostWin();
   if (hostWin) {
     store.listen(hostWin, 'wuwa:sync-prefs-changed', () => syncAboutUpdateToggles(p$));
+    store.listen(hostWin, 'wuwa:mvu-updated', () => {
+      if (
+        doc.getElementById('fx-view-me')?.classList?.contains?.('active') ||
+        doc.getElementById('fx-view-settings')?.classList?.contains?.('active')
+      ) renderMeTab();
+    });
     store.listen(hostWin, 'wuwa:worldbook-synced', () => {
       const ver = readCardVersionLabel();
       p$('#fx-me-about-ver, #fx-about-version').text(ver);

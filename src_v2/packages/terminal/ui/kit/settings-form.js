@@ -5,6 +5,7 @@
 
 import { DisposableStore, asElement, escHtml } from '../../../../shared/utils/dom.js';
 import { getHostDoc } from '../../core/host-env.js';
+import { setConditionalVisible } from './conditional-fold.js';
 
 export function clampNumericValue(raw, { min = -Infinity, max = Infinity, precision = 0, fallback = 0 } = {}) {
   let n = parseFloat(raw);
@@ -23,7 +24,8 @@ export function paintRangeSlider(el) {
   const maxVal = Number.isFinite(mx) ? mx : 100;
   const cur = parseFloat(el.value);
   const pct = maxVal > minVal ? (((Number.isFinite(cur) ? cur : minVal) - minVal) / (maxVal - minVal)) * 100 : 0;
-  el.style.setProperty('--fill', `${Math.max(0, Math.min(100, pct))}%`);
+  const next = `${Math.max(0, Math.min(100, pct))}%`;
+  if (el.style.getPropertyValue?.('--fill') !== next) el.style.setProperty('--fill', next);
 }
 
 function readNumBounds(spec, el) {
@@ -46,11 +48,12 @@ export function createSettingsBinder(opts = {}) {
   const queryAll = (sel) => (rootEl && sel ? Array.from(rootEl.querySelectorAll(sel)) : []);
   const fieldEntries = Object.entries(fields || {});
 
-  function syncRangeUi(spec, el, val) {
-    if (el) el.value = String(val);
-    paintRangeSlider(el);
+  function syncRangeUi(spec, el, val, { skipPaint = false } = {}) {
+    const strVal = String(val);
+    if (el && el.value !== strVal) el.value = strVal;
+    if (!skipPaint) paintRangeSlider(el);
     const numEl = spec.numberSelector ? query(spec.numberSelector) : null;
-    if (numEl) numEl.value = String(val);
+    if (!skipPaint && numEl && numEl.value !== strVal) numEl.value = strVal;
     const lblEl = spec.labelSelector ? query(spec.labelSelector) : null;
     if (lblEl) lblEl.textContent = typeof spec.formatLabel === 'function' ? spec.formatLabel(val) : `${val}${spec.unit || ''}`;
   }
@@ -74,7 +77,7 @@ export function createSettingsBinder(opts = {}) {
     for (const [, spec] of fieldEntries) {
       if (spec.toggleTarget && typeof spec.visibleWhen === 'function') {
         const tEl = query(spec.toggleTarget);
-        if (tEl?.style) tEl.style.display = spec.visibleWhen(state) ? (spec.visibleDisplay || 'flex') : 'none';
+        setConditionalVisible(tEl, spec.visibleWhen(state), { display: spec.visibleDisplay || 'flex' });
       }
     }
   }
@@ -156,7 +159,8 @@ export function createSettingsBinder(opts = {}) {
         if (el) {
           const onSlide = (isCommit) => {
             const val = clampNumericValue(el.value, { ...readNumBounds(spec, el), fallback: Number(spec.defaultValue) || 0 });
-            syncRangeUi(spec, el, val);
+            const deferPaint = !isCommit && !spec.saveOnInput && (Boolean(spec.deferPaintOnInput) || el.getAttribute?.('data-raf-fill') === '1');
+            syncRangeUi(spec, el, val, { skipPaint: deferPaint });
             if (isCommit || spec.saveOnInput) commit(key).catch(() => {});
             else spec.onInput?.(val, el);
           };

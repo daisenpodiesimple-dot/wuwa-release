@@ -8,6 +8,7 @@
  *   3. 通过 `mountSingletonRuntime('terminal', ...)` 实现热重载、全链路缓存释放与 0 后台空转
  */
 
+import { bindBallVisibility } from './ui/quick-settings.js';
 import { mountSingletonRuntime } from '../../shared/bridge/host.js';
 import { DisposableStore } from '../../shared/utils/dom.js';
 import { WUWA_EVENTS, listenHostEvent } from '../../shared/contracts/events.js';
@@ -16,8 +17,8 @@ import { FEIXUN_DB } from './data/feixun-db.js';
 import { panelHtml } from './ui/templates/index.js';
 import * as stylesBundle from './ui/styles-bundle.js';
 
-import { getHostWin, getHostDoc, getJQ, apiGetVariables } from './core/host-env.js';
-import { sharedQueue, uiState, syncSharedQueueLength, registerTerminalUiHooks } from './core/state.js';
+import { getHostWin, getHostDoc, getJQ, apiGetVariables, registerNotifyHandler } from './core/host-env.js';
+import { sharedQueue, uiState, uiHooks, syncSharedQueueLength, registerTerminalUiHooks } from './core/state.js';
 import { closeAllIdbStores } from './core/services/idb-kit.js';
 import { runAllRuntimeResets } from './core/services/store-kit.js';
 import { loadCustomCharsIntoDB } from './core/storage-config.js';
@@ -41,9 +42,10 @@ import { disposePaymentTimers } from './core/payment-engine.js';
 import { revokeAllMomentBlobs } from './core/moments-media.js';
 import { handleMainlineBountyDones } from './core/bounty-engine.js';
 import { syncOracleGuardInjection } from './core/oracle-engine.js';
-import { handleTerminalShieldSettingsReady, getInFlightMarkers, findMatchingInFlightEntry } from './core/prompt-shield.js';
+import {
+  handleTerminalShieldSettingsReady, getInFlightMarkers, findMatchingInFlightEntry, resolveFallbackChannelInfo, applyShieldToOutgoingMessages,
+} from './core/prompt-shield.js';
 import { installToolCallFetchBridge } from './core/tool-call-bridge.js';
-import { fxAutoDetectModelSource } from './core/ai-generate.js';
 import { mountRadioIntegration } from './core/radio-wiring.js';
 
 import {
@@ -64,6 +66,7 @@ import { updateChatRelBarUI } from './ui/chat-rel-bar-ui.js';
 import { fxRenderEmojiPanel, fxCloseEmojiPanel, bindEmojiPanelOutsideClick } from './ui/emoji-panel-ui.js';
 import { closeMentionPopup } from './ui/chat-mention-ui.js';
 import { bindGlobalOverlayHandlers } from './ui/kit/overlay.js';
+import { createPanelNotifyBridge } from './ui/kit/toast.js';
 import { stopEmojiAnchorTracker } from './ui/kit/emoji-anchor.js';
 import { bindGlobalEmojiPreview } from './ui/kit/emoji-preview.js';
 import { bindGlobalInlineEmojiRetry } from './ui/kit/media.js';
@@ -78,7 +81,7 @@ import { renderDiscoverTab, renderMomentsView, updateDiscoverBadge, openMomentsS
 import { renderForumView, handleForumBack, resetForumUiForChatChange, openForumSubView } from './ui/forum-tab-ui.js';
 import { openMomentsSettingsView } from './ui/moments-settings-ui.js';
 import { openForumSettingsView } from './ui/forum-settings-ui.js';
-import { renderWalletView } from './ui/payment-ui.js';
+import { openWalletView, renderWalletView } from './ui/payment-ui.js';
 import { renderBountyView, openBountySubView } from './ui/bounty-tab-ui.js';
 import { openBountySettingsView } from './ui/bounty-settings-ui.js';
 import { renderOracleView, handleOracleBack, refreshOracleDiscoverDot } from './ui/oracle-tab-ui.js';
@@ -87,6 +90,9 @@ import { createRadioHost } from './ui/radio-host.js';
 import { createRadioApp } from './ui/radio-controller.js';
 import { openRadioSettingsView, closeRadioSettingsOverlay, syncRadioSetHeaderStatus, bindRadioSettingsEvents } from './ui/radio-settings-ui.js';
 
+import { renderMobileHome, updateHomeArt, updateHomeRecord, updateHomeMessages } from './ui/shell/mobile-home.js';
+import { resolveNavTopology } from './ui/shell/nav-topology.js';
+
 void FEIXUN_DB;
 
 let activeLazyMount = null;
@@ -94,18 +100,32 @@ const ensureApp = (appKey) => activeLazyMount?.ensureAppMounted(appKey);
 const openCGGallerySafe = (charName) => { stylesBundle.ensureSubAppStyle?.('cg'); return openCGGallery(charName); };
 const showCgViewerSafe = (...args) => { stylesBundle.ensureSubAppStyle?.('cg'); return showCgViewer(...args); };
 
+function openDiscoverEntry(appKey, openFn, opts = {}) {
+  ensureApp(appKey);
+  const topology = resolveNavTopology();
+  let finalOpts = opts && typeof opts === 'object' ? { ...opts } : {};
+  if (!isPanelVisible()) {
+    const openTab = topology === 'ios' ? 'home' : topology === 'pc-classic-wide' ? 'feixun' : 'discover';
+    openTerminalPanel({ tab: openTab, skipUnauth: true });
+    if (topology === 'pc-classic-wide') finalOpts = { root: true, ...finalOpts };
+    else if (topology === 'ios' && !finalOpts.root) finalOpts = { fromHome: true, ...finalOpts };
+  }
+  return openFn(finalOpts);
+}
+
 registerTerminalUiHooks({
+  renderMobileHome, updateHomeArt, updateHomeRecord, updateHomeMessages,
   updateGlobalBannerUI, updateCurrentTimeBarUI, updateFloatingBallBadge,
   buildContactList, renderContactList, openChat, renderChatMessages, updateChatRelBarUI,
   syncTypingBubbleUI: fxSyncTypingBubbleUI, triggerPokeShake, updateSendButtonIcon,
   setPendingAttachment, restoreDraftFromMessages: fxRestoreDraftFromMessages, renderEmojiPanel: fxRenderEmojiPanel,
   applyLiveAvatarSrc, renderCgTab, renderMeTab, renderDiscoverTab,
   renderMomentsView, renderForumView, renderBountyView, renderOracleView,
-  handleOracleBack, refreshOracleDiscoverDot, handleForumBack, updateDiscoverBadge, renderWalletView,
-  openMomentsSubView: (opts) => { ensureApp('moments'); if (!isPanelVisible()) openTerminalPanel({ tab: 'discover', skipUnauth: true }); return openMomentsSubView(opts).catch(() => {}); },
-  openForumSubView: (opts) => { ensureApp('forum'); if (!isPanelVisible()) openTerminalPanel({ tab: 'discover', skipUnauth: true }); return openForumSubView(opts).catch(() => {}); },
-  openBountySubView: () => { ensureApp('bounty'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); openBountySubView(); },
-  openRadioSubView: () => { ensureApp('radio'); openTerminalPanel({ tab: 'discover', skipUnauth: true }); uiHooks.openRadioView?.('discover'); },
+  handleOracleBack, refreshOracleDiscoverDot, handleForumBack, updateDiscoverBadge, openWalletView, renderWalletView,
+  openMomentsSubView: (opts) => openDiscoverEntry('moments', (o) => openMomentsSubView(o).catch(() => {}), opts),
+  openForumSubView: (opts) => openDiscoverEntry('forum', (o) => openForumSubView(o).catch(() => {}), opts),
+  openBountySubView: (opts) => openDiscoverEntry('bounty', (o) => openBountySubView(o), opts),
+  openRadioSubView: (opts) => openDiscoverEntry('radio', (o) => uiHooks.openRadioView?.({ source: resolveNavTopology() === 'ios' ? 'home' : 'discover', ...o }), opts),
   handleMainlineBountyDones,
   refreshWalletBalanceUI: () => {
     if (!isPanelVisible()) { markTabsDirty('me', 'wallet', 'bounty'); return; }
@@ -155,8 +175,9 @@ async function waitMvuReadyOptional() {
 function flushVisibleTurnUi() {
   refreshAffections();
   updateCurrentTimeBarUI();
-  updateDiscoverBadge();
   const inactiveTabs = ['feixun', 'cg', 'discover', 'me', 'moments', 'forum', 'bounty', 'oracle', 'wallet'];
+  if (uiState.activeRootTab === 'home') { renderMobileHome(); markTabsDirty(...inactiveTabs); return; }
+  updateDiscoverBadge();
   if (!uiState.activeOverlayView && uiState.activeRootTab === 'discover') {
     if (!uiState.activeDiscoverSubView) { renderDiscoverTab(); markTabsDirty(...inactiveTabs.filter((k) => k !== 'discover')); return; }
     const subRenderers = { oracle: renderOracleView, moments: renderMomentsView, forum: renderForumView, bounty: renderBountyView };
@@ -222,6 +243,7 @@ async function bootTerminalRuntime() {
   } catch { /* ignore */ }
 
   bindShellDragAndBall(disposables);
+  bindBallVisibility(doc, disposables);
   bindContactAndAddCharEvents(disposables);
   bindChatViewEvents(disposables);
   bindSettingsModalsEvents(disposables);
@@ -252,6 +274,8 @@ async function bootTerminalRuntime() {
   initMainlineSmsCardObserver(disposables);
   initMainlineCoordinator(disposables, registerHostEvent, myProactiveVer);
   applyUnifiedTheme(initialTheme, false);
+  registerNotifyHandler(createPanelNotifyBridge(isPanelVisible));
+  disposables.add(() => registerNotifyHandler(null));
 
   const te = typeof tavern_events !== 'undefined' ? tavern_events : {};
   registerHostEvent(te.CHAT_CHANGED || 'chat_id_changed', () => {
@@ -288,10 +312,8 @@ async function bootTerminalRuntime() {
 
   registerHostEvent(te.CHAT_COMPLETION_SETTINGS_READY || 'chat_completion_settings_ready', handleTerminalShieldSettingsReady, disposables);
   disposables.add(installToolCallFetchBridge({
-    getHostWin,
-    getMarkers: getInFlightMarkers,
-    matchEntry: findMatchingInFlightEntry,
-    getFallbackModel: () => fxAutoDetectModelSource().model,
+    getHostWin, getMarkers: getInFlightMarkers, matchEntry: findMatchingInFlightEntry,
+    shieldMessages: applyShieldToOutgoingMessages, getFallbackChannelInfo: resolveFallbackChannelInfo,
   }));
   registerHostEvent(te.MESSAGE_RECEIVED || 'message_received', () => {
     if (uiState.disposed) return;
@@ -329,9 +351,8 @@ async function bootTerminalRuntime() {
   });
 
   if (typeof window !== 'undefined') {
-    const handleUnload = () => { sharedQueue.generationQueue = []; sharedQueue.isQueueRunning = false; syncSharedQueueLength(); runtimeInstance.teardown(); };
-    disposables.listen(window, 'unload', handleUnload);
-    disposables.listen(window, 'pagehide', () => runtimeInstance.teardown());
+    const handlePageHide = () => { sharedQueue.generationQueue = []; sharedQueue.isQueueRunning = false; syncSharedQueueLength(); runtimeInstance.teardown(); };
+    disposables.listen(window, 'pagehide', handlePageHide);
   }
 
   fxSyncEmojiMap(false);

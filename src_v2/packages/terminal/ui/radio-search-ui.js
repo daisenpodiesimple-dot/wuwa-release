@@ -6,7 +6,7 @@
 import { DisposableStore, escHtml } from '../../../shared/utils/dom.js';
 import * as defaultCatalogApi from '../core/radio-catalog.js';
 import { compareVersionDesc } from '../core/radio-catalog-normalize.js';
-import { bindScrollLoadMore } from './kit/list-widgets.js';
+import { bindScrollLoadMore, EMPTY_CREST_SVG } from './kit/list-widgets.js';
 import {
   RADIO_TRACK_BATCH_SIZE, formatVersionLabel, normalizeFacetItem, renderAlbumCard, renderTrackRows,
 } from './radio-track-renderer.js';
@@ -71,31 +71,64 @@ function fallbackFilterTracks(tracks, criteria) {
 export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi = defaultCatalogApi, favorites, uiKit, coverUrl, callbacks = {} }) {
   const api = catalogApi || defaultCatalogApi;
   const g = (id) => appEl?.querySelector(`#${id}`) || null;
-  const tabSearchEl = g('tabSearch');
-  const searchInputEl = g('searchInput');
-  const searchClearBtn = g('searchClearBtn');
-  const filterPanelEl = g('searchFilterPanel');
-  const resultsEl = g('searchResults');
+  const [tabSearchEl, searchInputEl, searchClearBtn, filterPanelEl, resultsEl] = [
+    g('tabSearch'), g('searchInput'), g('searchClearBtn'), g('searchFilterPanel'), g('searchResults'),
+  ];
   const store = new DisposableStore();
 
   const filterState = {
-    query: '',
-    vocalType: '',
-    role: '',
-    tags: [],
-    region: '',
-    version: '',
-    character: '',
-    moreOpen: false,
+    query: '', vocalType: '', role: '', tags: [],
+    region: '', version: '', character: '', moreOpen: false, moodsOpen: false,
   };
   let [currentResultTracks, renderedResultCount] = [[], 0];
   let [cachedRawFacets, cachedNormFacets, facetsEpoch] = [null, null, 0];
   let [lastFilterPanelKey, debounceTimer] = ['', null];
 
-  const cancelPendingRender = () => {
-    if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
-  };
+  const cancelPendingRender = () => { if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; } };
   store.add(cancelPendingRender);
+
+  let [pendingSync, morphPanel] = [false, null];
+  const getMoodRow = () => filterPanelEl?.querySelector?.('.search-mood-row') || null;
+  const getMoodChips = () => getMoodRow()?.querySelector?.('.search-chip-scroll') || filterPanelEl?.querySelector?.('.search-chip-scroll') || null;
+  function syncMoodToggle() {
+    const row = getMoodRow();
+    const [chips, toggle] = [row?.querySelector?.('.search-chip-scroll'), row?.querySelector?.('.search-mood-toggle')];
+    if (!toggle || !chips || !row.clientWidth) return;
+    toggle.hidden = !filterState.moodsOpen && chips.scrollWidth <= row.clientWidth;
+  }
+  const syncMoodOpenDom = () => {
+    const row = getMoodRow();
+    const toggle = row?.querySelector?.('.search-mood-toggle');
+    row?.classList?.toggle?.('is-open', filterState.moodsOpen);
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(filterState.moodsOpen));
+      toggle.setAttribute('aria-label', `${filterState.moodsOpen ? '收起' : '展开'}氛围标签`);
+    }
+    syncMoodToggle();
+    return toggle;
+  };
+  const onMorphEnd = () => { if (!pendingSync) return; pendingSync = false; syncMoodToggle(); };
+  const resolveMorphPanel = () => {
+    if (!morphPanel) {
+      morphPanel = appEl?.closest?.('#fx-main-panel') || null;
+      if (morphPanel) store.listen(morphPanel, 'fx:panel-morph-end', onMorphEnd);
+    }
+    return morphPanel;
+  };
+  const Observer = appEl?.ownerDocument?.defaultView?.ResizeObserver;
+  if (filterPanelEl && Observer) {
+    resolveMorphPanel();
+    const resize = new Observer(() => {
+      const panel = resolveMorphPanel();
+      if (panel?.classList?.contains?.('fx-panel-morphing') || panel?.dataset?.fxMorphing === '1') {
+        pendingSync = true; return;
+      }
+      pendingSync = false;
+      syncMoodToggle();
+    });
+    resize.observe(filterPanelEl);
+    store.add(() => resize.disconnect());
+  }
 
   const hasActiveCriteria = () => Boolean(
     filterState.query || filterState.vocalType || filterState.role || filterState.tags.length
@@ -145,7 +178,8 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
       + `<span>${filterState.moreOpen ? '收起' : (moreCount ? `筛选 (${moreCount})` : '更多筛选')}</span></button>`;
 
     const moodRow = facets.moods.length
-      ? `<div class="search-chip-scroll">${renderChipGroup(facets.moods, 'mood', (v) => filterState.tags.includes(v))}</div>`
+      ? `<div class="search-mood-row${filterState.moodsOpen ? ' is-open' : ''}"><div class="search-chip-scroll" id="radio-mood-tags">${renderChipGroup(facets.moods, 'mood', (v) => filterState.tags.includes(v))}</div>`
+        + `<button type="button" class="search-mood-toggle" data-action="search-toggle-moods" aria-controls="radio-mood-tags" aria-expanded="${filterState.moodsOpen}" aria-label="${filterState.moodsOpen ? '收起' : '展开'}氛围标签"></button></div>`
       : '';
 
     const moreDrawer = filterState.moreOpen
@@ -170,18 +204,21 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
         + `<button type="button" class="search-reset-btn" data-action="search-clear-filters">清空</button></div>`
       : '';
 
+    const prevScroll = !filterState.moodsOpen ? (getMoodChips()?.scrollLeft || 0) : 0;
     filterPanelEl.innerHTML = `<div class="search-primary-row">${vocalRow}</div>${moodRow}${moreDrawer}${activeBar}`;
+    if (!filterState.moodsOpen && prevScroll > 0) {
+      const nextChips = getMoodChips();
+      if (nextChips) nextChips.scrollLeft = prevScroll;
+    }
+    const panel = resolveMorphPanel();
+    if (panel?.classList?.contains?.('fx-panel-morphing') || panel?.dataset?.fxMorphing === '1') pendingSync = true;
+    else syncMoodToggle();
   }
 
   function queryFilteredTracks() {
     const payload = {
-      query: filterState.query,
-      vocalType: filterState.vocalType,
-      role: filterState.role,
-      tags: filterState.tags.slice(),
-      region: filterState.region,
-      version: filterState.version,
-      character: filterState.character,
+      query: filterState.query, vocalType: filterState.vocalType, role: filterState.role,
+      tags: filterState.tags.slice(), region: filterState.region, version: filterState.version, character: filterState.character,
     };
     if (typeof api?.filterTracks === 'function') {
       try {
@@ -193,15 +230,9 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
   }
 
   const buildRowOpts = (startIndex = 0) => ({
-    showAlbum: true,
-    numbered: true,
-    startIndex,
-    favorites,
-    currentTrackId: audio.getCurrentTrack()?.id || '',
-    isPlaying: audio.isPlaying,
-    coverUrl,
-    getStarSvg: uiKit.getStarSvg,
-    catalogApi: api,
+    showAlbum: true, numbered: true, startIndex, favorites,
+    currentTrackId: audio.getCurrentTrack()?.id || '', isPlaying: audio.isPlaying,
+    coverUrl, getStarSvg: uiKit.getStarSvg, catalogApi: api,
   });
 
   function appendNextSearchBatch() {
@@ -264,7 +295,7 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
 
     if (!hitAlbums.length && !hitTracks.length) {
       renderedResultCount = 0;
-      resultsEl.innerHTML = '<div class="empty-state"><div class="empty-state-title">未找到匹配歌曲</div><div class="empty-state-desc">试试更换关键词或减少筛选条件。</div></div>';
+      resultsEl.innerHTML = `<div class="empty-state"><div class="fx-empty-mark-wrap" aria-hidden="true">${EMPTY_CREST_SVG}</div><div class="empty-state-title">未找到匹配歌曲</div><div class="empty-state-desc">试试更换关键词或减少筛选条件。</div></div>`;
       return;
     }
 
@@ -288,23 +319,12 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
   function scheduleRender() {
     searchClearBtn?.classList.toggle('visible', (searchInputEl?.value || '').trim().length > 0);
     cancelPendingRender();
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      render();
-    }, SEARCH_DEBOUNCE_MS);
+    debounceTimer = setTimeout(() => { debounceTimer = null; render(); }, SEARCH_DEBOUNCE_MS);
   }
 
   function resetAllFilters({ clearInput = false } = {}) {
-    filterState.vocalType = '';
-    filterState.role = '';
-    filterState.tags = [];
-    filterState.region = '';
-    filterState.version = '';
-    filterState.character = '';
-    if (clearInput && searchInputEl) {
-      searchInputEl.value = '';
-      filterState.query = '';
-    }
+    Object.assign(filterState, { vocalType: '', role: '', tags: [], region: '', version: '', character: '' });
+    if (clearInput && searchInputEl) { searchInputEl.value = ''; filterState.query = ''; }
   }
 
   function toggleFacet(kind, value, forceSingle = false) {
@@ -325,10 +345,20 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
     if (!value) return;
     resetAllFilters({ clearInput: true });
     filterState.moreOpen = false;
+    filterState.moodsOpen = false;
     toggleFacet(kind || 'mood', value, true);
+    syncMoodOpenDom();
+    const activeChip = getMoodChips()?.querySelector?.('.search-chip.active')
+      || filterPanelEl?.querySelector?.('.search-chip-scroll .search-chip.active');
+    activeChip?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   }
 
   function handleAction(action, targetEl) {
+    if (action === 'search-toggle-moods') {
+      filterState.moodsOpen = !filterState.moodsOpen;
+      syncMoodOpenDom()?.focus?.({ preventScroll: true });
+      return true;
+    }
     if (action === 'search-toggle-more') { filterState.moreOpen = !filterState.moreOpen; render(); return true; }
     if (action === 'search-clear-filters') { resetAllFilters({ clearInput: false }); render(); return true; }
     if (action === 'search-play-all') { callbacks.onPlayList?.(currentResultTracks, false); return true; }
@@ -353,10 +383,7 @@ export function createRadioSearchUI({ appEl, audio, getCatalogState, catalogApi 
   }
 
   return {
-    render,
-    scheduleRender,
-    applyTagFilter,
-    handleAction,
+    render, scheduleRender, applyTagFilter, handleAction,
     getResultTracks: () => currentResultTracks.slice(),
     destroy: () => store.dispose(),
   };

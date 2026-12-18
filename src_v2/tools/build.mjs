@@ -15,9 +15,11 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 import {
   bundleJsEntry,
   bundleCssEntry,
+  createAssetMinifyPlugin,
   getSentinelCode,
   renderV2Loader,
   injectVerifyToken,
@@ -69,6 +71,27 @@ function discoverPackages() {
   return all.filter((p) => requested.includes(p.folder) || requested.includes(p.meta.name));
 }
 
+const PROD_JS_DEFINE = { __WUWA_DEV_IOS_ICONS__: 'null' };
+
+async function bundleProdScriptEntry(entryPath, { minify = false, minifyIdentifiers = false, minifyAssets = false } = {}) {
+  const result = await esbuild.build({
+    entryPoints: [entryPath],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    target: ['es2020'],
+    charset: 'utf8',
+    legalComments: 'none',
+    minifyWhitespace: minify,
+    minifySyntax: minify,
+    minifyIdentifiers,
+    define: PROD_JS_DEFINE,
+    plugins: minifyAssets ? [createAssetMinifyPlugin()] : [],
+    loader: { '.css': 'text', '.html': 'text', '.txt': 'text' },
+  });
+  return result.outputFiles[0].text;
+}
+
 async function compileSingleScriptTarget(dir, targetSpec) {
   const entry = path.join(dir, targetSpec.entry || 'index.js');
   const debugDir = path.join(DIST_CARD_DIR, 'debug');
@@ -79,11 +102,11 @@ async function compileSingleScriptTarget(dir, targetSpec) {
   fs.mkdirSync(r2ScriptsDir, { recursive: true });
 
   const rawSentinel = await getSentinelCode(SENTINEL_TEMPLATE_PATH, targetSpec.sentinelInstanceId, false);
-  const readableCode = (await bundleJsEntry(entry, { minify: false })) + (rawSentinel ? '\n' + rawSentinel : '');
+  const readableCode = (await bundleProdScriptEntry(entry, { minify: false })) + (rawSentinel ? '\n' + rawSentinel : '');
 
   let finalCode = injectVerifyToken(readableCode, targetSpec.verifyToken);
   if (!noMinify) {
-    const prodMain = await bundleJsEntry(entry, { minify: true, minifyIdentifiers: true, minifyAssets: true });
+    const prodMain = await bundleProdScriptEntry(entry, { minify: true, minifyIdentifiers: true, minifyAssets: true });
     const prodSentinel = await getSentinelCode(SENTINEL_TEMPLATE_PATH, targetSpec.sentinelInstanceId, true);
     const merged = prodSentinel ? `${prodMain.trimEnd()}\n${prodSentinel}` : prodMain.trimEnd();
     finalCode = injectVerifyToken(merged, targetSpec.verifyToken, { alwaysAppend: true });
