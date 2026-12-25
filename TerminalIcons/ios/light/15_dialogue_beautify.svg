@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="正文美化">
+  <defs>
+    <clipPath id="v2g-db-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <linearGradient id="v2g-db-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B66CFF"/>
+      <stop offset="52%" stop-color="#8C42F0"/>
+      <stop offset="100%" stop-color="#6724CC"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-rear-edge" x1="24" y1="27" x2="100" y2="89" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-card" x1="20" y1="36" x2="104" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F9F4FF"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-spine" x1="29" y1="47" x2="29" y2="89" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#8B46F5"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-portrait" x1="49" y1="47" x2="49" y2="89" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EDE9FE"/>
+      <stop offset="100%" stop-color="#DDD6FE"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-db-gold" x1="93" y1="23.4" x2="93" y2="48.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+
+    <filter id="v2g-db-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="2.0" stdDeviation="2.1" flood-color="#350E78" flood-opacity="0.20"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-db-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-db-bg)"/>
+
+    <circle cx="94" cy="36" r="42" fill="#E9D5FF" fill-opacity="0.18"/>
+
+    <rect x="24" y="27" width="76" height="62" rx="14" transform="rotate(-6.5 62 58)" fill="#FFFFFF" fill-opacity="0.34" stroke="url(#v2g-db-rear-edge)" stroke-width="0.85"/>
+
+    <g filter="url(#v2g-db-shadow)">
+      <rect x="20" y="36" width="84" height="64" rx="15" fill="url(#v2g-db-card)" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="0.8"/>
+
+      <rect x="27" y="47" width="4" height="42" rx="2" fill="url(#v2g-db-spine)"/>
+
+      <rect x="36" y="47" width="26" height="42" rx="8" fill="url(#v2g-db-portrait)"/>
+      <circle cx="49" cy="60.5" r="5.8" fill="#7C3AED" fill-opacity="0.86"/>
+      <path d="M 39.4,81.4 C 39.4,74.4 43.6,70.2 49,70.2 C 54.4,70.2 58.6,74.4 58.6,81.4 C 58.6,82.8 57.5,83.8 56.1,83.8 L 41.9,83.8 C 40.5,83.8 39.4,82.8 39.4,81.4 Z" fill="#7C3AED" fill-opacity="0.86"/>
+
+      <rect x="68" y="53.4" width="16" height="5.2" rx="2.6" fill="#7C3AED" fill-opacity="0.86"/>
+      <rect x="68" y="65.6" width="28" height="4.8" rx="2.4" fill="#8B5CF6" fill-opacity="0.44"/>
+      <rect x="68" y="77.4" width="21" height="4.8" rx="2.4" fill="#8B5CF6" fill-opacity="0.30"/>
+
+      <circle cx="93" cy="36" r="15" fill="#FFFFFF" fill-opacity="0.96"/>
+      <circle cx="93" cy="36" r="12.6" fill="url(#v2g-db-gold)" stroke="#FEF3C7" stroke-opacity="0.6" stroke-width="0.8"/>
+      <path d="M 93,28.2 C 93.4,33.0 95.8,35.4 100.8,36 C 95.8,36.6 93.4,39.0 93,43.8 C 92.6,39.0 90.2,36.6 85.2,36 C 90.2,35.4 92.6,33.0 93,28.2 Z" fill="#FFFFFF"/>
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-db-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

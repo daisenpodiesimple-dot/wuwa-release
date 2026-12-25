@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="小程序">
+  <defs>
+    <clipPath id="v2d-ma-clip">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+    <linearGradient id="v2d-ma-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F3036"/>
+      <stop offset="100%" stop-color="#1B1C20"/>
+    </linearGradient>
+    <linearGradient id="v2d-ma-tile" x1="42" y1="25" x2="86" y2="103" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A96FF"/>
+      <stop offset="100%" stop-color="#5B63F2"/>
+    </linearGradient>
+    <linearGradient id="v2d-ma-tile-soft" x1="42" y1="69" x2="42" y2="103" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7684FF"/>
+      <stop offset="100%" stop-color="#4A52DB"/>
+    </linearGradient>
+    <linearGradient id="v2d-ma-accent" x1="86" y1="24" x2="86" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EE8FF"/>
+      <stop offset="100%" stop-color="#2BBFFF"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#v2d-ma-clip)">
+    <rect width="128" height="128" fill="url(#v2d-ma-bg)"/>
+
+    <circle cx="88" cy="40" r="40" fill="#6366F1" fill-opacity="0.16"/>
+
+    <g transform="translate(0 2.2)" opacity="0.38">
+      <rect x="25" y="25" width="34" height="34" rx="10" fill="#0B0C0E"/>
+      <rect x="25" y="69" width="34" height="34" rx="10" fill="#0B0C0E"/>
+      <rect x="69" y="69" width="34" height="34" rx="10" fill="#0B0C0E"/>
+      <rect x="70" y="24" width="33" height="33" rx="10" transform="rotate(12 86.5 40.5)" fill="#0B0C0E"/>
+    </g>
+
+    <rect x="25" y="25" width="34" height="34" rx="10" fill="url(#v2d-ma-tile)"/>
+    <rect x="25" y="69" width="34" height="34" rx="10" fill="url(#v2d-ma-tile-soft)"/>
+    <rect x="69" y="69" width="34" height="34" rx="10" fill="url(#v2d-ma-tile)"/>
+    <rect x="70" y="24" width="33" height="33" rx="10" transform="rotate(12 86.5 40.5)" fill="url(#v2d-ma-accent)"/>
+
+    <rect x="34" y="37" width="16" height="4.2" rx="2.1" fill="#1D202A" fill-opacity="0.62"/>
+    <rect x="34" y="45" width="11" height="4.2" rx="2.1" fill="#1D202A" fill-opacity="0.46"/>
+    <circle cx="42" cy="86" r="6.5" fill="#1D202A" fill-opacity="0.56"/>
+    <path d="M 79.5,86 L 92.5,86 M 86,79.5 L 86,92.5" stroke="#1D202A" stroke-opacity="0.64" stroke-width="4.2" stroke-linecap="round"/>
+    <circle cx="86.5" cy="40.5" r="5.2" fill="#182230" fill-opacity="0.62"/>
+  </g>
+</svg>

@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Shell Credit">
+  <defs>
+    <!-- 3D extruded coin edge gradient -->
+    <linearGradient id="ww-sc-edge" x1="8" y1="88" x2="120" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5a637a"/>
+      <stop offset="16%" stop-color="#8995ae"/>
+      <stop offset="34%" stop-color="#616a82"/>
+      <stop offset="56%" stop-color="#484e62"/>
+      <stop offset="78%" stop-color="#7c88a2"/>
+      <stop offset="92%" stop-color="#9aa7c0"/>
+      <stop offset="100%" stop-color="#535b70"/>
+    </linearGradient>
+
+    <!-- Outer metallic bevel rim -->
+    <linearGradient id="ww-sc-rim-outer" x1="18" y1="14" x2="110" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eef3fb"/>
+      <stop offset="22%" stop-color="#bacae0"/>
+      <stop offset="46%" stop-color="#e5edf9"/>
+      <stop offset="70%" stop-color="#9eb2ce"/>
+      <stop offset="88%" stop-color="#e4ecf8"/>
+      <stop offset="100%" stop-color="#93a5c2"/>
+    </linearGradient>
+
+    <!-- Inner rim band metallic sheen -->
+    <linearGradient id="ww-sc-rim-inner" x1="10" y1="44" x2="118" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c3d2e8"/>
+      <stop offset="18%" stop-color="#edf3fc"/>
+      <stop offset="38%" stop-color="#b4c5de"/>
+      <stop offset="62%" stop-color="#98abc8"/>
+      <stop offset="84%" stop-color="#c6d5ea"/>
+      <stop offset="95%" stop-color="#f3f7fe"/>
+      <stop offset="100%" stop-color="#a2b4cf"/>
+    </linearGradient>
+
+    <!-- Soft diagonal specular glow for outer rim -->
+    <linearGradient id="ww-sc-rim-glow" x1="20" y1="22" x2="108" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="24%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="42%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="68%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Upper silver-blue metallic coin field -->
+    <linearGradient id="ww-sc-field" x1="22" y1="26" x2="104" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cad8ec"/>
+      <stop offset="38%" stop-color="#b5c6df"/>
+      <stop offset="72%" stop-color="#96aac9"/>
+      <stop offset="100%" stop-color="#aec0da"/>
+    </linearGradient>
+
+    <!-- Diagonal brushed highlight clipped strictly inside upper field -->
+    <linearGradient id="ww-sc-field-sheen" x1="24" y1="74" x2="96" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="38%" stop-color="#eaf2fd" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.58"/>
+      <stop offset="62%" stop-color="#dbe7f7" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Lower-left wave pocket fill -->
+    <linearGradient id="ww-sc-wave" x1="20" y1="64" x2="50" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dfe9f7"/>
+      <stop offset="55%" stop-color="#c3d3e8"/>
+      <stop offset="100%" stop-color="#d8e4f4"/>
+    </linearGradient>
+
+    <!-- Pearl-white nautilus shell disc fill -->
+    <radialGradient id="ww-sc-shell" cx="76" cy="76" r="26" fx="78" fy="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="56%" stop-color="#f7fafe"/>
+      <stop offset="84%" stop-color="#dde6f3"/>
+      <stop offset="100%" stop-color="#c3cfe2"/>
+    </radialGradient>
+
+    <!-- Clip for inner recessed field -->
+    <clipPath id="ww-sc-inner-clip">
+      <ellipse cx="61.5" cy="60.2" rx="43.3" ry="39.3" transform="rotate(-11 61.5 60.2)"/>
+    </clipPath>
+
+    <!-- Clip strictly for upper metallic field -->
+    <clipPath id="ww-sc-upper-clip">
+      <path d="M 16 54
+               C 18 26, 48 16, 74 20
+               C 98 24, 110 44, 105 68
+               C 103 77, 98 84, 92.5 85.2
+               C 90.2 85.6, 90.0 83.2, 90.8 79.8
+               C 92.6 70.6, 86.2 58.6, 73.4 57.0
+               C 63.4 55.8, 55.2 59.8, 51.0 64.2
+               C 45.2 64.4, 39.2 66.8, 32.0 66.8
+               C 24.4 66.8, 18.8 63.4, 16 54 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. 3D Extruded Coin Body Silhouette -->
+  <path
+    d="M 5.37 50.70 A 59.5 53.5 -11 0 1 121.63 67.70 L 120.13 74.50 A 59.5 53.5 -11 0 1 3.87 57.50 Z"
+    fill="url(#ww-sc-edge)"
+    stroke="#2b2f3d"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- 2. Front Coin Face Outer Rim -->
+  <ellipse
+    cx="63.5" cy="59.2" rx="59.5" ry="53.5"
+    transform="rotate(-11 63.5 59.2)"
+    fill="url(#ww-sc-rim-outer)"
+    stroke="#2c3040"
+    stroke-width="2.3"
+  />
+
+  <!-- 3. Recessed Rim Band (inside thin outer bevel groove) -->
+  <ellipse
+    cx="63.3" cy="59.4" rx="54.6" ry="49.0"
+    transform="rotate(-11 63.3 59.4)"
+    fill="url(#ww-sc-rim-inner)"
+    stroke="#464d61"
+    stroke-width="1.45"
+  />
+
+  <!-- Soft continuous metallic sheen over outer ring -->
+  <ellipse
+    cx="63.3" cy="59.4" rx="54.0" ry="48.4"
+    transform="rotate(-11 63.3 59.4)"
+    fill="url(#ww-sc-rim-glow)"
+  />
+
+  <!-- 4. Dark Recessed Inner Ring + Opposing Compass Notches -->
+  <g>
+    <polygon
+      points="46.6,24.4 50.6,16.0 57.2,21.2"
+      fill="#3c4054"
+      stroke="#3c4054"
+      stroke-width="1.4"
+      stroke-linejoin="round"
+    />
+    <polygon
+      points="60.4,98.8 68.0,106.8 73.6,97.8"
+      fill="#3c4054"
+      stroke="#3c4054"
+      stroke-width="1.4"
+      stroke-linejoin="round"
+    />
+    <ellipse
+      cx="61.5" cy="60.2" rx="44.8" ry="40.8"
+      transform="rotate(-11 61.5 60.2)"
+      fill="#3c4054"
+    />
+  </g>
+
+  <!-- 5. Interior Composition (Clipped to Inner Recessed Circle) -->
+  <g clip-path="url(#ww-sc-inner-clip)">
+    <!-- Dark slate cavity base -->
+    <rect x="12" y="16" width="104" height="90" fill="#3c4054"/>
+
+    <!-- Upper silver-blue field + strictly clipped brushed metallic highlight -->
+    <g clip-path="url(#ww-sc-upper-clip)">
+      <rect x="14" y="16" width="98" height="74" fill="url(#ww-sc-field)"/>
+      <!-- Soft cool-blue upper-right shading -->
+      <path
+        d="M 32 18 C 60 20, 88 34, 110 58 L 110 18 Z"
+        fill="#8397b8"
+        opacity="0.30"
+      />
+      <!-- Crisp luminous metallic reflection band -->
+      <path
+        d="M 16 40 C 44 38, 76 50, 108 74 L 106 88 C 76 62, 42 50, 16 58 Z"
+        fill="url(#ww-sc-field-sheen)"
+      />
+    </g>
+
+    <!-- Lower-left wave crescent pocket -->
+    <path
+      d="M 19.2 64.6
+         C 24.8 68.8, 33.4 69.2, 41.8 67.6
+         C 45.8 66.8, 48.8 66.8, 50.6 67.4
+         C 46.6 74.0, 46.0 82.8, 48.8 90.0
+         C 49.4 92.2, 47.2 95.4, 43.2 94.6
+         C 29.8 91.6, 20.6 80.2, 19.2 64.6 Z"
+      fill="url(#ww-sc-wave)"
+    />
+    <path
+      d="M 20.6 66.2 C 26.4 69.8, 34.4 70.0, 42.4 68.4 C 45.6 67.8, 47.6 67.8, 49.0 68.2"
+      stroke="#f5f9ff"
+      stroke-width="1.2"
+      stroke-linecap="round"
+      opacity="0.7"
+    />
+
+    <!-- 6. Pearl-White Nautilus Shell Disc -->
+    <path
+      d="M 70.0 60.4
+         C 82.2 60.4, 90.4 69.0, 90.2 79.4
+         C 90.0 89.8, 81.2 97.8, 69.6 97.6
+         C 57.6 97.4, 49.0 89.0, 49.4 78.6
+         C 49.8 68.4, 58.6 60.4, 70.0 60.4 Z"
+      fill="url(#ww-sc-shell)"
+      stroke="#363a4c"
+      stroke-width="2.0"
+    />
+
+    <!-- Intertwined Nautilus Shell Spiral Lines -->
+    <!-- Outer left-to-top swirl rib -->
+    <path
+      d="M 72.2 97.4
+         C 59.4 95.4, 53.8 86.6, 55.2 77.6
+         C 56.4 70.4, 62.6 66.6, 68.6 67.8"
+      stroke="#383d50"
+      stroke-width="1.65"
+      stroke-linecap="round"
+    />
+
+    <!-- Main right-to-center continuous spiral whorl -->
+    <path
+      d="M 81.8 64.6
+         C 85.8 70.6, 85.2 78.8, 79.2 82.8
+         C 73.2 86.6, 64.6 84.4, 62.4 78.4
+         C 60.8 74.0, 63.2 69.2, 67.8 68.6
+         C 71.8 68.2, 74.2 71.4, 73.2 75.0
+         C 72.4 77.8, 69.2 79.0, 67.0 77.8
+         C 65.4 76.8, 65.2 74.8, 66.4 73.8"
+      stroke="#383d50"
+      stroke-width="1.65"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Crisp inner ring bezel rim line -->
+  <ellipse
+    cx="61.5" cy="60.2" rx="43.5" ry="39.5"
+    transform="rotate(-11 61.5 60.2)"
+    stroke="#363a4c"
+    stroke-width="2.2"
+  />
+</svg>

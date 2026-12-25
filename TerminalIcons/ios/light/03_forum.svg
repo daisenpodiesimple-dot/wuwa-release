@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="索拉论坛">
+  <defs>
+    <clipPath id="v2g-fr-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <clipPath id="v2g-fr-globe-clip">
+      <circle cx="63" cy="64" r="32.4"/>
+    </clipPath>
+
+    <linearGradient id="v2g-fr-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#33B8FF"/>
+      <stop offset="52%" stop-color="#1894FF"/>
+      <stop offset="100%" stop-color="#0A70F5"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fr-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fr-globe-fill" x1="63" y1="31" x2="63" y2="97" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fr-primary" x1="87" y1="23.5" x2="87" y2="58.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fr-primary-edge" x1="87" y1="23.5" x2="87" y2="58.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#D8EAFF" stop-opacity="0.48"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-fr-bar" x1="74" y1="34" x2="100" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26A0FF"/>
+      <stop offset="100%" stop-color="#0A70F5"/>
+    </linearGradient>
+
+    <filter id="v2g-fr-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2.0" flood-color="#043D99" flood-opacity="0.16"/>
+    </filter>
+
+    <mask id="v2g-fr-globe-mask">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <path
+        d="M 41,73.5
+           C 51.8,73.5 60.5,80.0 60.5,88
+           C 60.5,96.0 51.8,102.5 41,102.5
+           C 38.0,102.5 35.2,102.0 32.8,101.1
+           L 26.6,105.8 C 25.4,106.8 24.2,105.9 24.6,104.4 L 26.4,97.6
+           C 23.3,95.1 21.5,91.8 21.5,88
+           C 21.5,80.0 30.2,73.5 41,73.5 Z"
+        fill="#000000"
+      />
+    </mask>
+  </defs>
+
+  <g clip-path="url(#v2g-fr-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-fr-bg)"/>
+
+    <g mask="url(#v2g-fr-globe-mask)">
+      <circle cx="63" cy="64" r="33" fill="url(#v2g-fr-globe-fill)"/>
+      <g clip-path="url(#v2g-fr-globe-clip)" stroke="#FFFFFF" stroke-opacity="0.78" stroke-width="2.9">
+        <ellipse cx="63" cy="64" rx="16.5" ry="33"/>
+        <line x1="29" y1="52" x2="97" y2="52"/>
+        <line x1="29" y1="76" x2="97" y2="76"/>
+      </g>
+      <circle cx="63" cy="64" r="33" stroke="#FFFFFF" stroke-opacity="0.94" stroke-width="3.5"/>
+    </g>
+
+    <g filter="url(#v2g-fr-shadow)">
+      <path
+        d="M 41,73.5
+           C 51.8,73.5 60.5,80.0 60.5,88
+           C 60.5,96.0 51.8,102.5 41,102.5
+           C 38.0,102.5 35.2,102.0 32.8,101.1
+           L 26.6,105.8 C 25.4,106.8 24.2,105.9 24.6,104.4 L 26.4,97.6
+           C 23.3,95.1 21.5,91.8 21.5,88
+           C 21.5,80.0 30.2,73.5 41,73.5 Z"
+        fill="#FFFFFF"
+        fill-opacity="0.42"
+        stroke="#FFFFFF"
+        stroke-opacity="0.96"
+        stroke-width="2.9"
+        stroke-linejoin="round"
+      />
+      <rect x="29.5" y="82.8" width="23" height="3.4" rx="1.7" fill="#FFFFFF"/>
+      <rect x="29.5" y="90.2" width="5.8" height="3.4" rx="1.7" fill="#FFFFFF"/>
+      <rect x="38.5" y="90.2" width="14" height="3.4" rx="1.7" fill="#FFFFFF"/>
+    </g>
+
+    <g filter="url(#v2g-fr-shadow)">
+      <path
+        d="M 87,23.5
+           C 98.6,23.5 108,30.4 108,39
+           C 108,47.6 98.6,54.5 87,54.5
+           C 83.8,54.5 80.8,54.0 78.1,53.0
+           L 72.0,58.2 C 70.8,59.2 69.6,58.3 70.0,56.8 L 71.8,49.6
+           C 68.1,46.9 66,43.2 66,39
+           C 66,30.4 75.4,23.5 87,23.5 Z"
+        fill="url(#v2g-fr-primary)"
+      />
+      <path
+        d="M 87,23.9
+           C 98.3,23.9 107.6,30.6 107.6,39
+           C 107.6,47.4 98.3,54.1 87,54.1
+           C 83.9,54.1 81.0,53.6 78.3,52.6
+           L 72.2,57.8 C 71.1,58.7 70.1,57.9 70.4,56.6 L 72.2,49.4
+           C 68.5,46.7 66.4,43.1 66.4,39
+           C 66.4,30.6 75.7,23.9 87,23.9 Z"
+        stroke="url(#v2g-fr-primary-edge)"
+        stroke-width="0.8"
+      />
+      <rect x="74" y="33.5" width="26" height="3.6" rx="1.8" fill="url(#v2g-fr-bar)"/>
+      <rect x="74" y="41.5" width="6.5" height="3.6" rx="1.8" fill="url(#v2g-fr-bar)"/>
+      <rect x="84" y="41.5" width="16" height="3.6" rx="1.8" fill="url(#v2g-fr-bar)"/>
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-fr-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>

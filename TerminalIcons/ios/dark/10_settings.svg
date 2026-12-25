@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="设置">
+  <defs>
+    <clipPath id="v2d-settings-clip">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+    <linearGradient id="v2d-settings-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F3036"/>
+      <stop offset="100%" stop-color="#1B1C20"/>
+    </linearGradient>
+    <linearGradient id="v2d-settings-gear" x1="64" y1="21" x2="64" y2="107" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4D8E0"/>
+      <stop offset="100%" stop-color="#8E95A3"/>
+    </linearGradient>
+    <linearGradient id="v2d-settings-hub" x1="64" y1="54" x2="64" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8CDD6"/>
+      <stop offset="100%" stop-color="#858C9A"/>
+    </linearGradient>
+    <mask id="v2d-settings-mask">
+      <rect width="128" height="128" fill="#000000"/>
+      <g fill="#ffffff">
+        <rect x="56.5" y="21" width="15" height="86" rx="4.8"/>
+        <rect x="56.5" y="21" width="15" height="86" rx="4.8" transform="rotate(45 64 64)"/>
+        <rect x="56.5" y="21" width="15" height="86" rx="4.8" transform="rotate(90 64 64)"/>
+        <rect x="56.5" y="21" width="15" height="86" rx="4.8" transform="rotate(135 64 64)"/>
+        <circle cx="64" cy="64" r="33"/>
+      </g>
+      <circle cx="64" cy="64" r="19.5" fill="#000000"/>
+    </mask>
+  </defs>
+
+  <g clip-path="url(#v2d-settings-clip)">
+    <rect width="128" height="128" fill="url(#v2d-settings-bg)"/>
+
+    <g transform="translate(0 2.4)" opacity="0.38">
+      <rect width="128" height="128" fill="#0B0C0E" mask="url(#v2d-settings-mask)"/>
+    </g>
+
+    <rect width="128" height="128" fill="url(#v2d-settings-gear)" mask="url(#v2d-settings-mask)"/>
+
+    <circle cx="64" cy="64" r="25.8" stroke="#1E2026" stroke-opacity="0.34" stroke-width="1.8"/>
+
+    <circle cx="64" cy="64" r="19.5" fill="#18191D" stroke="#575C6A" stroke-width="1.4"/>
+
+    <circle cx="64" cy="64" r="9.6" fill="url(#v2d-settings-hub)"/>
+    <circle cx="64" cy="64" r="4.3" fill="#1B1C20"/>
+  </g>
+</svg>

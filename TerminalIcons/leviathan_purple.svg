@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Leviathan (Monochrome)">
+  <defs>
+    <!-- Crisp negative-space cutouts for eyes, mouth, collar seams, and fish scales -->
+    <mask id="lv-mono-cutouts">
+      <rect width="128" height="128" fill="#ffffff"/>
+
+      <!-- 3 Glowing Slit Eyes -->
+      <path d="M 95.5 37.2 Q 101.2 34.4 106.5 36.3 Q 101.2 39.0 95.5 37.2 Z" fill="#000000"/>
+      <path d="M 89.0 42.1 Q 94.4 39.4 99.5 41.2 Q 94.4 43.8 89.0 42.1 Z" fill="#000000"/>
+      <path d="M 82.5 38.8 Q 87.2 36.6 91.5 38.1 Q 87.2 40.3 82.5 38.8 Z" fill="#000000"/>
+
+      <!-- Open mouth slit & jagged fangs -->
+      <path
+        d="M 86 50.5 L 111.5 40.2 L 108.5 44.5 L 104.8 44.0 L 102.8 47.0 L 99.2 46.2 L 97.2 49.2 L 93.8 48.5 L 88.2 52.2 Z"
+        fill="#000000"
+      />
+
+      <!-- Collar fin-plate separation seams -->
+      <path d="M 78 42 C 64 42, 50 44, 38 48" stroke="#000000" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M 68 51 C 52 52, 35 55, 20 61" stroke="#000000" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M 57 62 C 41 64, 24 68, 10 75" stroke="#000000" stroke-width="2.5" stroke-linecap="round"/>
+
+      <!-- Ear-fin rib crease -->
+      <path d="M 73 39 C 64 33, 54 27, 42 22" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
+
+      <!-- Horn base & spiral notches -->
+      <path d="M 92 31 L 99 33" stroke="#000000" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M 99 25 L 106 23 M 106 18 L 112 16" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>
+
+      <!-- Interlocking fish-scale arcs & ventral belly ribs -->
+      <g stroke="#000000" stroke-width="2.3" stroke-linecap="round" fill="none">
+        <!-- Row 1 -->
+        <path d="M 19 80 C 25 87, 35 85, 39 76"/>
+        <path d="M 38 76 C 44 83, 54 81, 58 72"/>
+        <path d="M 57 71 C 62 78, 71 76, 75 67"/>
+        <!-- Row 2 -->
+        <path d="M 18 93 C 24 100, 34 98, 38 89"/>
+        <path d="M 35 90 C 42 97, 52 95, 56 86"/>
+        <path d="M 53 85 C 59 92, 68 89, 72 80"/>
+        <!-- Row 3 -->
+        <path d="M 24 105 C 31 111, 41 109, 45 100"/>
+        <path d="M 42 101 C 48 107, 57 105, 61 97"/>
+        <!-- Ventral belly ribs -->
+        <path d="M 85 59 C 77 61, 71 64, 66 69"/>
+        <path d="M 79 70 C 71 72, 65 76, 59 82"/>
+        <path d="M 72 82 C 64 84, 57 88, 51 94"/>
+        <!-- Tail fin split lines -->
+        <path d="M 44 109 C 34 112, 24 115, 16 119"/>
+        <path d="M 50 109 C 44 114, 38 118, 32 121"/>
+      </g>
+
+      <!-- Foreground whisker halo cutout -->
+      <path
+        d="M 84 45.5
+           C 77 52, 76 60, 81 63
+           C 87 66, 92 62, 93 69
+           C 94 81, 71 95, 44 93
+           C 27 92, 16 86, 6 82"
+        stroke="#000000"
+        stroke-width="6.2"
+        stroke-linecap="round"
+        fill="none"
+      />
+    </mask>
+  </defs>
+
+  <!-- 1. Unified Monochrome Silhouette with Negative-Space Cutouts -->
+  <g fill="#8b5cf6" mask="url(#lv-mono-cutouts)">
+    <!-- Background fin-ear -->
+    <path d="M 64 34 C 52 24, 38 17, 22 14 C 30 20, 32 25, 29 29 C 36 29, 41 32, 40 36 C 48 35, 55 37, 61 39 Z" opacity="0.68"/>
+
+    <!-- Foreground fin-ear -->
+    <path d="M 75 37 C 65 26, 52 19, 36 15 C 44 22, 46 28, 43 32 C 50 32, 55 35, 54 39 C 61 38, 68 40, 73 42 Z"/>
+
+    <!-- Spire Horn -->
+    <path d="M 92 31 L 121 6 L 99 33 Z"/>
+
+    <!-- Sleek Head, Snout & Lower Jaw -->
+    <path
+      d="M 62 41
+         C 68 35, 76 31, 85 30
+         C 93 29, 101 30, 108 32
+         C 113 33.5, 116 36.5, 117 39
+         C 114 40.5, 112 41.5, 110 42
+         C 112 42.5, 112 44, 110 46
+         C 109 47.5, 109 48.5, 111 49
+         C 102 53, 94 57, 86 60
+         L 62 52 Z"
+    />
+
+    <!-- Layered Dorsal Fin Plates + Arched Fish Torso + Forked Fish Tail -->
+    <path
+      d="M 78 40
+         C 64 40, 50 42, 37 47
+         C 44 49, 49 50, 52 52
+         C 39 53, 27 55, 18 59
+         C 26 61, 32 62, 36 64
+         C 25 66, 15 69, 9 73
+         C 15 74, 20 75, 23 77
+         C 15 90, 21 104, 34 109
+         C 24 111, 15 115, 8 121
+         C 18 120, 26 119, 32 117
+         C 30 120, 28 122, 26 124
+         C 38 122, 48 118, 57 112
+         C 58 116, 61 119, 66 121
+         C 63 114, 62 106, 65 96
+         C 78 82, 88 65, 91 49
+         Z"
+    />
+  </g>
+
+  <!-- 2. Flowing Whiskers / Barbels & Wavy Chin Tendrils -->
+  <!-- Far-side whisker -->
+  <path
+    d="M 59 38 C 46 34, 34 42, 22 39 C 12 37, 14 29, 7 25"
+    stroke="#8b5cf6"
+    stroke-width="2.3"
+    stroke-linecap="round"
+    opacity="0.75"
+  />
+
+  <!-- Iconic foreground sweeping whisker -->
+  <path
+    d="M 84 45.5
+       C 77 52, 76 60, 81 63
+       C 87 66, 92 62, 93 69
+       C 94 81, 71 95, 44 93
+       C 27 92, 16 86, 6 82"
+    stroke="#8b5cf6"
+    stroke-width="2.9"
+    stroke-linecap="round"
+  />
+
+  <!-- Wavy chin tendrils -->
+  <g stroke="#8b5cf6" stroke-width="1.9" stroke-linecap="round" opacity="0.8">
+    <path d="M 103 48 C 106 58, 99 68, 96 80"/>
+    <path d="M 97 52 C 98 64, 90 74, 85 88"/>
+    <path d="M 91 56 C 90 66, 84 74, 79 83"/>
+  </g>
+</svg>

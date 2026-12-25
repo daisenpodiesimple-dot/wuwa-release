@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="小程序">
+  <defs>
+    <clipPath id="v2g-ma-squircle">
+      <path d="M 36,0 L 92,0 C 116.5,0 128,11.5 128,36 L 128,92 C 128,116.5 116.5,128 92,128 L 36,128 C 11.5,128 0,116.5 0,92 L 0,36 C 0,11.5 11.5,0 36,0 Z"/>
+    </clipPath>
+
+    <linearGradient id="v2g-ma-bg" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6B7BFF"/>
+      <stop offset="52%" stop-color="#4F58EC"/>
+      <stop offset="100%" stop-color="#3A38C8"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-ma-rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-ma-tile" x1="42" y1="26" x2="86" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EAF0FF"/>
+    </linearGradient>
+
+    <linearGradient id="v2g-ma-accent" x1="86" y1="24" x2="86" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#76E4FF"/>
+      <stop offset="100%" stop-color="#22B8FF"/>
+    </linearGradient>
+
+    <filter id="v2g-ma-shadow" x="-14%" y="-14%" width="128%" height="128%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="2.2" flood-color="#1C1A75" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#v2g-ma-squircle)">
+    <rect width="128" height="128" fill="url(#v2g-ma-bg)"/>
+
+    <circle cx="92" cy="36" r="44" fill="#A5B4FF" fill-opacity="0.18"/>
+
+    <g filter="url(#v2g-ma-shadow)">
+      <rect x="25" y="25" width="34" height="34" rx="10" fill="url(#v2g-ma-tile)"/>
+      <rect x="25" y="69" width="34" height="34" rx="10" fill="url(#v2g-ma-tile)" fill-opacity="0.92"/>
+      <rect x="69" y="69" width="34" height="34" rx="10" fill="url(#v2g-ma-tile)"/>
+
+      <rect x="70" y="24" width="33" height="33" rx="10" transform="rotate(12 86.5 40.5)" fill="url(#v2g-ma-accent)"/>
+
+      <rect x="34" y="37" width="16" height="4.2" rx="2.1" fill="#4B55E8" fill-opacity="0.42"/>
+      <rect x="34" y="45" width="11" height="4.2" rx="2.1" fill="#4B55E8" fill-opacity="0.26"/>
+      <circle cx="42" cy="86" r="6.5" fill="#4B55E8" fill-opacity="0.34"/>
+      <path d="M 79.5,86 L 92.5,86 M 86,79.5 L 86,92.5" stroke="#4B55E8" stroke-opacity="0.45" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="86.5" cy="40.5" r="5.2" fill="#FFFFFF" fill-opacity="0.92"/>
+    </g>
+
+    <path
+      d="M 36,0.5 L 92,0.5 C 116.0,0.5 127.5,12.0 127.5,36 L 127.5,92 C 127.5,116.0 116.0,127.5 92,127.5 L 36,127.5 C 12.0,127.5 0.5,116.0 0.5,92 L 0.5,36 C 0.5,12.0 12.0,0.5 36,0.5 Z"
+      stroke="url(#v2g-ma-rim)"
+      stroke-width="0.9"
+    />
+  </g>
+</svg>
