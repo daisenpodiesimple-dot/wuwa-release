@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Version Notice">
+  <defs>
+    <radialGradient id="bg-glow" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#2c171d"/>
+      <stop offset="100%" stop-color="#141016"/>
+    </radialGradient>
+    <linearGradient id="top-bar" x1="16" y1="14" x2="112" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b2530"/>
+      <stop offset="50%" stop-color="#d85a6a"/>
+      <stop offset="100%" stop-color="#6b2530"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="22" fill="url(#bg-glow)" stroke="#4a262e" stroke-width="2.5"/>
+  <rect x="20" y="7" width="88" height="2.5" rx="1.25" fill="url(#top-bar)"/>
+  <circle cx="64" cy="64" r="32" fill="#2a151b" stroke="#8a3845" stroke-width="3"/>
+  <rect x="60.5" y="45" width="7" height="24" rx="3.5" fill="#e66b7a"/>
+  <circle cx="64" cy="80" r="4.2" fill="#e66b7a"/>
+</svg>
